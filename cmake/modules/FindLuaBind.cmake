@@ -14,7 +14,7 @@ set_target_properties(Lua::Lua PROPERTIES
 FetchContent_Declare(
     luabind
     GIT_REPOSITORY https://github.com/ForserX/luabind-latest.git
-    GIT_TAG        master
+    GIT_TAG        db1737a92af393637b99c44a90b8ade631bd42e7 # master as of release 1.3.4
 )
 
 set(LUABIND_TESTAPP OFF CACHE BOOL "" FORCE)
