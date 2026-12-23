@@ -26,6 +26,7 @@
 #include "Grenade.h"
 #include "WeaponMagazined.h"
 #include "WeaponKnife.h"
+#include "ActorKick.h"
 #include "CustomOutfit.h"
 
 #include "actor_anim_defs.h"
@@ -753,6 +754,8 @@ BOOL CActor::net_Spawn		(CSE_Abstract* DC)
 
 void CActor::net_Destroy	()
 {
+	m_kick->Reset();
+
 	inherited::net_Destroy	();
 
 	if (m_holder_id != ALife::_OBJECT_ID(-1))
@@ -888,7 +891,7 @@ void	CActor::SetCallbacks()
 		{
 			CActor* actor = static_cast<CActor*>(B->callback_param());
 			if (actor->active_cam() == eacFirstEye && !actor->Holder() && g_player_hud && g_player_hud->m_legs_model && Level().CurrentViewEntity() == actor)
-				B->mTransform.c.z += actor->m_fLegs_shift;
+				B->mTransform.c.z += actor->m_fLegs_shift * (1.f - actor->Kick()->Weight());
 
 		}, this);
 

@@ -68,6 +68,7 @@ class CCustomDevice;
 
 class CNightVisionEffector;
 class CHudAnimatorManager;
+class CActorKick;
 
 class CActor: 
 	public IGame_Actor, 
@@ -286,6 +287,7 @@ private:
 	void LookoutFunctionReplace(float& cur_roll, float tgt_roll, float dt);
 
 	CHudAnimatorManager* m_hud_animator = nullptr;
+	CActorKick* m_kick = nullptr;
 	u32 _jitter_time_remains = 0;
 	u32 _last_update_time = 0;
 	float m_last_camera_height = 0.0f;
@@ -333,6 +335,7 @@ public:
 	s32						GetShotRndSeed			()	{ return m_ShotRndSeed;	};
 
 	CHudAnimatorManager*	HudAnimator()			{ return m_hud_animator; }
+	CActorKick*				Kick()					{ return m_kick; }
 	void					StartAnimator			(const shared_str& section);
 
 public:

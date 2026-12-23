@@ -36,6 +36,7 @@
 #include "ActorHelmet.h"
 #include "HudItem.h"
 #include "WeaponKnife.h"
+#include "ActorKick.h"
 #include "../xrEngine/XR_IOConsole.h"
 
 extern u32 hud_adj_mode;
@@ -144,6 +145,9 @@ void CActor::IR_OnKeyboardPress(int cmd)
 			}
 		}
 	}break;
+	case kKICK:
+		m_kick->Start();
+		break;
 	case kQUICK_KICK:
 	{
 		PIItem knife_item = inventory().ItemFromSlot(KNIFE_SLOT);

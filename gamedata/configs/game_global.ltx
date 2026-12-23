@@ -67,3 +67,20 @@ OnSkipKillActor = xr_effects.enable_ui
 
 ; 2055
 ; OnSaveStatus = mod_saves.GetStatus
+
+[actor_kick]
+range = 2.0              ; reach, meters
+cone_angle = 35          ; creatures within this angle from the view are hit
+kill_power = 100         ; strike power against creatures
+hit_impulse = 200
+launch_speed = 12        ; speed of the thrown body, m/s
+launch_min_up = 0.3      ; how upwards the body is thrown at least
+object_power = 0.5       ; strike power against objects
+object_impulse = 350
+power_cost = 0.04        ; stamina, 0..1
+delay = 0.15             ; pause between kicks, seconds
+speed = 1.0              ; animation speed
+view_forward = 0.1       ; first person leg offset
+view_up = 0.12
+snd_swing = actor\kick_swing
+snd_hit = actor\kick_hit

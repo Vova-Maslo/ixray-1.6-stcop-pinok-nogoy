@@ -32,6 +32,7 @@
 #include "../xrEngine/xr_input.h"
 //
 #include "Actor.h"
+#include "ActorKick.h"
 #include "ActorAnimation.h"
 #include "actor_anim_defs.h"
 #include "HudItem.h"
@@ -210,6 +211,7 @@ CActor::CActor() : CEntityAlive(),current_ik_cam_shift(0)
 	m_pda_disabled			= false;
 
 	m_hud_animator			= new CHudAnimatorManager(this);
+	m_kick					= new CActorKick(*this);
 
 	// Alex ADD: for smooth crouch
 	CurrentHeight = -1.f;
@@ -250,6 +252,7 @@ CActor::~CActor()
 	xr_delete				(m_vehicle_anims);
 	xr_delete				(m_night_vision);
 	xr_delete				(m_hud_animator);
+	xr_delete				(m_kick);
 	m_rainOnHelmetSnd.destroy();
 }
 
@@ -1385,6 +1388,8 @@ void CActor::UpdateCL()
 {
 	PROF_EVENT("CActor UpdateCL");
 
+	m_kick->Update();
+
 	if (g_dedicated_server && g_Alive())
 	{
 		CheckFlyhack();
@@ -2242,6 +2247,7 @@ void CActor::shedule_Update	(u32 DT)
 void CActor::renderable_Render()
 {
 	VERIFY(_valid(XFORM()));
+	m_kick->PoseActorVisual();
 	inherited::renderable_Render();
 	CInventoryOwner::renderable_Render();
 	VERIFY(_valid(XFORM()));

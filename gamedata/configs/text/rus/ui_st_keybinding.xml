@@ -222,4 +222,7 @@
 	<string id="kb_quick_use_4">
 		<text>ячейка быстрого доступа 4</text>
 	</string>
+	<string id="kb_kick">
+		<text>”дар ногой</text>
+	</string>
 </string_table>

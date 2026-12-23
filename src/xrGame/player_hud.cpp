@@ -3,6 +3,7 @@
 #include "HudItem.h"
 #include "../../xrUI/ui_base.h"
 #include "Actor.h"
+#include "ActorKick.h"
 #include "physic_item.h"
 #include "ActorEffector.h"
 #include "../xrEngine/IGame_Persistent.h"
@@ -1429,6 +1430,12 @@ void player_hud::render_hud()
 	if (m_animator_item && m_animator_item->IsPlaying)
 		m_animator_item->render();
 
+	// no legs in the HUD section, but the kicking leg still has to be seen
+	if(Actor() && Actor()->Kick() && (!m_legs_model || m_show_legs <= 0) && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
+	{
+		Actor()->Kick()->RenderOwnLegs();
+	}
+
 	if(m_show_legs > 0 && Actor() && m_legs_model && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
 	{
 		bool isClimb = Actor()->GetMovementState(ACTOR_DEFS::EMovementStates::eReal) & mcClimb;
@@ -1474,10 +1481,17 @@ void player_hud::render_hud()
 				m_legs_model->Bone_Calculate(&BoneInstance, &m_legs_model->LL_GetTransform(BoneInstance.GetParentID()));
 			}
 
+			Fmatrix legs_transform = Actor()->XFORM();
+			if (CActorKick* kick = Actor()->Kick(); kick && kick->IsActive())
+			{
+				kick->ApplyPose(*m_legs_model);
+				legs_transform = kick->LegsTransform();
+			}
+
 			auto bHud = ::Render->get_HUD();
 			::Render->set_HUD(FALSE);
 
-			::Render->set_Transform(&Actor()->XFORM());
+			::Render->set_Transform(&legs_transform);
 			::Render->add_Visual(m_legs_model->dcast_RenderVisual());
 
 			::Render->set_HUD(bHud);

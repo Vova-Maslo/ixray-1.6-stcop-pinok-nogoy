@@ -27,6 +27,7 @@
 
 #include "IKLimbsController.h"
 #include "Actor.h"
+#include "ActorKick.h"
 #include "ai/stalker/ai_stalker.h"
 #include "imotion_position.h"
 #include "imotion_velocity.h"
@@ -479,6 +480,10 @@ void CCharacterPhysicsSupport::KillHit( SHit &H )
 
 	CAI_Stalker* const	holder = m_EntityAlife.cast_stalker();
 	if (holder && (holder->wounded() || holder->movement().current_params().cover()) )
+		m		= MotionID();
+
+	// a kicked body flies away, a death animation would hold it in place
+	if (Actor() && Actor()->Kick() && Actor()->Kick()->IsVictim(m_EntityAlife.ID()))
 		m		= MotionID();
 
 	if( m.valid( ) )//&& cmp( prev_pose, mXFORM ) 
