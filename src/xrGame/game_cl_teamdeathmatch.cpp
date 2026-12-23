@@ -47,7 +47,7 @@ game_cl_TeamDeathmatch::game_cl_TeamDeathmatch()
 	PresetItemsTeam1.clear();
 	PresetItemsTeam2.clear();
 
-	m_bTeamSelected		= false;
+	m_bTeamSelected		= FALSE;
 	m_game_ui			= nullptr;	
 
 	m_bShowPlayersNames = false;
@@ -198,7 +198,8 @@ void game_cl_TeamDeathmatch::GetMapEntities(xr_vector<SZoneMapEntityData>& dst)
 		if(local_team == it->second->team){
 			u16 id = it->second->GameID;
 			CObject* pObject = Level().Objects.net_Find(id);
-			if (pObject == nullptr || pObject->cast_actor() == nullptr) continue;
+			if (!pObject) continue;
+			if (!pObject || !smart_cast<CActor*>(pObject)) continue;
 
 			VERIFY(pObject);
 			D.pos = pObject->Position();
@@ -236,7 +237,7 @@ void game_cl_TeamDeathmatch::OnTeamMenu_Cancel		()
 			return;
 		}
 	}
-	m_bMenuCalledFromReady = false;
+	m_bMenuCalledFromReady = FALSE;
 };
 
 void game_cl_TeamDeathmatch::OnSkinMenuBack			()
@@ -248,7 +249,7 @@ void game_cl_TeamDeathmatch::OnSkinMenuBack			()
 
 void game_cl_TeamDeathmatch::OnSpectatorSelect		()
 {
-	m_bTeamSelected = false;
+	m_bTeamSelected = FALSE;
 	inherited::OnSpectatorSelect();
 }
 
@@ -269,7 +270,7 @@ void game_cl_TeamDeathmatch::OnTeamSelect(int Team)
 	{
 		CObject *l_pObj = Level().CurrentEntity();
 
-		CGameObject *l_pPlayer = l_pObj != nullptr ? l_pObj->cast_game_object() : nullptr;
+		CGameObject *l_pPlayer = smart_cast<CGameObject*>(l_pObj);
 		if(!l_pPlayer) return;
 
 		NET_Packet		P;
@@ -281,10 +282,10 @@ void game_cl_TeamDeathmatch::OnTeamSelect(int Team)
 		//P.w_u32			(0);
 		l_pPlayer->u_EventSend		(P);
 		//-----------------------------------------------------------------
-		m_bSkinSelected = false;
+		m_bSkinSelected = FALSE;
 	};
 	//-----------------------------------------------------------------
-	m_bTeamSelected = true;	
+	m_bTeamSelected = TRUE;	
 	//---------------------------
 //	if (m_bMenuCalledFromReady)
 //	{
@@ -350,11 +351,11 @@ bool game_cl_TeamDeathmatch::CanBeReady				()
 {
 	if (!local_player) return false;
 	
-	m_bMenuCalledFromReady = true;
+	m_bMenuCalledFromReady = TRUE;
 
 	if (!m_bTeamSelected)
 	{
-		m_bMenuCalledFromReady = false;
+		m_bMenuCalledFromReady = FALSE;
 		if (CanCallTeamSelectMenu())
 			m_game_ui->m_pUITeamSelectWnd->ShowDialog(true);
 //.			m_game_ui->StartStopMenu(m_game_ui->m_pUITeamSelectWnd,true);
@@ -428,7 +429,7 @@ void game_cl_TeamDeathmatch::shedule_Update			(u32 dt)
 		{
 			if (local_player && !local_player->IsSkip())
 			{			
-				if (Level().CurrentEntity() != nullptr && Level().CurrentEntity()->cast_spectator() != nullptr)
+				if (Level().CurrentEntity() && smart_cast<CSpectator*>(Level().CurrentEntity()))
 				{
 					if (!(pCurBuyMenu && pCurBuyMenu->IsShown()) && 
 						!(pCurSkinMenu && pCurSkinMenu->IsShown()) &&
@@ -521,7 +522,8 @@ void	game_cl_TeamDeathmatch::OnRender				()
 			u16 id = ps->GameID;
 			if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD)) continue;
 			CObject* pObject = Level().Objects.net_Find(id);
-			if (pObject == nullptr || pObject->cast_actor() == nullptr) continue;
+			if (!pObject) continue;
+			if (!pObject || !smart_cast<CActor*>(pObject)) continue;
 			if (IsEnemy(ps)) continue;
 			
 			
@@ -533,7 +535,7 @@ void	game_cl_TeamDeathmatch::OnRender				()
 			if (/*m_bFriendlyNames &&*/ m_bShowPlayersNames)
 			{
 				VERIFY(pObject);
-				CActor* pActor = pObject->cast_actor();
+				CActor* pActor = smart_cast<CActor*>(pObject);
 				VERIFY(pActor); 
 				Fvector IPos = pTS->IndicatorPos;
 				IPos.y -= pTS->Indicator_r2;
@@ -542,7 +544,7 @@ void	game_cl_TeamDeathmatch::OnRender				()
 			if (m_bFriendlyIndicators)
 			{
 				VERIFY(pObject);
-				CActor* pActor = pObject->cast_actor();
+				CActor* pActor = smart_cast<CActor*>(pObject);
 				VERIFY(pActor);
 				Fvector IPos = pTS->IndicatorPos;
 				IPos.y += dup;
@@ -553,76 +555,80 @@ void	game_cl_TeamDeathmatch::OnRender				()
 	inherited::OnRender();
 }
 
-bool game_cl_TeamDeathmatch::CanCallBuyMenu			()
+BOOL game_cl_TeamDeathmatch::CanCallBuyMenu			()
 {
 	if (Phase()!=GAME_PHASE_INPROGRESS)
-		return false;
+		return FALSE;
 
 	if (!m_game_ui)
-		return false;
+		return FALSE;
 
 	if (m_game_ui->m_pUITeamSelectWnd && m_game_ui->m_pUITeamSelectWnd->IsShown())
-		return false;
+		return FALSE;
 
 	if (!m_bTeamSelected)
-		return false;
+		return FALSE;
 
 	if (!m_bSkinSelected)
-		return false;
+		return FALSE;
 
 	if (!is_buy_menu_ready())
-		return false;
+		return FALSE;
 	
 	if (!m_bSkinSelected || m_bSpectatorSelected)
-		return false;
+		return FALSE;
 
 	if (pCurSkinMenu && pCurSkinMenu->IsShown())
-		return false;
+		return FALSE;
 	
-	if ( m_game_ui && m_game_ui->GetActiveInventoryWindow() )
-		return false;
+	if ( m_game_ui && m_game_ui->ActorMenu().IsShown() )
+		return FALSE;
 	
 	return m_bBuyEnabled;
 };
 
-bool game_cl_TeamDeathmatch::CanCallSkinMenu			()
+BOOL game_cl_TeamDeathmatch::CanCallSkinMenu			()
 {
-	if(!m_game_ui)	return false;
+	if(!m_game_ui)	return FALSE;
 	if (m_game_ui->m_pUITeamSelectWnd && m_game_ui->m_pUITeamSelectWnd->IsShown())
-		return false;
-	if (!m_bTeamSelected) return false;
+		return FALSE;
+	if (!m_bTeamSelected) return FALSE;
 
 	return inherited::CanCallSkinMenu();
 };
 
-bool game_cl_TeamDeathmatch::CanCallInventoryMenu			()
+BOOL game_cl_TeamDeathmatch::CanCallInventoryMenu			()
 {
-	if(!m_game_ui)	return false;
+	if(!m_game_ui)	return FALSE;
 	if (m_game_ui->m_pUITeamSelectWnd && m_game_ui->m_pUITeamSelectWnd->IsShown())
-		return false;
+		return FALSE;
 
 	return inherited::CanCallInventoryMenu();	
 };
 
-bool game_cl_TeamDeathmatch::CanCallTeamSelectMenu			()
+BOOL game_cl_TeamDeathmatch::CanCallTeamSelectMenu			()
 {
 	if (Phase()!=GAME_PHASE_INPROGRESS) return false;
 	if (!local_player) return false;
-	if ( m_game_ui && m_game_ui->GetActiveInventoryWindow() )
+	if ( m_game_ui && m_game_ui->ActorMenu().IsShown() )
 	{
-		return false;
+		return FALSE;
 	}
+	/*if (m_game_ui->m_pInventoryMenu && m_game_ui->m_pInventoryMenu->IsShown())
+	{
+		return FALSE;
+	};*/
 	if (pCurBuyMenu && pCurBuyMenu->IsShown())
 	{
-		return false;
+		return FALSE;
 	};
 	if (pCurSkinMenu && pCurSkinMenu->IsShown())
 	{
-		return false;
+		return FALSE;
 	};
 
 	m_game_ui->m_pUITeamSelectWnd->SetCurTeam(ModifyTeam(local_player->team));
-	return true;	
+	return TRUE;	
 };
 
 #define FRIEND_LOCATION	"mp_friend_location"
@@ -645,7 +651,7 @@ void game_cl_TeamDeathmatch::UpdateMapLocations		()
 			};
 			
 			CObject* pObject = Level().Objects.net_Find(id);
-			if (pObject == nullptr || pObject->cast_actor() == nullptr) continue;
+			if (!pObject || !smart_cast<CActor*>(pObject)) continue;
 			if (IsEnemy(ps)) 
 			{
 				if (Level().MapManager().HasMapLocation(FRIEND_LOCATION, id))
@@ -685,7 +691,7 @@ void				game_cl_TeamDeathmatch::LoadSndMessages				()
 void				game_cl_TeamDeathmatch::OnSwitchPhase_InProgress()
 {
 	HideBuyMenu();
-	if (!m_bSkinSelected) m_bTeamSelected = false;
+	if (!m_bSkinSelected) m_bTeamSelected = FALSE;
 };
 
 void				game_cl_TeamDeathmatch::OnSwitchPhase			(u32 old_phase, u32 new_phase)
@@ -766,7 +772,7 @@ bool				game_cl_TeamDeathmatch::IsPlayerInTeam(game_PlayerState* ps, ETeam team)
 	return (ModifyTeam(s16(ps->team)) == s16(team));
 }
 
-const char* game_cl_TeamDeathmatch::GetGameScore(string32&	score_dest)
+LPCSTR game_cl_TeamDeathmatch::GetGameScore(string32&	score_dest)
 {
 	xr_sprintf(score_dest, "[%d:%d]", teams[0].score, teams[1].score);
 	return score_dest;

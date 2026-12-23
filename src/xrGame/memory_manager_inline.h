@@ -7,10 +7,9 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
+
 #include "enemy_manager.h"
 #include "memory_space.h"
-#include "visual_memory_manager.h"
-
 template <typename T, typename _predicate>
 IC	void CMemoryManager::fill_enemies	(const xr_vector<T>* objects, const _predicate &predicate) const
 {
@@ -37,14 +36,11 @@ IC	void CMemoryManager::fill_enemies	(const xr_vector<T>* objects, const _predic
 }
 
 template <typename _predicate>
-IC void CMemoryManager::fill_enemies(const _predicate& predicate) const
+IC	void CMemoryManager::fill_enemies	(const _predicate &predicate) const
 {
-	if (!m_visual || !m_enemy)
-	{
-		return;
-	}
-
-	fill_enemies(m_visual->objectsPtr(), predicate);
+	fill_enemies(visual().objectsPtr(), predicate);
+	//	fill_enemies			(sound().objects(),predicate);
+	//	fill_enemies			(hit().objects(),predicate);
 }
 
 IC	CVisualMemoryManager	&CMemoryManager::visual		() const
@@ -83,7 +79,7 @@ IC	CDangerManager			&CMemoryManager::danger		() const
 	return					(*m_danger);
 }
 
-IC	CCreature &CMemoryManager::object				() const
+IC	CCustomMonster &CMemoryManager::object				() const
 {
 	VERIFY					(m_object);
 	return					(*m_object);

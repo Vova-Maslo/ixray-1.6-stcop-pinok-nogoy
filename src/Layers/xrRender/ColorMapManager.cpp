@@ -4,10 +4,10 @@
 #include "dxRenderDeviceRender.h"
 
 
-ColorMapManager::ColorMapManager(const char* First, const char* Second)
+ColorMapManager::ColorMapManager()
 {
-	m_CMap[0]	= dxRenderDeviceRender::Instance().Resources->_CreateTexture(First);
-	m_CMap[1]	= dxRenderDeviceRender::Instance().Resources->_CreateTexture(Second);
+	m_CMap[0]	= dxRenderDeviceRender::Instance().Resources->_CreateTexture("$user$cmap0");
+	m_CMap[1]	= dxRenderDeviceRender::Instance().Resources->_CreateTexture("$user$cmap1");
 }
 
 void ColorMapManager::SetTextures(const shared_str &tex0, const shared_str &tex1)
@@ -28,7 +28,7 @@ void ColorMapManager::UpdateTexture(const shared_str &strTexName, int iTex)
 		map_TexIt I = m_TexCache.find(strTexName);
 		if (I!=m_TexCache.end())
 		{
-			IRHISurface* e0	= I->second->surface_get();
+			ID3DBaseTexture*	e0	= I->second->surface_get();
 			m_CMap[iTex]->surface_set(e0);
 			_RELEASE(e0);
 		}
@@ -39,7 +39,7 @@ void ColorMapManager::UpdateTexture(const shared_str &strTexName, int iTex)
 
 			m_TexCache.insert	(std::make_pair(strTexName,tmp));
 
-			IRHISurface* e0	= tmp->surface_get();
+			ID3DBaseTexture*	e0	= tmp->surface_get();
 			m_CMap[iTex]->surface_set(e0);
 			_RELEASE(e0);
 		}

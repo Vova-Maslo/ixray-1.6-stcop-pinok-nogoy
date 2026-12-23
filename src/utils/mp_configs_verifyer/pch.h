@@ -3,13 +3,13 @@
 
 #include "../../xrCore/xrCore.h"
 #include "../../xrCore/LocatorAPI.h"
-#include "../../xrCore/compression/ppmd/ppmd_compressor.h"
+#include "../../xrCore/ppmd_compressor.h"
 #include "../../3rd-party/crypto/crypto.h"
 
 
 #include <stdio.h>
 #include <conio.h>
 #include "../../xrServerEntities/object_broker.h"
-#include "../../xrCore/Containers/associative_vector.h"
+#include "../../xrCore/associative_vector.h"
 
 #endif // #define PCH_H_INCLUDED

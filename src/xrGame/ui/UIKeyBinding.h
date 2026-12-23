@@ -8,20 +8,20 @@
 class CUIXml;
 class CUIScrollView;
 
-class CUIKeyBinding final : public CUIWindow
+class CUIKeyBinding : public CUIWindow 
 {
 public:
 					CUIKeyBinding			();
-	void			InitFromXml				(CUIXml& xml_doc, const char* path);
+	void			InitFromXml				(CUIXml& xml_doc, LPCSTR path);
 #ifdef DEBUG
 	void			CheckStructure			(CUIXml& xml_doc);
-	bool			IsActionExist			(const char* action, CUIXml& xml_doc);
+	bool			IsActionExist			(LPCSTR action, CUIXml& xml_doc);
 #endif
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 
 protected:
-	void			FillUpList				(CUIXml& xml_doc, const char* path);
+	void			FillUpList				(CUIXml& xml_doc, LPCSTR path);
 
 	CUIFrameLineWnd	m_header[3];
 	CUIFrameWindow	m_frame;

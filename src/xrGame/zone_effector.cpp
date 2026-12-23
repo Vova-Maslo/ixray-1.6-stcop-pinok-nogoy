@@ -2,15 +2,17 @@
 #include "zone_effector.h"
 #include "Level.h"
 #include "../xrEngine/xr_object.h"
+#include "../xrEngine/CameraManager.h"
 #include "Actor.h"
+#include "ActorEffector.h"
+#include "PostprocessAnimator.h"
 #include "CustomOutfit.h"
 
-CZoneEffector::CZoneEffector()
+CZoneEffector::CZoneEffector() 
 {
-	m_pActor	= nullptr;
-	m_factor	= 0.1f;
-	m_object_id	= cInvalidAuraObjectID;
-	m_type		= EAuraPostEffectType::Chemical;
+	m_pp_effector	= nullptr;
+	m_pActor		= nullptr;
+	m_factor		= 0.1f;
 }
 
 CZoneEffector::~CZoneEffector()
@@ -18,10 +20,14 @@ CZoneEffector::~CZoneEffector()
 	Stop		();
 }
 
-void CZoneEffector::Load(const char* section)
+void CZoneEffector::Load(LPCSTR section)
 {
-	VERIFY2(pSettings->line_exist(section, "pp_eff_name") || pSettings->line_exist(section, "ppe_file"), section);
-	m_pp_section			= section;
+    if (pSettings->line_exist(section, "pp_eff_name"))
+        m_pp_fname = pSettings->r_string(section, "pp_eff_name");
+    else if (pSettings->line_exist(section, "ppe_file"))
+        m_pp_fname = pSettings->r_string(section, "ppe_file");
+    else
+        VERIFY2(pSettings->line_exist(section, "pp_eff_name"), section);
 	r_min_perc				= pSettings->r_float(section,"radius_min");
 	r_max_perc				= pSettings->r_float(section,"radius_max");
 	VERIFY					(r_min_perc <= r_max_perc);
@@ -29,56 +35,76 @@ void CZoneEffector::Load(const char* section)
 
 void CZoneEffector::Activate()
 {
-	CActorAuraPostEffectsBalancer::RegisterEffect	(
-		m_type, m_factor, m_object_id, flt_max, m_pp_section);
+	CObject* obj = Level().CurrentEntity();
+	m_pActor = obj != nullptr ? obj->cast_actor() : nullptr;
+
+	if (m_pActor == nullptr)
+	{
+		return;
+	}
+
+	m_pp_effector = new CPostprocessAnimatorLerp();
+	m_pp_effector->SetType(EEffectorPPType(u32(u64(this) & u32(-1))));
+	m_pp_effector->SetCyclic(true);
+	m_pp_effector->SetFactorFunc(xr_make_delegate(this, &CZoneEffector::GetFactor));
+	m_pp_effector->Load(*m_pp_fname);
+	m_pActor->Cameras().AddPPEffector(m_pp_effector);
+
 }
 
 void CZoneEffector::Stop()
 {
-	if (m_object_id == cInvalidAuraObjectID)
+	if (m_pp_effector == nullptr)
+	{
 		return;
+	}
 
-	CActorAuraPostEffectsBalancer::UnregisterEffect	(m_type, m_object_id, m_pp_section);
-	m_object_id	= cInvalidAuraObjectID;
-	m_pActor	= nullptr;
-}
+	m_pActor->Cameras().RemovePPEffector(EEffectorPPType(u32(u64(this) & u32(-1))));
+	m_pp_effector = nullptr;
+	m_pActor = nullptr;
+};
 
-void CZoneEffector::Update(u32 object_id, float dist, float r, ALife::EHitType hit_type, EAuraPostEffectType aura_type)
+void CZoneEffector::Update(float dist, float r, ALife::EHitType hit_type)
 {
-	if (m_object_id != cInvalidAuraObjectID && (m_object_id != object_id || m_type != aura_type))
-		Stop();
-
 	float min_r = r * r_min_perc;
 	float max_r = r * r_max_perc;
 
 	CObject* obj = Level().CurrentEntity();
-	m_pActor = obj != nullptr ? obj->cast_actor() : nullptr;
+	bool camera_on_actor = obj != nullptr && obj->cast_actor() != nullptr;
 
-	if (m_pActor == nullptr || !m_pActor->g_Alive())
+	if (m_pp_effector)
 	{
-		Stop();
-		return;
-	}
-
-	float protection = 0.f;
-	CCustomOutfit* outfit = m_pActor->GetOutfit();
-	if (outfit)
-	{
-		protection = outfit->GetDefHitTypeProtection(hit_type);
-	}
-
-	m_factor = ((max_r - dist) / (max_r - min_r)) - protection;
-	clamp(m_factor, 0.01f, 1.0f);
-
-	m_object_id	= object_id;
-	m_type		= aura_type;
-
-	if (dist < max_r)
-	{
-		Activate();
+		if ((dist > max_r) || !camera_on_actor || (m_pActor && !m_pActor->g_Alive()))
+		{
+			Stop();
+		}
 	}
 	else
 	{
-		Stop();
+		if ((dist < max_r) && camera_on_actor)
+		{
+			Activate();
+		}
 	}
+
+	float protection = 0.f;
+	if (m_pActor)
+	{
+		CCustomOutfit* outfit = m_pActor->GetOutfit();
+		if (outfit)
+		{
+			protection = outfit->GetDefHitTypeProtection(hit_type);
+		}
+	}
+
+	if (m_pp_effector)
+	{
+		m_factor = ((max_r - dist) / (max_r - min_r)) - protection;
+		clamp(m_factor, 0.01f, 1.0f);
+	}
+}
+
+float CZoneEffector::GetFactor	()
+{
+	return m_factor;
 }

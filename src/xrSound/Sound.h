@@ -23,7 +23,6 @@ XRSOUND_API extern float			psSoundVEffects			;
 XRSOUND_API extern float			psSoundVFactor			;
 XRSOUND_API extern float			psSoundVMusic			;
 XRSOUND_API extern float			psSoundVRecorder		;
-XRSOUND_API extern float			psSoundVShooting		;
 XRSOUND_API extern int				psSoundRecorderMode		;
 XRSOUND_API extern int				psSoundRecorderDenoise	;
 XRSOUND_API extern float			psSoundRolloff			;
@@ -60,11 +59,9 @@ enum {
 	sm_Intro			= (1ul<<2ul),	//!< Only for music and video
 	sm_forcedword		= u32(-1),
 };
-enum esound_type
-{
-	st_Effect,
-	st_Music,
-	st_Shooting,
+enum esound_type{
+	st_Effect			= 0,
+	st_Music			= 1,
 	st_forcedword		= u32(-1),
 };
 
@@ -93,7 +90,7 @@ public:
 	float							fTimeTotal;
 public:
 									ref_sound_data		();
-									ref_sound_data		(const char* fName, esound_type sound_type, int game_type);
+									ref_sound_data		(LPCSTR fName, esound_type sound_type, int game_type);
 	virtual							~ref_sound_data		();
 	float							get_length_sec		() const {return fTimeTotal;};
 };
@@ -113,16 +110,14 @@ public:
 							~ref_sound				(){ }
 
 	IC CSound_source*		_handle					()		const			{return _p?_p->handle:NULL;}
-	IC CSound_emitter*		_feedback()										{ return _p ? _p->feedback : 0; }
-	IC CSound_source*		handle					()		const			{return _p?_p->handle:NULL;}
-	IC bool					is_playing()						{return _p?_p->feedback:0;}
+	IC CSound_emitter*		_feedback				()						{return _p?_p->feedback:0;}
 	IC CObject*				_g_object				()						{VERIFY(_p); return _p->g_object;}
 	IC int					_g_type					()						{VERIFY(_p); return _p->g_type;}
 	IC esound_type			_sound_type				()						{VERIFY(_p); return _p->s_type;}
 	IC CSound_UserDataPtr	_g_userdata				()						{VERIFY(_p); return _p->g_userdata;}
 
-	IC void					create					( const char* name, esound_type sound_type,	int	game_type);
-	IC void					attach_tail				( const char* name);
+	IC void					create					( LPCSTR name, esound_type sound_type,	int	game_type);
+	IC void					attach_tail				( LPCSTR name);
 
 	IC void					clone					( const ref_sound& from, esound_type sound_type, int game_type);
 
@@ -130,7 +125,7 @@ public:
 
 	IC void					play					( CObject* O, u32 flags=0, float delay=0.f);
 	IC void					play_at_pos				( CObject* O, const Fvector &pos ,	u32 flags=0, float delay=0.f);
-	IC void					play_no_feedback		( CObject* O, u32 flags=0, float delay=0.f, Fvector* pos=0, float* vol=0, float* freq=0, Fvector2* range=0, float* base_vol_scale=0);
+	IC void					play_no_feedback		( CObject* O, u32 flags=0, float delay=0.f, Fvector* pos=0, float* vol=0, float* freq=0, Fvector2* range=0);
 
 	IC void					stop 					( );
 	IC void					stop_deffered			( );
@@ -138,11 +133,9 @@ public:
 	IC void					set_frequency			( float freq);
 	IC void					set_range				( float min, float max );
 	IC void					set_volume				( float vol );
-	IC void					set_base_volume			( float vol );
-	IC void SetBaseVolumeScale(float Scale);
 	IC void					set_priority			( float vol );
 
-	IC CSound_params	get_params				( );
+	IC const CSound_params*	get_params				( );
     IC void					set_params				( CSound_params* p );
 	IC float				get_length_sec			() const						{return _p?_p->get_length_sec():0.0f;};
 };
@@ -151,10 +144,9 @@ public:
 class XRSOUND_API	CSound_source
 {
 public:
-	virtual ~CSound_source() = default;
 	virtual	float			length_sec				( ) const			= 0;
 	virtual u32				game_type				( ) const			= 0;
-	virtual const char*			file_name				( ) const			= 0;
+	virtual LPCSTR			file_name				( ) const			= 0;
 	virtual u16				channels_num			( ) const			= 0;
 	virtual u32				bytes_total				( ) const			= 0;
 };
@@ -182,9 +174,7 @@ public:
 class XRSOUND_API			CSound_emitter
 {
 public:
-	virtual ~CSound_emitter() = default;
-
-	virtual bool					is_2D					()															= 0;
+	virtual BOOL					is_2D					()															= 0;
 	virtual void					switch_to_2D			()															= 0;
 	virtual void					switch_to_Intro			()															= 0;
 	virtual void					switch_to_3D			()															= 0;
@@ -192,12 +182,10 @@ public:
 	virtual void					set_frequency			(float freq)												= 0;
 	virtual void					set_range				(float min, float max)										= 0;
 	virtual void					set_volume				(float vol)													= 0;
-	virtual void					set_base_volume			(float vol)													= 0;
 	virtual void					set_priority			(float vol)													= 0;
-	virtual void					stop					(bool bDeffered)											= 0;
-	virtual	CSound_params			get_params				( )															= 0;
+	virtual void					stop					(BOOL bDeffered)											= 0;
+	virtual	const CSound_params*	get_params				( )															= 0;
 	virtual u32						play_time				( )															= 0;
-	virtual void SetBaseVolumeScale(float Scale) = 0;
 };
 
 /// definition (Sound Stream Interface)
@@ -247,15 +235,6 @@ typedef void sound_event (ref_sound_data_ptr S, float range);
 
 /// definition (Sound Manager Interface)
 class SoundEnvironment_LIB;
-
-struct SoundEnvironmentInfo
-{
-	shared_str Name;
-	float DecayTime;
-	float Reverb;
-};
-
-XRSOUND_API bool GetSoundEnvironmentInfo(SoundEnvironment_LIB& Library, u16 Id, SoundEnvironmentInfo& Info);
 class XRSOUND_API	CSound_manager_interface
 {
 	virtual void	  				_initialize				(int stage)																			= 0;
@@ -263,7 +242,7 @@ class XRSOUND_API	CSound_manager_interface
 
 protected:
 	friend class 					ref_sound_data;
-	virtual void					_create_data			( ref_sound_data& S, const char* fName, esound_type sound_type, int	game_type)				= 0;
+	virtual void					_create_data			( ref_sound_data& S, LPCSTR fName, esound_type sound_type, int	game_type)				= 0;
 	virtual void					_destroy_data			( ref_sound_data& S)																	= 0;
 public:
 	virtual							~CSound_manager_interface(){}
@@ -272,10 +251,10 @@ public:
 	static void						_destroy				( );
 
 	virtual void					_restart				( )																						= 0;
-    virtual bool					i_locked 				( )																						= 0;
+    virtual BOOL					i_locked 				( )																						= 0;
 
-	virtual void					create					( ref_sound& S, const char* fName,				esound_type sound_type, int		game_type)	= 0;
-	virtual void					attach_tail				( ref_sound& S, const char* fName)															= 0;
+	virtual void					create					( ref_sound& S, LPCSTR fName,				esound_type sound_type, int		game_type)	= 0;
+	virtual void					attach_tail				( ref_sound& S, LPCSTR fName)															= 0;
 	virtual void					clone					( ref_sound& S, const ref_sound& from,		esound_type sound_type, int		game_type)	= 0;
 	virtual void					destroy					( ref_sound& S)																			= 0;
 	virtual void					stop_emitters			( )																						= 0;	
@@ -283,19 +262,13 @@ public:
 
 	virtual void					play					( ref_sound& S, CObject* O,						u32 flags=0, float delay=0.f)			= 0;
 	virtual void					play_at_pos				( ref_sound& S, CObject* O,	const Fvector &pos,	u32 flags=0, float delay=0.f)			= 0;
-	virtual void					play_no_feedback		( ref_sound& S, CObject* O,						u32 flags=0, float delay=0.f, Fvector* pos=0, float* vol=0, float* freq=0, Fvector2* range=0, float* base_vol_scale=0)= 0;
+	virtual void					play_no_feedback		( ref_sound& S, CObject* O,						u32 flags=0, float delay=0.f, Fvector* pos=0, float* vol=0, float* freq=0, Fvector2* range=0)= 0;
 
 	virtual void					set_master_volume		( float f=1.f )																			= 0;
 	virtual void					set_geometry_env		( IReader* I )																			= 0;
 	virtual void					set_geometry_som		( IReader* I )																			= 0;
 	virtual void					set_geometry_occ		( CDB::MODEL* M )																		= 0;
 	virtual void					set_handler				( sound_event* E )																		= 0;
-
-	virtual CDB::COLLIDER* get_geometry_db() = 0;
-	virtual CDB::MODEL* get_geometry_env() = 0;
-	virtual CDB::MODEL* get_geometry_som() = 0;
-	virtual CDB::MODEL* get_geometry_occ() = 0;
-
 
 	virtual void					update					( const Fvector& P, const Fvector& D, const Fvector& N)									= 0;
 	virtual void					statistic				( CSound_stats*  s0, CSound_stats_ext* s1 )												= 0;
@@ -304,7 +277,6 @@ public:
 
 	virtual void					object_relcase			( CObject* obj )																		= 0;
 	virtual const Fvector&			listener_position		()																						= 0;
-	virtual bool object_in_audiozone(const Fvector& P) = 0;
 	virtual ISoundVoiceChat*		GetSoundVoiceChat		()																						= 0;
 //#ifdef __BORLANDC__
 	virtual SoundEnvironment_LIB*	get_env_library			()																						= 0;
@@ -313,50 +285,31 @@ public:
 	virtual void					refresh_sources			()																						= 0;
     virtual void					set_environment			(u32 id, CSound_environment** dst_env)													= 0;
     virtual void					set_environment_size	(CSound_environment* src_env, CSound_environment** dst_env)								= 0;
-	virtual void SyncEffectsSetting() = 0;
 };
 
 extern XRSOUND_API CSound_manager_interface*		Sound;
 
 /// ********* Sound ********* (utils, accessors, helpers)
 IC ref_sound_data::ref_sound_data				()																{	handle=0;feedback=0;g_type=0;g_object=0;s_type=st_Effect;			}
-IC ref_sound_data::ref_sound_data				( const char* fName, esound_type sound_type, int	game_type )	{	::Sound->_create_data			(*this,fName, sound_type, game_type);							}
+IC ref_sound_data::ref_sound_data				( LPCSTR fName, esound_type sound_type, int	game_type )	{	::Sound->_create_data			(*this,fName, sound_type, game_type);							}
 IC ref_sound_data::~ref_sound_data				()																{	::Sound->_destroy_data			(*this);																}
 
-IC void	ref_sound::create						( const char* name, esound_type sound_type, int	game_type)	{	VERIFY(!::Sound->i_locked()); 	::Sound->create		(*this,name,sound_type,game_type);							}
-IC void	ref_sound::attach_tail					( const char* name)											{	VERIFY(!::Sound->i_locked()); 	::Sound->attach_tail(*this,name);							}
+IC void	ref_sound::create						( LPCSTR name, esound_type sound_type, int	game_type)	{	VERIFY(!::Sound->i_locked()); 	::Sound->create		(*this,name,sound_type,game_type);							}
+IC void	ref_sound::attach_tail					( LPCSTR name)											{	VERIFY(!::Sound->i_locked()); 	::Sound->attach_tail(*this,name);							}
 
 IC void	ref_sound::clone						( const ref_sound& from,esound_type sound_type, int	game_type)	{	VERIFY(!::Sound->i_locked()); 	::Sound->clone		(*this,from,sound_type,game_type);					}
 IC void	ref_sound::destroy						( )														{	VERIFY(!::Sound->i_locked()); 	::Sound->destroy	(*this);													}
 IC void	ref_sound::play							( CObject* O,						u32 flags, float d)	{	VERIFY(!::Sound->i_locked()); 	::Sound->play		(*this,O,flags,d);											}
 IC void	ref_sound::play_at_pos					( CObject* O, const Fvector &pos,	u32 flags, float d)	{	VERIFY(!::Sound->i_locked()); 	::Sound->play_at_pos(*this,O,pos,flags,d);										}
-IC void	ref_sound::play_no_feedback				( CObject* O, u32 flags, float d, Fvector* pos, float* vol, float* freq, Fvector2* range, float* base_vol_scale){	VERIFY(!::Sound->i_locked()); ::Sound->play_no_feedback(*this,O,flags,d,pos,vol,freq,range,base_vol_scale);	}
+IC void	ref_sound::play_no_feedback				( CObject* O, u32 flags, float d, Fvector* pos, float* vol, float* freq, Fvector2* range){	VERIFY(!::Sound->i_locked()); ::Sound->play_no_feedback(*this,O,flags,d,pos,vol,freq,range);	}
 IC void	ref_sound::set_position					( const Fvector &pos)									{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->set_position(pos);								}
 IC void	ref_sound::set_frequency				( float freq)											{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->set_frequency(freq);							}
 IC void	ref_sound::set_range					( float min, float max )								{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->set_range(min,max);							}
 IC void	ref_sound::set_volume					( float vol )											{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->set_volume(vol);								}
-IC void	ref_sound::set_base_volume				( float vol )											{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->set_base_volume(vol);							}
-IC void ref_sound::SetBaseVolumeScale(float Scale)
-{
-	VERIFY(!::Sound->i_locked());
-	if (_feedback())
-	{
-		_feedback()->SetBaseVolumeScale(Scale);
-	}
-}
 IC void	ref_sound::set_priority					( float p )												{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->set_priority(p);								}
-IC void	ref_sound::stop							( )														{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->stop(false);									}
-IC void	ref_sound::stop_deffered				( )														{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->stop(true);									}
-IC CSound_params ref_sound::get_params()
-{
-	VERIFY(!::Sound->i_locked());
-	if (_feedback())
-	{
-		auto params = _feedback()->get_params();
-		return params;
-	}
-	else return {};
-}
+IC void	ref_sound::stop							( )														{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->stop(FALSE);									}
+IC void	ref_sound::stop_deffered				( )														{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	_feedback()->stop(TRUE);									}
+IC const CSound_params*	ref_sound::get_params	( )														{	VERIFY(!::Sound->i_locked()); 	if (_feedback())	return _feedback()->get_params(); else return NULL;			}
 IC void	ref_sound::set_params					( CSound_params* p )									
 {	
 	VERIFY(!::Sound->i_locked()); 	

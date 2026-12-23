@@ -32,7 +32,7 @@ bool GameTypeChooser::LoadStream(IReader& F)
     return true;
 }
 
-bool GameTypeChooser::LoadLTX(CInifile& ini, const char* sect_name, bool bOldFormat)
+bool GameTypeChooser::LoadLTX(CInifile& ini, LPCSTR sect_name, bool bOldFormat)
 {
     if(bOldFormat/*version==0x0014*/)
     {
@@ -44,19 +44,19 @@ bool GameTypeChooser::LoadLTX(CInifile& ini, const char* sect_name, bool bOldFor
                 m_GameType.one();
                 break;
             case rpgtGameDeathmatch:
-                m_GameType.set(eGameIDDeathmatch,true);
+                m_GameType.set(eGameIDDeathmatch,TRUE);
                 break;
             case rpgtGameTeamDeathmatch:
-                m_GameType.set(eGameIDTeamDeathmatch,true);
+                m_GameType.set(eGameIDTeamDeathmatch,TRUE);
                 break;
             case rpgtGameArtefactHunt:
-                m_GameType.set(eGameIDArtefactHunt,true);
+                m_GameType.set(eGameIDArtefactHunt,TRUE);
                 break;
             case rpgtGameCaptureTheArtefact:
-                m_GameType.set(eGameIDCaptureTheArtefact,true);
+                m_GameType.set(eGameIDCaptureTheArtefact,TRUE);
                 break;
             case rpgtFreeMp:
-                m_GameType.set(eGameIDFreeMP, true);
+                m_GameType.set(eGameIDFreeMP, TRUE);
                 break;
         }
     }else
@@ -69,11 +69,11 @@ void GameTypeChooser::SaveStream(IWriter& F)
    F.w_u16 	(m_GameType.get());
 }
 
-void GameTypeChooser::SaveLTX(CInifile& ini, const char* sect_name)
+void GameTypeChooser::SaveLTX(CInifile& ini, LPCSTR sect_name)
 {
   ini.w_u16(sect_name, "game_type", m_GameType.get());
 }
-void  GameTypeChooser::FillProp(const char* pref, PropItemVec& items)
+void  GameTypeChooser::FillProp(LPCSTR pref, PropItemVec& items)
 {
 	PHelper().CreateGameType(items, PrepareKey(pref, "Game Type"), this);
 
@@ -83,6 +83,6 @@ void  GameTypeChooser::FillProp(const char* pref, PropItemVec& items)
     PHelper().CreateFlag16  (items, PrepareKey(pref, "Game Type\\artefact hunt"),       	&m_GameType, eGameIDArtefactHunt);
     PHelper().CreateFlag16  (items, PrepareKey(pref, "Game Type\\capture the artefact"),	&m_GameType, eGameIDCaptureTheArtefact);
     PHelper().CreateFlag16  (items, PrepareKey(pref, "Game Type\\domination zone"),     	&m_GameType, eGameIDDominationZone);
-    PHelper().CreateFlag16  (items, PrepareKey(pref, "Game Type\\capture points"),	&m_GameType, eGameIDCapturePoints);
+    PHelper().CreateFlag16  (items, PrepareKey(pref, "Game Type\\team domination zone"),	&m_GameType, eGameIDTeamDominationZone);
     PHelper().CreateFlag16  (items, PrepareKey(pref, "Game Type\\Free MP"),	                &m_GameType, eGameIDFreeMP);
  }

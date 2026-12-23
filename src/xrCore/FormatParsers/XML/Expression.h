@@ -49,50 +49,61 @@ struct ExpressionVarVariadic
         float       Flt;
         int         Int;
         u32         UInt;
-        u64         LongInt = 0;
+        u64         LongInt;
+        shared_str  Str;
         bool        Boolean;
+        void*       Ptr;
     };
 
-    shared_str Str;
-    EVariadicType VarType = EVariadicType::eInt;
+    EVariadicType VarType;
 
-    ExpressionVarVariadic() = default;
-    ~ExpressionVarVariadic() = default;
+    ExpressionVarVariadic() {};
+    ~ExpressionVarVariadic() {};
 
-    ExpressionVarVariadic(float Value) : ExpressionVarVariadic()
+    ExpressionVarVariadic(float InFlt)
+        : Flt(InFlt)
     {
-        Flt = Value;
         VarType = EVariadicType::eFloat;
     }
 
-    ExpressionVarVariadic(int Value) : ExpressionVarVariadic()
+    ExpressionVarVariadic(int InInt)
+        : Int(InInt)
     {
-        Int = Value;
+        VarType = EVariadicType::eInt;
     }
 
-    ExpressionVarVariadic(u32 Value) : ExpressionVarVariadic()
+    ExpressionVarVariadic(bool InBoolean)
+        : Boolean(InBoolean)
     {
-        UInt = Value;
-        VarType = EVariadicType::eUint;
-    }
-
-    ExpressionVarVariadic(bool Value) : ExpressionVarVariadic()
-    {
-        Boolean = Value;
         VarType = EVariadicType::eBool;
     }
 
-    ExpressionVarVariadic(const char* Value) : Str(Value), VarType(EVariadicType::eStr)
+    ExpressionVarVariadic(const char* InStr)
+        : Str(InStr)
     {
+        VarType = EVariadicType::eStr;
+    }
+
+    ExpressionVarVariadic& operator=(const ExpressionVarVariadic& Other)
+    {
+        Ptr = Other.Ptr;
+        VarType = Other.VarType;
+        return *this;
+    }
+
+    ExpressionVarVariadic(const ExpressionVarVariadic& Other)
+    {
+        Ptr = Other.Ptr;
+        VarType = Other.VarType;
     }
 
     u64 GetData() const
     {
-        u64 Data = 0;
-        memcpy(&Data, &LongInt, sizeof(Data));
-        return Data;
+        return LongInt;
     }
 };
+
+//static_assert(sizeof(ExpressionVarVariadic) == 16); //ExpressionVarVariadic must be placed in 8-aligned expression stack
 
 class XRCORE_API CExpressionManager
 {
@@ -175,7 +186,6 @@ private:
     void FlushCompileError();
     
     xr_string m_originalExpression;
-    xr_vector<shared_str> m_expressionStrings;
     ExpressionData* m_expression;
     size_t m_expressionDataSize = 0;
     mutable char* m_dbgCompileError = nullptr;

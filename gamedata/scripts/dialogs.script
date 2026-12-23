@@ -13,16 +13,7 @@ end
 
 function update_npc_dialog(first_speaker, second_speaker)
 	local npc = who_is_npc(first_speaker, second_speaker)
-	local st = db.storage[npc:id()]
-	if not st then
-		return
-	end
-
-	local meet = st.meet
-	if meet and meet.meet_manager then
-		meet.meet_manager:update()
-	end
-
+	db.storage[npc:id()].meet.meet_manager:update()
 	xr_meet.process_npc_usability(npc)
 	xr_motivator.update_logic(npc)
 end
@@ -78,29 +69,6 @@ end
 function actor_have_bandage(first_speaker, second_speaker)
 	return first_speaker:object("bandage") ~= nil
 end
-function use_quest_medkit(first_speaker, second_speaker)
-	local section
-	if db.actor:object("medkit") ~= nil then
-		section = "medkit"
-	elseif db.actor:object("medkit_army") ~= nil then
-		section = "medkit_army"
-	elseif db.actor:object("medkit_scientic") ~= nil then
-		section = "medkit_scientic"
-	end
-
-	if not section then
-		return false
-	end
-
-	-- These quests leave the wounded scheme as soon as the dialog ends.
-	local npc = who_is_npc(first_speaker, second_speaker)
-	alife():release(alife():object(db.actor:object(section):id()), true)
-	npc.health = system_ini():r_float("medkit_script", "eat_health")
-	xr_logic.pstor_store(npc, "begin_wounded", nil)
-	news_manager.relocate_item(db.actor, "out", section, 1)
-	return true
-end
-
 function transfer_medkit(first_speaker, second_speaker)
 	if first_speaker:object("medkit") ~= nil then
 
@@ -121,7 +89,7 @@ function transfer_medkit(first_speaker, second_speaker)
 
 	alife():create("medkit_script", second_speaker:position(), second_speaker:level_vertex_id(), second_speaker:game_vertex_id(), second_speaker:id())
 
-	--' Тут надо анлочить аптечку для использования.
+	--' ��� ���� �������� ������� ��� �������������.
 	xr_wounded.unlock_medkit(second_speaker)
 
 	if second_speaker:relation(first_speaker) ~= game_object.enemy then
@@ -145,7 +113,7 @@ function relocate_item_section(victim, section, type, amount)
 		end
 		for i = 1, amount do
 			if type == "in" then
-			--' Трансферить нужно только квестовые предметы.
+			--' ����������� ����� ������ ��������� ��������.
 				if quest_section[section] == true and victim ~= nil and victim:object(section) ~= nil then
 					victim:transfer_item(victim:object(section), db.actor)
 				else
@@ -439,7 +407,7 @@ end
 -----------------------------------------------------------------------------------
 -- TRADE
 -----------------------------------------------------------------------------------
---' Инициализация торговли
+--' ������������� ��������
 function trade_init(seller, buyer)
 	db.storage[seller:id()].meet.begin_wait_to_see.begin = time_global()/1000
 	xr_position.setPosition(db.storage[seller:id()].meet.Seller,
@@ -462,14 +430,14 @@ function dont_want_trade(seller, buyer)
 end
 
 ----------------------------------------------------------------------------------
--- Новые функции трансфера предметов в диалогах!!!
+-- ����� ������� ��������� ��������� � ��������!!!
 ----------------------------------------------------------------------------------
 
 function relocate_item_section_to_actor(first_speaker, second_speaker, section, amount)
-	-- Сначала выясним кто из них актер
+	-- ������� ������� ��� �� ��� �����
 	local npc = who_is_npc(first_speaker, second_speaker)
 	local v = 0
-	--' Трансферить нужно только квестовые предметы.
+	--' ����������� ����� ������ ��������� ��������.
 	if not amount then
 		amount = 1
 	end
@@ -546,7 +514,7 @@ function who_is_actor(first_speaker, second_speaker)
 	return npc
 end
 
---section - Имя секции для передачи; amount - количество, также принимает стринг "all"
+--section - ��� ������ ��� ��������; amount - ����������, ����� ��������� ������ "all"
 function relocate_item_section_from_actor(first_speaker, second_speaker, section, amount)
 	local npc = who_is_npc(first_speaker, second_speaker)
 	local actor = who_is_actor(first_speaker, second_speaker)

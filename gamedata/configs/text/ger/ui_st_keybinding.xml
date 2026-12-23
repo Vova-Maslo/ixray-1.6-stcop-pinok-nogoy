@@ -178,25 +178,22 @@
 		<text>Mit "Ja" abstimmen</text>
 	</string>
 	<string id="kb_weapon1">
-		<text>Nahkampfwaffe</text>
+		<text>Waffe 1</text>
 	</string>
 	<string id="kb_weapon2">
-		<text>Sekundärwaffe</text>
+		<text>Waffe 2</text>
 	</string>
 	<string id="kb_weapon3">
-		<text>Primärwaffe</text>
+		<text>Waffe 3</text>
 	</string>
 	<string id="kb_weapon4">
-		<text>Granaten</text>
+		<text>Waffe 4</text>
 	</string>
 	<string id="kb_weapon5">
-		<text>Fernglas</text>
+		<text>Waffe 5</text>
 	</string>
 	<string id="kb_weapon6">
-		<text>Schrauben</text>
-	</string>
-	<string id="kb_weapon7">
-		<text>Pistole</text>
+		<text>Waffe 6</text>
 	</string>
 	<string id="kb_wpn_next">
 		<text>Munitionsart wechseln</text>
@@ -224,20 +221,5 @@
 	</string>
 	<string id="kb_quick_use_4">
 		<text>Schnellzugriffsfeld 4</text>
-	</string>
-	<string id="kb_mouse_left">
-		<text>Linke MT</text>
-	</string>
-	<string id="kb_mouse_right">
-		<text>Rechte MT</text>
-	</string>
-	<string id="kb_mouse_middle">
-		<text>Mittlere MT</text>
-	</string>
-	<string id="kb_mouse_4">
-		<text>Maus 4</text>
-	</string>
-	<string id="kb_mouse_5">
-		<text>Maus 5</text>
 	</string>
 </string_table>

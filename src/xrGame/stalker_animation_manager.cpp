@@ -13,9 +13,6 @@
 #include "stalker_animation_data.h"
 #include "stalker_movement_manager_smart_cover.h"
 #include "CharacterPhysicsSupport.h"
-#include "level_path_builder.h"
-#include "PHMovementControl.h"
-#include "../xrPhysics/PHCharacterAvoidance.h"
 
 // TODO:
 // stalker animation manager consists of 5 independent managers,
@@ -42,7 +39,6 @@ void CStalkerAnimationManager::reinit				()
 	m_direction_start			= 0;
 	m_current_direction			= eMovementDirectionForward;
 	m_target_direction			= eMovementDirectionForward;
-	m_previous_speed_direction = eMovementDirectionForward;
 
 	m_change_direction_time		= 0;
 	m_looking_back				= 0;
@@ -65,10 +61,7 @@ void CStalkerAnimationManager::reinit				()
 	m_script.global_animation	(true);
 	
 	m_call_script_callback		= false;
-	m_call_global_callback = false;
 
-	LastMovingTime = 0;
-	Standing = true;
 	m_previous_speed			= 0.f;
 	m_target_speed				= 0.f;
 	m_last_non_zero_speed		= m_target_speed;
@@ -96,10 +89,12 @@ void CStalkerAnimationManager::reload				()
 	if (!object().g_Alive())
 		return;
 
+#ifdef USE_HEAD_BONE_PART_FAKE
 	VERIFY						(!m_data_storage->m_head_animations.A.empty());
 	u16							bone_part = m_skeleton_animated->LL_GetMotionDef(m_data_storage->m_head_animations.A.front())->bone_or_part;
 	VERIFY						(bone_part != BI_NONE);
 	m_script_bone_part_mask		= CStalkerAnimationPair::all_bone_parts ^ (1 << bone_part);
+#endif
 
 	assign_bone_callbacks		();
 
@@ -118,52 +113,22 @@ void CStalkerAnimationManager::play_fx(float power_factor, int fx_index)
 	VERIFY						(fx_index < (int)m_data_storage->m_part_animations.A[object().movement().body_state()].m_global.A[0].A.size());
 #ifdef DEBUG
 	if (psAI_Flags.is(aiAnimation)) {
-		const char*					name = m_skeleton_animated->LL_MotionDefName_dbg(m_data_storage->m_part_animations.A[object().movement().body_state()].m_global.A[0].A[fx_index]).first;
+		LPCSTR					name = m_skeleton_animated->LL_MotionDefName_dbg(m_data_storage->m_part_animations.A[object().movement().body_state()].m_global.A[0].A[fx_index]).first;
 		Msg						("%6d [%s][%s][%s][%f]",Device.dwTimeGlobal,*object().cName(),"FX",name,power_factor);
 	}
 #endif
 	m_skeleton_animated->PlayFX	(m_data_storage->m_part_animations.A[object().movement().body_state()].m_global.A[0].A[fx_index],power_factor);
 }
 
-void CStalkerAnimationManager::UpdateStanding()
-{
-	const auto& Movement = object().movement();
-	if (Movement.movement_type() == eMovementTypeStand)
-	{
-		Standing = true;
-		return;
-	}
+bool CStalkerAnimationManager::standing() const {
+	CAI_Stalker& obj = object();
+	stalker_movement_manager_smart_cover& movement = obj.movement();
 
-	auto* Physics = object().character_physics_support()->movement();
-	if (!Physics)
-	{
-		Standing = true;
-		return;
-	}
+	if (movement.speed(obj.character_physics_support()->movement()) < EPS_L)
+		return				(true);
 
-	if (Movement.speed(Physics) >= EPS_L)
-	{
-		LastMovingTime = Device.dwTimeGlobal;
-		Standing = false;
-		return;
-	}
+	if (eMovementTypeStand == movement.movement_type())
+		return				(true);
 
-	// A single stalled frame would restart both the step cycle and the speed blend.
-	// Keep the current stride briefly without advancing an invalidated path.
-	constexpr u32 StrideGraceMs = 80;
-	const bool Searching = Movement.level_path_builder().HasAsyncSearch();
-	const bool KeepStride = (Searching || Movement.speed() >= EPS_L) && Movement.enabled() && !Movement.path_completed() &&
-		Movement.old_desirable_speed() >= EPS_L && Device.dwTimeGlobal - LastMovingTime <= StrideGraceMs;
-	if (Standing || KeepStride)
-	{
-		return;
-	}
-
-	Standing = true;
-	if (g_LogStalkerBehavior.load(std::memory_order_relaxed))
-	{
-		Msg("[ai_path] stride_stop npc=%s frame=%u requested=%.2f speed=%.2f async=%d detail_actual=%d completed=%d contact=%u",
-			*object().cName(), Device.dwFrame, Movement.old_desirable_speed(), Movement.speed(), Searching,
-			Movement.detail().actual(), Movement.path_completed(), static_cast<u32>(RecentAICharacterContact(Physics->character())));
-	}
+	return					(false);
 }

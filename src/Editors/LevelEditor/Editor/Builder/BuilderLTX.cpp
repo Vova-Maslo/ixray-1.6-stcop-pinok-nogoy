@@ -1,13 +1,13 @@
 #include "stdafx.h"
 
 
-bool SceneBuilder::ParseLTX(CInifile* pIni, ObjectList& lst, const char* prefix)
+BOOL SceneBuilder::ParseLTX(CInifile* pIni, ObjectList& lst, LPCSTR prefix)
 {
-    return true;
+    return TRUE;
 }
 
 
-bool SceneBuilder::BuildLTX()
+BOOL SceneBuilder::BuildLTX()
 {
 	bool bResult	= true;
 	int objcount 	= Scene->ObjCount();
@@ -37,47 +37,42 @@ bool SceneBuilder::BuildLTX()
         	F->w_string("capturetheartefact");
         if(Scene->m_LevelOp.m_mapUsage.MatchType(eGameIDDominationZone))
         	F->w_string("dominationzone");
-        if(Scene->m_LevelOp.m_mapUsage.MatchType(eGameIDCapturePoints))
-        	F->w_string("capturepoints");
+        if(Scene->m_LevelOp.m_mapUsage.MatchType(eGameIDTeamDominationZone))
+        	F->w_string("teamdominationzone");
         if(Scene->m_LevelOp.m_mapUsage.MatchType(eGameIDFreeMP))
         	F->w_string("freemp");
 
 //----
         F->w_string( ";");
 
-		if (Scene->m_LevelOp.GenerateLevelMap)
-		{
-			Fbox Bounds;
-			Fbox GroupBounds;
-			Scene->GetBox(Bounds, OBJCLASS_SCENEOBJECT);
-			if (Scene->GetBox(GroupBounds, OBJCLASS_GROUP))
-			{
-				Bounds.merge(GroupBounds);
-			}
+        Fbox 	bb;
+        Fbox 	bg;
+        Scene->GetBox(bb,OBJCLASS_SCENEOBJECT);
+        bool r1 = Scene->GetBox(bg,OBJCLASS_GROUP);
+        if (r1) bb.merge(bg);
+        
+		ObjectList& shapes 			= Scene->ListObj(OBJCLASS_SHAPE);
+        for (ObjectIt sit=shapes.begin(); sit!=shapes.end(); ++sit)
+        {
+            CEditShape* E 		= smart_cast<CEditShape*>(*sit);
+            R_ASSERT			(E);
+            if(E->m_shape_type==eShapeLevelBound)
+            {
+                E->GetBox		(bb);
+                break;
+            }
+        }
 
-			for (CCustomObject* Object : Scene->ListObj(OBJCLASS_SHAPE))
-			{
-				CEditShape* Shape = smart_cast<CEditShape*>(Object);
-				R_ASSERT(Shape);
-				if (Shape->m_shape_type == eShapeLevelBound)
-				{
-					Shape->GetBox(Bounds);
-					break;
-				}
-			}
+        F->w_string		("[level_map]");
+        sprintf			(buff,"bound_rect = %f,%f,%f,%f", bb.min.x, bb.min.z,bb.max.x, bb.max.z);
+        F->w_string		(buff);
+        sprintf			(buff,"texture = map\\map_%s", Scene->m_LevelOp.m_FNLevelPath.c_str());
+        F->w_string		(buff);
 
-			F->w_string("[level_map]");
-			xr_sprintf(buff, "bound_rect = %f,%f,%f,%f", Bounds.min.x, Bounds.min.z, Bounds.max.x, Bounds.max.z);
-			F->w_string(buff);
-			xr_sprintf(buff, "texture = map\\map_%s", Scene->m_LevelOp.m_FNLevelPath.c_str());
-			F->w_string(buff);
-			F->w_string(";");
-		}
-
-		if (Scene->m_LevelOp.m_BOPText.size())
-		{
-			F->w_string(Scene->m_LevelOp.m_BOPText.c_str());
-		}
+        
+        F->w_string( ";");
+        if(Scene->m_LevelOp.m_BOPText.size())
+            F->w_stringZ( Scene->m_LevelOp.m_BOPText );
 
 //---- 
         ObjectIt _F = Scene->FirstObj(OBJCLASS_SECTOR);
@@ -99,3 +94,4 @@ bool SceneBuilder::BuildLTX()
 
 	return bResult;
 }
+

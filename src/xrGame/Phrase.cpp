@@ -19,12 +19,12 @@ CPhrase::~CPhrase()
 {
 }
 
-const char* CPhrase::GetText()	const			
+LPCSTR CPhrase::GetText()	const			
 {
 	return m_text.c_str();
 }
 
-const char* CPhrase::GetScriptText()	const			
+LPCSTR CPhrase::GetScriptText()	const			
 {
 	return m_script_text_val.c_str();
 }

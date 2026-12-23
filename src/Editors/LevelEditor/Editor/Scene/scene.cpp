@@ -1,6 +1,5 @@
 #include "stdafx.h"
 #include "LEPhysics.h"
-#include "../xrCore/EngineExternal.h"
 #include "../xrEngine/xr_input.h"
 #include "../xrEngine/xr_object.h"
 #include "../xrEngine/IGame_Actor.h"
@@ -16,11 +15,6 @@ st_LevelOptions::st_LevelOptions()
 	Reset();
 }
 
-bool st_LevelOptions::DefaultGenerateLevelMap()
-{
-	return !EngineExternal().ShadowOfChernobylMode();
-}
-
 void st_LevelOptions::Reset()
 {
 	m_FNLevelPath		= "level";
@@ -32,7 +26,6 @@ void st_LevelOptions::Reset()
 	m_BuildParams.Init	();
 	m_BuildParams.setHighQuality();
 	m_mapUsage.SetDefaults	();
-	GenerateLevelMap = DefaultGenerateLevelMap();
 }
 
 void st_LevelOptions::SetCustomQuality()
@@ -80,20 +73,21 @@ EScene::~EScene()
 
 void EScene::OnCreate()
 {
-	CreateSceneTools();
-
-	m_LastAvailObject = 0;
-	m_LevelOp.Reset();
-	ELog.Msg(mtInformation, "Scene: initialized");
-	m_Valid = true;
-	m_RTFlags.zero();
+	CreateSceneTools		();
+	
+	m_LastAvailObject 		= 0;
+	m_LevelOp.Reset			();
+	ELog.Msg				( mtInformation, "Scene: initialized" );
+	m_Valid 				= true;
+	m_RTFlags.zero			();
+	ExecCommand				(COMMAND_UPDATE_CAPTION);
 }
 
 void EScene::OnDestroy()
 {
 	g_scene_physics.DestroyAll();
 
-	Unload					(false);
+	Unload					(FALSE);
 	UndoClear				();
 	ELog.Msg				( mtInformation, "Scene: cleared" );
 	m_LastAvailObject 		= 0;
@@ -110,7 +104,7 @@ void EScene::AppendObject( CCustomObject* object, bool bUndo )
 	switch (object->FClassID)
 	{
 	case OBJCLASS_SCENEOBJECT:
-		m_RTFlags.set(flIsBuildedCForm, false);
+		m_RTFlags.set(flIsBuildedCForm, FALSE);
 		UI->RedrawScene();
 		break;
 
@@ -118,7 +112,7 @@ void EScene::AppendObject( CCustomObject* object, bool bUndo )
 		CSpawnPoint* Spawn = smart_cast<CSpawnPoint*>(object);
 		if (Spawn && Spawn->IsGraphPoint())
 		{
-			m_RTFlags.set(flIsBuildedGameGraph, false);
+			m_RTFlags.set(flIsBuildedGameGraph, FALSE);
 			UI->RedrawScene();
 			break;
 		}
@@ -145,14 +139,14 @@ bool EScene::RemoveObject(CCustomObject* object, bool bUndo, bool bDeleting)
 	switch (object->FClassID)
 	{
 	case OBJCLASS_SCENEOBJECT:
-		m_RTFlags.set(flIsBuildedCForm, false);
+		m_RTFlags.set(flIsBuildedCForm, FALSE);
 		UI->RedrawScene();
 		break;
 	case OBJCLASS_SPAWNPOINT:
 		CSpawnPoint* Spawn = smart_cast<CSpawnPoint*>(object);
 		if (Spawn && Spawn->IsGraphPoint())
 		{
-			m_RTFlags.set(flIsBuildedGameGraph, false);
+			m_RTFlags.set(flIsBuildedGameGraph, FALSE);
 			UI->RedrawScene();
 			break;
 		}
@@ -251,17 +245,17 @@ void EScene::OnFrame( float dT )
 				pInput->unacquire();
 				pInput->KeyboardButtonUpdate(SDL_SCANCODE_LALT, false);
 				UI->IsEnableInput = true;
-				ShowCursor(true);
+				ShowCursor(TRUE);
 			}
 		}
 	}
 
 	if(m_RTFlags.test(flIsStopPlayInEditor))
 	{
-		m_RTFlags.set(flIsStopPlayInEditor, false);
+		m_RTFlags.set(flIsStopPlayInEditor, FALSE);
 		if(IsPlayInEditor())
 		{
-			ShowCursor(true);
+			ShowCursor(TRUE);
 			pInput->unacquire();
 			SDL_WarpMouseInWindow(g_AppInfo.Window, 
 			Device.TargetWidth / 2, Device.TargetHeight / 2);
@@ -280,7 +274,7 @@ void EScene::OnFrame( float dT )
 void EScene::Reset()
 {
 	// unload scene
-	Unload(false);
+	Unload(FALSE);
 	full_name.clear();
 
 	// reset tools
@@ -293,17 +287,15 @@ void EScene::Reset()
 	g_scene_physics.UpdateLevelCollision();
 }
 
-void EScene::Unload(bool bEditableOnly)
+void EScene::Unload(BOOL bEditableOnly)
 {
 	m_LastAvailObject = 0;
 	Clear(bEditableOnly);
 }
 
 ECORE_API xrGUID generate_guid();
-void EScene::Clear(bool bEditableToolsOnly)
+void EScene::Clear(BOOL bEditableToolsOnly)
 {
-	Device.details_task.wait();
-
 	// clear snap
 	ClearSnapList(false);
 	// clear scene tools
@@ -322,7 +314,7 @@ void EScene::Clear(bool bEditableToolsOnly)
 
 	Tools->ClearDebugDraw();
 
-	m_RTFlags.set(flRT_Unsaved | flRT_Modified, false);
+	m_RTFlags.set(flRT_Unsaved | flRT_Modified, FALSE);
 
 	m_GUID = generate_guid();
 	string256 Data = {};
@@ -335,11 +327,10 @@ void EScene::Clear(bool bEditableToolsOnly)
 	m_cform_builder.clear();
 	m_level_graph.clear();
 	m_game_graph.clear();
-	m_RTFlags.set(flIsBuildedAIMap | flIsBuildedGameGraph | flIsBuildedCForm, false);
+	m_RTFlags.set(flIsBuildedAIMap | flIsBuildedGameGraph | flIsBuildedCForm, FALSE);
 
 	if (!bEditableToolsOnly)
 	{
-		UI->GeneralTabs[0] = { "Scene View", []()->bool {return Scene->IsUnsaved(); }};
 		SDL_SetWindowTitle(g_AppInfo.Window, "IX-Ray Level Editor");
 	}
 }
@@ -384,7 +375,7 @@ bool EScene::GetBox(Fbox& box, ObjectList& lst)
 
 void EScene::Modified()
 {
-	switch ((ESceneItemsGuids)LTools->CurrentClassID())
+	switch (LTools->CurrentClassID())
 	{
 	case OBJCLASS_SPAWNPOINT:
 	{
@@ -396,7 +387,7 @@ void EScene::Modified()
 				CSpawnPoint* Spawn = smart_cast<CSpawnPoint*>(Obj);
 				if (Spawn&&Spawn->IsGraphPoint())
 				{
-					m_RTFlags.set(flIsBuildedGameGraph, false);
+					m_RTFlags.set(flIsBuildedGameGraph, FALSE);
 					break;
 				}
 			}
@@ -404,19 +395,20 @@ void EScene::Modified()
 	}
 		break;
 	case OBJCLASS_AIMAP:
-		m_RTFlags.set(flIsBuildedAIMap, false);
+		m_RTFlags.set(flIsBuildedAIMap, FALSE);
 		break;
 	case OBJCLASS_SCENEOBJECT:
-		m_RTFlags.set(flIsBuildedCForm, false);
+		m_RTFlags.set(flIsBuildedCForm, FALSE);
 		break;
 	case OBJCLASS_DUMMY:
-		m_RTFlags.set(flIsBuildedCForm, false);
-		m_RTFlags.set(flIsBuildedAIMap, false);
-		m_RTFlags.set(flIsBuildedGameGraph, false);
+		m_RTFlags.set(flIsBuildedCForm, FALSE);
+		m_RTFlags.set(flIsBuildedAIMap, FALSE);
+		m_RTFlags.set(flIsBuildedGameGraph, FALSE);
 		break;
 	}
-	m_RTFlags.set(flRT_Modified|flRT_Unsaved,true);
+	m_RTFlags.set(flRT_Modified|flRT_Unsaved,TRUE);
 	g_scene_physics.OnSceneModified();
+	ExecCommand(COMMAND_UPDATE_CAPTION);
 	UIObjectList::Refresh();
 }
 
@@ -435,14 +427,13 @@ bool EScene::IfModified()
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
 		return false;
 	}
-	// Batch exports discard in-memory changes when switching or closing scenes.
-	if (!ELog.BatchMode && IsUnsaved())
-	{
+	if (m_RTFlags.is(flRT_Unsaved) && (ObjCount()||!Tools->GetEditFileName().empty())){
 		int mr = ELog.DlgMsg(mtInformation, mbYes|mbNo|mbCancel, "The scene has been modified. Do you want to save your changes?");
 		switch(mr){
 		case mrYes: if (!ExecCommand(COMMAND_SAVE)) return false; break;
 		case mrNo:{ 
-			m_RTFlags.set(flRT_Unsaved,false); 
+			m_RTFlags.set(flRT_Unsaved,FALSE); 
+			ExecCommand	(COMMAND_UPDATE_CAPTION);
 		}break;
 		case mrCancel: return false;
 		}
@@ -637,7 +628,7 @@ void EScene::SelectLightsForObject(CCustomObject* obj)
 	lt->SelectLightsForObject	(obj);
 }
 
-void EScene::HighlightTexture(const char* t_name, bool allow_ratio, u32 t_width, u32 t_height, bool leave_previous)
+void EScene::HighlightTexture(LPCSTR t_name, bool allow_ratio, u32 t_width, u32 t_height, bool leave_previous)
 {
 	if (!leave_previous)
 		Tools->ClearDebugDraw();
@@ -660,8 +651,7 @@ xr_token		js_token	[ ]={
 
 void EScene::OnBuildControlClick	(ButtonValue* V, bool& bModif, bool& bSafe)
 {
-	switch (V->btn_num)
-	{
+	switch (V->btn_num){
 	case 0: m_LevelOp.SetDraftQuality();	break;
 	case 1: m_LevelOp.SetHighQuality();		break;
 	case 2: m_LevelOp.SetCustomQuality();	break;
@@ -681,7 +671,7 @@ void EScene::OnNameChange(PropValue* sender)
 }
 
 // TODO: Fix this shit (it doesn't show up in LE props)
-void EScene::FillProp(const char* pref, PropItemVec& items, ObjClassID cls_id)
+void EScene::FillProp(LPCSTR pref, PropItemVec& items, ObjClassID cls_id)
 {
 	PHelper().CreateCaption		(items,PrepareKey(pref,"Scene\\Name"),			LTools->m_LastFileName.c_str());
 
@@ -691,7 +681,6 @@ void EScene::FillProp(const char* pref, PropItemVec& items, ObjClassID cls_id)
 	auto NaneProp = PHelper().CreateRText		(items,PrepareKey(pref,"Scene\\Build options\\Level path"),		&m_LevelOp.m_FNLevelPath);
 	NaneProp->OnChangeEvent.bind(this, &EScene::OnNameChange);
 	PHelper().CreateRText		(items,PrepareKey(pref,"Scene\\Build options\\Custom data"),	&m_LevelOp.m_BOPText);
-	PHelper().CreateBool(items, PrepareKey(pref, "Scene\\Build options\\Generate level map"), &m_LevelOp.GenerateLevelMap);
 	PHelper().CreateRText		(items,PrepareKey(pref,"Scene\\Map version"),					&m_LevelOp.m_map_version);
 
 	m_LevelOp.m_mapUsage.FillProp("Scene", items);
@@ -701,7 +690,7 @@ void EScene::FillProp(const char* pref, PropItemVec& items, ObjClassID cls_id)
 	B=PHelper().CreateButton	(items,PrepareKey(pref,"Scene\\Build options\\Quality"), "Draft,High,Custom",0);
 	B->OnBtnClickEvent.bind		(this,&EScene::OnBuildControlClick);
 
-	bool enabled				= (m_LevelOp.m_BuildParams.m_quality==ebqCustom);
+	BOOL enabled				= (m_LevelOp.m_BuildParams.m_quality==ebqCustom);
 	V=PHelper().CreateU8		(items,PrepareKey(pref,"Scene\\Build options\\Lighting\\Hemisphere quality [0-3]"),	&m_LevelOp.m_LightHemiQuality,	0,3);		V->Owner()->Enable(enabled);
 	V=PHelper().CreateU8		(items,PrepareKey(pref,"Scene\\Build options\\Lighting\\Sun shadow quality [0-3]"),	&m_LevelOp.m_LightSunQuality,	0,3);       V->Owner()->Enable(enabled);
 
@@ -731,7 +720,7 @@ void EScene::FillProp(const char* pref, PropItemVec& items, ObjClassID cls_id)
 	}
 }
 
-void EScene::FillPropObjects(const char* pref, PropItemVec& items, ObjClassID cls_id)
+void EScene::FillPropObjects(LPCSTR pref, PropItemVec& items, ObjClassID cls_id)
 {
 	if (OBJCLASS_DUMMY == cls_id)
 	{
@@ -793,7 +782,7 @@ void EScene::Play()
 
 	Device.seqFrameMT.Add(this);
 
-	ShowCursor(false);
+	ShowCursor(FALSE);
 }
 
 bool EScene::IsPlayInEditor()
@@ -813,7 +802,7 @@ void EScene::Stop()
 	::Sound->set_geometry_som(nullptr);
 
 	Console->Hide();
-	m_RTFlags.set(flIsStopPlayInEditor, true);
+	m_RTFlags.set(flIsStopPlayInEditor, TRUE);
 
 	g_pGamePersistent->Environment().Invalidate();
 	Device.seqFrameMT.Remove(this);
@@ -852,8 +841,8 @@ bool EScene::BuildAIMap()
 			return false;;
 		}
 		m_game_graph.clear();
-		m_RTFlags.set(flIsBuildedAIMap, true);
-		m_RTFlags.set(flIsBuildedGameGraph, false);
+		m_RTFlags.set(flIsBuildedAIMap, TRUE);
+		m_RTFlags.set(flIsBuildedGameGraph, FALSE);
 		UI->RedrawScene();
 	}
 	return true;
@@ -874,7 +863,7 @@ bool EScene::BuildGameGraph()
 			return false;
 		}
 
-		m_RTFlags.set(flIsBuildedGameGraph, true);
+		m_RTFlags.set(flIsBuildedGameGraph, TRUE);
 		UI->RedrawScene();
 	}
 	return true;
@@ -889,7 +878,7 @@ bool EScene::BuildCForm()
 			Msg("! CForm is empty!");
 			return false;
 		}
-		m_RTFlags.set(flIsBuildedCForm, true);
+		m_RTFlags.set(flIsBuildedCForm, TRUE);
 		UI->RedrawScene();
 	}
 
@@ -903,7 +892,7 @@ bool EScene::BuildCForm()
 		if (LSndLib->MakeEnvGeometry(stream, false))
 			stream.save_to(lev_sound_env.c_str());
 
-		m_RTFlags.set(flIsBuildedSndEnv, true);
+		m_RTFlags.set(flIsBuildedSndEnv, TRUE);
 	}
 	return true;
 }
@@ -967,7 +956,7 @@ void EScene::OnFrame()
 			string128 Command = {};
 			xr_sprintf(Command, "set_actor_position %.3f, %.3f, %.3f", ActorNewPos.x, ActorNewPos.y, ActorNewPos.z);
 			Console->Execute(Command);
-			GActorInterface->cam_Active()->Set(-ActorNewDir.x, 0, 0);
+			g_pIGameActor->cam_Active()->Set(-ActorNewDir.x, 0, 0);
 
 			IsAppliedPos = true;
 		}

@@ -9,7 +9,17 @@
 #	define D3D_DEBUG_INFO
 #endif
 
-#include "ExportDefines.h"
+
+// you must define ENGINE_BUILD then building the engine itself
+// and not define it if you are about to build DLL
+#ifdef ENGINE_BUILD
+	#define DLL_API			__declspec(dllimport)
+	#define ENGINE_API		__declspec(dllexport)
+#else
+	#undef	DLL_API
+	#define DLL_API			__declspec(dllexport)
+	#define ENGINE_API		__declspec(dllimport)
+#endif
 
 #include "../xrCore/API/xrAPI.h"
 
@@ -27,13 +37,13 @@
 #include "device.h"
 #include "../xrCore/FS.h"
 
-#include "../xrCore/Collision/xrCDB.h"
+#include "../xrCore/Collision/xrXRC.h"
 
 #include "../xrSound/Sound.h"
 #include "bone.h"
 
 extern ENGINE_API CInifile *pGameIni;
-extern ENGINE_API bool g_dedicated_server;
+
 
 #if !defined(DEBUG) && !defined(LUA_DEBUG)
 #	define LUABIND_NO_ERROR_CHECKING
@@ -49,5 +59,5 @@ extern ENGINE_API bool g_dedicated_server;
 
 
 struct ISE_AbstractLEOwner{
-	virtual void			get_bone_xform			(const char* name, Fmatrix& xform) = 0;
+	virtual void			get_bone_xform			(LPCSTR name, Fmatrix& xform) = 0;
 };

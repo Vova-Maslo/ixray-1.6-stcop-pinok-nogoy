@@ -36,16 +36,11 @@ void bwdithermap	(int levels, int magic[16][16])
 }
 //--------------------------------------------------- Decompression
 
-void CDetailManager::cache_ReInitialize()
+void CDetailManager::cache_Initialize	()
 {
-	WaitForUpdate();
 	// Centroid
-	cache_Free();
-	cache_Alloc();
-
-	bwdithermap(2, dither);
-	cache_cx = 0;
-	cache_cz = 0;
+	cache_cx			= 0;
+	cache_cz			= 0;
 
 	// Initialize cache-grid
 	for (u32 i = 0; i < dm_cache_line; i++)
@@ -55,75 +50,100 @@ void CDetailManager::cache_ReInitialize()
 	        Slot* slt = &cache_pool[i * dm_cache_line + j];
 	
 	        cache[i][j] = slt;
-			UnpackSlot(j, i, slt);
+	        cache_Task(j, i, slt);
 	    }
 	}
+	VERIFY	(cache_Validate());
 
-	u32 max_index = dm_slide_window_line*dm_slide_window_line;
+	u32 max_index = dm_cache1_line*dm_cache1_line;
 	for (u32 index = 0; index < max_index; index++)
 	{
-		u32 _mz = index / dm_slide_window_line;
-		u32 _mx = index % dm_slide_window_line;
-		SlideSlot& MS = slide_window[_mz][_mx];
+		u32 _mz = index / dm_cache1_line;
+		u32 _mx = index % dm_cache1_line;
+		CacheSlot1& MS = cache_level1[_mz][_mx];
 		for (int i = 0; i < dm_cache_count; i++)
 		{
-			int _z = i / dm_slide_window_count;
-			int _x = i % dm_slide_window_count;
-			MS.slots[_z * dm_slide_window_count + _x] = &cache[_mz * dm_slide_window_count + _z][_mx * dm_slide_window_count + _x];
+			int _z = i / dm_cache1_count;
+			int _x = i % dm_cache1_count;
+			MS.slots[_z * dm_cache1_count + _x] = &cache[_mz * dm_cache1_count + _z][_mx * dm_cache1_count + _x];
 		}
     }
+
+	// Make dither matrix
+	bwdithermap		(2,dither);
+
+	cache_cx = cache_cz = dm_cache_line*2;
 }
 
-void CDetailManager::UnpackSlot(int gx, int gz, Slot* D)
+CDetailManager::Slot*	CDetailManager::cache_Query	(int r_x, int r_z)
 {
-	int sx = cg2w_X(gx);
-	int sz = cg2w_Z(gz);
-	DetailSlot&	DS = QueryDB(sx,sz);
+	int			gx		= w2cg_X(r_x + cache_cx);	VERIFY	(gx>=0 && gx<dm_cache_line);
+	int			gz		= w2cg_Z(r_z + cache_cz);	VERIFY	(gz>=0 && gz<dm_cache_line);
+	return		cache	[gz][gx];
+}
 
-	D->empty = (DS.id0==DetailSlot::ID_Empty)&&
-				(DS.id1==DetailSlot::ID_Empty)&&
-				(DS.id2==DetailSlot::ID_Empty)&&
-				(DS.id3==DetailSlot::ID_Empty);
+void 	CDetailManager::cache_Task		(int gx, int gz, Slot* D)
+{
+	int sx					= cg2w_X	(gx);
+	int sz					= cg2w_Z	(gz);
+	DetailSlot&	DS			= QueryDB	(sx,sz);
+
+	D->empty				=	(DS.id0==DetailSlot::ID_Empty)&&
+								(DS.id1==DetailSlot::ID_Empty)&&
+								(DS.id2==DetailSlot::ID_Empty)&&
+								(DS.id3==DetailSlot::ID_Empty);
 
 	// Unpacking
-	u32 old_type = D->type;
-	D->type = stPending;
-	D->DS = &DS;
+	u32 old_type			= D->type;
+	D->type					= stPending;
+	D->sx					= sx;
+	D->sz					= sz;
 
-	D->vis.box.min.set(sx*dm_slot_size, DS.r_ybase(), sz*dm_slot_size);
-	D->vis.box.max.set(D->vis.box.min.x+dm_slot_size, DS.r_ybase()+DS.r_yheight(), D->vis.box.min.z+dm_slot_size);
-	D->vis.box.grow(EPS_L);
+	D->vis.box.min.set		(sx*dm_slot_size,				DS.r_ybase(),					sz*dm_slot_size);
+	D->vis.box.max.set		(D->vis.box.min.x+dm_slot_size,	DS.r_ybase()+DS.r_yheight(),	D->vis.box.min.z+dm_slot_size);
+	D->vis.box.grow			(EPS_L);
 
 	for (u32 i=0; i<dm_obj_in_slot; i++)
 	{
-		auto& items = D->G[i].items;
-		for (u32 i = 0; i < 3; i++)
-		{
-#if RENDER != R_R4 || defined(_EDITOR)
-			for (CDetail::SlotItem* item : items[i])
-			{
-				items_pool.destroy(item);
-			}
-#endif
-
-			items[i].clear();
-		}
+		D->G[i].id = DS.r_id(i);
+		D->G[i].items.clear	();
 	}
 
 	if (old_type != stPending)
 	{
-		VERIFY(stPending == D->type);
-		unpacked_slots.push_back(D);
+		VERIFY		(stPending == D->type);
+		if (ps_r2_ls_flags.test(R2FLAG_FAST_DETAILS_UPDATE))
+			cache_Decompress(D);
+		else
+			cache_task.push_back(D);
 	}
 }
 
-void CDetailManager::cache_Update(const Fvector& view, bool FastDetails)
+
+BOOL	CDetailManager::cache_Validate	()
+{
+	for (u32 z=0; z<dm_cache_line; z++)
+	{
+		for (u32 x=0; x<dm_cache_line; x++)
+		{
+			int		w_x		= cg2w_X(x);
+			int		w_z		= cg2w_Z(z);
+			Slot*	D		= cache[z][x];
+
+			if (D->sx	!= w_x)	return FALSE;
+			if (D->sz	!= w_z)	return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+void	CDetailManager::cache_Update(Fvector& view)
 {
 	PROF_EVENT("cache_Update");
 	int v_x = iFloor(view.x / dm_slot_size + .5f);
 	int v_z = iFloor(view.z / dm_slot_size + .5f);
 
-	bool bUpdateSlideWindow = (cache_cx != v_x) || (cache_cz != v_z);
+	bool bNeedMegaUpdate	= (cache_cx!=v_x)||(cache_cz!=v_z);
 	// *****	Cache shift
 	{
 		PROF_EVENT("cache_Tasks");
@@ -136,10 +156,9 @@ void CDetailManager::cache_Update(const Fvector& view, bool FastDetails)
 				for (u32 z = 0; z < dm_cache_line; z++)
 				{
 					Slot* S = cache[z][0];
-					for (u32 x = 1; x < dm_cache_line; x++)
-						cache[z][x - 1] = cache[z][x];
+					for (u32 x = 1; x < dm_cache_line; x++)		cache[z][x - 1] = cache[z][x];
 					cache[z][dm_cache_line - 1] = S;
-					UnpackSlot(dm_cache_line - 1, z, S);
+					cache_Task(dm_cache_line - 1, z, S);
 				}
 			}
 			else
@@ -149,10 +168,9 @@ void CDetailManager::cache_Update(const Fvector& view, bool FastDetails)
 				for (u32 z = 0; z < dm_cache_line; z++)
 				{
 					Slot* S = cache[z][dm_cache_line - 1];
-					for (u32 x = dm_cache_line - 1; x > 0; x--)
-						cache[z][x] = cache[z][x - 1];
+					for (u32 x = dm_cache_line - 1; x > 0; x--)	cache[z][x] = cache[z][x - 1];
 					cache[z][0] = S;
-					UnpackSlot(0, z, S);
+					cache_Task(0, z, S);
 				}
 			}
 		}
@@ -165,10 +183,9 @@ void CDetailManager::cache_Update(const Fvector& view, bool FastDetails)
 				for (u32 x = 0; x < dm_cache_line; x++)
 				{
 					Slot* S = cache[dm_cache_line - 1][x];
-					for (u32 z = dm_cache_line - 1; z > 0; z--)
-						cache[z][x] = cache[z - 1][x];
+					for (u32 z = dm_cache_line - 1; z > 0; z--)	cache[z][x] = cache[z - 1][x];
 					cache[0][x] = S;
-					UnpackSlot(x, 0, S);
+					cache_Task(x, 0, S);
 				}
 			}
 			else
@@ -178,10 +195,9 @@ void CDetailManager::cache_Update(const Fvector& view, bool FastDetails)
 				for (u32 x = 0; x < dm_cache_line; x++)
 				{
 					Slot* S = cache[0][x];
-					for (u32 z = 1; z < dm_cache_line; z++)
-						cache[z - 1][x] = cache[z][x];
+					for (u32 z = 1; z < dm_cache_line; z++)		cache[z - 1][x] = cache[z][x];
 					cache[dm_cache_line - 1][x] = S;
-					UnpackSlot(x, dm_cache_line - 1, S);
+					cache_Task(x, dm_cache_line - 1, S);
 				}
 			}
 		}
@@ -190,35 +206,30 @@ void CDetailManager::cache_Update(const Fvector& view, bool FastDetails)
 	// Task performer
 	{
 		PROF_EVENT("cache_Decompress");
-		if (!FastDetails)
+		if (!ps_r2_ls_flags.test(R2FLAG_FAST_DETAILS_UPDATE))
 		{
-			bool bFullUnpack = false;
+			BOOL	bFullUnpack = FALSE;
 			int limit = dm_max_decompress;
-			if (unpacked_slots.size() == dm_cache_size)
-			{
-				limit = dm_cache_size;
-				bFullUnpack = true;
-			}
+			if (cache_task.size() == dm_cache_size) { limit = dm_cache_size; bFullUnpack = TRUE; }
 
-			for (int iteration = 0; unpacked_slots.size() && (iteration < limit); iteration++)
-			{
-				u32 best_id = 0;
-				float best_dist = flt_max;
+			for (int iteration = 0; cache_task.size() && (iteration < limit); iteration++) {
+				u32		best_id = 0;
+				float	best_dist = flt_max;
 
 				if (bFullUnpack)
-					best_id = unpacked_slots.size() - 1;
+					best_id = cache_task.size() - 1;
 				else
 				{
-					for (u32 entry = 0; entry < unpacked_slots.size(); entry++)
+					for (u32 entry = 0; entry < cache_task.size(); entry++)
 					{
 						// Gain access to data
-						Slot* S = unpacked_slots[entry];
+						Slot* S = cache_task[entry];
 						VERIFY(stPending == S->type);
 
 						// Estimate
-						Fvector C;
+						Fvector		C;
 						S->vis.box.getcenter(C);
-						float D = view.distance_to_sqr(C);
+						float		D = view.distance_to_sqr(C);
 
 						// Select
 						if (D < best_dist)
@@ -230,46 +241,30 @@ void CDetailManager::cache_Update(const Fvector& view, bool FastDetails)
 				}
 
 				// Decompress and remove task
-				UnpackSlotItems(unpacked_slots[best_id]);
-				unpacked_slots.erase(unpacked_slots.begin() + best_id);
+				cache_Decompress(cache_task[best_id]);
+				cache_task.erase(cache_task.begin() + best_id);
 			}
-		}
-		else
-		{
-			for(Slot* S : unpacked_slots)
-				UnpackSlotItems(S);
-			unpacked_slots.clear();
 		}
 	}
 
-    if (bUpdateSlideWindow)
+    if (bNeedMegaUpdate)
 	{
 		PROF_EVENT("MegaUpdate");
-		u32 max_index = dm_slide_window_line*dm_slide_window_line;
+		u32 max_index = dm_cache1_line*dm_cache1_line;
 		for (u32 index = 0; index < max_index; index++)
 		{
-			u32 _mz = index / dm_slide_window_line;
-			u32 _mx = index % dm_slide_window_line;
-			SlideSlot& MS = slide_window[_mz][_mx];
-			MS.empty = true;
-			MS.vis = { Fsphere{ {0.f,0.f,0.f}, 0.f }, Fbox{ { 0.f,0.f,0.f }, { 0.f,0.f,0.f } }};
-			bool empty_slot = true;
+			u32 _mz = index / dm_cache1_line;
+			u32 _mx = index % dm_cache1_line;
+            CacheSlot1& MS 	= cache_level1[_mz][_mx];
+			MS.empty		= TRUE;
+            MS.vis.clear	();
             for (int _i=0; _i<dm_cache_count; _i++)
 			{
-				Slot** slots = MS.slots[_i];
-				Slot* S = *slots;
-				if (!S->empty)
-				{
-					MS.vis.box.min.min(S->vis.box.min);
-					MS.vis.box.max.max(S->vis.box.max);
-					empty_slot = false;
-				}
+                Slot& 	S 		= **MS.slots[_i];
+                MS.vis.box.merge(S.vis.box);
+				if (!S.empty)	MS.empty = FALSE;
             }
-			if(!empty_slot)
-			{
-				MS.vis.box.getsphere(MS.vis.sphere.P, MS.vis.sphere.R);
-				MS.empty = false;
-			}
+            MS.vis.box.getsphere(MS.vis.sphere.P,MS.vis.sphere.R);
         }
     }
 }
@@ -280,16 +275,14 @@ DetailSlot&	CDetailManager::QueryDB(int sx, int sz)
 	int db_z = sz+dtH.offs_z;
 	if ((db_x>=0) && (db_x<int(dtH.size_x)) && (db_z>=0) && (db_z<int(dtH.size_z)))
 	{
-		u32 linear_id = db_z*dtH.size_x + db_x;
-		return dtSlots[linear_id];
-	}
-	else
-	{
+		u32 linear_id				= db_z*dtH.size_x + db_x;
+		return dtSlots				[linear_id];
+	} else {
 		// Empty slot
-		DS_empty.w_id(0,DetailSlot::ID_Empty);
-		DS_empty.w_id(1,DetailSlot::ID_Empty);
-		DS_empty.w_id(2,DetailSlot::ID_Empty);
-		DS_empty.w_id(3,DetailSlot::ID_Empty);
+		DS_empty.w_id				(0,DetailSlot::ID_Empty);
+		DS_empty.w_id				(1,DetailSlot::ID_Empty);
+		DS_empty.w_id				(2,DetailSlot::ID_Empty);
+		DS_empty.w_id				(3,DetailSlot::ID_Empty);
 		return DS_empty;
 	}
 }

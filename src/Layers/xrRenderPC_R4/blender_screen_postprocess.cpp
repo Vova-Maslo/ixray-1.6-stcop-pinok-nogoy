@@ -10,8 +10,7 @@ void CBlender_SPP::Compile(CBlender_Compile& C)
 {
     IBlender::Compile(C);
 
-    if (C.iElement == ScreenPostProcessType::Winter)
-    {
+    if (C.iElement == ScreenPostProcessType::Winter) {
         static auto texture_name = pSettings->section_exist("custom_textures")
             && pSettings->line_exist("custom_textures", "snow_texture")
             ? pSettings->r_string("custom_textures", "snow_texture") : "shaders\\snowmask\\snow";
@@ -19,12 +18,15 @@ void CBlender_SPP::Compile(CBlender_Compile& C)
         C.L_textures.resize(std::max(C.L_textures.size(), (size_t)1));
         C.L_textures[0]._set(texture_name);
 
-        uber_deffer(C, true, "stub_fullscreen_triangle", "snowing_main", false, nullptr, true);
+        uber_deffer(C, true, "stub_screen_space", "snowing_main", FALSE, NULL, true);
 
-        C.PassSET_ZB(false, false);
-        C.PassSET_Blend(true, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, true, 0);
+        C.PassSET_ZB(FALSE, FALSE);
+        C.PassSET_Blend(TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, true, 0);
 
         C.r_dx10Texture("s_position", r2_RT_P);
+        C.r_dx10Texture("s_normal", r2_RT_N"_temp");
+        C.r_dx10Texture("s_surface", r2_RT_S"_temp");
+        C.r_dx10Texture("s_diffuse", r2_RT_albedo);
 
         C.r_dx10Sampler("smp_nofilter");
         C.r_dx10Sampler("smp_rtlinear");
@@ -36,31 +38,14 @@ void CBlender_SPP::Compile(CBlender_Compile& C)
     switch (C.iElement)
     {
         case ScreenPostProcessType::Vignette:
-        {
-            C.r_Pass("stub_fullscreen_triangle", "vignette", false, false, false);
+            C.r_Pass("stub_screen_space", "vignette", FALSE, FALSE, FALSE);
             break;
-        }
         case ScreenPostProcessType::Aberration:
-        {
-            C.r_Pass("stub_fullscreen_triangle", "chromatic_aberration", false, false, false);
+            C.r_Pass("stub_screen_space", "chromatic_aberration", FALSE, FALSE, FALSE);
             break;
-        }
         case ScreenPostProcessType::Saturation:
-        {
-            C.r_Pass("stub_fullscreen_triangle", "saturation", false, false, false);
+            C.r_Pass("stub_screen_space", "saturation", FALSE, FALSE, FALSE);
             break;
-        }
-        case ScreenPostProcessType::Raindrops:
-        {
-            C.r_Pass("stub_fullscreen_triangle", "raindrops", false, false, false);
-            C.r_dx10Texture("s_droplets", "shaders\\fx_hud_droplets");
-            break;
-        }
-		case ScreenPostProcessType::ProceduralRaindrops:
-		{
-			C.r_Pass("stub_fullscreen_triangle", "procedural_raindrops", false, false, false);
-			break;
-		}
     }
 
     C.r_dx10Texture("s_image", r2_RT_backbuffer_final);

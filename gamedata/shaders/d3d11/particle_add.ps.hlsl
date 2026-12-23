@@ -2,33 +2,38 @@
 
 struct v2p
 {
-    float2 tc : TEXCOORD0;
+    float2 tc0 : TEXCOORD0;
     float4 c : COLOR0;
 
-    float3 tctexgen : TEXCOORD1;
+//	Igor: for additional depth dest
+#ifdef USE_SOFT_PARTICLES
+    float4 tctexgen : TEXCOORD1;
+#endif //	USE_SOFT_PARTICLES
+
     float4 hpos : SV_POSITION;
     float fog : FOG;
 };
 
-void main(v2p I, out IXRayForward O)
+//	Must be less than view near
+#define DEPTH_EPSILON 0.1h
+
+float4 main(v2p I) : SV_Target
 {
-	O = (IXRayForward)0;
+    float4 result = I.c * s_base.Sample(smp_base, I.tc0);
 
-    float4 result = I.c * s_base.Sample(smp_base, I.tc);
-
-#if defined(USE_SOFT_PARTICLES) && !defined(DISABLE_SOFT_PARTICLES)
-    float3 Point = GbufferGetPoint(I.hpos.xy).xyz;
+    //	Igor: additional depth test
+#ifdef USE_SOFT_PARTICLES
+    float4 Point = GbufferGetPoint(I.hpos.xy);
+	
     float spaceDepth = Point.z - I.tctexgen.z;
     result *= Contrast(saturate(spaceDepth * 1.3f), 2.0f);
-#endif
+#endif //	USE_SOFT_PARTICLES
 
-    clip(result.w - EPS);
+    clip(result.a - (0.01f / 255.0f));
 
-    O.Color.xyz = GammaToLinear(result.xyz * I.fog);
-    O.Color.w = result.w * I.fog;
+    result.w *= I.fog;
+    result.xyz *= I.fog;
 
-#ifndef USE_PBR
-	O.Color.w = GammaToLinear(O.Color.w);
-#endif
+    return PushGamma(result);
 }
 

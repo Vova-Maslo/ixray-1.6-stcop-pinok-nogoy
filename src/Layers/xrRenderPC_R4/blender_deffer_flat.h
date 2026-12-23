@@ -3,10 +3,10 @@
 class CBlender_deffer_flat : public IBlender  
 {
 public:
-	virtual		const char*		getComment()	{ return "LEVEL: defer-base-normal";	}
-	virtual		bool		canBeDetailed()	{ return true;	}
-	virtual		bool		canBeLMAPped()	{ return false;	}
-	virtual		bool		canUseSteepParallax	()	{ return true; }
+	virtual		LPCSTR		getComment()	{ return "LEVEL: defer-base-normal";	}
+	virtual		BOOL		canBeDetailed()	{ return TRUE;	}
+	virtual		BOOL		canBeLMAPped()	{ return FALSE;	}
+	virtual		BOOL		canUseSteepParallax	()	{ return TRUE; }
 
 	virtual		void		Save			(IWriter&	fs);
 	virtual		void		Load			(IReader&	fs, u16 version);

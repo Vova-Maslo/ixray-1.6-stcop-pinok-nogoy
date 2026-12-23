@@ -14,10 +14,11 @@ CMosquitoBald::~CMosquitoBald(void)
 {
 }
 
-void CMosquitoBald::Load(const char* section) 
+void CMosquitoBald::Load(LPCSTR section) 
 {
 	inherited::Load(section);
 }
+
 
 bool CMosquitoBald::BlowoutState()
 {
@@ -35,10 +36,18 @@ bool CMosquitoBald::BlowoutState()
 
 	return result;
 }
+//bool CMosquitoBald::SecondaryHitState()
+//{
+//	bool result = inherited::SecondaryHitState();
+//	if(!result)
+//		UpdateBlowout();
+//
+//	return result;
+//}
 
 void CMosquitoBald::Affect(SZoneObjectInfo* O) 
 {
-	CPhysicsShellHolder *pGameObject = O->object != nullptr ? O->object->cast_physics_shell_holder() : nullptr;
+	CPhysicsShellHolder *pGameObject = smart_cast<CPhysicsShellHolder*>(O->object);
 	if(!pGameObject) return;
 
 	if(O->zone_ignore) return;
@@ -105,7 +114,7 @@ void CMosquitoBald::UpdateSecondaryHit()
 
 			float impulse = m_fHitImpulseScale*power*pGameObject->GetMass();
 			position_in_bone_space.set(0.f,0.f,0.f);
-			CreateHit(pGameObject->ID(), ID(), hit_dir, power, 0, position_in_bone_space, impulse, SecondaryHitType);
+			CreateHit(pGameObject->ID(),ID(),hit_dir,power,0,position_in_bone_space,impulse,m_eHitTypeBlowout);
 		}
 	}
 }

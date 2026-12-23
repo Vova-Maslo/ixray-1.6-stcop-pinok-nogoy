@@ -44,7 +44,7 @@ void CScriptFile::RemoveAllBreakPoints()
 	m_breakPoints.clear();
 
 //	CProject* pProject = ((CMainFrame*)AfxGetMainWnd())->GetProject();
-//	pProject->SetModifiedFlag(true);
+//	pProject->SetModifiedFlag(TRUE);
 }
 
 void CScriptFile::AddBreakPoint(int nLine)
@@ -56,7 +56,7 @@ void CScriptFile::AddBreakPoint(int nLine)
 		m_nMaxBreakPoint = nLine;
 
 //	CProject* pProject = ((CMainFrame*)AfxGetMainWnd())->GetProject();
-//	pProject->SetModifiedFlag(true);
+//	pProject->SetModifiedFlag(TRUE);
 }
 
 void CScriptFile::RemoveBreakPoint(int nLine)
@@ -89,7 +89,7 @@ void CScriptFile::RemoveBreakPoint(int nLine)
 	}
 */
 //	CProject* pProject = ((CMainFrame*)AfxGetMainWnd())->GetProject();
-//	pProject->SetModifiedFlag(true);
+//	pProject->SetModifiedFlag(TRUE);
 }
 
 int CScriptFile::GetNextDebugLine(int nLine)
@@ -133,12 +133,12 @@ int CScriptFile::GetNearestDebugLine(int nLine)
 	return 0;
 }
 
-bool CScriptFile::PositionBreakPoints()
+BOOL CScriptFile::PositionBreakPoints()
 {
 	if ( !CDbgLuaHelper::LoadDebugLines(this) )
-		return false;
+		return FALSE;
 
-/*	bool bModified = false;
+/*	BOOL bModified = FALSE;
 	POSITION pos = m_breakPoints.GetStartPosition();
 	int nLine, nTemp, nNearest;
 	while (pos != NULL)
@@ -148,19 +148,19 @@ bool CScriptFile::PositionBreakPoints()
 		if ( nNearest == 0 )
 		{
 			m_breakPoints.erase(nLine);
-			bModified = true;
+			bModified = TRUE;
 		}
 		else if ( nLine != nNearest )
 		{
 			m_breakPoints.erase(nLine);
-			m_breakPoints[nNearest] = true;
-			bModified = true;
+			m_breakPoints[nNearest] = TRUE;
+			bModified = TRUE;
 		}
 	}
 
 	return bModified;
 */
-	return true;
+	return TRUE;
 }
 
 const char* CScriptFile::GetName()
@@ -192,7 +192,7 @@ CString CProjectFile::GetNameExt()
 }
 */
 
-bool CScriptFile::HasBreakPoint(int nLine)
+BOOL CScriptFile::HasBreakPoint(int nLine)
 {
 	return m_breakPoints.find(nLine) != m_breakPoints.end();
 }
@@ -211,10 +211,10 @@ void CScriptFile::SetBreakPointsIn(CLuaEditor *pEditor)
 */
 }
 /*
-bool CScriptFile::HasFile(CString strPathName)
+BOOL CScriptFile::HasFile(CString strPathName)
 {
 	if(!m_strPathName.CompareNoCase(strPathName))
-		return true;
+		return TRUE;
 
 	//should actually search using the luasearch path
 	DWORD n=MAX_PATH;
@@ -223,13 +223,13 @@ bool CScriptFile::HasFile(CString strPathName)
 	sFullPath.ReleaseBuffer();
 
 	if(!m_strPathName.CompareNoCase(sFullPath))
-		return true;
-	return false;
+		return TRUE;
+	return FALSE;
 }
 
 */
 /*
-bool CProjectFile::Load(CArchive &ar)
+BOOL CProjectFile::Load(CArchive &ar)
 {
 	RemoveAllDebugLines();
 	RemoveAllBreakPoints();
@@ -254,10 +254,10 @@ bool CProjectFile::Load(CArchive &ar)
 		m_breakPoints[nLine] = 1;
 	}
 
-	return true;
+	return TRUE;
 }
 
-bool CProjectFile::Save(CArchive &ar)
+BOOL CProjectFile::Save(CArchive &ar)
 {
 	ar << m_strRelPathName;
 	ar << m_nMinBreakPoint;
@@ -274,19 +274,19 @@ bool CProjectFile::Save(CArchive &ar)
 		ar << nLine;
 	}
 
-	return true;
+	return TRUE;
 }
 
 
-bool CProjectFile::IsModified()
+BOOL CProjectFile::IsModified()
 {
 	WIN32_FILE_ATTRIBUTE_DATA sourceFile, compiledFile;
 
 	if (! ::GetFileAttributesEx(m_strPathName, GetFileExInfoStandard, &sourceFile) )
-		return true;
+		return TRUE;
 
 	if (! ::GetFileAttributesEx(GetOutputPathNameExt(), GetFileExInfoStandard, &compiledFile) )
-		return true;
+		return TRUE;
 
 	ULARGE_INTEGER sourceTime, compiledTime;
 	sourceTime.LowPart = sourceFile.ftLastWriteTime.dwLowDateTime;
@@ -297,7 +297,7 @@ bool CProjectFile::IsModified()
 	return ( sourceTime.QuadPart > compiledTime.QuadPart );
 }
 
-bool CProjectFile::Compile()
+BOOL CProjectFile::Compile()
 {
 	CExecutor m_exe;
 
@@ -315,10 +315,10 @@ bool CProjectFile::Compile()
 	if ( !strOutput.IsEmpty() )
 	{
 		pOutput->Write(strOutput);
-		return false;
+		return FALSE;
 	}
 
-	return true;
+	return TRUE;
 }
 
 void CProjectFile::DeleteIntermediateFiles()

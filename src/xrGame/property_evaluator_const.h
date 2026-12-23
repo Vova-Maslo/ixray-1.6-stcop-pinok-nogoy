@@ -5,25 +5,25 @@
 //	Author		: Dmitriy Iassenev
 //	Description : Property evaluator const
 ////////////////////////////////////////////////////////////////////////////
+
 #pragma once
+
 #include "property_evaluator.h"
 
 template <typename _object_type>
-class CPropertyEvaluatorConst :
-	public CPropertyEvaluator<_object_type>
-{
+class CPropertyEvaluatorConst : public CPropertyEvaluator<_object_type> {
 protected:
-	typedef CPropertyEvaluator<_object_type> inherited;
+	typedef CPropertyEvaluator<_object_type>		inherited;
 
 protected:
-	bool m_value;
+	inherited::_value_type			m_value;
 
 public:
-	IC CPropertyEvaluatorConst	(bool value, const char* evaluator_name = "");
-	virtual bool evaluate()
-	{
-		return (this->m_value);
+	IC					CPropertyEvaluatorConst	(inherited::_value_type value, LPCSTR evaluator_name = "");
+	virtual inherited::_value_type	evaluate() {
+		return			(this->m_value);
 	}
 };
+
 
 #include "property_evaluator_const_inline.h"

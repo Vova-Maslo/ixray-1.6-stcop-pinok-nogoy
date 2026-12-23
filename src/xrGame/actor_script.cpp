@@ -10,7 +10,6 @@
 #include "pch_script.h"
 #include "Actor.h"
 #include "level_changer.h"
-#include "ActorCondition.h"
 
 using namespace luabind;
 
@@ -18,7 +17,7 @@ bool isFirstPerson() { return Actor()->active_cam() == eacFirstEye; }
 void setFirstPerson() { Actor()->cam_Set(eacFirstEye); }
 void setThirdPerson() { Actor()->cam_Set(eacLookAt); }
 
-bool isGodMode() { return psActorFlags.test(AF_GOD_MODE); }
+bool isGodMode() { return psActorFlags.test(AF_GODMODE); }
 bool isActorShadow() { return psGameFlags.test(rsActorShadow); }
 void setActorShadow(bool state) { psGameFlags.set(rsActorShadow, state); }
 
@@ -27,21 +26,8 @@ void CActor::script_register(lua_State* L)
 {
 	module(L)
 		[
-			class_<CameraFocusParams>("camera_focus_params")
-				.def(constructor<>())
-				.def_readwrite("fov", &CameraFocusParams::Fov)
-				.def_readwrite("blend_in", &CameraFocusParams::BlendIn)
-				.def_readwrite("hold_time", &CameraFocusParams::HoldTime)
-				.def_readwrite("blend_out", &CameraFocusParams::BlendOut)
-				.def_readwrite("tracking_speed", &CameraFocusParams::TrackingSpeed)
-				.def_readwrite("lock_input", &CameraFocusParams::LockInput)
-				.def_readwrite("track", &CameraFocusParams::Track)
-				.def_readwrite("restore_direction", &CameraFocusParams::RestoreDirection),
 			class_<CActor, CGameObject>("CActor")
-				.def(constructor<>())
-			 .def("conditions", &CActor::conditions)
-			 .def("inventory_disabled", &CActor::inventory_disabled)
-			 .def("set_inventory_disabled", &CActor::set_inventory_disabled),
+				.def(constructor<>()),
 				class_<CLevelChanger, CGameObject>("CLevelChanger")
 				.def(constructor<>()),
 				def("is_first_person", isFirstPerson),

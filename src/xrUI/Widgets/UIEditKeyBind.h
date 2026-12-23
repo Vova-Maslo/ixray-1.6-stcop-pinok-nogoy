@@ -15,7 +15,6 @@ class UI_API CUIEditKeyBind :
 	_action*		m_action;
 	_keyboard*		m_keyboard;
 	_keyboard*		m_opt_backup_value;
-	xr_string DisplayedName;
 
 public:
 					CUIEditKeyBind			(bool bPrim);
@@ -31,7 +30,7 @@ public:
 	virtual bool	IsChangedOptValue		() const;	// backup!=current
 	
 			void	SetValue				();
-	virtual	void	OnMessage				(const char* message);
+	virtual	void	OnMessage				(LPCSTR message);
 
 	// CUIWindow methods
 			void	InitKeyBind				(Fvector2 pos, Fvector2 size);
@@ -40,7 +39,7 @@ public:
 	virtual void	OnFocusLost				();
 	virtual bool	OnKeyboardAction				(int dik, EUIMessages keyboard_action);
 
-	virtual void	SetText					(const char* text);
+	virtual void	SetText					(LPCSTR text);
 			void	SetEditMode				(bool b);
 
 	virtual CUIWindow* ui_cast_window() { return this; }

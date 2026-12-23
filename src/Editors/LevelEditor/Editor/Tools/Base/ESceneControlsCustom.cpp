@@ -133,19 +133,8 @@ void DragDrop(const xr_string& Path, int Type)
 		}
 		else if (Type == OBJCLASS_SPAWNPOINT)
 		{
-			xr_stack_string256 NameBuilder;
-			if(Scene->LevelPrefix().c_str())
-			{
-				NameBuilder = Scene->LevelPrefix().c_str();
-				NameBuilder += "_";
-				NameBuilder += Path.c_str();
-			} else
-			{
-				NameBuilder = Path;
-			}
 			string256 namebuffer;
-			IVERIFY(NameBuilder.size()+10 < sizeof(namebuffer));
-			Scene->GenObjectName(OBJCLASS_SPAWNPOINT, namebuffer, NameBuilder.data());
+			Scene->GenObjectName(OBJCLASS_SPAWNPOINT, namebuffer, Path.data());
 			auto obj = Scene->GetOTool(OBJCLASS_SPAWNPOINT)->CreateObject((void*)Path.data(), namebuffer);
 			if (!obj->Valid())
 			{
@@ -266,15 +255,9 @@ bool TUI_CustomControl::CheckSnapList(TShiftState Shift)
 }
 
 // total select
-bool TUI_CustomControl::SelectStart(TShiftState Shift)
+bool  TUI_CustomControl::SelectStart(TShiftState Shift)
 {
 	ObjClassID cls = LTools->CurrentClassID();
-
-	ESceneToolBase* mt = Scene->GetTool(cls);
-	if (mt && !mt->IsLoaded)
-	{
-		return false;
-	}
 
 	if (CheckSnapList(Shift)) return false;
 	if (Shift==ssRBOnly){ ExecCommand(COMMAND_SHOWCONTEXTMENU,parent_tool->FClassID); return false;}

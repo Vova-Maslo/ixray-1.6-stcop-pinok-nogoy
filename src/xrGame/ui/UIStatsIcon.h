@@ -2,14 +2,14 @@
 
 #include "../../xrUI/Widgets/UIStatic.h"
 
-class CUIStatsIcon final : public CUIStatic
+class CUIStatsIcon : public CUIStatic 
 {
 	friend class CUIStatsPlayerList;
 	friend class UITeamPanels;
 
 public:
 	CUIStatsIcon		();
-	void SetValue		(const char* str);
+	void SetValue		(LPCSTR str);
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 	virtual CUIStatic* ui_cast_static() { return this; }

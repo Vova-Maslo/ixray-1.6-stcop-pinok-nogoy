@@ -4,14 +4,14 @@
 #include "actor_mp_server.h"
 #include "xrServer.h"
 #include "xrServer_Object_Base.h"
-#include "AnomalyZone.h"
+#include "CustomZone.h"
 
 
 
-class game_sv_CaptureTheArtefact final : public game_sv_mp
+class game_sv_CaptureTheArtefact : public game_sv_mp
 {
 private:
-	using inherited = game_sv_mp;
+	typedef game_sv_mp inherited;
 
 	struct MyTeam
 	{
@@ -43,7 +43,7 @@ private:
 		void DeactivateArtefact();
 		CSE_ActorMP * GetArtefactOwner() const;
 	};
-	using TeamPair = std::pair<ETeam, MyTeam>;
+	typedef std::pair<ETeam, MyTeam> TeamPair;
 	// For balancing team players count
 	struct MinPlayersFunctor {
 		bool operator()(const TeamPair & left, const TeamPair & right) const;
@@ -55,21 +55,21 @@ private:
 		bool operator()(const TeamPair & tr, u16 actorId) const;
 	};
 	
-	using TeamsMap = xr_map<ETeam, MyTeam>;
+	typedef xr_map<ETeam, MyTeam> TeamsMap;
 	TeamsMap teams;
 
 	//todo: transmit work with anomalies into other class...
 	//----------------------------------------------------
-	using TNameGameIDAnomalyPair = std::pair<xr_string, u16>;
-	using TAnomaliesVector = xr_vector<TNameGameIDAnomalyPair>;
+	typedef std::pair<xr_string, u16>			TNameGameIDAnomalyPair;
+	typedef	xr_vector<TNameGameIDAnomalyPair>	TAnomaliesVector;
 
-	using TAnomalyStartedPair = std::pair<TAnomaliesVector, u8>;
-	using TAnomalySet = xr_vector<TAnomalyStartedPair>;
+	typedef std::pair<TAnomaliesVector, u8>		TAnomalyStartedPair;
+	typedef xr_vector<TAnomalyStartedPair>		TAnomalySet;
 
-	using TGIDCPair = std::pair<u16, u8>; //GameIDCountPair
-	using TMultiMap = xr_multimap<xr_string, TGIDCPair>;
+	typedef std::pair<u16, u8>					TGIDCPair; //GameIDCountPair
+	typedef xr_multimap<xr_string, TGIDCPair>	TMultiMap;
 
-	using TGameIDToBoughtFlag = xr_map<ClientID, int>;		//this map shows what player already bought items when he was dead...
+	typedef xr_map<ClientID, int>				TGameIDToBoughtFlag;		//this map shows what player already bought items when he was dead...
 	
 
 	TAnomaliesVector				m_AnomaliesPermanent;
@@ -96,7 +96,7 @@ private:
 	void							SM_CheckViewSwitching();
 
 	void	LoadAnomalySet();
-	bool	LoadAnomaliesItems(const char* ini_set_id, TAnomaliesVector & dest_vector);
+	bool	LoadAnomaliesItems(LPCSTR ini_set_id, TAnomaliesVector & dest_vector);
 	
 	
 	void	StopPreviousAnomalies();
@@ -104,13 +104,13 @@ private:
 	void	AddAnomalyChanges(
 				NET_Packet & packet,
 				TAnomaliesVector const & anomalies,
-				CAnomalyZone::EZoneState state);
+				CCustomZone::EZoneState state);
 
 	void	SendAnomalyStates();
 	void	CheckAnomalyUpdate(u32 current_time);
 	void	CheckForWarmap(u32 current_time);
 	
-	u16		GetMinUsedAnomalyID(const char* zone_name);
+	u16		GetMinUsedAnomalyID(LPCSTR zone_name);
 	//----------------------------------------------------
 
 	void LoadTeamData(ETeam eteam, const shared_str& caSection);
@@ -142,7 +142,7 @@ private:
 		buyMenuPlayerReadyToSpawn		= 2		// this value set in RespawnDeadPlayers
 	};
 
-	using TBuyMenuPlayerStates = associative_vector<xrClientData const *, buyMenuPlayerState>;
+	typedef associative_vector<xrClientData const *, buyMenuPlayerState> TBuyMenuPlayerStates;
 	TBuyMenuPlayerStates				m_buyMenuPlayerStates;
 	virtual void OnPlayerOpenBuyMenu(xrClientData const * pclient);				//this method invokes only if player dead
 	virtual void OnPlayerCloseBuyMenu(xrClientData const * pclient);			//if client state buyMenuPlayerReadyToSpawn respawn player
@@ -156,7 +156,7 @@ private:
 	//void DestroyGameItem(CSE_Abstract* entity);
 	//void RejectGameItem(CSE_Abstract* entity);
 
-	bool OnTouchItem(CSE_ActorMP *actor, CSE_Abstract *item);
+	BOOL OnTouchItem(CSE_ActorMP *actor, CSE_Abstract *item);
 	void OnDetachItem(CSE_ActorMP *actor, CSE_Abstract *item);
 
 	void OnObjectEnterTeamBase(u16 id, u16 zone_team);
@@ -170,55 +170,55 @@ private:
 	void ReturnArtefactToBase();
 	void CheckForArtefactDelivering();
 	void CheckForArtefactReturning(u32 currentTime);
-	bool CheckForAllPlayersReady();
+	BOOL CheckForAllPlayersReady();
 	bool CheckForRoundStart();
-	bool CheckForRoundEnd();
+	BOOL CheckForRoundEnd();
 	
 	KILL_RES GetKillResult(game_PlayerState* pKiller, game_PlayerState* pVictim);
 	bool OnKillResult(KILL_RES KillResult, game_PlayerState* pKiller, game_PlayerState* pVictim);
 	void OnGiveBonus(KILL_RES KillResult, game_PlayerState* pKiller, game_PlayerState* pVictim, KILL_TYPE KillType, SPECIAL_KILL_TYPE SpecialKillType, CSE_Abstract* pWeaponA);
 	
-	bool roundStarted;
+	BOOL roundStarted;
 	u32 nextReinforcementTime;
 	u32 currentTime;
 	bool teams_swaped;
 
 
-	using InvincibilityTimeouts = associative_vector<ClientID, u32>;
+	typedef associative_vector<ClientID, u32> InvincibilityTimeouts;
 	InvincibilityTimeouts m_invTimeouts;
 	void ResetTimeoutInvincibility(u32 currentTime);
 	bool ResetInvincibility(ClientID const clientId);
 
-	bool	isFriendlyFireEnabled	();
+	BOOL	isFriendlyFireEnabled	();
 	float	GetFriendlyFire			();
 	int		Get_TeamKillLimit		();
-	bool	Get_TeamKillPunishment	();
-	bool	Get_FriendlyIndicators	();
-	bool	Get_FriendlyNames		();
+	BOOL	Get_TeamKillPunishment	();
+	BOOL	Get_FriendlyIndicators	();
+	BOOL	Get_FriendlyNames		();
 	int		Get_ReinforcementTime_msec	();
 	u32		GetWarmUpTime			();
 	s32		GetTimeLimit			();
 
-	bool	isAnomaliesEnabled				();
-	bool	isPDAHuntEnabled				();
+	BOOL	isAnomaliesEnabled				();
+	BOOL	isPDAHuntEnabled				();
 	u32		Get_InvincibilityTime_msec		();
 	u32		Get_AnomalySetLengthTime_msec	();
 	u32		Get_ArtefactReturningTime_msec	();
 	u32		Get_ActivatedArtefactRet		();
 	u32		Get_PlayerScoresDelayTime_msec	();
 	s32		Get_ScoreLimit();
-	bool	Get_BearerCanSprint				();
+	BOOL	Get_BearerCanSprint				();
 protected:
 	virtual	void ReadOptions(shared_str &options);
 	virtual void FillDeathActorRejectItems(CSE_ActorMP *actor, xr_vector<CSE_Abstract*> & to_reject);
 	shared_str m_not_free_ammo_str;
 	virtual	bool CanChargeFreeAmmo(char const * ammo_section);
-	virtual	void WriteGameState(CInifile& ini, const char* sect, bool bRoundResult);
+	virtual	void WriteGameState(CInifile& ini, LPCSTR sect, bool bRoundResult);
 public:
 	game_sv_CaptureTheArtefact();
 	virtual ~game_sv_CaptureTheArtefact();
 	
-	virtual const char* type_name() const;
+	virtual LPCSTR type_name() const;
 	virtual	void Create(shared_str &options);
 	virtual void OnPlayerConnect(ClientID id_who);
 	virtual	void OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID);
@@ -233,7 +233,7 @@ public:
 	virtual	void OnRoundStart();
 	virtual	void OnRoundEnd();
 
-	virtual bool OnPreCreate	(CSE_Abstract* E);
+	virtual BOOL OnPreCreate	(CSE_Abstract* E);
 	virtual void OnCreate		(u16 eid_who);
 	virtual void OnPostCreate	(u16 id_who);
 	virtual	void OnDestroyObject(u16 eid_who);
@@ -251,16 +251,13 @@ public:
 	virtual void OnPlayerHitPlayer(u16 id_hitter, u16 id_hitted, NET_Packet& P);
 	virtual void OnPlayerHitPlayer_Case(game_PlayerState* ps_hitter, game_PlayerState* ps_hitted, SHit* pHitS);
 
-	virtual	bool OnTouch(u16 eid_who, u16 eid_target, bool bForced = false);			// true=allow ownership, false=denied
+	virtual	BOOL OnTouch(u16 eid_who, u16 eid_target, BOOL bForced = FALSE);			// TRUE=allow ownership, FALSE=denied
 	virtual	void OnDetach(u16 eid_who, u16 eid_target);
-	virtual	bool OnActivate(u16 eid_who, u16 eid_target);
+	virtual	BOOL OnActivate(u16 eid_who, u16 eid_target);
 	virtual	void OnEvent(NET_Packet &tNetPacket, u16 type, u32 time, ClientID sender );
 	virtual	void RespawnPlayer(ClientID id_who, bool NoSpectator);
 	virtual void OnPlayerBuySpawn(ClientID sender);
 	virtual	bool Player_Check_Rank(game_PlayerState* ps);
 
 			void SwapTeams();
-
-	virtual game_sv_mp* cast_game_sv_mp() override { return this; }
-	virtual game_sv_CaptureTheArtefact* cast_game_sv_capturetheartefact() override { return this; }
 };

@@ -1,5 +1,5 @@
 #pragma once
-#include "CharacterPhysicsSupport.h"
+
 #include "ai_monster_effector.h"
 #include "Actor.h"
 
@@ -17,7 +17,7 @@ void CScanningAbilityAbstract::on_destroy()
 }
 
 TEMPLATE_SPECIALIZATION
-void CScanningAbilityAbstract::load(const char* section)
+void CScanningAbilityAbstract::load(LPCSTR section)
 {
 	::Sound->create(sound_scan,	pSettings->r_string(section,"scan_sound"), st_Effect,SOUND_TYPE_WORLD);
 
@@ -30,7 +30,7 @@ void CScanningAbilityAbstract::load(const char* section)
 	VERIFY					(!fis_zero(scan_trace_time_freq));
 
 	// load scan effector
-	const char* ppi_section = pSettings->r_string(section, "scan_effector_section");
+	LPCSTR ppi_section = pSettings->r_string(section, "scan_effector_section");
 	m_effector_info.duality.h			= pSettings->r_float(ppi_section,"duality_h");
 	m_effector_info.duality.v			= pSettings->r_float(ppi_section,"duality_v");
 	m_effector_info.gray				= pSettings->r_float(ppi_section,"gray");
@@ -64,7 +64,7 @@ TEMPLATE_SPECIALIZATION
 void CScanningAbilityAbstract::schedule_update()
 {
 	// check if we end scanning
-	if (m_this_scan && !sound_scan.is_playing()) {
+	if (m_this_scan && !sound_scan._feedback()) {
 		object->can_scan = true;
 		m_this_scan		 = false;
 	}
@@ -72,9 +72,7 @@ void CScanningAbilityAbstract::schedule_update()
 	if (state == eStateDisabled) return;
 	if (!object->g_Alive()) return;
 
-	CObject* current_entity = Level().CurrentEntity();
-
-	CActor *scan_obj	= current_entity != nullptr ? current_entity->cast_actor() : nullptr;
+	CActor *scan_obj	= smart_cast<CActor *>(Level().CurrentEntity());
 	if (!scan_obj)		return;
 
 	// проверка на активность
@@ -95,7 +93,7 @@ void CScanningAbilityAbstract::schedule_update()
 				scan_value		+= vel;
 			}
 			
-			if (sound_scan.is_playing()) sound_scan.set_position(scan_obj->Position());
+			if (sound_scan._feedback()) sound_scan.set_position(scan_obj->Position());
 			else {
 				if (object->can_scan) {
 					// играть звук
@@ -127,7 +125,7 @@ void CScanningAbilityAbstract::frame_update(u32 dt)
 
 	if (scan_value < 0) scan_value = 0.f;
 	else if (scan_value > 0) {
-		scan_value -= decrease_value * Device.fTimeDelta;
+		scan_value -= decrease_value * float(dt) / 1000;
 	}
 }
 
@@ -135,7 +133,7 @@ void CScanningAbilityAbstract::frame_update(u32 dt)
 TEMPLATE_SPECIALIZATION
 float CScanningAbilityAbstract::get_velocity(CObject *obj)
 {
-	CActor* actor = obj->cast_actor();
+	CActor *actor = smart_cast<CActor *>(obj);
 	return (actor->character_physics_support()->movement()->GetVelocityActual()); 
 }
 

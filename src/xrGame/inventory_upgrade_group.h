@@ -23,18 +23,15 @@ public:
 	void add_parent_upgrade(UpgradeBase& parent_upgrade);
 
 	IC const shared_str& id() const { return m_id; }
-	IC const char* id_str() const { return m_id.c_str(); }
+	IC LPCSTR id_str() const { return m_id.c_str(); }
 
 #ifdef DEBUG
-	void log_hierarchy(const char* nesting);
+	void log_hierarchy(LPCSTR nesting);
 #endif // DEBUG
 
 	void fill_root(Root* root);
 
 	UpgradeStateResult can_install(CInventoryItem& item, UpgradeBase& test_upgrade, bool loading);
-
-	bool IsUnreachable(CInventoryItem& item, const UpgradeBase& test_upgrade) const;
-	bool IsParentUnreachable(CInventoryItem& item, Upgrade& parent_upgrade) const;
 
 	void highlight_up();
 	void highlight_down();

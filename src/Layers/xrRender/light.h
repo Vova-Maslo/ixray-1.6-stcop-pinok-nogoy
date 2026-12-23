@@ -4,7 +4,7 @@
 #include "../../xrCore/Collision/ISpatial.h"
 //#include "../../xrEngine/xr_object.h"
 #if (RENDER==R_R2) || (RENDER==R_R4)
-#	include "Light_Package.h"
+#	include "light_package.h"
 #	include "light_smapvis.h"
 #endif //(RENDER==R_R2) || (RENDER==R_R4)
 
@@ -21,7 +21,6 @@ public:
 		u32 bVolumetric:1;
 		u32 bHudMode:	1;
 		u32 bOccq:		1;
-		u32 bShadowScreenLod : 1;
 	} flags;
 
 	Fvector			position	;
@@ -69,10 +68,7 @@ public:
 		bool		visible;		// visible/invisible
 		bool		pending;		// test is still pending
 		u16			smap_ID;
-		float		distance;
-	};
-
-	_vis vis;
+	}				vis;
 
 	union _xform
 	{
@@ -81,7 +77,7 @@ public:
 			Fmatrix						combine = {};
 			s32							minX, maxX;
 			s32							minY, maxY;
-			bool						transluent;
+			BOOL						transluent;
 		}	D;
 
 		struct _P
@@ -100,8 +96,7 @@ public:
 			u32							size;
 			u32							posX;
 			u32							posY;
-			bool						transluent;
-			float						CachedQuality;
+			BOOL						transluent;
 		}	S;
 
 	};
@@ -115,16 +110,10 @@ public:
 	bool has_light_visible_from_sectors();
 	xrCriticalSection sectors_lc;
 #endif	//	RENDER!=R_R1
-#if RENDER == R_R4
-	LightBeamParams Beam;
-	void SetBeam(const LightBeamParams& Params) override { Beam = Params; }
-	bool IsBeamEnabled() const override;
-#endif
 	virtual void	set_type				(LT type)						{ flags.type = type;		}
 	virtual void	set_active				(bool b);
 	virtual bool	get_active				()								{ return flags.bActive;		}
 	virtual void	set_shadow				(bool b);
-	void set_shadow_screen_lod(bool Enabled) override { flags.bShadowScreenLod = Enabled; }
 	virtual void	set_volumetric			(bool b)						
 	{ 
 		flags.bVolumetric=b;			
@@ -141,7 +130,7 @@ public:
 	virtual void	set_virtual_size		(float R) { virtual_size = R; }
 	virtual void	set_color				(const Fcolor& C)				{ color.set(C);				}
 	virtual void	set_color				(float r, float g, float b)		{ color.set(r,g,b,1);		}
-	virtual void	set_texture				(const char* name);
+	virtual void	set_texture				(LPCSTR name);
 	virtual void	set_hud_mode			(bool b)						{flags.bHudMode=b;}
 	virtual bool	get_hud_mode			()								{return flags.bHudMode;};
 
@@ -164,16 +153,7 @@ public:
 #if (RENDER==R_R2) || (RENDER==R_R4) || defined(_EDITOR)
 	void			xform_calc				();
 #ifndef _EDITOR
-	u32 GetShadowMapSize() const;
-	void SetShadowMapSize(u32 Size);
-#if RENDER == R_R4
-	bool IsVisibleWithoutQuery() const;
-	mutable u32 ShadowScreenTile = 0;
-	mutable u32 ShadowScreenFrame = u32(-1);
-#endif
-	bool SkipVisibilityQuery(float Distance) const;
 	void			optimize_smap_size		();
-	bool HasDecorativeCasters() const;
 	void			vis_prepare				();
 	void			vis_update				();
 	void			export_ 					(light_Package& dest);

@@ -37,7 +37,7 @@ CEnvironment::CEnvironment	() :
 	CurrentEnv				(0),
 	m_ambients_config		(0)
 {
-	bNeed_re_create_env = false;
+	bNeed_re_create_env = FALSE;
 	bWFX					= false;
 	Current[0]				= 0;
 	Current[1]				= 0;
@@ -77,50 +77,29 @@ CEnvironment::CEnvironment	() :
 	PerlinNoise1D->SetOctaves(2);
 	PerlinNoise1D->SetAmplitude(0.66666f);
 
-	m_ambients_config = nullptr;
-	m_sound_channels_config = nullptr;
-	m_effects_config = nullptr;
-	m_suns_config = nullptr;
-	m_thunderbolt_collections_config = nullptr;
-	m_thunderbolts_config = nullptr;
+   // tsky0 = Device.Resources->_CreateTexture("$user$sky0");
+   // tsky1 = Device.Resources->_CreateTexture("$user$sky1");
 
-    string_path filePath;
-    FS.update_path(filePath, _game_config_, "environment\\environment.ltx");
-    const bool environmentFolderExist = FS.exist(_game_config_, "environment\\");
+    string_path file_name;
+    m_ambients_config                = new CInifile(FS.update_path(file_name, "$game_config$", "environment\\ambients.ltx"), TRUE, TRUE, FALSE);
+    m_sound_channels_config          = new CInifile(FS.update_path(file_name, "$game_config$", "environment\\sound_channels.ltx"), TRUE, TRUE, FALSE);
+    m_effects_config                 = new CInifile(FS.update_path(file_name, "$game_config$", "environment\\effects.ltx"), TRUE, TRUE, FALSE);
+    m_suns_config                    = new CInifile(FS.update_path(file_name, "$game_config$", "environment\\suns.ltx"), TRUE, TRUE, FALSE);
+    m_thunderbolt_collections_config = new CInifile(FS.update_path(file_name, "$game_config$", "environment\\thunderbolt_collections.ltx"), TRUE, TRUE, FALSE);
+    m_thunderbolts_config            = new CInifile(FS.update_path(file_name, "$game_config$", "environment\\thunderbolts.ltx"), TRUE, TRUE, FALSE);
 
-    CInifile* config = pSettings;
-    const char* section = "thunderbolt_common";
-
-    if (environmentFolderExist)
-    {
-        config = new CInifile(FS.update_path(filePath, _game_config_, "environment\\environment.ltx"),
-            true, true, false);
-        section = "environment";
-    }
-    else
-    {
-        R_ASSERT4(config->section_exist(section),
-            "Path (which is [Argument 1]) doesn't exist and section (which is [Argument 2]) is missing. "
-            "Please, use either COP or SOC weather config", filePath, section);
-    }
-
+    CInifile *config                 = new CInifile(FS.update_path(file_name, "$game_config$", "environment\\environment.ltx"), TRUE, TRUE, FALSE);
     // params
-    if (!config->try_read(p_var_alt, section, "altitude"))
-    {
-        p_var_alt.x = config->r_float(section, "altitude");
-        p_var_alt.y = p_var_alt.x;
-    }
-    p_var_alt.x = deg2rad(p_var_alt.x);
-    p_var_alt.y = deg2rad(p_var_alt.y);
-    p_var_long = deg2rad(config->r_float(section, "delta_longitude"));
-    p_min_dist = std::min(MAX_DIST_FACTOR, config->r_float(section, "min_dist_factor"));
-    p_tilt = deg2rad(config->r_float(section, "tilt"));
-    p_second_prop = config->r_float(section, "second_propability");
+    p_var_alt                        = deg2rad(config->r_float("environment", "altitude"));
+    p_var_long                       = deg2rad(config->r_float("environment", "delta_longitude"));
+    p_min_dist                       = _min(.95f, config->r_float("environment", "min_dist_factor"));
+    p_tilt                           = deg2rad(config->r_float("environment", "tilt"));
+    p_second_prop                    = config->r_float("environment", "second_propability");
     clamp(p_second_prop, 0.f, 1.f);
-    p_sky_color = config->r_float(section, "sky_color");
-    p_sun_color = config->r_float(section, "sun_color");
-    p_fog_color = config->r_float(section, "fog_color");
-	
+    p_sky_color                      = config->r_float("environment", "sky_color");
+    p_sun_color                      = config->r_float("environment", "sun_color");
+    p_fog_color                      = config->r_float( "environment","fog_color" );
+
 	max_desired_items = READ_IF_EXISTS(config, r_u32, "rain", "max_desired_items", 2500);
 	source_offset = READ_IF_EXISTS(config, r_float, "rain", "source_offset", 40.0f);
 	max_distance = source_offset * 1.25f;
@@ -138,75 +117,7 @@ CEnvironment::CEnvironment	() :
 	add_const_dist_coefficient = READ_IF_EXISTS(config, r_u32, "rain", "add_const_dist_coefficient", 30);
 	add_const_dist_coefficient_render = READ_IF_EXISTS(config, r_u32, "rain", "add_const_dist_coefficient_render", 40);
 
-	multiplier_clouds_color = READ_IF_EXISTS(config, r_u32, "clouds_params", "multiplier", 1);
-
-    if (environmentFolderExist)
-	{
-		xr_delete(config);
-	}
-	else
-	{
-		for (auto sect : pSettings->sections())
-		{
-			if (!pSettings->line_exist(sect.Name, "effects"))
-			{
-				continue;
-			}
-			m_ambients_sections.push_back(sect.Name);
-		}
-		m_flares_sections.push_back("");
-		for (auto sect : pSettings->sections())
-		{
-			if (!pSettings->line_exist(sect.Name, "flare_shader"))
-			{
-				continue;
-			}
-			m_flares_sections.push_back(sect.Name);
-		}
-		m_thunderbolts_sections.push_back("");
-		for (auto sect : pSettings->sections())
-		{
-			xr_string NameStr = sect.Name.c_str();
-			if (!NameStr.StartWith("thunderbolt_collection"))
-			{
-				continue;
-			}
-			m_thunderbolts_sections.push_back(sect.Name);
-		}
-		return;
-	}
-    m_ambients_config =
-        new CInifile(FS.update_path(filePath, _game_config_, "environment\\ambients.ltx"), true, true, false);
-  
-	for (auto sect : m_ambients_config->sections())
-	{
-		m_ambients_sections.push_back(sect.Name);
-	}
-
-	m_sound_channels_config =
-        new CInifile(FS.update_path(filePath, _game_config_, "environment\\sound_channels.ltx"), true, true, false);
-    m_effects_config =
-        new CInifile(FS.update_path(filePath, _game_config_, "environment\\effects.ltx"), true, true, false);
-    m_suns_config =
-        new CInifile(FS.update_path(filePath, _game_config_, "environment\\suns.ltx"), true, true, false);
-
-	m_flares_sections.push_back("");
-	for (auto sect : m_suns_config->sections())
-	{
-		m_flares_sections.push_back(sect.Name);
-	}
-
-	m_thunderbolt_collections_config = new CInifile(
-        FS.update_path(filePath, _game_config_, "environment\\thunderbolt_collections.ltx"), true, true, false);
-
-	m_thunderbolts_sections.push_back("");
-	for (auto sect : m_thunderbolt_collections_config->sections())
-	{
-		m_thunderbolts_sections.push_back(sect.Name);
-	}
-
-    m_thunderbolts_config =
-        new CInifile(FS.update_path(filePath, _game_config_, "environment\\thunderbolts.ltx"), true, true, false);
+	xr_delete		(config);
 }
 
 CEnvironment::~CEnvironment	()
@@ -214,21 +125,27 @@ CEnvironment::~CEnvironment	()
 	xr_delete				(PerlinNoise1D);
 	OnDeviceDestroy			();
 
+	VERIFY					(m_ambients_config);
 	CInifile::Destroy		(m_ambients_config);
 	m_ambients_config		= 0;
 
+	VERIFY					(m_sound_channels_config);
 	CInifile::Destroy		(m_sound_channels_config);
 	m_sound_channels_config	= 0;
 
+	VERIFY					(m_effects_config);
 	CInifile::Destroy		(m_effects_config);
 	m_effects_config		= 0;
 
+	VERIFY					(m_suns_config);
 	CInifile::Destroy		(m_suns_config);
 	m_suns_config			= 0;
 
+	VERIFY					(m_thunderbolt_collections_config);
 	CInifile::Destroy		(m_thunderbolt_collections_config);
 	m_thunderbolt_collections_config	= 0;
 
+	VERIFY					(m_thunderbolts_config);
 	CInifile::Destroy		(m_thunderbolts_config);
 	m_thunderbolts_config	= 0;
 
@@ -237,12 +154,13 @@ CEnvironment::~CEnvironment	()
 
 void CEnvironment::Invalidate()
 {
-	WeatherEffectSun[0] = WeatherEffectSun[1] = nullptr;
-	bWFX					= false;
-	Current[0]				= 0;
-	Current[1]				= 0;
-	if (eff_LensFlare)		
-		eff_LensFlare->Invalidate();
+    bWFX = false;
+    Current[0] = 0;
+    Current[1] = 0;
+    if (eff_LensFlare)
+        eff_LensFlare->Invalidate();
+    if (eff_Rain)
+        eff_Rain->InvalidateState();
 }
 
 float CEnvironment::TimeDiff(float prev, float cur)
@@ -307,159 +225,101 @@ float CEnvironment::NormalizeTime(float tm)
 
 void CEnvironment::SetWeather(shared_str name, bool forced)
 {
-	if (name.size())	
-	{
-        EnvsMapIt it		= WeatherCycles.find(name);
-		if (it == WeatherCycles.end())
-		{
-			Msg("! Invalid weather name: %s", name.c_str());
-			return;
-		}
-        R_ASSERT3			(it!=WeatherCycles.end(),"Invalid weather name.",*name);
-		CurrentCycleName	= it->first;
-		if (forced)			
-		{
-			Invalidate();			
-		}
-		if (!bWFX)
-		{
-			CurrentWeather		= &it->second;
-			CurrentWeatherName	= it->first;
-		}
-		if (forced)			
-		{
-			SelectEnvs(fGameTime);	
-		}
+    // static BOOL bAlready = FALSE;
+    // if (bAlready) return;
+    if (name.size())
+    {
+        // bAlready = TRUE;
+        EnvsMapIt it = WeatherCycles.find(name);
+        if (it == WeatherCycles.end())
+        {
+            Msg("! Invalid weather name: %s", name.c_str());
+            return;
+        }
+        R_ASSERT3(it != WeatherCycles.end(), "Invalid weather name.", *name);
+        CurrentCycleName = it->first;
+        if (forced)
+        {
+            Invalidate();
+        }
+        if (!bWFX)
+        {
+            CurrentWeather = &it->second;
+            CurrentWeatherName = it->first;
+        }
+        if (forced)
+        {
+            SelectEnvs(fGameTime);
+        }
     }
-	else
-	{
-		FATAL				("! Empty weather name");
+    else
+    {
+        FATAL("! Empty weather name");
     }
-}
-
-bool CEnvironment::RestoreWeatherCycle(shared_str Cycle, shared_str PastCycle, shared_str PastSection,
-	shared_str NextCycle, shared_str NextSection)
-{
-	if (!Cycle.size() || !PastCycle.size() || !PastSection.size() || !NextCycle.size() || !NextSection.size() ||
-		!WeatherCycles.contains(Cycle))
-	{
-		return false;
-	}
-
-	const auto FindKeyframe = [this](const shared_str& CycleName, const shared_str& Section) -> CEnvDescriptor*
-	{
-		const auto Weather = WeatherCycles.find(CycleName);
-		if (Weather == WeatherCycles.end())
-		{
-			return nullptr;
-		}
-
-		const auto& Keyframes = Weather->second;
-		const auto Keyframe = std::find_if(Keyframes.begin(), Keyframes.end(), [&Section](const CEnvDescriptor* Descriptor)
-		{
-			return Descriptor->m_identifier == Section;
-		});
-		return Keyframe != Keyframes.end() ? *Keyframe : nullptr;
-	};
-
-	auto* Past = FindKeyframe(PastCycle, PastSection);
-	auto* Next = FindKeyframe(NextCycle, NextSection);
-	if (!Past || !Next)
-	{
-		return false;
-	}
-
-	Invalidate();
-	SetWeather(Cycle);
-	Current[0] = Past;
-	Current[1] = Next;
-	Past->on_device_create();
-	Next->on_device_create();
-	return true;
 }
 
 bool CEnvironment::SetWeatherFX(shared_str name)
 {
-	return StartWeatherEffect(name, -1.f);
+	if (bWFX)				return false;
+	if (name.size()){
+		EnvsMapIt it		= WeatherFXs.find(name);
+		R_ASSERT3			(it!=WeatherFXs.end(),"Invalid weather effect name.",*name);
+		EnvVec* PrevWeather = CurrentWeather; VERIFY(PrevWeather);
+		CurrentWeather		= &it->second;
+		CurrentWeatherName	= it->first;
+
+		float rewind_tm		= WFX_TRANS_TIME*fTimeFactor;
+		float start_tm		= fGameTime+rewind_tm;
+		float current_length;
+		float current_weight;
+		if (Current[0]->exec_time > Current[1]->exec_time){
+			float x			= fGameTime>Current[0]->exec_time?fGameTime-Current[0]->exec_time:(DAY_LENGTH-Current[0]->exec_time)+fGameTime;
+			current_length	= (DAY_LENGTH-Current[0]->exec_time)+Current[1]->exec_time;
+			current_weight	= x/current_length; 
+		}else{
+			current_length	= Current[1]->exec_time-Current[0]->exec_time;
+			current_weight	= (fGameTime-Current[0]->exec_time)/current_length; 
+		}
+		clamp				(current_weight,0.f,1.f);
+
+		std::sort			(CurrentWeather->begin(),CurrentWeather->end(),sort_env_etl_pred);
+		CEnvDescriptor* C0	= CurrentWeather->at(0);
+		CEnvDescriptor* C1	= CurrentWeather->at(1);
+		CEnvDescriptor* CE	= CurrentWeather->at(CurrentWeather->size()-2);
+		CEnvDescriptor* CT	= CurrentWeather->at(CurrentWeather->size()-1);
+		C0->copy			(*Current[0]);	C0->exec_time = NormalizeTime(fGameTime-((rewind_tm/(Current[1]->exec_time-fGameTime))*current_length-rewind_tm));
+		C1->copy			(*Current[1]);	C1->exec_time = NormalizeTime(start_tm);
+		for (EnvIt t_it=CurrentWeather->begin()+2; t_it!=CurrentWeather->end()-1; t_it++)
+			(*t_it)->exec_time= NormalizeTime(start_tm+(*t_it)->exec_time_loaded);
+		SelectEnv			(PrevWeather,WFX_end_desc[0],CE->exec_time);
+		SelectEnv			(PrevWeather,WFX_end_desc[1],WFX_end_desc[0]->exec_time+0.5f);
+		CT->copy			(*WFX_end_desc[0]);CT->exec_time = NormalizeTime(CE->exec_time+rewind_tm);
+		wfx_time			= TimeDiff(fGameTime,CT->exec_time);
+		bWFX				= true;
+
+		// sort wfx envs
+		std::sort			(CurrentWeather->begin(),CurrentWeather->end(),sort_env_pred);
+
+		Current[0]			= C0;
+		Current[1]			= C1;
+    }
+    else
+    {
+        FATAL("! Empty weather effect name");
+    }
+    return true;
 }
 
-bool CEnvironment::StartWeatherFXFromTime(shared_str name, float time)
-{
-	return StartWeatherEffect(name, time);
-}
-
-bool CEnvironment::StartWeatherEffect(shared_str Name, float Remaining)
-{
-	if (bWFX || !Name.size() || !CurrentWeather || !Current[0] || !Current[1])
-	{
+bool CEnvironment::StartWeatherFXFromTime(shared_str name, float time) {
+	if (!SetWeatherFX(name)) {
 		return false;
 	}
 
-	const auto Effect = WeatherFXs.find(Name);
-	if (Effect == WeatherFXs.end() || Effect->second.size() < 4)
-	{
-		Msg("! Invalid weather effect: %s", Name.c_str());
-		return false;
+	for (EnvIt it=CurrentWeather->begin(); it!=CurrentWeather->end(); it++) {
+		(*it)->exec_time = NormalizeTime((*it)->exec_time - wfx_time + time);
 	}
 
-	auto& Frames = Effect->second;
-	std::sort(Frames.begin(), Frames.end(), sort_env_etl_pred);
-	auto* From = Frames[0];
-	auto* To = Frames[1];
-	auto* Last = Frames[Frames.size() - 2];
-	auto* Return = Frames.back();
-	const float Transition = WFX_TRANS_TIME * fTimeFactor;
-	const float Duration = 2.f * Transition + Last->exec_time_loaded;
-	wfx_time = Remaining < 0.f ? Duration : clampr(Remaining, 0.f, Duration);
-	const float Begin = NormalizeTime(fGameTime - (Duration - wfx_time));
-	const float Start = Begin + Transition;
-
-	// Restore the original timeline before choosing the entry and return skies.
-	CEnvDescriptor* Background[2] = { Current[0], Current[1] };
-	if (wfx_time < Duration)
-	{
-		SelectEnvs(CurrentWeather, Background[0], Background[1], Begin);
-	}
-
-	// Keep the original key times, including a transition between two cycles.
-	WeatherEffectSun[0] = Background[0];
-	WeatherEffectSun[1] = Background[1];
-
-	// Two sky textures can be blended at once. Fade out the weaker one first,
-	// then blend the dominant sky into the first authored effect frame.
-	const float Weight = TimeWeight(Begin, Background[0]->exec_time, Background[1]->exec_time);
-	const int Dominant = Weight >= 0.5f ? 1 : 0;
-	const float DominantWeight = Dominant ? Weight : 1.f - Weight;
-	const float Fade = Transition * (1.f - DominantWeight);
-	From->copy(*Background[1 - Dominant]);
-	To->copy(*Background[Dominant]);
-	From->exec_time = NormalizeTime(Begin - Transition * DominantWeight);
-	To->exec_time = NormalizeTime(Begin + Fade);
-
-	for (auto Frame = Frames.begin() + 2; Frame != Frames.end() - 1; ++Frame)
-	{
-		(*Frame)->exec_time = NormalizeTime(Start + (*Frame)->exec_time_loaded);
-	}
-
-	SelectEnv(CurrentWeather, WFX_end_desc[0], Last->exec_time);
-	SelectEnv(CurrentWeather, WFX_end_desc[1], NormalizeTime(WFX_end_desc[0]->exec_time + 0.5f));
-	Return->copy(*WFX_end_desc[0]);
-	Return->exec_time = NormalizeTime(Last->exec_time + Transition);
-
-	// Unrotated effects inherit the sky orientation. Spread any correction
-	// over the whole effect instead of turning the sky during the short fades.
-	WeatherEffectStartAngle = Background[0]->sky_rotation * (1.f - Weight) + Background[1]->sky_rotation * Weight;
-	const bool InheritAngle = std::all_of(Frames.begin() + 2, Frames.end() - 1, [](const CEnvDescriptor* Frame)
-	{
-		return fis_zero(Frame->sky_rotation);
-	});
-	WeatherEffectAngleDuration = InheritAngle ? Duration : 0.f;
-
-	std::sort(Frames.begin(), Frames.end(), sort_env_pred);
-	CurrentWeather = &Frames;
-	CurrentWeatherName = Effect->first;
-	bWFX = true;
-	SelectEnvs(fGameTime);
+	wfx_time = time;
 	return true;
 }
 
@@ -479,7 +339,7 @@ void CEnvironment::StopWFX	()
 	Current[1]->on_device_create();
 }
 
-void CEnvironment::SetEnvDesc(const char* weather_section, CEnvDescriptor*& e)
+void CEnvironment::SetEnvDesc(LPCSTR weather_section, CEnvDescriptor*& e)
 {
 	for (const auto& [key, descriptors] : WeatherCycles) {
 		for (CEnvDescriptor* descriptor : descriptors) {
@@ -523,29 +383,6 @@ void CEnvironment::SelectEnvs(float gt)
 {
 	if(!CurrentWeather)
 	{
-		return;
-	}
-
-	// A time step can cross midnight or skip a short transition key.
-	if (bWFX)
-	{
-		CEnvDescriptor* Past;
-		CEnvDescriptor* Next;
-		SelectEnvs(CurrentWeather, Past, Next, gt);
-		if (Current[0] != Past || Current[1] != Next)
-		{
-			for (auto* Frame : Current)
-			{
-				if (Frame && Frame != Past && Frame != Next)
-				{
-					Frame->on_device_destroy();
-				}
-			}
-			Current[0] = Past;
-			Current[1] = Next;
-			Past->on_device_create();
-			Next->on_device_create();
-		}
 		return;
 	}
 
@@ -603,16 +440,6 @@ void CEnvironment::lerp		(float& current_weight)
 
 	// final lerp
 	CurrentEnv->lerp		(this,*Current[0],*Current[1],current_weight,EM,mpower);
-	if (bWFX && WeatherEffectAngleDuration > 0.f)
-	{
-		const float Progress = clampr(1.f - wfx_time / WeatherEffectAngleDuration, 0.f, 1.f);
-		CurrentEnv->sky_rotation = angle_lerp(angle_normalize(WeatherEffectStartAngle), angle_normalize(WFX_end_desc[0]->sky_rotation), Progress);
-	}
-	else if (bWFX && Current[1]->exec_time_loaded >= 0.f)
-	{
-		// Keep authored rotation keys, taking the shortest arc across north.
-		CurrentEnv->sky_rotation = angle_lerp(angle_normalize(Current[0]->sky_rotation), angle_normalize(Current[1]->sky_rotation), current_weight);
-	}
 }
 
 void CEnvironment::OnFrame()
@@ -621,29 +448,32 @@ void CEnvironment::OnFrame()
 	if (g_pGameLevel == nullptr && Device.IsEditorMode())
 	{
 		SetGameTime(fGameTime + Device.fTimeDelta * fTimeFactor, fTimeFactor);
-		if (fsimilar(ed_to_time, DAY_LENGTH) && fsimilar(ed_from_time, 0.f)) 
-		{
-			if (fGameTime > DAY_LENGTH)	
-				fGameTime -= DAY_LENGTH;
-		}
-		else 
-		{
-			if (fGameTime > ed_to_time || fGameTime < ed_from_time)
-			{
-				fGameTime = ed_from_time;
-				Current[0] = Current[1] = 0;
-			}
-		}
-	}
+		if (fsimilar(ed_to_time, DAY_LENGTH) && fsimilar(ed_from_time, 0.f))
+        {
+            if (fGameTime > DAY_LENGTH)
+                fGameTime -= DAY_LENGTH;
+        }
+        else
+        {
+            if (fGameTime > ed_to_time || fGameTime < ed_from_time)
+            {
+                fGameTime = ed_from_time;
+                Current[0] = Current[1] = 0;
+            }
+        }
+    }
 
-	if (!CurrentEnv)
-		return;
+    if (!CurrentEnv)
+        return;
 
 //	if (pInput->iGetAsyncKeyState(DIK_O))		SetWeatherFX("surge_day"); 
 	float					current_weight;
 	lerp					(current_weight);
 
-	UpdateSunDirection();
+    // Igor. Dynamic sun position.
+    const static bool isReadSunConfig = EngineExternal()[EEngineExternalEnvironment::ReadSunConfig];
+    if (!isReadSunConfig && !::Render->is_sun_static())
+        calculate_dynamic_sun_dir();
 
 	VERIFY2(CurrentEnv->sun_dir.y < 0, "Invalid sun direction settings in lerp");
 
@@ -660,48 +490,6 @@ void CEnvironment::OnFrame()
 	m_pRender->OnFrame(*this);
 }
 
-void CEnvironment::UpdateSunDirection()
-{
-	// Keep the effect lighting while sampling the sun along its normal path.
-	auto* Past = bWFX ? WeatherEffectSun[0] : Current[0];
-	auto* Next = bWFX ? WeatherEffectSun[1] : Current[1];
-	if (!Past || !Next)
-	{
-		return;
-	}
-
-	static const bool ReadSunConfig = EngineExternal()[EEngineExternalEnvironment::ReadSunConfig];
-	if (!ReadSunConfig && !::Render->is_sun_static() && !Past->old_style)
-	{
-		calculate_dynamic_sun_dir();
-		return;
-	}
-
-	// StopWFX can return the sky to a future key. Follow the underlying
-	// cycle until the regular sky keys bracket game time again.
-	if (TimeDiff(Past->exec_time, fGameTime) > TimeDiff(Past->exec_time, Next->exec_time))
-	{
-		auto Cycle = WeatherCycles.find(CurrentCycleName);
-		if (Cycle == WeatherCycles.end() || Cycle->second.empty())
-		{
-			return;
-		}
-		SelectEnvs(&Cycle->second, Past, Next, fGameTime);
-		if (bWFX)
-		{
-			WeatherEffectSun[0] = Past;
-			WeatherEffectSun[1] = Next;
-		}
-	}
-	else if (!bWFX)
-	{
-		return;
-	}
-
-	const float Weight = TimeWeight(fGameTime, Past->exec_time, Next->exec_time);
-	CurrentEnv->sun_dir.lerp(Past->sun_dir, Next->sun_dir, Weight).normalize();
-}
-
 void CEnvironment::calculate_dynamic_sun_dir()
 {
 	float g = (360.0f/365.25f)*(180.0f + fGameTime/DAY_LENGTH);
@@ -709,12 +497,12 @@ void CEnvironment::calculate_dynamic_sun_dir()
 	g = deg2rad(g);
 
 	//	Declination
-	float D = 0.396372f-22.91327f* std::cos(g)+4.02543f* std::sin(g)-0.387205f* std::cos(2*g)+
-		0.051967f* std::sin(2*g)-0.154527f* std::cos(3*g) + 0.084798f* std::sin(3*g);
+	float D = 0.396372f-22.91327f*_cos(g)+4.02543f*_sin(g)-0.387205f*_cos(2*g)+
+		0.051967f*_sin(2*g)-0.154527f*_cos(3*g) + 0.084798f*_sin(3*g);
 
 	//	Now calculate the time correction for solar angle:
-	float TC = 0.004297f+0.107029f* std::cos(g)-1.837877f* std::sin(g)-0.837378f* std::cos(2*g)-
-		2.340475f* std::sin(2*g);
+	float TC = 0.004297f+0.107029f*_cos(g)-1.837877f*_sin(g)-0.837378f*_cos(2*g)-
+		2.340475f*_sin(2*g);
 
 	//	IN degrees
 	float Longitude = -30.4f;
@@ -730,9 +518,9 @@ void CEnvironment::calculate_dynamic_sun_dir()
 	float const LatitudeR = deg2rad(Latitude);
 
 	//	Now we can calculate the Sun Zenith Angle (SZA):
-	float cosSZA = std::sin(LatitudeR)
-		* std::sin(deg2rad(D)) + std::cos(LatitudeR)*
-		std::cos(deg2rad(D)) * std::cos(deg2rad(SHA));
+	float cosSZA = _sin(LatitudeR)
+		* _sin(deg2rad(D)) + _cos(LatitudeR)*
+		_cos(deg2rad(D)) * _cos(deg2rad(SHA));
 
 	clamp( cosSZA, -1.0f, 1.0f);
 
@@ -741,11 +529,11 @@ void CEnvironment::calculate_dynamic_sun_dir()
 
 	//	To finish we will calculate the Azimuth Angle (AZ):
 	float cosAZ = 0.f;
-	float const sin_SZA = std::sin(SZA);
-	float const cos_Latitude = std::cos(LatitudeR);
+	float const sin_SZA = _sin(SZA);
+	float const cos_Latitude = _cos(LatitudeR);
 	float const sin_SZA_X_cos_Latitude = sin_SZA*cos_Latitude;
 	if (!fis_zero(sin_SZA_X_cos_Latitude))
-		cosAZ	= (std::sin(deg2rad(D))- std::sin(LatitudeR)* std::cos(SZA))/sin_SZA_X_cos_Latitude;
+		cosAZ	= (_sin(deg2rad(D))-_sin(LatitudeR)*_cos(SZA))/sin_SZA_X_cos_Latitude;
 
 	clamp( cosAZ, -1.0f, 1.0f);
 	float AZ = acosf(cosAZ);
@@ -788,32 +576,29 @@ SThunderboltDesc* CEnvironment::thunderbolt_description			(CInifile& config, sha
 	return					(result);
 }
 
-SThunderboltCollection* CEnvironment::thunderbolt_collection	(CInifile* pIni, CInifile* thunderbolts, const char* section)
+SThunderboltCollection* CEnvironment::thunderbolt_collection	(CInifile* pIni, CInifile* thunderbolts, LPCSTR section)
 {
 	SThunderboltCollection*	result = new SThunderboltCollection();
 	result->load			(pIni, thunderbolts, section);
 	return					(result);
 }
 
-SThunderboltCollection* CEnvironment::thunderbolt_collection(xr_vector<SThunderboltCollection*>& collection, shared_str const& id)
+SThunderboltCollection* CEnvironment::thunderbolt_collection	(xr_vector<SThunderboltCollection*>& collection,  shared_str const& id)
 {
-	typedef xr_vector<SThunderboltCollection*> Container;
-	Container::iterator i = collection.begin();
-	Container::iterator e = collection.end();
-	for (; i != e; ++i)
-	{
+	typedef xr_vector<SThunderboltCollection*>	Container;
+	Container::iterator		i = collection.begin();
+	Container::iterator		e = collection.end();
+	for ( ; i != e; ++i)
 		if ((*i)->section == id)
-		{
-			return (*i);
-		}
-	}
+			return			(*i);
 
 	NODEFAULT;
-
-	return (0);
+#ifdef DEBUG
+	return					(0);
+#endif // #ifdef DEBUG
 }
 
-CLensFlareDescriptor* CEnvironment::add_flare					(xr_vector<CLensFlareDescriptor*>& collection, shared_str const& id, CInifile * pIni)
+CLensFlareDescriptor* CEnvironment::add_flare					(xr_vector<CLensFlareDescriptor*>& collection, shared_str const& id)
 {
 	typedef xr_vector<CLensFlareDescriptor*>	Flares;
 
@@ -825,7 +610,7 @@ CLensFlareDescriptor* CEnvironment::add_flare					(xr_vector<CLensFlareDescripto
 	}
 
 	CLensFlareDescriptor*	result = new CLensFlareDescriptor();
-	result->load			(pIni, id.c_str());
+	result->load			(m_suns_config, id.c_str());
 	collection.push_back	(result);	
 	return					(result);
 }

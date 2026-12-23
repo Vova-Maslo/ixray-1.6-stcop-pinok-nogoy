@@ -10,21 +10,20 @@ class UI_API CUIListBox :
 public:
 					CUIListBox						();
 	CUIListBoxItem* AddItem							();
-	CUIListBoxItem* AddTextItem						(const char* text);
+	CUIListBoxItem* AddTextItem						(LPCSTR text);
 	void			AddExistingItem					(CUIListBoxItem*);
-	void			MoveItemToIndex					(CUIListBoxItem* Item, int Index);
 
 	CUIListBoxItem* GetItemByTAG					(u32 tag_value);
 	int				GetIdxByTAG						(u32 tag_value);
 	CUIListBoxItem* GetItemByIDX					(int idx);
-	CUIListBoxItem* GetItemByText					(const char* text);
+	CUIListBoxItem* GetItemByText					(LPCSTR text);
 	CUIListBoxItem* GetSelectedItem					();
 
-	const char*			GetSelectedText					();
-	const char*			GetText							(int idx);
+	LPCSTR			GetSelectedText					();
+	LPCSTR			GetText							(int idx);
 	void			MoveSelectedUp					();
 	void			MoveSelectedDown				();
-	void			SetSelectionTexture				(const char* texture);
+	void			SetSelectionTexture				(LPCSTR texture);
 	void			SetItemHeight					(float h);
 	float			GetItemHeight					();
 	float			GetLongestLength				();
@@ -33,11 +32,8 @@ public:
 		u32			GetSelectedIDX					();
 		void		SetSelectedIDX					(u32 idx);
 		void		SetSelectedTAG					(u32 tag_val);
-		void		SetSelectedText					(const char* txt);
+		void		SetSelectedText					(LPCSTR txt);
 		void		SetImmediateSelection			(bool f);
-
-		void		NextItem						(bool selectOnly = false);
-		void		PrevItem						(bool selectOnly = false);
 
 virtual bool		OnMouseAction							(float x, float y, EUIMessages mouse_action);
 virtual void		SendMessage						(CUIWindow* pWnd, s16 msg, void* pData = 0);
@@ -49,6 +45,7 @@ virtual void		SendMessage						(CUIWindow* pWnd, s16 msg, void* pData = 0);
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 	virtual CUIScrollView* ui_cast_scroll_view() { return this; }
+
 protected:
 	CGameFont*		m_pFont;
 	float			m_def_item_height;

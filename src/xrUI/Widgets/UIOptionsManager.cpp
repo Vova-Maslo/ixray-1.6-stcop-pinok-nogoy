@@ -1,4 +1,4 @@
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "UIOptionsManager.h"
 #include "UIOptionsItem.h"
 #include "../../xrEngine/XR_IOConsole.h"

@@ -1,6 +1,6 @@
 #pragma once
 class CActor;
-class CInventoryItem;
+
 class CPickUpManager
 {
 	CActor* Owner;
@@ -15,13 +15,13 @@ public:
 	CPickUpManager(CActor* Owner);
 	
 	void RenderInfo();
-	Fvector GetPickupPoint(const Fvector& From, CObject& Item) const;
-	bool HasPickupLineOfSight(const Fvector& From, const Fvector& To, const CObject* Item);
+
+	bool CanPickItem(const CFrustum& frustum, const Fvector& from, CObject* item);
 
 	IC void SetPickupRadius(float Radius) { PickupInfoRadius = Radius; }
 	IC void SetPickupMode(bool State) { PickupMode = State; }
 	IC bool GetPickupMode() const { return PickupMode; }
 
 private:
-	void PickupInfoDraw(CInventoryItem& Item);
+	void PickupInfoDraw(CObject* object);
 };

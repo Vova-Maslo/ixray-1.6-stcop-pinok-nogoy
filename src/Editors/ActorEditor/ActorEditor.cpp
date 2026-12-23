@@ -5,7 +5,7 @@
 
 #include "../xrEProps/UIBoneView.h"
 
-#include "../xrPlay/Splash.h"
+#include "xrECore/Splash.h"
 
 void DragFile(xr_string File)
 {
@@ -81,7 +81,7 @@ void DragFile(xr_string File)
 	}
 }
 
-int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLine, int nCmdShow)
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow)
 {
 	if (!SDL_Init(SDL_INIT_AUDIO))
 	{
@@ -89,47 +89,39 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		return 0;
 	}
 
-	splash::SetBackground(IDB_AE);
-	std::jthread s(splash::Show);
-	splash::SetProgressStatus(2, "Initializing Debugger");
+	splash::show(IDB_AE);
+
+	splash::update(2, "Initializing Debugger");
 
 	Debug._initialize(false);
 
-	splash::SetProgressStatus(5, "Core Initialization");
+	splash::update(5, "Core Initialization");
 
 	const char* FSName = "fs.ltx";
-	const char* fsgame_ltx_name = "-fsltx ";
-	string_path fsgame = "";
+	Core._initialize("Actor", ELogCallback, 1, FSName);
 
-	if (strstr(pCmdLine, fsgame_ltx_name)) {
-		int						sz = xr_strlen(fsgame_ltx_name);
-		sscanf(strstr(pCmdLine, fsgame_ltx_name) + sz, "%[^ ] ", fsgame);
-	}
-
-	Core._initialize("Actor", ELogCallback, 1, fsgame[0] ? fsgame : FSName);
-
-	splash::SetProgressStatus(20, "Initializing Actor Tools");
+	splash::update(20, "Initializing Actor Tools");
 
 	Tools = new CActorTools();
 	ATools = (CActorTools*)Tools;
 
-	splash::SetProgressStatus(35, "Registering UI Commands");
+	splash::update(35, "Registering UI Commands");
 
 	UI = new CActorMain();
 	UI->RegisterCommands();
 
-	splash::SetProgressStatus(50, "Creating Main UI Form");
+	splash::update(50, "Creating Main UI Form");
 
 	UIMainForm* MainForm = new UIMainForm();
 	::MainForm = MainForm;
 
-	splash::SetProgressStatus(75, "Loading Game Materials");
+	splash::update(75, "Loading Game Materials");
 
 	PGMLib->Load();
 
-	splash::SetProgressStatus(85, "Initializing UI");
+	splash::update(85, "Initializing UI");
 	UI->PushBegin(MainForm, false);
-	splash::SetProgressStatus(90, "Processing Command-Line Arguments");
+	splash::update(90, "Processing Command-Line Arguments");
 	int ArgsCount = 0;
 	auto Commands = CommandLineToArgvW(GetCommandLine(), &ArgsCount);
 
@@ -142,8 +134,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		}
 	}
 
-	splash::SetProgressStatus(100, "Finalizing");
-	splash::Close();
+	splash::update(100, "Finalizing");
+	splash::hide();
 
 	bool NeedExit = false;
 
@@ -154,6 +146,9 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		{
 			switch (Event.type)
 			{
+			case SDL_EVENT_WINDOW_MAXIMIZED:
+				EDevice->MaximizedWindow();
+				break;
 			case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 			{
 
@@ -236,7 +231,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		}
 		MainForm->Frame();
 	}
-	s.join();
+
 	xr_delete(MainForm);
 
 	Core._destroy();

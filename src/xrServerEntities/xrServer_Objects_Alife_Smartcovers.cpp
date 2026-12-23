@@ -6,7 +6,7 @@
 //	Description : Server objects smartcovers for ALife simulator
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "xrServer_Objects_Alife_Smartcovers.h"
 
@@ -27,7 +27,7 @@ static SFillPropData			fp_data;
 #endif // XRSE_FACTORY_EXPORTS
 
 #ifdef XRSE_FACTORY_EXPORTS
-bool parse_bool		(luabind::object const &table, const char* identifier)
+bool parse_bool		(luabind::object const &table, LPCSTR identifier)
 {
 	VERIFY2						(luabind::get_type(table) == LUA_TTABLE, "invalid loophole description passed");
 	luabind::object				result = table[identifier];
@@ -36,10 +36,10 @@ bool parse_bool		(luabind::object const &table, const char* identifier)
 	return						(luabind::object_cast<bool>(result));
 }
 
-bool is_combat_cover			(shared_str const &table_id)
+BOOL is_combat_cover			(shared_str const &table_id)
 {
 	if (table_id.size() == 0)
-		return					(false);
+		return					(FALSE);
 
 	string256					temp;
 	xr_strcpy					(temp, "smart_covers.descriptions.");
@@ -56,20 +56,20 @@ bool is_combat_cover			(shared_str const &table_id)
 	VERIFY2						(result, make_string<const char*>("bad or missing description in smart_cover [%s]", table_id.c_str()));
 	if (luabind::get_type(table) != LUA_TTABLE) {
 		VERIFY					(luabind::get_type(table) != LUA_TNIL);
-		return					(true);
+		return					(TRUE);
 	}
 
 	value						= table["is_combat_cover"];
 	if (luabind::get_type(value) == LUA_TNIL) {
 		Msg						("! is_combat_cover flag not found for smart_cover [%s], forcing to \"true\"", table_id.c_str());
-		return					(true);
+		return					(TRUE);
 	}
 
-	return						(parse_bool(table, "is_combat_cover") ? true : false);
+	return						(parse_bool(table, "is_combat_cover") ? TRUE : FALSE);
 }
 #endif // XRSE_FACTORY_EXPORTS
 
-CSE_SmartCover::CSE_SmartCover	(const char* section) : CSE_ALifeDynamicObject(section)
+CSE_SmartCover::CSE_SmartCover	(LPCSTR section) : CSE_ALifeDynamicObject(section)
 {
 #ifdef XRSE_FACTORY_EXPORTS
 	fp_data.inc					();
@@ -119,7 +119,7 @@ bool CSE_SmartCover::interactive		() const
 	return						(false);
 }
 
-const char* CSE_SmartCover::description		() const
+LPCSTR CSE_SmartCover::description		() const
 {
 	return						(m_description.c_str());
 }
@@ -178,24 +178,19 @@ void CSE_SmartCover::UPDATE_Write(NET_Packet &tNetPacket)
 	inherited1::UPDATE_Write	(tNetPacket);
 }
 #ifndef XRGAME_EXPORTS
-void CSE_SmartCover::FillProps	(const char* pref, PropItemVec& items)
+void CSE_SmartCover::FillProps	(LPCSTR pref, PropItemVec& items)
 {
 #	ifdef XRSE_FACTORY_EXPORTS
 	PHelper().CreateFloat		(items, PrepareKey(pref,*s_name,"hold position time"), 	&m_hold_position_time,	0.f, 60.f);
-	const bool HasDescriptions = fp_data.LoadSmartCovers();
-	if (HasDescriptions)
-	{
-		RListValue* Value = PHelper().CreateRList(items, PrepareKey(pref, *s_name, "description"), &m_description, fp_data.smart_covers.data(), (u32)fp_data.smart_covers.size());
-		Value->OnChangeEvent.bind(this, &CSE_SmartCover::OnChangeDescription);
-	}
+	RListValue *value			= PHelper().CreateRList	 	(items,	PrepareKey(pref,*s_name,"description"),			&m_description,			&*fp_data.smart_covers.begin(),	(u32)fp_data.smart_covers.size());
+	value->OnChangeEvent.bind	(this,&CSE_SmartCover::OnChangeDescription);
 
 	PHelper().CreateFloat		(items, PrepareKey(pref,*s_name,"enter min enemy distance"),&m_enter_min_enemy_distance,	0.f, 100.f);
 	PHelper().CreateFloat		(items, PrepareKey(pref,*s_name,"exit min enemy distance"),	&m_exit_min_enemy_distance,		0.f, 100.f);
 
-	if (HasDescriptions && is_combat_cover(m_description))
-	{
-		PHelper().CreateBool	(items, PrepareKey(pref, *s_name, "is combat cover"), &m_is_combat_cover);
-		PHelper().CreateBool	(items, PrepareKey(pref, *s_name, "can fire"), &m_can_fire);
+	if (is_combat_cover(m_description)) {
+		PHelper().CreateBOOL	(items, PrepareKey(pref, *s_name, "is combat cover"), &m_is_combat_cover);
+		PHelper().CreateBOOL	(items, PrepareKey(pref, *s_name, "can fire"), &m_can_fire);
 	}
 #	endif // #ifdef XRSE_FACTORY_EXPORTS
 }
@@ -205,7 +200,7 @@ void CSE_SmartCover::FillProps	(const char* pref, PropItemVec& items)
 #include <script_value_container_impl.h>
 
 #ifdef XRSE_FACTORY_EXPORTS
-void CSE_SmartCover::set_loopholes_table_checker(BoolValue *value){
+void CSE_SmartCover::set_loopholes_table_checker(BOOLValue *value){
 	value->OnChangeEvent.bind	(this,&CSE_SmartCover::OnChangeLoopholes);
 }
 
@@ -221,16 +216,16 @@ void CSE_SmartCover::OnChangeDescription(PropValue* sender)
 	load_draw_data	();
 }
 
-const char* parse_string(luabind::object const &table, const char* identifier)
+LPCSTR parse_string(luabind::object const &table, LPCSTR identifier)
 {
 	VERIFY2			(luabind::get_type(table) == LUA_TTABLE, "invalid loophole description passed");
 	luabind::object	result = table[identifier];
 	VERIFY2			(luabind::get_type(result) != LUA_TNIL, make_string<const char*>("cannot read string value %s", identifier));
 	VERIFY2			(luabind::get_type(result) == LUA_TSTRING, make_string<const char*>("cannot read string value %s", identifier));
-	return			(luabind::object_cast<const char*>(result));
+	return			(luabind::object_cast<LPCSTR>(result));
 }
 
-Fvector parse_fvector (luabind::object const &table, const char* identifier)
+Fvector parse_fvector (luabind::object const &table, LPCSTR identifier)
 {
 	VERIFY2			(luabind::get_type(table) == LUA_TTABLE, "invalid loophole description passed");
 	luabind::object	result = table[identifier];
@@ -240,7 +235,7 @@ Fvector parse_fvector (luabind::object const &table, const char* identifier)
 
 float parse_float	(
 					 luabind::object const &table,
-					 const char* identifier,
+					 LPCSTR identifier,
 					 float const &min_threshold = flt_min,
 					 float const &max_threshold = flt_max
 					 )
@@ -255,7 +250,7 @@ float parse_float	(
 	return			(result);
 }
 
-void parse_table	(luabind::object const &table, const char* identifier, luabind::object &result)
+void parse_table	(luabind::object const &table, LPCSTR identifier, luabind::object &result)
 {
 	VERIFY2			(luabind::get_type(table) == LUA_TTABLE, "invalid loophole description passed");
 	result			= table[identifier];
@@ -264,8 +259,8 @@ void parse_table	(luabind::object const &table, const char* identifier, luabind:
 }
 
 namespace smart_cover {
-	static	const char*				s_enter_loophole_id = "<__ENTER__>";
-	static	const char*				s_exit_loophole_id  = "<__EXIT__>";
+	static	LPCSTR				s_enter_loophole_id = "<__ENTER__>";
+	static	LPCSTR				s_exit_loophole_id  = "<__EXIT__>";
 
 	shared_str	transform_vertex(shared_str const &vertex_id, bool const &in)
 	{
@@ -278,7 +273,7 @@ namespace smart_cover {
 		return					(s_exit_loophole_id);
 	}
 
-	shared_str	parse_vertex	(luabind::object const &table, const char* identifier, bool const &in)
+	shared_str	parse_vertex	(luabind::object const &table, LPCSTR identifier, bool const &in)
 	{
 		return					(
 			transform_vertex(
@@ -448,7 +443,7 @@ void draw_frustum	(CDUInterface* du, float FOV, float _FAR, float A, Fvector &P,
 }
 
 shared_str animation_id(luabind::object table)
-{
+{ 
 	luabind::object::iterator i = table.begin();
 	luabind::object::iterator e = table.end();
 	for ( ; i != e; ++i ) {
@@ -458,24 +453,19 @@ shared_str animation_id(luabind::object table)
 			continue;
 		}
 
-		return		(luabind::object_cast<const char*>(string));
+		return		(luabind::object_cast<LPCSTR>(string));
 	}
 
 	return			("");
 }
 
-void CSE_SmartCover::load_draw_data()
-{
-	m_draw_data.clear();
-	if (!fp_data.LoadSmartCovers())
-	{
-		return;
-	}
-
+void CSE_SmartCover::load_draw_data () {
 	string256					temp;
 	xr_strcpy					(temp, "smart_covers.descriptions.");
 	xr_strcat					(temp, m_description.c_str());
 	xr_strcat					(temp, ".loopholes");
+
+	m_draw_data.clear			();
 
 	luabind::object				loopholes;
 	bool						result = 
@@ -500,20 +490,12 @@ void CSE_SmartCover::load_draw_data()
 			luabind::object::iterator i = m_available_loopholes.begin();
 			luabind::object::iterator e = m_available_loopholes.end();
 			for ( ; i != e; ++i ) {
-				const char* const loophole_id= luabind::object_cast< const char* >( i.key( ) );
+				LPCSTR const loophole_id= luabind::object_cast< LPCSTR >( i.key( ) );
 				shared_str descr_loophole_id = parse_string(*I,"id");
 				if ( xr_strcmp( loophole_id, descr_loophole_id ) )
-				{
 					continue;
-				}
-				auto type = luabind::get_type(*i);
-				if (type == LUA_TNUMBER && !luabind::object_cast< int >( *i ))
-				{
+				if ( !luabind::object_cast< bool >( *i ) )
 					loophole_exist = false;
-				} else if (type == LUA_TBOOLEAN && !luabind::object_cast< bool >( *i ) )
-				{
-					loophole_exist = false;
-				}
 				break;
 			}
 		}
@@ -606,9 +588,9 @@ void CSE_SmartCover::on_render	(CDUInterface* du, ISE_AbstractLEOwner* owner_, b
 
 		du->OutText(pos, H.string_identifier.c_str(), color_rgba(255,255,255,255));
 
-		//du->DrawBox(H.point_position,Fvector().set(0.2f,0.2f,0.2f),true,true,color_rgba(255,0,0,80),color_rgba(0,255,0,255));
-		//du->DrawFlag(H.point_position, 0, 1.0f, 1, 1, color_rgba(0,255,0,255), false);
-		//du->DrawCylinder(Fidentity, pos, Fvector().set(0.f, 1.f, 0.f), 1.f, .05f, color_rgba(0,255,0,255), color_rgba(0,255,0,255), true, false);
+		//du->DrawBox(H.point_position,Fvector().set(0.2f,0.2f,0.2f),TRUE,TRUE,color_rgba(255,0,0,80),color_rgba(0,255,0,255));
+		//du->DrawFlag(H.point_position, 0, 1.0f, 1, 1, color_rgba(0,255,0,255), FALSE);
+		//du->DrawCylinder(Fidentity, pos, Fvector().set(0.f, 1.f, 0.f), 1.f, .05f, color_rgba(0,255,0,255), color_rgba(0,255,0,255), TRUE, FALSE);
 
 		Fvector dir = H.fov_direction;
 		parent.transform_dir(dir);

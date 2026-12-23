@@ -29,8 +29,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorALife	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorALife	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -42,8 +42,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorAlive	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorAlive	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -55,8 +55,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorItems	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorItems	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -71,8 +71,8 @@ protected:
 	const bool			*m_dont_wait;
 
 public:
-						CStalkerPropertyEvaluatorEnemies(CAI_Stalker *object = 0, const char* evaluator_name = "", u32 time_to_wait = 0, const bool *dont_wait = 0);
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorEnemies(CAI_Stalker *object = 0, LPCSTR evaluator_name = "", u32 time_to_wait = 0, const bool *dont_wait = 0);
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -84,8 +84,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorSeeEnemy	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate							();
+						CStalkerPropertyEvaluatorSeeEnemy	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate							();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -97,8 +97,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorEnemySeeMe	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate							();
+						CStalkerPropertyEvaluatorEnemySeeMe	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate							();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -110,8 +110,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorItemToKill	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate							();
+						CStalkerPropertyEvaluatorItemToKill	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate							();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -123,8 +123,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorItemCanKill	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorItemCanKill	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -136,8 +136,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorFoundItemToKill	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate									();
+						CStalkerPropertyEvaluatorFoundItemToKill	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate									();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -149,8 +149,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorFoundAmmo	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorFoundAmmo	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -165,8 +165,8 @@ private:
 	u32					m_min_ammo_count;
 
 public:
-						CStalkerPropertyEvaluatorReadyToKill	(CAI_Stalker *object = 0, const char* evaluator_name = "", u32 min_ammo_count = 0);
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorReadyToKill	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "", u32 min_ammo_count = 0);
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -178,8 +178,8 @@ protected:
 	typedef CStalkerPropertyEvaluatorReadyToKill inherited;
 
 public:
-						CStalkerPropertyEvaluatorReadyToKillSmartCover	(CAI_Stalker *object = 0, const char* evaluator_name = "", u32 min_ammo_count = 0);
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorReadyToKillSmartCover	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "", u32 min_ammo_count = 0);
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -191,8 +191,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorReadyToDetour	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate						();
+						CStalkerPropertyEvaluatorReadyToDetour	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate						();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -204,8 +204,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorAnomaly	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate							();
+						CStalkerPropertyEvaluatorAnomaly	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate							();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -217,8 +217,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorInsideAnomaly	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate								();
+						CStalkerPropertyEvaluatorInsideAnomaly	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate								();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -230,8 +230,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorPanic		(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate							();
+						CStalkerPropertyEvaluatorPanic		(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate							();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -243,8 +243,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorSmartTerrainTask	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate									();
+						CStalkerPropertyEvaluatorSmartTerrainTask	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate									();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -256,8 +256,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorEnemyReached	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate								();
+						CStalkerPropertyEvaluatorEnemyReached	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate								();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -269,8 +269,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorPlayerOnThePath(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate								();
+						CStalkerPropertyEvaluatorPlayerOnThePath(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate								();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -282,8 +282,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorEnemyCriticallyWounded	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate										();
+						CStalkerPropertyEvaluatorEnemyCriticallyWounded	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate										();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -295,8 +295,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorShouldThrowGrenade		(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate										();
+						CStalkerPropertyEvaluatorShouldThrowGrenade		(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate										();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -308,8 +308,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorTooFarToKillEnemy	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate									();
+						CStalkerPropertyEvaluatorTooFarToKillEnemy	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate									();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -321,8 +321,8 @@ protected:
 	typedef CStalkerPropertyEvaluator inherited;
 
 public:
-						CStalkerPropertyEvaluatorLowCover	(CAI_Stalker *object = 0, const char* evaluator_name = "");
-	virtual bool	evaluate							();
+						CStalkerPropertyEvaluatorLowCover	(CAI_Stalker *object = 0, LPCSTR evaluator_name = "");
+	virtual _value_type	evaluate							();
 };
 
 #include "stalker_property_evaluators_inline.h"

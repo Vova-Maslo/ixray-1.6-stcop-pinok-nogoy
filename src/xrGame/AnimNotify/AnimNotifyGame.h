@@ -4,13 +4,19 @@
 class CAnimNotifyHandler : public IAnimNotifyHandler
 {
 public:
-    void TriggerNotify(IAnimNotifyMessage&& notify) override;
+    void TriggerNotify(IAnimNotifyMessage* notify) override;
 
     void Update() override;
 
 private:
-    xrCriticalSection cs;
-    xr_vector<IAnimNotifyMessage> m_msgs;
+    struct LockedQueue
+    {
+        xrCriticalSection Lock;
+        xr_queue<IAnimNotifyMessage*> Queue;
+    };
+    LockedQueue NotifyQueue;
+
+    void ProcessNotify(IAnimNotifyMessage* Message);
 
 public:
     IAnimNotify* ConstructNotify(const EAnimNotifyType type) override;

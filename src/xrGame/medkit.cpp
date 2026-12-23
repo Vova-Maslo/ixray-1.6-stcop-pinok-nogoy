@@ -4,17 +4,14 @@
 ///////////////////////////////////////////////////////////////
 
 #include "StdAfx.h"
-#include "pch_script.h"
+
 #include "medkit.h"
+#include "../xrPhysics/PhysicsShell.h"
 
-using namespace luabind;
-
-#pragma optimize("s",on)
-void CMedkit::script_register(lua_State* L)
+CMedkit::CMedkit() 
 {
-	module(L)
-		[
-			class_<CMedkit, CGameObject>("CMedkit")
-				.def(constructor<>())
-		];
+}
+
+CMedkit::~CMedkit() 
+{
 }

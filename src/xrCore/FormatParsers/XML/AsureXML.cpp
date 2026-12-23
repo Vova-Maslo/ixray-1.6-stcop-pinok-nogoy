@@ -1,5 +1,8 @@
 #include "stdafx.h"
 #include "AsureXML.h"
+#include <magic_enum/magic_enum.hpp>
+
+static xr_string_map<xr_string, FS_FileSet> HashDataAddons;
 
 CXMLOverride::EOverrideMode CXMLOverride::GetOverrideMode(tinyxml2::XMLElement* Element) const
 {
@@ -72,80 +75,6 @@ void CXMLOverride::ApplyNewNode(tinyxml2::XMLNode* Parent, tinyxml2::XMLElement*
 	}
 }
 
-// Address element siblings by zero-based position. Comments and indentation do not count.
-bool CXMLOverride::ApplyOrdered(tinyxml2::XMLElement* Parent, const tinyxml2::XMLElement* Patch) const
-{
-	if (!Parent || !Patch || xr_strcmp(Parent->Name(), Patch->Name()))
-	{
-		return false;
-	}
-
-	for (auto* Change = Patch->FirstChildElement(); Change; Change = Change->NextSiblingElement())
-	{
-		unsigned Position = 0;
-		if (Change->QueryUnsignedAttribute("override_at", &Position) != tinyxml2::XML_SUCCESS)
-		{
-			return false;
-		}
-
-		auto* Current = Parent->FirstChildElement();
-		tinyxml2::XMLElement* Previous = nullptr;
-		for (unsigned Index = 0; Index < Position; ++Index)
-		{
-			if (!Current)
-			{
-				return false;
-			}
-			Previous = Current;
-			Current = Current->NextSiblingElement();
-		}
-
-		const bool Add = Change->Attribute("override", "add") != nullptr;
-		if (!Add)
-		{
-			const char* Id = Change->Attribute("id");
-			if (!Current || xr_strcmp(Current->Name(), Change->Name()) || (Id && !Current->Attribute("id", Id)))
-			{
-				return false;
-			}
-			if (!Change->Attribute("override"))
-			{
-				if (!ApplyOrdered(Current, Change))
-				{
-					return false;
-				}
-				continue;
-			}
-			if (Change->Attribute("override", "remove"))
-			{
-				Parent->DeleteChild(Current);
-				continue;
-			}
-			if (!Change->Attribute("override", "replace"))
-			{
-				return false;
-			}
-		}
-
-		auto* Node = Change->DeepClone(Parent->GetDocument())->ToElement();
-		Node->DeleteAttribute("override_at");
-		Node->DeleteAttribute("override");
-		if (Previous)
-		{
-			Parent->InsertAfterChild(Previous, Node);
-		}
-		else
-		{
-			Parent->InsertFirstChild(Node);
-		}
-		if (!Add)
-		{
-			Parent->DeleteChild(Current);
-		}
-	}
-	return true;
-}
-
 void CXMLOverride::GenerateNewDoc(tinyxml2::XMLDocument& Original, tinyxml2::XMLDocument& Modif) {
 	tinyxml2::XMLElement* ModifElement = Modif.FirstChildElement();
 	xr_vector<tinyxml2::XMLElement*> ParentList;
@@ -160,13 +89,14 @@ void CXMLOverride::GenerateNewDoc(tinyxml2::XMLDocument& Original, tinyxml2::XML
 			if (OverrideMode == EOverrideMode::remove)
 			{
 				Original.DeleteChild(OriginalRoot);
-				return;
 			}
 			else if (OverrideMode == EOverrideMode::replace)
 			{
 				Original.DeleteChild(OriginalRoot);
-				Original.InsertFirstChild(ModifElement->DeepClone(&Original));
-				return;
+				tinyxml2::XMLElement* NewRoot = Original.NewElement(ModifElement->Value());
+				Original.InsertFirstChild(NewRoot);
+				CopyAttributes(NewRoot, ModifElement);
+				CopyChildren(NewRoot, ModifElement);
 			}
 			else if (OverrideMode == EOverrideMode::add)
 			{
@@ -177,7 +107,7 @@ void CXMLOverride::GenerateNewDoc(tinyxml2::XMLDocument& Original, tinyxml2::XML
 
 	IterateElement
 	(
-		ModifElement ? ModifElement->FirstChildElement() : nullptr,
+		ModifElement,
 		[&](tinyxml2::XMLElement* ChildElement, EOverrideMode OverrideMode)
 		{
 			if (OverrideMode == EOverrideMode::none)
@@ -194,40 +124,55 @@ void CXMLOverride::GenerateNewDoc(tinyxml2::XMLDocument& Original, tinyxml2::XML
 				}
 				Parent = Parent->Parent();
 			}
+			ParentList.push_back(ChildElement);
 
-			if (OverrideMode == EOverrideMode::remove || OverrideMode == EOverrideMode::replace)
+			tinyxml2::XMLElement* IterateElement = Original.FirstChildElement(ParentList[0]->Value());
+			ParentList.erase(ParentList.begin());
+
+			tinyxml2::XMLNode* MyParent = nullptr;
+
+			for (auto Element : ParentList)
 			{
-				ParentList.push_back(ChildElement);
+				if (IterateElement == nullptr)
+					break;
 
-				tinyxml2::XMLElement* IterateElement = Original.FirstChildElement(ParentList[0]->Value());
-				ParentList.erase(ParentList.begin());
-				
-				tinyxml2::XMLNode* MyParent = nullptr;
-				for (auto Element : ParentList)
+				xr_string ElValue = Element->Value();
+				if (ElValue == "string")
 				{
-					if (IterateElement == nullptr)
-					{
-						break;
-					}
-
 					const char* IDAttrib = Element->Attribute("id");
-					
-					IterateElement = IterateElement->FirstChildElement(Element->Value());
-					if (IDAttrib)
+
+					IterateElement = IterateElement->FirstChildElement();
+					while (IterateElement != nullptr)
 					{
-						while (IterateElement != nullptr && !IterateElement->Attribute("id", IDAttrib))
-						{
-							IterateElement = IterateElement->NextSiblingElement(Element->Value());
-						}
+						xr_string CheckID = IterateElement->Attribute("id");
+						if (CheckID == IDAttrib)
+							break;
+
+						IterateElement = IterateElement->NextSiblingElement();
 					}
 				}
-
-				if (IterateElement != nullptr)
+				else
 				{
-					MyParent = IterateElement->Parent();
+					tinyxml2::XMLElement* TestChild = IterateElement->FirstChildElement(Element->Value());
+					if (TestChild != nullptr)
+					{
+						IterateElement = TestChild;
+					}
+					else
+					{
+						IterateElement = nullptr;
+					}
 				}
+			}
 
-				if (MyParent != nullptr)
+			if (IterateElement != nullptr)
+			{
+				MyParent = IterateElement->Parent();
+			}
+
+			if (MyParent != nullptr)
+			{
+				if (OverrideMode == EOverrideMode::remove || OverrideMode == EOverrideMode::replace)
 				{
 					size_t NodeCount = MyParent->ChildElementCount();
 					MyParent->DeleteChild(IterateElement);
@@ -238,33 +183,17 @@ void CXMLOverride::GenerateNewDoc(tinyxml2::XMLDocument& Original, tinyxml2::XML
 						VERIFY(NodeCount == MyParent->ChildElementCount());
 					}
 				}
-			}
-			else if (OverrideMode == EOverrideMode::add)
-			{
-				tinyxml2::XMLElement* IterateElement = Original.FirstChildElement(ParentList[0]->Value());
-				ParentList.erase(ParentList.begin());
-				
-				for (auto Element : ParentList)
+				else if (OverrideMode == EOverrideMode::add)
 				{
-					if (IterateElement == nullptr)
+					if (IterateElement != nullptr)
 					{
-						break;
-					}
-
-					const char* IDAttrib = Element->Attribute("id");
-					
-					IterateElement = IterateElement->FirstChildElement(Element->Value());
-					if (IDAttrib)
-					{
-						while (IterateElement != nullptr && !IterateElement->Attribute("id", IDAttrib))
+						tinyxml2::XMLElement* ChildToAdd = ChildElement->FirstChildElement();
+						while (ChildToAdd != nullptr)
 						{
-							IterateElement = IterateElement->NextSiblingElement(Element->Value());
+							ApplyNewNode(IterateElement, ChildToAdd);
+							ChildToAdd = ChildToAdd->NextSiblingElement();
 						}
 					}
-				}
-				if (IterateElement != nullptr)
-				{
-					ApplyNewNode(IterateElement, ChildElement);
 				}
 			}
 		}
@@ -273,8 +202,6 @@ void CXMLOverride::GenerateNewDoc(tinyxml2::XMLDocument& Original, tinyxml2::XML
 
 FS_FileSet CXMLOverride::GetModifFiles(const char* Path, const char* File)
 {
-	static xr_string_map<xr_string, FS_FileSet> HashDataAddons;
-
 	xr_path OrigXML = File;
 	xr_string ValidFileName = OrigXML.xfilename();
 	ValidFileName = ValidFileName.substr(0, ValidFileName.length() - OrigXML.extension().generic_string().length());
@@ -291,7 +218,28 @@ FS_FileSet CXMLOverride::GetModifFiles(const char* Path, const char* File)
 	}
 
 	FS_FileSet& ModifyList = HashDataAddons[ModifPathMask];
-	FS.file_list(ModifyList, _game_config_, FS_ListFiles, ModifPathMask.c_str());
+	FS.file_list(ModifyList, "$game_config$", FS_ListFiles, ModifPathMask.c_str());
 
 	return ModifyList;
+}
+
+void CXMLOverride::CopyAttributes(tinyxml2::XMLElement* Dest, tinyxml2::XMLElement* Src)
+{
+	const tinyxml2::XMLAttribute* attr = Src->FirstAttribute();
+	while (attr != nullptr)
+	{
+		Dest->SetAttribute(attr->Name(), attr->Value());
+		attr = attr->Next();
+	}
+}
+
+void CXMLOverride::CopyChildren(tinyxml2::XMLElement* Dest, tinyxml2::XMLElement* Src)
+{
+	for (tinyxml2::XMLElement* child = Src->FirstChildElement(); child != nullptr; child = child->NextSiblingElement())
+	{
+		tinyxml2::XMLElement* newChild = Dest->GetDocument()->NewElement(child->Value());
+		Dest->InsertEndChild(newChild);
+		CopyAttributes(newChild, child);
+		CopyChildren(newChild, child);
+	}
 }

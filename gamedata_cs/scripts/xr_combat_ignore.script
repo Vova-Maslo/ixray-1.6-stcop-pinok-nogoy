@@ -5,9 +5,6 @@
 function printf()
 end	
 
-fighting_with_actor_npcs = {
-}
-
 function is_enemy(obj, enemy, st, not_check_sim)
 	if not obj:alive() then
 		return false
@@ -27,11 +24,7 @@ function is_enemy(obj, enemy, st, not_check_sim)
 	if storage == nil then
 		return true
 	end
-	local enemy_id = enemy:id()
-	storage.enemy_id = enemy_id
-	if st.attacking_stalker_id == enemy_id then
-		return true
-	end
+	storage.enemy_id = enemy:id()
 
 	--' Отсеиваем по зоне
 	local active_sector = storage.active_sector
@@ -190,17 +183,6 @@ function action_process_enemy:enemy_callback( obj, enemy )
 --'	printf("FOUND ENEMY [%s](%s,%s,%s) -> [%s](%s,%s,%s)", self.object:name(), obj_pos.x, obj_pos.y, obj_pos.z,
 --'														   enemy:name(), ene_pos.x, ene_pos.y, ene_pos.z)
 
-	if not db.actor then
-		return false
-	end
-	
-	if enemy:id() == db.actor:id() then
-		if not fighting_with_actor_npcs[obj:id()] then
-			SendScriptCallback("npc_on_fighting_actor", obj)
-		end
-		
-		fighting_with_actor_npcs[obj:id()] = true
-	end
 
 	return is_enemy( obj, enemy, self.st, false )
 end
@@ -221,11 +203,6 @@ function action_process_enemy:hit_callback(obj, amount, local_direction, who, bo
 		if not overrides or not overrides.combat_ignore_keep_when_attacked then
 			printf("_bp: action_process_enemy: hit_callback(): obj='%s': SCHEME DISABLED", obj:name())
 			self.st.enabled = false
-		end
-	elseif amount > 0 and IsStalker(who) and who:alive() and obj:relation(who) == game_object.enemy then
-		local overrides = self.st.overrides
-		if not overrides or not overrides.combat_ignore_keep_when_attacked then
-			self.st.attacking_stalker_id = who:id()
 		end
 	end
 end
@@ -253,7 +230,6 @@ function reset_combat_ignore_checker(npc, scheme, st, section)
 	storage.overrides = xr_logic.generic_scheme_overrides(npc)
 
 	storage.enabled = true
-	storage.attacking_stalker_id = nil
 end
 
 

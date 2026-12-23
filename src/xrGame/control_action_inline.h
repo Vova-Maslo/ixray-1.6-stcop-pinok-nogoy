@@ -8,7 +8,9 @@
 
 #pragma once
 
-IC	CControlAction::CControlAction		() = default;
+IC	CControlAction::CControlAction		()
+{
+}
 
 IC	void CControlAction::set_object		(CAI_Stalker *object)
 {

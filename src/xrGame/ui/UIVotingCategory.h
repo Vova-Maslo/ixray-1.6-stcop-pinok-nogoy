@@ -11,7 +11,7 @@ class CUIChangeGameType;
 class CUIXml;
 class CUITextVote;
 
-class CUIVotingCategory final : public CUIDialogWnd
+class CUIVotingCategory : public CUIDialogWnd 
 {
 private:
 	typedef CUIDialogWnd inherited;

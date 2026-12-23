@@ -7,7 +7,10 @@
 
 #ifndef SMART_COVER_TRANSITION_HPP_INCLUDED
 #define SMART_COVER_TRANSITION_HPP_INCLUDED
-#include "ai_monster_space.h"
+
+namespace MonsterSpace {
+	enum EBodyState;
+}; // namespace MonsterSpace
 
 namespace smart_cover {
 namespace transitions {

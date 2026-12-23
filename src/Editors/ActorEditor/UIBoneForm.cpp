@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "UIListNavigation.h"
 
 UIBoneForm* UIBoneForm::Form = nullptr;
 UIBoneForm::UIBoneForm() {}
@@ -10,31 +9,6 @@ struct DragDropData
 {
     int list, bone;
 };
-
-void UIBoneForm::DrawBoneList(int Part)
-{
-	if (ImGui::BeginChild("List", ImVec2(0, 0), true))
-	{
-		auto& Bones = m_List[Part];
-		UIListNavigation::Rows<ItemList*> Navigation;
-		Navigation.Begin();
-		for (int Index = 0; Index < Bones.size(); ++Index)
-		{
-			auto& Bone = Bones[Index];
-			ImGui::Selectable(Bone.name.c_str(), &Bone.select);
-			Navigation.Add(&Bone, Bone.select);
-			DragDropSource(Part, Index);
-		}
-		if (auto* Target = Navigation.Finish())
-		{
-			for (auto& Bone : Bones)
-			{
-				Bone.select = &Bone == Target;
-			}
-		}
-	}
-	ImGui::EndChild();
-}
 
 void UIBoneForm::Draw()
 {
@@ -62,7 +36,13 @@ void UIBoneForm::Draw()
             if (ImGui::Button("Clear", ImVec2(-1, 0)))
                 Clear(0);
             {
-                DrawBoneList(0);
+                ImGui::BeginChild("List", ImVec2(0, 0), true, ImGuiWindowFlags_None);
+                for (int n = 0; n < m_List[0].size(); n++)
+                {
+                    ImGui::Selectable(m_List[0][n].name.c_str(), &m_List[0][n].select);
+                    DragDropSource(0, n);
+                }
+                ImGui::EndChild();
             }
             ImGui::EndChild();
             DragDropTarget(0);
@@ -79,7 +59,13 @@ void UIBoneForm::Draw()
             if (ImGui::Button("Clear", ImVec2(-1, 0)))
                 Clear(1);
             {
-                DrawBoneList(1);
+                ImGui::BeginChild("List", ImVec2(0, 0), true, ImGuiWindowFlags_None);
+                for (int n = 0; n < m_List[1].size(); n++)
+                {
+                    ImGui::Selectable(m_List[1][n].name.c_str(), &m_List[1][n].select);
+                    DragDropSource(1, n);
+                }
+                ImGui::EndChild();
             }
             ImGui::EndChild();
             DragDropTarget(1);
@@ -96,7 +82,13 @@ void UIBoneForm::Draw()
             if (ImGui::Button("Clear", ImVec2(-1, 0)))
                 Clear(2);
             {
-                DrawBoneList(2);
+                ImGui::BeginChild("List", ImVec2(0, 0), true, ImGuiWindowFlags_None);
+                for (int n = 0; n < m_List[2].size(); n++)
+                {
+                    ImGui::Selectable(m_List[2][n].name.c_str(), &m_List[2][n].select);
+                    DragDropSource(2, n);
+                }
+                ImGui::EndChild();
             }
             ImGui::EndChild();
             DragDropTarget(2);
@@ -113,7 +105,13 @@ void UIBoneForm::Draw()
             if (ImGui::Button("Clear", ImVec2(-1, 0)))
                 Clear(3);
             {
-                DrawBoneList(3);
+                ImGui::BeginChild("List", ImVec2(0, 0), true, ImGuiWindowFlags_None);
+                for (int n = 0; n < m_List[3].size(); n++)
+                {
+                    ImGui::Selectable(m_List[3][n].name.c_str(), &m_List[3][n].select);
+                    DragDropSource(3, n);
+                }
+                ImGui::EndChild();
             }
             ImGui::EndChild();
             DragDropTarget(3);
@@ -308,7 +306,7 @@ void UIBoneForm::SaveTo()
     xr_string temp_fn;
     if (EFS.GetSaveName(_import_, temp_fn))
     {
-        CInifile ini(temp_fn.c_str(), false, false, true);
+        CInifile ini(temp_fn.c_str(), FALSE, FALSE, TRUE);
         string64 buff;
         for (int i = 0; i < 4; ++i)
         {
@@ -332,7 +330,7 @@ void UIBoneForm::LoadFrom()
             m_List[k].clear();
             m_Name[k][0] = 0;
         }
-        CInifile ini(temp_fn.c_str(), true, true, false);
+        CInifile ini(temp_fn.c_str(), TRUE, TRUE, FALSE);
         string64 buff;
         for (int i = 0; i < 4; ++i)
         {

@@ -18,10 +18,9 @@
 #include "alife_spawn_registry.h"
 #include "../xrEngine/string_table.h"
 
-extern const char* alife_section;
-extern bool valid_saved_game_name(const char* file_name);
+extern LPCSTR alife_section;
 
-const char* CSavedGameWrapper::saved_game_full_name	(const char* saved_game_name, string_path& result, const char* extension)
+LPCSTR CSavedGameWrapper::saved_game_full_name	(LPCSTR saved_game_name, string_path& result, pcstr extension)
 {
 	string_path					temp;
 	xr_strconcat(temp,saved_game_name,extension);
@@ -29,19 +28,10 @@ const char* CSavedGameWrapper::saved_game_full_name	(const char* saved_game_name
 	return						(result);
 }
 
-bool CSavedGameWrapper::saved_game_exist		(const char* saved_game_name)
+bool CSavedGameWrapper::saved_game_exist		(LPCSTR saved_game_name)
 {
 	string_path					file_name;
 	return FS.exist(saved_game_full_name(saved_game_name, file_name, IXRAY_DEF_SAVE_EXTENSION));
-}
-
-u32 CSavedGameWrapper::SaveFormatId()
-{
-	if (pSettings && pSettings->line_exist("save_game", "format_id"))
-	{
-		return pSettings->r_u32("save_game", "format_id");
-	}
-	return u32(-1);
 }
 
 bool CSavedGameWrapper::valid_saved_game		(IReader &stream)
@@ -49,7 +39,7 @@ bool CSavedGameWrapper::valid_saved_game		(IReader &stream)
 	if (stream.length() < 8)
 		return					(false);
 
-	if (stream.r_u32() != SaveFormatId())
+	if (stream.r_u32() != u32(-1))
 		return					(false);
 
 	if (stream.r_u32() < ALIFE_VERSION)
@@ -58,7 +48,7 @@ bool CSavedGameWrapper::valid_saved_game		(IReader &stream)
 	return						(true);
 }
 
-bool CSavedGameWrapper::valid_saved_game		(const char* saved_game_name)
+bool CSavedGameWrapper::valid_saved_game		(LPCSTR saved_game_name)
 {
 	string_path					file_name;
 	if (!FS.exist(saved_game_full_name(saved_game_name, file_name, IXRAY_DEF_SAVE_EXTENSION)))
@@ -70,42 +60,7 @@ bool CSavedGameWrapper::valid_saved_game		(const char* saved_game_name)
 	return						(result);
 }
 
-xr_string CSavedGameWrapper::FindLatest()
-{
-	// Saves can be copied or deleted outside the game, so refresh the folder first.
-	FS.get_path("$game_saves$")->m_Flags.set(FS_Path::flNeedRescan, true);
-	FS.rescan_pathes(false);
-
-	string32 Mask;
-	xr_strconcat(Mask, "*", IXRAY_DEF_SAVE_EXTENSION);
-
-	FS_FileSet Files;
-	FS.file_list(Files, "$game_saves$", FS_ListFiles | FS_RootOnly | FS_ClampExt, Mask);
-
-	xr_vector<const FS_File*> SortedFiles;
-	SortedFiles.reserve(Files.size());
-	for (const FS_File& File : Files)
-	{
-		SortedFiles.push_back(&File);
-	}
-
-	std::sort(SortedFiles.begin(), SortedFiles.end(), [](const FS_File* Left, const FS_File* Right)
-	{
-		return Left->time_write > Right->time_write;
-	});
-
-	for (const FS_File* File : SortedFiles)
-	{
-		if (valid_saved_game_name(File->name.c_str()) && valid_saved_game(File->name.c_str()))
-		{
-			return File->name;
-		}
-	}
-
-	return {};
-}
-
-CSavedGameWrapper::CSavedGameWrapper			(const char* saved_game_name)
+CSavedGameWrapper::CSavedGameWrapper			(LPCSTR saved_game_name)
 {
 	string_path					file_name;
     saved_game_full_name(saved_game_name, file_name, IXRAY_DEF_SAVE_EXTENSION);
@@ -190,15 +145,7 @@ CSavedGameWrapper::CSavedGameWrapper			(const char* saved_game_name)
 		}
 
 		chunk					= spawn->open_chunk(4);
-		if (!chunk) 
-		{
-			string_path graph_path;
-			FS.update_path(graph_path, "$game_data$", GRAPH_NAME);
-			chunk = FS.r_open(graph_path);
-		}
-
-		if (!chunk)
-		{
+		if (!chunk) {
 			F_entity_Destroy	(object);
 			if(b_destroy_spawn)
 				FS.r_close		(spawn);

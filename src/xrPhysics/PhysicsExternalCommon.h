@@ -38,11 +38,12 @@ void	t_get_box( const geom_type*	shell, const	Fmatrix& form,	Fvector&	sz, Fvecto
 	}
 }
 
-enum ERestrictionType : u8
+enum ERestrictionType
 {
-	rtStalker = 0,
-	rtStalkerSmall,
-	rtMonsterMedium,
-	rtNone,
+
+	rtStalker						=0	,
+	rtStalkerSmall						,
+	rtMonsterMedium						,
+	rtNone								,
 	rtActor
 };

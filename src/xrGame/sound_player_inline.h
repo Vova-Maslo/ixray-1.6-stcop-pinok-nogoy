@@ -33,51 +33,25 @@ IC	u32	CSoundPlayer::active_sound_count(bool only_playing) const
 	xr_vector<CSoundSingle>::const_iterator	E = m_playing_sounds.end();
 	if (!only_playing) {
 		for ( ; I != E; ++I)
-			if ((*I).m_sound->is_playing() || ((*I).m_start_time <= Device.dwTimeGlobal))
+			if ((*I).m_sound->_feedback() || ((*I).m_start_time <= Device.dwTimeGlobal))
 				++count;
 	}
 	else {
 		for ( ; I != E; ++I)
-			if ((*I).m_sound->is_playing())
+			if ((*I).m_sound->_feedback())
 				++count;
 	}
 	return								(count);
 }
 
-IC	u32	CSoundPlayer::active_sound_count_script(bool only_playing) const
+IC	ref_sound *CSoundPlayer::CSoundCollection::add	(ESoundTypes type, LPCSTR name) const
 {
-	u32									count = 0;
-	xr_vector<CSoundSingle>::const_iterator	I = m_playing_sounds.begin();
-	xr_vector<CSoundSingle>::const_iterator	E = m_playing_sounds.end();
-	if (!only_playing) 
-	{
-		for (; I != E; ++I)
-		{
-			if ((*I).m_script_sound && ((*I).m_sound->is_playing() || ((*I).m_start_time <= Device.dwTimeGlobal)))
-			{
-				++count;
-			}
-		}
-	}
-	else 
-	{
-		for (; I != E; ++I)
-		{
-			if ((*I).m_script_sound && (*I).m_sound->is_playing())
-			{
-				++count;
-			}
-		}
-	}
-	return								(count);
-}
-
-IC	ref_sound *CSoundPlayer::CSoundCollection::add	(ESoundTypes type, const char* name) const
-{
-	// The caller checked that the file exists. Without a sound device (-nosound, -autotest) create leaves the sound
-	// empty: keep it, so the collection still counts the sound files (scripts abort on an empty one).
 	ref_sound				*temp = new ref_sound();
 	temp->create			(name,st_Effect,type);
+	if (!temp->_p) {
+		xr_delete(temp);
+		return (0);
+	}
 	return					(temp);
 }
 
@@ -91,7 +65,7 @@ IC	bool CSoundPlayer::active_sound_type							(u32 synchro_mask) const
 	xr_vector<CSoundSingle>::const_iterator	I = m_playing_sounds.begin();
 	xr_vector<CSoundSingle>::const_iterator	E = m_playing_sounds.end();
 	for ( ; I != E; ++I) {
-		if ((*I).m_sound->is_playing() || ((*I).m_start_time <= Device.dwTimeGlobal)) {
+		if ((*I).m_sound->_feedback() || ((*I).m_start_time <= Device.dwTimeGlobal)) {
 			if (synchro_mask == (*I).m_synchro_mask) {
 				return	(true);
 			}

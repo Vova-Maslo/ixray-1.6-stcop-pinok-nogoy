@@ -4,13 +4,9 @@
 #include "StdAfx.h"
 
 #include "Actor.h"
-#include "actor_anim_defs.h"
 #include "ActorEffector.h"
-#include "../Include/xrRender/Kinematics.h"
 #include "Missile.h"
 #include "Inventory.h"
-#include "InventoryVolumeSystem.h"
-#include "InventoryWeaponSlotLayout.h"
 #include "Weapon.h"
 #include "map_manager.h"
 #include "Level.h"
@@ -35,7 +31,7 @@ float CActor::GetWeaponAccuracy() const
 	
 	if ( IsZoomAimingMode() && W && !GetWeaponParam(W, IsRotatingToZoom(), false) )
 	{
-		return m_fDispAim * (1.0f + CInventoryVolumeSystem::Get().GetPenalty(*this).aimSwayPenalty);
+		return m_fDispAim;
 	}
 	float dispersion = m_fDispBase*GetWeaponParam(W, Get_PDM_Base(), 1.0f);
 
@@ -62,197 +58,29 @@ float CActor::GetWeaponAccuracy() const
 			}
 		}
 	}
-	return dispersion * (1.0f + CInventoryVolumeSystem::Get().GetPenalty(*this).aimSwayPenalty);
+	return dispersion;
 }
 
-//возвращает учет движения актора с оружем
-float CActor::GetAgility() const
-{
-	PIItem active_item = inventory().ActiveItem();
-	CWeapon* W = active_item != nullptr ? active_item->cast_weapon() : nullptr;
-
-	if (!W) return 0.0f;
-
-	CameraRecoil current_recoil = W->IsZoomed() ? W->zoom_cam_recoil : W->cam_recoil;
-
-	float Agility = current_recoil.Pattern.FactorAgility;
-
-	CEntity::SEntityState state;
-	if (g_State(state))
-	{
-		bool bAccelerated = isActorAccelerated(mstate_real, IsZoomAimingMode());
-
-		// Скоростной модификатор
-		float vel_combined = 1.0f + (m_fAgilityVelFactor * current_recoil.Pattern.FactorAgilityVel - 1.0f);
-		float speed_factor = 1.0f;
-		speed_factor *= (1.0f + (state.fAVelocity / VEL_A_MAX) * (vel_combined - 1.0f));
-		speed_factor *= (1.0f + (state.fVelocity / VEL_MAX) * (vel_combined - 1.0f));
-
-		// Модификатор ускорения
-		float accel_modifier = 1.0f;
-		if (bAccelerated || !state.bCrouch)
-		{
-			float accel_combined = 1.0f + (m_fAgilityAccelFactor * current_recoil.Pattern.FactorAgilityAccel - 1.0f);
-			accel_modifier = accel_combined;
-		}
-
-		// Модификатор полуприседа (crouch)
-		float crouch_modifier = 1.0f;
-		if (state.bCrouch && bAccelerated)
-		{
-			float crouch_combined = 1.0f + (m_fAgilityCrouchFactor * current_recoil.Pattern.FactorAgilityCrouch - 1.0f);
-			crouch_modifier = crouch_combined;
-		}
-
-		// Модификатор полного приседа (crouch no accel) 
-		float crouch_no_accel_modifier = 1.0f;
-		if (state.bCrouch && !bAccelerated)
-		{
-			float crouch_no_accel_combined = 1.0f + (m_fAgilityCrouchNoAccelFactor * current_recoil.Pattern.FactorAgilityCrouchNoAcc - 1.0f);
-			crouch_no_accel_modifier = crouch_no_accel_combined;
-		}
-
-
-		Agility = Agility * speed_factor * accel_modifier * crouch_modifier * crouch_no_accel_modifier;
-	//	Msg("Agility=%.3f, speed_factor=%.3f, accel_modifier=%.3f, crouch_modifier=%.3f, crouch_no_accel_modifier=%.3f",
-	//		Agility, speed_factor, accel_modifier, crouch_modifier, crouch_no_accel_modifier);
-	}
-
-	return Agility;
-}
-
-Fvector CActor::WorldCameraTarget()
-{
-	const float Distance = clampr(HUD().GetCurrentRayQuery().range, 10.f, 1000.f);
-	return Fvector(Cameras().Position()).mad(Cameras().Direction(), Distance);
-}
-
-void CActor::UpdateWorldAim()
-{
-	if (WorldAimShoulder == BI_NONE || !IsGameTypeSingle() || !IsFocused() || HUDview() || !g_Alive() || !Visual() || Holder())
-	{
-		WorldAimRotation = zero_vel;
-		return;
-	}
-
-	auto* Active = inventory().ActiveItem();
-	auto* Item = Active ? Active->cast_weapon() : nullptr;
-	if (!Item || WorldAimItem != Item->ID())
-	{
-		WorldAimRotation = zero_vel;
-		WorldAimItem = Item ? Item->ID() : u16(-1);
-	}
-
-	const float Step = 1.f - std::exp(-12.f * Device.fTimeDelta);
-	if (!Item || m_bAnimOverride || m_bAnimTorsoPlayed || IsSafemode() || (mstate_real & (mcClimb | mcSprint)) ||
-		HudAnimator()->CurrentAnimator())
-	{
-		WorldAimRotation.mul(1.f - Step);
-		return;
-	}
-
-	// Start aligning as the draw settles into its final grip. Waiting for
-	// the next idle blend makes the arms turn a second time after the draw.
-	const u32 State = Item->GetState();
-	if (!m_current_torso_blend || m_current_torso_blend->motionID != m_current_torso || m_current_torso_blend->blendAmount < 0.95f)
-	{
-		return;
-	}
-	const bool FinishingDraw = State == CWeapon::eShowing && m_anims && m_anims->World.IsDraw(m_current_torso) &&
-		m_current_torso_blend->GetPhase() >= 0.75f;
-	if ((State != CWeapon::eIdle && !FinishingDraw) || !Item->UpdateWorldAimTransform())
-	{
-		return;
-	}
-
-	Fvector Origin, Direction;
-	Item->XFORM().transform_tiny(Origin, Item->vLoadedFirePoint);
-	Direction.sub(WorldCameraTarget(), Origin).normalize_safe();
-	Fmatrix Inverse;
-	Inverse.invert(XFORM());
-	Fvector Forward, Target;
-	Inverse.transform_dir(Forward, Item->XFORM().k);
-	Inverse.transform_dir(Target, Direction);
-
-	// Recover the uncorrected barrel from the last completed pose.
-	const float Angle = WorldAimRotation.magnitude();
-	if (Angle > EPS)
-	{
-		Fmatrix Undo;
-		Undo.rotation(Fvector(WorldAimRotation).div(Angle), -Angle);
-		Undo.transform_dir(Forward);
-	}
-	Fvector Rotation = zero_vel;
-	if (Forward.dotproduct(Target) > 0.7f)
-	{
-		Rotation.crossproduct(Forward, Target);
-		const float Sine = Rotation.magnitude();
-		if (Sine > EPS)
-		{
-			Rotation.mul(std::asin(std::min(Sine, 0.5f)) / Sine);
-		}
-	}
-	WorldAimRotation.lerp(WorldAimRotation, Rotation, FinishingDraw ? 1.f - std::exp(-18.f * Device.fTimeDelta) : Step);
-	if (READ_IF_EXISTS(pSettings, r_bool, "world_torso", "trace", false))
-	{
-		const float Cosine = clampr(Direction.dotproduct(Item->XFORM().k), -1.f, 1.f);
-		Msg("* [world_torso] aim %d %u %.3f", int(cam_active), State, rad2deg(std::acos(Cosine)));
-	}
-}
 
 void CActor::g_fireParams(const CHudItem* pHudItem, Fvector& fire_pos, Fvector& fire_dir)
 {
-	CHudItem* casted_hud_item = const_cast<CHudItem*>(pHudItem);
-	CWeapon* pWeap = casted_hud_item != nullptr ? casted_hud_item->cast_weapon() : nullptr;
+	CWeapon* pWeap = smart_cast<CWeapon*>(pHudItem);
 	if (!IsGameTypeSingle() || HUDview() || (pWeap && pWeap->render_item_ui_query()))
 	{
 		fire_pos = Cameras().Position();
 		fire_dir = Cameras().Direction();
 
-		if ((pWeap != nullptr && pWeap->cast_weapon_knife() == nullptr) && SuicideNow && IsSuicideInreversible())
-		{
-			fire_pos = pWeap->get_LastFP();
-			fire_dir = pWeap->get_LastFD();
-			return;
-		}
-
-		const CMissile* pMissile = casted_hud_item != nullptr ? casted_hud_item->cast_missile() : nullptr;
-		const static bool bRealPosEnabled = EngineExternal()[EEngineExternalGame::EnableRealBulletPos];
+		const CMissile* pMissile = smart_cast <const CMissile*> (pHudItem);
 		if (pMissile)
 		{
 			Fvector offset;
 			XFORM().transform_dir(offset, pMissile->throw_point_offset());
 			fire_pos.add(offset);
 		}
-		else if (bRealPosEnabled && (pWeap != nullptr && pWeap->cast_weapon_knife() == nullptr))
-		{
-			fire_pos = pWeap->get_LastFP();
-			fire_dir = Cameras().Direction();
-
-			fire_pos.lerp(fire_pos, Cameras().Position(), pWeap->GetAimFactor());
-
-			if (IsFocused())
-			{
-				Device.transform_hud2world(fire_pos, fire_dir);
-			}
-
-			if (!pWeap->IsZoomed())
-			{
-				collide::rq_result RQ;
-				Fvector ray_trace_dir = Fvector().set(fire_pos).sub(Cameras().Position());
-				float ray_trace_len = ray_trace_dir.magnitude();
-				ray_trace_dir.normalize();
-
-				if (g_pGameLevel->ObjectSpace.RayPick(Cameras().Position(), ray_trace_dir, ray_trace_len, collide::rqtBoth, RQ, this))
-				{
-					fire_pos.sub(ray_trace_dir.mul(ray_trace_len - RQ.range + 0.01f));
-				}
-			}
-		}
 	}
 	else
 	{
-		const CMissile* pMissile = casted_hud_item != nullptr ? casted_hud_item->cast_missile() : nullptr;
+		const CMissile* pMissile = smart_cast <const CMissile*> (pHudItem);
 		if (pMissile)
 		{
 			fire_pos = pMissile->Position();
@@ -265,20 +93,23 @@ void CActor::g_fireParams(const CHudItem* pHudItem, Fvector& fire_pos, Fvector& 
 
 			if (pWeap->get_LastFD().dotproduct(Cameras().Direction()) >= 0.7f)
 			{
-				fire_dir = Fvector().sub(WorldCameraTarget(), fire_pos).normalize_safe();
+				float pick_dist = HUD().GetCurrentRayQuery().range;
+				clamp(pick_dist, 10.f, 1000.f);
+				Fvector picked_pos = Fvector(Cameras().Position()).mad(Cameras().Direction(), pick_dist);
+				fire_dir = Fvector().sub(picked_pos, fire_pos).normalize_safe();
 			}
 		}
 	}
 }
 
-void CActor::g_WeaponBones	(u16 &L, u16 &R1, u16 &R2)
+void CActor::g_WeaponBones	(int &L, int &R1, int &R2)
 {
 	R1				= m_r_hand;
 	R2				= m_r_finger2;
 	L				= m_l_finger1;
 }
 
-bool CActor::g_State (SEntityState& state) const
+BOOL CActor::g_State (SEntityState& state) const
 {
 	state.bJump			= !!(mstate_real&mcJump);
 	state.bCrouch		= !!(mstate_real&mcCrouch);
@@ -286,7 +117,7 @@ bool CActor::g_State (SEntityState& state) const
 	state.bSprint		= !!(mstate_real&mcSprint);
 	state.fVelocity		= character_physics_support()->movement()->GetVelocityActual();
 	state.fAVelocity	= fCurAVelocity;
-	return true;
+	return TRUE;
 }
 
 void CActor::SetCantRunState(bool bDisable)
@@ -314,7 +145,6 @@ void CActor::SetWeaponHideState (u16 State, bool bSet)
 static	u16 BestWeaponSlots [] = {
 	INV_SLOT_3		,		// 2
 	INV_SLOT_2		,		// 1
-	PISTOL_SLOT_NEW	,		// 1
 	GRENADE_SLOT	,		// 3
 	KNIFE_SLOT		,		// 0
 };
@@ -348,7 +178,7 @@ void CActor::SelectBestWeapon(CObject* O)
 		NeedToSelectBestWeapon = true;
 		if ((GameID() & eGameIDArtefactHunt) || (GameID() & eGameIDCaptureTheArtefact)) //only for test...
 		{
-			if (IsSidearmOrPrimaryPhysicalSlot(pIItem->BaseSlot()))
+			if (pIItem->BaseSlot() == INV_SLOT_2 || pIItem->BaseSlot() == INV_SLOT_3)
 			{
 				CInventoryItem* pIItemInSlot = inventory().ItemFromSlot(pIItem->BaseSlot());
 				if (pIItemInSlot != nullptr && pIItemInSlot != pIItem)
@@ -392,7 +222,7 @@ void CActor::SelectBestWeapon(CObject* O)
 }
 
 #define ENEMY_HIT_SPOT "mp_hit_sector_location"
-bool g_bShowHitSectors = true;
+BOOL g_bShowHitSectors = TRUE;
 
 void	CActor::HitSector(CObject* who, CObject* weapon)
 {
@@ -401,13 +231,13 @@ void	CActor::HitSector(CObject* who, CObject* weapon)
 
 	bool bShowHitSector = true;
 	
-	CEntityAlive* pEntityAlive = who != nullptr ? who->cast_entity_alive() : nullptr;
+	CEntityAlive* pEntityAlive = smart_cast<CEntityAlive*>(who);
 
 	if (!pEntityAlive || this == who) bShowHitSector = false;
 
 	if (weapon)
 	{
-		CWeapon* pWeapon = weapon->cast_weapon();
+		CWeapon* pWeapon = smart_cast<CWeapon*> (weapon);
 		if (pWeapon)
 		{
 			if (pWeapon->IsSilencerAttached())
@@ -440,19 +270,6 @@ void CActor::on_weapon_shot_start(CWeapon* weapon)
 
 	effector->m_WeaponID = weapon->ID();
 	R_ASSERT(effector);
-	CWeaponMagazined* pWM = weapon->cast_weapon_magazined();
-
-	if (pWM)
-	{
-		if (pWM->GetCurrentFireMode() == 1)
-		{
-			effector->SetSingleShoot(true);
-		}
-		else
-		{
-			effector->SetSingleShoot(false);
-		}
-	};
 
 	effector->SetRndSeed(GetShotRndSeed());
 	effector->SetActor(this);
@@ -511,3 +328,51 @@ Fvector CActor::weapon_recoil_last_delta()
 	return							(result);
 }
 //////////////////////////////////////////////////////////////////////////
+
+void	CActor::SpawnAmmoForWeapon	(CInventoryItem *pIItem)
+{
+	if (OnClient()) return;
+	if (!pIItem) return;
+
+	CWeaponMagazined* pWM = smart_cast<CWeaponMagazined*> (pIItem);
+	if (!pWM || !pWM->AutoSpawnAmmo()) return;
+
+	///	CWeaponAmmo* pAmmo = smart_cast<CWeaponAmmo*>(inventory().GetAny( (pWM->m_ammoTypes[0].c_str()) ));
+	//	if (!pAmmo) 
+	pWM->SpawnAmmo(0xffffffff, nullptr, ID());
+};
+
+void	CActor::RemoveAmmoForWeapon	(CInventoryItem *pIItem)
+{
+	if (OnClient()) return;
+	if (!pIItem) return;
+
+	CWeaponMagazined* pWM = smart_cast<CWeaponMagazined*> (pIItem);
+	if (!pWM || !pWM->AutoSpawnAmmo()) return;
+
+	CWeaponAmmo* pAmmo = smart_cast<CWeaponAmmo*>(inventory().GetAny( pWM->m_ammoTypes[0].c_str() ));
+	if (!pAmmo) return;
+	//--- мы нашли патроны к текущему оружию	
+	/*
+	//--- проверяем не подходят ли они к чему-то еще
+	bool CanRemove = true;
+	TIItemContainer::const_iterator I = inventory().m_all.begin();//, B = I;
+	TIItemContainer::const_iterator E = inventory().m_all.end();
+	for ( ; I != E; ++I)
+	{
+	CInventoryItem* pItem = (*I);//->m_pIItem;
+	CWeaponMagazined* pWM = smart_cast<CWeaponMagazined*> (pItem);
+	if (!pWM || !pWM->AutoSpawnAmmo()) continue;
+	if (pWM == pIItem) continue;
+	if (pWM->m_ammoTypes[0] != pAmmo->CInventoryItem::object().cNameSect()) continue;
+	CanRemove = false;
+	break;
+	};
+
+	if (!CanRemove) return;
+	*/
+	pAmmo->DestroyObject();
+	//	NET_Packet			P;
+	//	u_EventGen			(P,GE_DESTROY,pAmmo->ID());
+	//	u_EventSend			(P);
+};

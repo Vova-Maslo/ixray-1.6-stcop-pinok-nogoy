@@ -14,7 +14,7 @@ typedef enum{
 	SKIN_MENU_AUTOSELECT
 } ESKINMENU_BTN;
 
-class CUISkinSelectorWnd final : public CUIDialogWnd
+class CUISkinSelectorWnd: public CUIDialogWnd
 {
 	typedef CUIDialogWnd inherited;
 

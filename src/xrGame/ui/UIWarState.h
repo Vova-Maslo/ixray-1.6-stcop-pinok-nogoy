@@ -5,36 +5,37 @@
 //	Description : UI war state (PDA) window class
 ////////////////////////////////////////////////////////////////////////////
 
-#pragma once
+#ifndef UI_WAR_STATE_H_INCLUDED
+#define UI_WAR_STATE_H_INCLUDED
 
 #include "../../xrUI/Widgets/UIHint.h"
 
 class CUIXml;
 class CUIStatic;
-class CUIFrameWindow;
 
-class UIWarState final : public UIHintWindow
+class UIWarState : public UIHintWindow
 {
 private:
 	typedef UIHintWindow	inherited;
 
 	CUIStatic*		m_static;
+//	shared_str		m_def_texture;
+//	bool			m_installed;
 
 public:
-					UIWarState	() = default;
-	virtual			~UIWarState	() = default;
+					UIWarState	();
+	virtual			~UIWarState	() {};
 
-			void	InitXML			( CUIXml& xml, const char* att_name, CUIWindow* parent );
+			void	InitXML			( CUIXml& xml, LPCSTR att_name, CUIWindow* parent );
 			void	ClearInfo		();
-			bool	UpdateInfo		( const char* icon, const char* hint_text );
-	virtual void	OnFocusReceive	();
-			void	ToggleHint		();		
+			bool	UpdateInfo		( LPCSTR icon, LPCSTR hint_text );
+	virtual	void	Draw			();
 
 	virtual CUIWindow* ui_cast_window() { return this; }
-
-	CUIFrameWindow* m_frame_selected = nullptr;
 
 protected:
 
 }; // class UIWarState
+
+#endif // UI_WAR_STATE_H_INCLUDED
 

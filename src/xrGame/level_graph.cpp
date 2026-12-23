@@ -80,7 +80,7 @@ public:
 };
 #pragma pack(pop)
 
-const char* LEVEL_GRAPH_NAME = "level.ai";
+LPCSTR LEVEL_GRAPH_NAME = "level.ai";
 CLevelGraph::CLevelGraph()
 {
 	VERIFY(Device.IsEditorMode() == false);
@@ -110,24 +110,24 @@ CLevelGraph::CLevelGraph()
 
 			for (size_t i = 0; i < m_header->vertex_count(); i++)
 			{
-				// РљРѕРЅРІРµСЂС‚Р°С†РёСЏ Р»РёРЅРєРѕРІ С‡РµСЂРµР· РїСЂР°РІРёР»СЊРЅС‹Р№ РјРµС‚РѕРґ
+				// Конвертация линков через правильный метод
 				for (u8 j = 0; j < 4; ++j)
 				{
-					u32 link_value = Src[i].link(j); // 23-Р±РёС‚РЅС‹Р№ Р»РёРЅРє
-					m_nodes[i].UncompressedNode.link(j, link_value); // СѓРїР°РєРѕРІС‹РІР°РµРј РІ 26-Р±РёС‚РЅРѕРµ РїРѕР»Рµ
+					u32 link_value = Src[i].link(j); // 23-битный линк
+					m_nodes[i].UncompressedNode.link(j, link_value); // упаковываем в 26-битное поле
 				}
 
-				// РљР°РІРµСЂС‹: SOC С…СЂР°РЅРёС‚ С‚РѕР»СЊРєРѕ "high", РєРѕРїРёСЂСѓРµРј РІ РѕР±Р°
+				// Каверы: SOC хранит только "high", копируем в оба
 				m_nodes[i].UncompressedNode.high.cover0 = Src[i].cover0;
 				m_nodes[i].UncompressedNode.high.cover1 = Src[i].cover1;
 				m_nodes[i].UncompressedNode.high.cover2 = Src[i].cover2;
 				m_nodes[i].UncompressedNode.high.cover3 = Src[i].cover3;
 				m_nodes[i].UncompressedNode.low = m_nodes[i].UncompressedNode.high;
 
-				// РџР»РѕСЃРєРѕСЃС‚СЊ
+				// Плоскость
 				m_nodes[i].UncompressedNode.plane = Src[i].plane;
 
-				// РџРѕР·РёС†РёСЏ
+				// Позиция
 				m_nodes[i].UncompressedNode.p.xz(Src[i].p.xz());
 				m_nodes[i].UncompressedNode.p.y(Src[i].p.y());
 			}
@@ -146,7 +146,7 @@ CLevelGraph::CLevelGraph()
 					m_nodes[i].UncompressedNode.link(j, link_value);
 				}
 
-				// РћСЃС‚Р°Р»СЊРЅС‹Рµ РїРѕР»СЏ
+				// Остальные поля
 				m_nodes[i].UncompressedNode.high = Src[i].high;
 				m_nodes[i].UncompressedNode.low = Src[i].low;
 				m_nodes[i].UncompressedNode.plane = Src[i].plane;
@@ -178,7 +178,7 @@ CLevelGraph::CLevelGraph()
 			}
 			break;
 		}
-		case XRAI_LARGE_VERSION: // ver 13 - 26 bit (СЃР»РёС€РєРѕРј РѕРіСЂРѕРјРЅР°СЏ, РґРІРёРі РЅРµ СЂР°СЃС‡РёС‚Р°РЅ РЅР° С‚Р°РєСѓСЋ РіРµРѕРјРµС‚СЂРёСЋ)
+		case XRAI_LARGE_VERSION: // ver 13 - 26 bit (слишком огромная, двиг не расчитан на такую геометрию)
 			m_nodes = (CVertex*)m_reader->pointer();
 	}
 

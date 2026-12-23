@@ -13,7 +13,7 @@ class CStateControlCamp : public CState<_Object> {
 public:
 
 					CStateControlCamp	(_Object *obj) : inherited(obj) {}
-	virtual			~CStateControlCamp	() = default;
+	virtual			~CStateControlCamp	() {}
 
 	virtual void	initialize				();
 	virtual void	execute					();

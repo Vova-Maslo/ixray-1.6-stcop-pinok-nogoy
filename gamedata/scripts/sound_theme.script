@@ -14,13 +14,6 @@ end
 --end
 --'--------------------------------------------------------------------------------------------------------------------
 --' Класс "звуковая коллекция сталкера"
--- Reports a sound theme without sound files so logic does not stop silently
-local function report_empty_theme(theme_obj, obj_id)
-	local st = db.storage[obj_id]
-	abort("sound_theme: theme [%s] has no sound files (path [%s]), object [%s], section [%s]",
-		tostring(theme_obj.section), tostring(theme_obj.path), tostring(obj_id), tostring(st and st.active_section))
-end
-
 --'--------------------------------------------------------------------------------------------------------------------
 class "npc_sound"
 function npc_sound:__init(snd_ini, section)
@@ -57,7 +50,7 @@ function npc_sound:__init(snd_ini, section)
  		self.avail_communities[v] = true
  	end
 
-	SendScriptCallback("on_npc_sound_init", self, snd_ini, section)
+
 end
 function npc_sound:reset(npc_id)
 	local npc = db.storage[npc_id] and db.storage[npc_id].object
@@ -210,61 +203,48 @@ function npc_sound:play(npc_id, faction, point, msg)
 		--' Пропускаем.
 		return false
 	end
-	
 	--printf("playing sound "..self.played_id)
 	if npc ~= nil then
 		-- play_sound (u32 internal_type, u32 max_start_time, u32 min_start_time, u32 max_stop_time, u32 min_stop_time, u32 id)
 		npc:play_sound(npc_data.id, self.delay_sound+0.06, self.delay_sound+0.05, 1, 0, self.played_id)
-
-		SendScriptCallback("on_npc_sound_play", self, npc_id, faction, point, msg)
 	end
-	
 	local table_id = self.played_id + 1
 	local snd = self.sound_path[npc_id][table_id]
-	if snd == nil then
-		report_empty_theme(self, npc_id)
-		return false
-	end
-	local f = getFS()
-	
 	-- проверка на существование звука дублирующего основной по ПДА. Если он есть то играть его.
+	local f = getFS()
 	if snd and f:exist("$game_sounds$", snd.."_pda.ogg") ~= nil and npc:position():distance_to_sqr(db.actor:position()) >= 100 then
 		if self.pda_snd_obj ~= nil and self.pda_snd_obj:playing() then
 			self.pda_snd_obj:stop()
 		end
-		
 		self.pda_snd_obj = sound_object(snd.."_pda")
+		--play_at_pos(CScriptGameObject *object, const Fvector &position, float delay, int flags)
 		self.pda_snd_obj:play_at_pos(db.actor, vector():set(0,0,0), self.delay_sound, sound_object.s2d)
 		self.pda_snd_obj.volume = 0.8
 	end
+	--printf("snd_path is "..tostring(self.sound_path[npc_id][table_id]))
+	local snd_st, num_copy = string.gsub(snd, "\\", "_")
 
 	if self.group_snd then
 		self.can_play_group_sound = false
 	else
 		self.can_play_sound[npc_id] = false
 	end
-	
-	if snd then
-		--printf("snd_path is "..tostring(self.sound_path[npc_id][table_id]))
-		local snd_st, num_copy = string.gsub(snd, "\\", "_")
-		if game.translate_string(snd_st) ~= snd_st then
-			if not faction then
-				faction = character_community(npc)
-			end
-			if not point then
-							point = npc:profile_name().."_name"
-				if game.translate_string(point) == point then
-								point = nil
-				end
-			end
-			news_manager.send_sound(npc, faction, point, snd, snd_st, self.delay_sound)
-		else
-			news_manager.send_sound(npc, faction, point, snd, nil , self.delay_sound)
+	if game.translate_string(snd_st) ~= snd_st then
+		if not faction then
+			faction = character_community(npc)
 		end
+		if not point then
+						point = npc:profile_name().."_name"
+			if game.translate_string(point) == point then
+							point = nil
+			end
+		end
+		news_manager.send_sound(npc, faction, point, snd, snd_st, self.delay_sound)
+	else
+		news_manager.send_sound(npc, faction, point, snd, nil , self.delay_sound)
 	end
 	return true
 end
-
 function npc_sound:select_next_sound(npc_id)
 	local npc_data = self.npc[npc_id]
 	if self.shuffle == "rnd" then
@@ -397,8 +377,6 @@ function actor_sound:__init(snd_ini, section)
 	if #self.sound == 0 then
 		abort("There are no sound collection with path: %s", self.path)
 	end
-
-	SendScriptCallback("on_actor_sound_init", self, snd_ini, section)
 end
 function actor_sound:callback(npc_id)
 	self.played_time = time_global()
@@ -449,10 +427,6 @@ function actor_sound:play(npc, faction, point, msg)
 
 	self.played_time = nil
 	--' Выбор звука, который играть.
-	if #self.sound == 0 then
-		report_empty_theme(self, npc)
-		return false
-	end
 	self.played_id = self:select_next_sound()
 	if self.played_id == -1 then
 		--' Пропускаем.
@@ -463,9 +437,6 @@ function actor_sound:play(npc, faction, point, msg)
 	self.snd_obj.volume = 0.8
 	self.snd_obj:play_at_pos(db.actor, vector():set(0,0,0), 0, sound_object.s2d)
 	self.snd_obj.volume = 0.8
-
-	SendScriptCallback("on_actor_sound_play", self, npc, faction, point, msg)
-
 	local snd_st, num_copy = string.gsub(snd, "\\", "_")
 --[[
 	if game.translate_string(snd_st) ~= snd_st then
@@ -589,8 +560,6 @@ function object_sound:__init(snd_ini, section)
 	if #self.sound == 0 then
 		abort("There are no sound collection with path: %s", self.path)
 	end
-
-	SendScriptCallback("on_object_sound_init", self, snd_ini, section)
 end
 function object_sound:callback(npc_id)
 	self.played_time = time_global()
@@ -637,10 +606,6 @@ function object_sound:play(obj_id, faction, point, msg)
 	end
 	self.played_time = nil
 		--' Выбор звука, который играть.
-	if #self.sound == 0 then
-		report_empty_theme(self, obj_id)
-		return false
-	end
 	self.played_id = self:select_next_sound()
 	if self.played_id == -1 then
 		--' Пропускаем.
@@ -656,9 +621,6 @@ function object_sound:play(obj_id, faction, point, msg)
 	end
 	self.snd_obj = sound_object(snd)
 	self.snd_obj:play_at_pos(obj, obj:position(), 0, sound_object.s3d)
-
-	SendScriptCallback("on_object_sound_play", self, obj_id, faction, point, msg)
-
 	local snd_st, num_copy = string.gsub(snd, "\\", "_")
 --[[
 	if game.translate_string(snd_st) ~= snd_st then
@@ -785,10 +747,6 @@ function looped_sound:play(obj_id)
 		return
 	end
 
-	if self.sound == nil then
-		report_empty_theme(self, obj_id)
-		return
-	end
 	self.snd_obj = sound_object(self.sound)
 	self.snd_obj:play_at_pos(obj, obj:position(), 0, sound_object.s3d + sound_object.looped)
 	return true
@@ -811,25 +769,33 @@ end
 function load_sound()
 	local snd_ini = ini_file("misc\\script_sound.ltx")
 
+	--' Итерируемся по списку тем.
+	if not snd_ini:section_exist("list") then
+		abort("There is no section [list] in script_sound.ltx")
+	end
+	local n = snd_ini:line_count("list")
+	local id, value = "",""
+	local category = ""
+
+	--' начальная установка
 	theme = {}
 
-	local function LoadSection(section)
-		local SoundType = snd_ini:line_exist(section, "type") and snd_ini:r_string(section, "type") or ""
+	for i=0,n-1 do
+		result, section, value  = snd_ini:r_line("list",i,"","")
 
-		if SoundType == "npc" then
+		local type = utils.cfg_get_string(snd_ini, section, "type", db.actor, true, "")
+
+		--' Определяем тип звука.
+		if type == "npc" then
 			theme[section] = npc_sound(snd_ini, section)
-		elseif SoundType == "actor" then
+		elseif type == "actor" then
 			theme[section] = actor_sound(snd_ini, section)
-		elseif SoundType == "3d" then
+		elseif type == "3d" then
 			theme[section] = object_sound(snd_ini, section)
-		elseif SoundType == "looped" then
+		elseif type == "looped" then
 			theme[section] = looped_sound(snd_ini, section)
 		end
-
-		return false
 	end
-
-	snd_ini:section_for_each(LoadSection)
 end
 --' Загрузка звуков НПС
 function init_npc_sound(npc)

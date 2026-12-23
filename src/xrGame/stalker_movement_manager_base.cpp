@@ -88,12 +88,12 @@ stalker_movement_manager_base::~stalker_movement_manager_base	()
 {
 }
 
-void stalker_movement_manager_base::Load					(const char* section)
+void stalker_movement_manager_base::Load					(LPCSTR section)
 {
 	inherited::Load				(section);
 }
 
-void stalker_movement_manager_base::reload				(const char* section)
+void stalker_movement_manager_base::reload				(LPCSTR section)
 {
 	inherited::reload			(section);
 	m_velocities				= &stalker_velocity_holder().collection(pSettings->r_string(section,"movement_speeds"));
@@ -359,9 +359,6 @@ void stalker_movement_manager_base::setup_velocities		(stalker_movement_params& 
 		}
 	}
 
-	// Set the search policy for every movement state so a new path cannot inherit it.
-	detail().set_try_min_time((velocity_mask & eVelocityDanger) == 0);
-
 	// setup all the possible velocities
 	if (velocity_mask & eVelocityDanger) {
 		detail().set_desirable_mask		(velocity_mask);
@@ -371,6 +368,7 @@ void stalker_movement_manager_base::setup_velocities		(stalker_movement_params& 
 		);
 	}
 	else {
+		detail().set_try_min_time		(true);
 		detail().set_desirable_mask		(velocity_mask | eVelocityStanding);
 		detail().set_velocity_mask		(
 			velocity_mask | 
@@ -413,7 +411,7 @@ void stalker_movement_manager_base::parse_velocity_mask	(stalker_movement_params
 		if (movement_params.m_mental_state == eMentalStateFree) {
 			setup_body_orientation	();
 			guard.enable			(false);
-//			Msg						("%d false",Device.dwTimeGlobal);
+//			Msg						("%d FALSE",Device.dwTimeGlobal);
 		}
 		if	(
 				(movement_params.m_mental_state != eMentalStateFree) ||
@@ -424,7 +422,7 @@ void stalker_movement_manager_base::parse_velocity_mask	(stalker_movement_params
 		{
 			m_last_turn_index			= detail().curr_travel_point_index();
 			guard.enable			(true);
-//			Msg						("%d true",Device.dwTimeGlobal);
+//			Msg						("%d TRUE",Device.dwTimeGlobal);
 			if (detail().curr_travel_point_index() + 1 < path().size()) {
 				point				= path()[detail().curr_travel_point_index() + 1];
 				current_velocity	= detail().velocity(point.velocity);

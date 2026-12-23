@@ -3,7 +3,6 @@
 #include "Level.h"
 #include "Actor.h"
 #include "Inventory.h"
-#include "InventoryWeaponSlotLayout.h"
 #include "xrServer_Objects_ALife_Items.h"
 #include "Weapon.h"
 #include "WeaponMagazinedWGrenade.h"
@@ -30,9 +29,9 @@ void game_cl_Deathmatch::OnBuyMenu_Ok	()
 	if (!m_bBuyEnabled) return;
 	CObject *l_pObj = Level().CurrentEntity();
 
-	CGameObject *l_pPlayer = l_pObj != nullptr ? l_pObj->cast_game_object() : nullptr;
+	CGameObject *l_pPlayer = smart_cast<CGameObject*>(l_pObj);
 	if(!l_pPlayer) return;
-	CActor* pActor = l_pObj->cast_actor();
+	CActor* pActor = smart_cast<CActor*>(l_pObj);
 
 	game_PlayerState* Pl = local_player;
 	if (!Pl) return;
@@ -126,10 +125,10 @@ void	game_cl_Deathmatch::OnBuyMenu_DefaultItems	()
 		pCurBuyMenu->SectionToSlot(u8((ItemID&0xff00)>>0x08), u8(ItemID&0x00ff), false);
 	};
 */	//---------------------------------------------------------
-	SetBuyMenuItems(&PlayerDefItems, true);
+	SetBuyMenuItems(&PlayerDefItems, TRUE);
 };
 
-void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset)
+void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, BOOL OnlyPreset)
 {
 	game_PlayerState* P = local_player;
 	if (!P) return;
@@ -139,8 +138,7 @@ void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset
 	//---------------------------------------------------------
 	pCurBuyMenu->SetupPlayerItemsBegin();
 	//---------------------------------------------------------
-	CObject* finded_object = Level().Objects.net_Find(P->GameID);
-	CActor* pCurActor = finded_object != nullptr ? finded_object->cast_actor() : nullptr;
+	CActor* pCurActor = smart_cast<CActor*> (Level().Objects.net_Find	(P->GameID));
 	if (pCurActor)
 	{
 		//defusing all weapons
@@ -162,7 +160,7 @@ void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset
 			PIItem pItem = pCurActor->inventory().ItemFromSlot(ISlot);
 			if(!pItem)																	continue;
 			//if (pItem->IsInvalid() || pItem->object().CLS_ID == CLSID_OBJECT_W_KNIFE)	continue;
-			if ( pItem->IsInvalid() || pItem->cast_weapon_knife() != nullptr)	continue;
+			if ( pItem->IsInvalid() || smart_cast<CWeaponKnife*>( &pItem->object() ) )	continue;
 			if (!pItem->CanTrade())
 			{
 				continue;
@@ -171,11 +169,11 @@ void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset
 			if(pSettings->line_exist(GetBaseCostSect(), pItem->object().cNameSect()))
 			{
 				u8 Addons = 0;
-				CWeapon* pWeapon = pItem->cast_weapon();
+				CWeapon* pWeapon = smart_cast<CWeapon*> (pItem);
 				{
 					if (pWeapon) Addons = pWeapon->GetAddonsState();
 				}
-				CWeaponAmmo* pAmmo = pItem->cast_weapon_ammo();
+				CWeaponAmmo* pAmmo = smart_cast<CWeaponAmmo*> (pItem);
 				if (pAmmo)
 				{
 					if (pAmmo->m_boxCurr != pAmmo->m_boxSize) continue;
@@ -192,7 +190,7 @@ void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset
 		{
 			PIItem pItem = (*IBelt);
 			//if (pItem->IsInvalid() || pItem->object().CLS_ID == CLSID_OBJECT_W_KNIFE) continue;
-			if ( pItem->IsInvalid() || pItem->cast_weapon_knife() != nullptr)	continue;
+			if ( pItem->IsInvalid() || smart_cast<CWeaponKnife*>( &pItem->object() ) )	continue;
 			if (!pItem->CanTrade())
 			{
 				continue;
@@ -200,7 +198,7 @@ void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset
 
 			if(pSettings->line_exist(GetBaseCostSect(), pItem->object().cNameSect()))
 			{
-				CWeaponAmmo* pAmmo = pItem->cast_weapon_ammo();
+				CWeaponAmmo* pAmmo = smart_cast<CWeaponAmmo*> (pItem);
 				if (pAmmo)
 				{
 					if (pAmmo->m_boxCurr != pAmmo->m_boxSize) continue;
@@ -217,7 +215,7 @@ void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset
 		{
 			PIItem pItem = *IRuck;
 			//if (pItem->IsInvalid() || pItem->object().CLS_ID == CLSID_OBJECT_W_KNIFE) continue;
-			if ( pItem->IsInvalid() || pItem->cast_weapon_knife() != nullptr)	continue;
+			if ( pItem->IsInvalid() || smart_cast<CWeaponKnife*>( &pItem->object() ) )	continue;
 			if (!pItem->CanTrade())
 			{
 				continue;
@@ -226,11 +224,11 @@ void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset
 			if(pSettings->line_exist(GetBaseCostSect(), pItem->object().cNameSect()))
 			{
 				u8 Addons = 0;
-				CWeapon* pWeapon = pItem->cast_weapon();
+				CWeapon* pWeapon = smart_cast<CWeapon*> (pItem);
 				{
 					if (pWeapon) Addons = pWeapon->GetAddonsState();
 				}
-				CWeaponAmmo* pAmmo = pItem->cast_weapon_ammo();
+				CWeaponAmmo* pAmmo = smart_cast<CWeaponAmmo*> (pItem);
 				if (pAmmo)
 				{
 					if (pAmmo->m_boxCurr != pAmmo->m_boxSize) continue;
@@ -267,7 +265,7 @@ void game_cl_Deathmatch::SetBuyMenuItems		(PRESET_ITEMS* pItems, bool OnlyPreset
 	pCurBuyMenu->CheckBuyAvailabilityInSlots();
 };
 
-void game_cl_Deathmatch::CheckItem			(PIItem pItem, PRESET_ITEMS* pPresetItems, bool OnlyPreset)
+void game_cl_Deathmatch::CheckItem			(PIItem pItem, PRESET_ITEMS* pPresetItems, BOOL OnlyPreset)
 {
 	R_ASSERT					(pItem);
 	R_ASSERT					(pPresetItems);
@@ -277,7 +275,7 @@ void game_cl_Deathmatch::CheckItem			(PIItem pItem, PRESET_ITEMS* pPresetItems, 
 	pCurBuyMenu->GetWeaponIndexByName(*pItem->object().cNameSect(), SlotID, ItemID);
 	if (SlotID == 0xff || ItemID == 0xff) return;
 	s16 BigID = GetBuyMenuItemIndex(SlotID, ItemID);
-	CWeaponAmmo* pAmmo = pItem->cast_weapon_ammo();
+	CWeaponAmmo* pAmmo = smart_cast<CWeaponAmmo*> (pItem);
 	if (pAmmo)
 	{
 		if (pAmmo->m_boxCurr != pAmmo->m_boxSize) return;
@@ -289,7 +287,7 @@ void game_cl_Deathmatch::CheckItem			(PIItem pItem, PRESET_ITEMS* pPresetItems, 
 		if (PresetItemIt == pPresetItems->end()) return;
 	}
 
-	if (IsSidearmPhysicalSlot(SlotID))
+	if (SlotID == INV_SLOT_2)
 	{
 		PRESET_ITEMS_it DefPistolIt = std::find(PlayerDefItems.begin(), PlayerDefItems.end(), BigID);
 		if (DefPistolIt != PlayerDefItems.end() && PresetItemIt == pPresetItems->end()) return;
@@ -304,7 +302,7 @@ void game_cl_Deathmatch::CheckItem			(PIItem pItem, PRESET_ITEMS* pPresetItems, 
 		pPresetItems->erase(PresetItemIt);
 	}
 	//-----------------------------------------------------
-	CWeapon* pWeapon = pItem->cast_weapon();
+	CWeapon* pWeapon = smart_cast<CWeapon*> (pItem);
 	if (pWeapon)
 	{
 		if (pWeapon->ScopeAttachable())
@@ -502,22 +500,22 @@ void				game_cl_Deathmatch::OnMoneyChanged				()
 	}
 }
 
-void game_cl_Deathmatch::TryToDefuseAllWeapons(aditional_ammo_t& dest_ammo)
+void game_cl_Deathmatch::TryToDefuseAllWeapons	(aditional_ammo_t & dest_ammo)
 {
 	game_PlayerState* ps = Game().local_player;
 	VERIFY2(ps, "local player not initialized");
-	CObject* finded_object = Level().Objects.net_Find(ps->GameID);
-	CActor* actor = finded_object != nullptr ? finded_object->cast_actor() : nullptr;
-	R_ASSERT2(actor || ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD), make_string<const char*>("bad actor: not found in game (GameID = %d)", ps->GameID));
+	CActor* actor = smart_cast<CActor*> (Level().Objects.net_Find(ps->GameID));
+	R_ASSERT2(actor || ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD),
+		make_string<const char*>("bad actor: not found in game (GameID = %d)", ps->GameID));
 
-	TIItemContainer const& all_items = actor->inventory().m_all;
+	TIItemContainer const & all_items = actor->inventory().m_all;  
 
-	for (const PIItem& item : all_items)
+	for (TIItemContainer::const_iterator i = all_items.begin(),
+		ie = all_items.end(); i != ie; ++i)
 	{
-		if (CWeapon* tmp_weapon = item->cast_weapon())
-		{
+		CWeapon* tmp_weapon = smart_cast<CWeapon*>(*i);
+		if (tmp_weapon)
 			TryToDefuseWeapon(tmp_weapon, all_items, dest_ammo);
-		}
 	}
 }
 
@@ -534,7 +532,7 @@ struct AmmoSearcherPredicate
 
 	bool operator()(PIItem const & item)
 	{
-		CWeaponAmmo* temp_ammo = item != nullptr ? item->cast_weapon_ammo() : nullptr;
+		CWeaponAmmo* temp_ammo = smart_cast<CWeaponAmmo*>(item);
 		if (!temp_ammo)
 			return false;
 		

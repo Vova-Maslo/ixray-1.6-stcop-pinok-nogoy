@@ -31,7 +31,7 @@ CCarWeapon::CCarWeapon(CPhysicsShellHolder* obj)
 	m_object	= obj;
 	m_Ammo		= new CCartridge();
 
-	IKinematics* K			= PKinematics(m_object->Visual());
+	IKinematics* K			= smart_cast<IKinematics*>(m_object->Visual());
 	CInifile* pUserData		= K->LL_UserData(); 
 
 	m_rotate_x_bone			= K->LL_BoneID	(pUserData->r_string("mounted_weapon_definition","rotate_x_bone"));
@@ -59,6 +59,8 @@ CCarWeapon::CCarWeapon(CPhysicsShellHolder* obj)
 	m_destEnemyDir.setHP				(m_bind_y_rot,m_bind_x_rot);
 	m_object->XFORM().transform_dir		(m_destEnemyDir);
 
+
+	inheritedShooting::Light_Create		();
 	Load								(pUserData->r_string("mounted_weapon_definition","wpn_section"));
 	SetBoneCallbacks					();
 	m_object->processing_activate		();
@@ -73,13 +75,12 @@ CCarWeapon::~CCarWeapon()
 {
 	delete_data(m_Ammo);
 //.	m_object->processing_deactivate		();
-	CShootingObject::DestroyEffects();
 }
 
-void CCarWeapon::Load(const char* section)
+void CCarWeapon::Load(LPCSTR section)
 {
 	inheritedShooting::Load(section);
-    SoundsLayered.LoadSound(section, "snd_shoot", "m_sndShot", false, -1, st_Shooting);
+    SoundsLayered.LoadSound(section, "snd_shoot", "m_sndShot", false);
 	m_Ammo->Load(pSettings->r_string(section, "ammo_class"), 0);
 }
 
@@ -87,9 +88,9 @@ void CCarWeapon::UpdateCL()
 {
 	if(!m_bActive)				return;
 	UpdateBarrelDir				();
-	IKinematics* K				= PKinematics(m_object->Visual());
+	IKinematics* K				= smart_cast<IKinematics*>(m_object->Visual());
 	K->CalculateBones_Invalidate();
-	K->CalculateBones			(true);
+	K->CalculateBones			(TRUE);
 	UpdateFire					();
 }
 
@@ -97,7 +98,8 @@ void CCarWeapon::UpdateFire()
 {
 	fShotTimeCounter -= Device.fTimeDelta;
 
-	inheritedShooting::UpdateEffects();
+	inheritedShooting::UpdateFlameParticles();
+	inheritedShooting::UpdateLight();
 	
 	if(m_bAutoFire){
 		if(m_allow_fire){
@@ -126,27 +128,27 @@ void CCarWeapon::Render_internal()
 
 void CCarWeapon::SetBoneCallbacks()
 {
-//	m_object->PPhysicsShell()->EnabledCallbacks(false);
+//	m_object->PPhysicsShell()->EnabledCallbacks(FALSE);
 	
-	CBoneInstance& biX		= PKinematics(m_object->Visual())->LL_GetBoneInstance(m_rotate_x_bone);	
+	CBoneInstance& biX		= smart_cast<IKinematics*>(m_object->Visual())->LL_GetBoneInstance(m_rotate_x_bone);	
 	biX.set_callback		(bctCustom,BoneCallbackX,this);
-	CBoneInstance& biY		= PKinematics(m_object->Visual())->LL_GetBoneInstance(m_rotate_y_bone);
+	CBoneInstance& biY		= smart_cast<IKinematics*>(m_object->Visual())->LL_GetBoneInstance(m_rotate_y_bone);	
 	biY.set_callback		(bctCustom,BoneCallbackY,this);
 }
 
 void CCarWeapon::ResetBoneCallbacks()
 {
-	CBoneInstance& biX		= PKinematics(m_object->Visual())->LL_GetBoneInstance(m_rotate_x_bone);
+	CBoneInstance& biX		= smart_cast<IKinematics*>(m_object->Visual())->LL_GetBoneInstance(m_rotate_x_bone);	
 	biX.reset_callback		();
-	CBoneInstance& biY		= PKinematics(m_object->Visual())->LL_GetBoneInstance(m_rotate_y_bone);
+	CBoneInstance& biY		= smart_cast<IKinematics*>(m_object->Visual())->LL_GetBoneInstance(m_rotate_y_bone);	
 	biY.reset_callback		();
 
-//	m_object->PPhysicsShell()->EnabledCallbacks(true);
+//	m_object->PPhysicsShell()->EnabledCallbacks(TRUE);
 }
 
 void CCarWeapon::UpdateBarrelDir()
 {
-	IKinematics* K		= PKinematics(m_object->Visual());
+	IKinematics* K		= smart_cast<IKinematics*>(m_object->Visual());
 	m_fire_bone_xform	= K->LL_GetTransform(m_fire_bone);
 
 	m_fire_bone_xform.mulA_43(m_object->XFORM());
@@ -178,7 +180,7 @@ void CCarWeapon::UpdateBarrelDir()
 	m_cur_y_rot		= angle_inertion_var(m_cur_y_rot,m_tgt_y_rot,m_min_gun_speed,m_max_gun_speed,PI,Device.fTimeDelta);
 	static float dir_eps = deg2rad(5.0f);
 	if( !fsimilar(m_cur_x_rot,m_tgt_x_rot,dir_eps)|| !fsimilar(m_cur_y_rot,m_tgt_y_rot,dir_eps))
-		m_allow_fire=false;
+		m_allow_fire=FALSE;
 
 #if (0)
 	if(Device.dwFrame%200==0){
@@ -218,21 +220,24 @@ void CCarWeapon::FireStart()
 void CCarWeapon::FireEnd()	
 {
 	inheritedShooting::FireEnd();
+	StopFlameParticles	();
 }
 
 #include "holder_custom.h"
 void CCarWeapon::OnShot()
 {
-	CHolderCustom* holder = m_object->cast_holder_custom();
+	CHolderCustom* holder = smart_cast<CHolderCustom*>(m_object);
 
 	FireBullet(m_fire_pos, m_fire_dir, fireDispersionBase, *m_Ammo, holder->Engaged() ? 0 : m_object->ID(),
 		m_object->ID(), SendHitAllowed(m_object));
 
+	StartShotParticles();
+
 	if (m_bLightShotEnabled)
 		Light_Start();
 
-	StartFlameParticle();
-	StartSmokeParticle(zero_vel);
+	StartFlameParticles();
+	StartSmokeParticles(m_fire_pos, zero_vel);
 
     SoundsLayered.PlaySound("m_sndShot", m_fire_pos, m_object, false);
 }

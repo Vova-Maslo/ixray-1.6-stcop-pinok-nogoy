@@ -2,6 +2,7 @@
 #include "pch_script.h"
 #include "xml_str_id_loader.h"
 #include "object_broker.h"
+/*
 #include "InfoPortion.h"
 #include "GameObject.h"
 #include "encyclopedia_article.h"
@@ -10,7 +11,8 @@
 #include "alife_simulator.h"
 #include "alife_story_registry.h"
 #include "xrServer_Objects_ALife.h"
-#include "../xrUI/UIXmlInit.h"
+#include "script_engine.h"
+#include "ui\uixmlinit.h"
 
 void INFO_DATA::load (IReader& stream) 
 {
@@ -32,6 +34,14 @@ SInfoPortionData::~SInfoPortionData ()
 {
 }
 
+CInfoPortion::CInfoPortion()
+{
+}
+
+CInfoPortion::~CInfoPortion ()
+{
+}
+
 void CInfoPortion::Load	(shared_str info_id)
 {
 	m_InfoId = info_id;
@@ -39,15 +49,13 @@ void CInfoPortion::Load	(shared_str info_id)
 }
 
 
-void CInfoPortion::load_shared	(const char*)
+void CInfoPortion::load_shared	(LPCSTR)
 {
-	const ITEM_DATA* item_data = GetById(m_InfoId, true);
+	const ITEM_DATA* item_data = id_to_index::GetById(m_InfoId, true);
 
 	if(item_data==nullptr)
 	{
-#ifdef DEBUG
 		Msg("! attempt to use non-existent INFOPORTION [%s]", m_InfoId.c_str());
-#endif
 		return;
 	}
 
@@ -55,13 +63,13 @@ void CInfoPortion::load_shared	(const char*)
 	pXML->SetLocalRoot		(pXML->GetRoot());
 
 	//loading from XML
-	XML_NODE* pNode			= pXML->NavigateToNode(tag_name, item_data->pos_in_file);
+	XML_NODE* pNode			= pXML->NavigateToNode(id_to_index::tag_name, item_data->pos_in_file);
 	THROW3					(pNode, "info_portion id=", *item_data->id);
 
 	//список названий диалогов
 	int dialogs_num			= pXML->GetNodesNum(pNode, "dialog");
 	info_data()->m_DialogNames.clear();
-	for (int i = 0; i < dialogs_num; ++i)
+	for(int i=0; i<dialogs_num; ++i)
 	{
 		shared_str dialog_name = pXML->Read(pNode, "dialog", i,"");
 		info_data()->m_DialogNames.push_back(dialog_name);
@@ -72,7 +80,7 @@ void CInfoPortion::load_shared	(const char*)
 	//после получения этой порции
 	int disable_num = pXML->GetNodesNum(pNode, "disable");
 	info_data()->m_DisableInfo.clear();
-	for (int i = 0; i < disable_num; ++i)
+	for(i=0; i<disable_num; ++i)
 	{
 		shared_str info_id		= pXML->Read(pNode, "disable", i,"");
 		info_data()->m_DisableInfo.push_back(info_id);
@@ -85,65 +93,42 @@ void CInfoPortion::load_shared	(const char*)
 	//индексы статей
 	info_data()->m_Articles.clear();
 	int articles_num	= pXML->GetNodesNum(pNode, "article");
-	for (int i = 0; i < articles_num; ++i)
+	for(i=0; i<articles_num; ++i)
 	{
-		const char* article_str_id = pXML->Read(pNode, "article", i, nullptr);
+		LPCSTR article_str_id = pXML->Read(pNode, "article", i, nullptr);
 		THROW(article_str_id);
-		info_data()->m_Articles.emplace_back(article_str_id);
+		info_data()->m_Articles.push_back(article_str_id);
 	}
 
 	info_data()->m_ArticlesDisable.clear();
 	articles_num = pXML->GetNodesNum(pNode, "article_disable");
-	for (int i = 0; i < articles_num; ++i)
+	for(i=0; i<articles_num; ++i)
 	{
-		const char* article_str_id = pXML->Read(pNode, "article_disable", i, nullptr);
+		LPCSTR article_str_id = pXML->Read(pNode, "article_disable", i, nullptr);
 		THROW(article_str_id);
-		info_data()->m_ArticlesDisable.emplace_back(article_str_id);
+		info_data()->m_ArticlesDisable.push_back(article_str_id);
 	}
-
-	info_data()->m_GameTasks.clear();
-	const int task_num = pXML->GetNodesNum(pNode, "task");
-	for (int i = 0; i < task_num; ++i)
-	{
-		const char* task_str_id = pXML->Read(pNode, "task", i, nullptr);
-		THROW(task_str_id);
-		info_data()->m_GameTasks.emplace_back(task_str_id);
-	}
-}
-
-shared_str CInfoPortion::ReadFallbackXmlId(CUIXml& Xml, XML_NODE* Node)
-{
-	const xr_string_view Text = Xml.Read(Node, "");
-	constexpr xr_string_view Whitespace = " \t\r\n";
-	const auto Start = Text.find_first_not_of(Whitespace);
-	if (Start == xr_string_view::npos)
-	{
-		return nullptr;
-	}
-
-	const auto End = Text.find_last_not_of(Whitespace);
-	return xr_string(Text.data() + Start, End - Start + 1).c_str();
 }
 
 void   CInfoPortion::InitXmlIdToIndex()
 {
-	if (!tag_name)
-		tag_name = "info_portion";
-	if (!file_str)
-		file_str = pSettings->r_string("info_portions", "files");
+	if(!id_to_index::tag_name)
+		id_to_index::tag_name = "info_portion";
+	if(!id_to_index::file_str)
+		id_to_index::file_str = pSettings->r_string("info_portions", "files");
 }
-
+*/
 void _destroy_item_data_vector_cont(T_VECTOR* vec)
 {
-	auto it = vec->begin();
-	auto it_e = vec->end();
+	T_VECTOR::iterator it		= vec->begin();
+	T_VECTOR::iterator it_e		= vec->end();
 
 	xr_vector<CUIXml*>			_tmp;	
 	for(;it!=it_e;++it)
 	{
-		auto it_f = std::find(_tmp.begin(), _tmp.end(), (*it)._xml);
+		xr_vector<CUIXml*>::iterator it_f = std::find(_tmp.begin(), _tmp.end(), (*it)._xml);
 		if(it_f==_tmp.end())
-			_tmp.emplace_back((*it)._xml);
+			_tmp.push_back	((*it)._xml);
 	}
 	delete_data	(_tmp);
 }

@@ -33,11 +33,11 @@ static const char* important_sections[] =
 };
 
 mp_config_sections::mp_config_sections() :
-	m_tmp_dumper(nullptr, false, false, false)
+	m_tmp_dumper(nullptr, FALSE, FALSE, FALSE)
 {
 	u32		gcount	=  pSettings->line_count("mp_item_groups");
-	const char*	line;
-	const char*	name;
+	LPCSTR	line;
+	LPCSTR	name;
 	for (u32 i = 0; i < gcount; ++i)
 	{
 		pSettings->r_line	("mp_item_groups", i, &name, &line);
@@ -55,7 +55,9 @@ mp_config_sections::mp_config_sections() :
 	m_current_dump_sect = m_mp_sections.end();
 }
 
-mp_config_sections::~mp_config_sections() = default;
+mp_config_sections::~mp_config_sections()
+{
+}
 
 void mp_config_sections::start_dump	()
 {
@@ -70,7 +72,7 @@ bool mp_config_sections::dump_one	(CMemoryWriter & dest)
 	R_ASSERT(pSettings->section_exist(m_current_dump_sect->c_str()));
 	CInifile::Sect & tmp_sect = pSettings->r_section(m_current_dump_sect->c_str());
 	
-	m_tmp_dumper.sections().push_back	(tmp_sect);
+	m_tmp_dumper.sections().push_back	(&tmp_sect);
 	m_tmp_dumper.save_as				(dest);
 	m_tmp_dumper.sections().pop_back	();
 	++m_current_dump_sect;
@@ -89,7 +91,7 @@ mp_active_params::~mp_active_params()
 
 char const * active_params_section	= "active_params_section";
 
-void mp_active_params::dump	(IAnticheatDumpable const * dumpable_obj, const char* sect_name_key, CInifile & dest_dumper)
+void mp_active_params::dump	(IAnticheatDumpable const * dumpable_obj, LPCSTR sect_name_key, CInifile & dest_dumper)
 {
 	string256 obj_sect_name = "";
 	if (dumpable_obj)
@@ -112,7 +114,7 @@ void mp_active_params::dump	(IAnticheatDumpable const * dumpable_obj, const char
 	}
 }
 
-void mp_active_params::load_to	(const char* sect_name, CInifile & dest_dumper)
+void mp_active_params::load_to	(LPCSTR sect_name, CInifile & dest_dumper)
 {
 	if (!pSettings->section_exist(sect_name))
 		return;
@@ -120,8 +122,8 @@ void mp_active_params::load_to	(const char* sect_name, CInifile & dest_dumper)
 	u32 lines_count = pSettings->line_count(sect_name);
 	for (u32 i = 0; i < lines_count; ++i)
 	{
-		const char*	line_name = nullptr;
-		const char*	line_value = nullptr;
+		LPCSTR	line_name = nullptr;
+		LPCSTR	line_value = nullptr;
 		pSettings->r_line		(sect_name, i, &line_name, &line_value);
 		dest_dumper.w_string	(sect_name, line_name, line_value);
 	}

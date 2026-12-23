@@ -28,23 +28,20 @@ ECORE_API float	g_fSCREEN;
 
 CRender RImplementation;
 
-void CRenderTarget::draw_volume(light* L)
-{
-	switch(L->flags.type)
-	{
+void CRenderTarget::draw_volume(light* L) {
+	switch(L->flags.type) {
 		case IRender_Light::SPOT:
 		RCache.set_Geometry(g_accum_spot);
-		RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, 0, DU_CONE_NUMVERTEX, 0, DU_CONE_NUMFACES);
+		RCache.Render(D3DPT_TRIANGLELIST, 0, 0, DU_CONE_NUMVERTEX, 0, DU_CONE_NUMFACES);
 		break;
 		default:
 		RCache.set_Geometry(g_accum_point);
-		RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, 0, DU_SPHERE_NUMVERTEX, 0, DU_SPHERE_NUMFACES);
+		RCache.Render(D3DPT_TRIANGLELIST, 0, 0, DU_SPHERE_NUMVERTEX, 0, DU_SPHERE_NUMFACES);
 		break;
 	}
 }
 
-CRenderTarget::CRenderTarget()
-{
+CRenderTarget::CRenderTarget() {
 	t_envmap_0 = DEV->_CreateTexture("$user$env_s0");
 	t_envmap_1 = DEV->_CreateTexture("$user$env_s1");
 
@@ -93,7 +90,7 @@ void	light::xform_calc() {
 	}
 	else {
 		// auto find 'up' and 'right' vectors
-		L_up.set(0, 1, 0);				if(std::abs(L_up.dotproduct(L_dir)) > .99f)	L_up.set(0, 0, 1);
+		L_up.set(0, 1, 0);				if(_abs(L_up.dotproduct(L_dir)) > .99f)	L_up.set(0, 0, 1);
 		L_right.crossproduct(L_up, L_dir);			L_right.normalize();
 		L_up.crossproduct(L_dir, L_right);		L_up.normalize();
 	}
@@ -163,22 +160,22 @@ void CRenderTarget::accum_spot(light* L)
 		// *** similar to "Carmack's reverse", but assumes convex, non intersecting objects,
 		// *** thus can cope without stencil clear with 127 lights
 		// *** in practice, 'cause we "clear" it back to 0x1 it usually allows us to > 200 lights :)
-		RCache.set_ColorWriteEnable(false);
+		RCache.set_ColorWriteEnable(FALSE);
 		RCache.set_Element(s_accum->E[0]);		// masker
 
-		GRHI->StateManager->SetCullMode(ERHI_CULLMODE::FRONT);
-		RCache.set_Stencil(true, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+		RCache.set_CullMode(CULL_CW);
+		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
 		draw_volume(L);
 
-		GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-		RCache.set_Stencil(true, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+		RCache.set_CullMode(CULL_CCW);
+		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
 		draw_volume(L);
 	}
 
 	// *****************************	Minimize overdraw	*************************************
 	// Select shader (front or back-faces), *** back, if intersect near plane
 	RCache.set_ColorWriteEnable();
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::FRONT);
+	RCache.set_CullMode(CULL_CW); // back
 
 	// 2D texgens 
 	Fmatrix m_Texgen; u_compute_texgen_screen(m_Texgen);
@@ -234,21 +231,22 @@ void CRenderTarget::accum_spot(light* L)
 		RCache.set_c("m_texgen", m_Texgen);
 		RCache.set_c("m_shadow", m_Lmap);
 
-		RCache.set_Stencil(true, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
+		RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);
 		draw_volume(L);
 	}
 
 	increment_light_marker();
 }
 
+#include "../../../Layers/xrRenderPC_R2/r2_rendertarget_accum_spot_geom.cpp"
+#include "../../../Layers/xrRenderPC_R2/r2_rendertarget_accum_point_geom.cpp"
 #include "../../../Layers/xrRender/light.cpp"
 
 //---------------------
 //---------------------------------------------------------------------------
 CRender::CRender()
 {
-	val_bUI = false;
-	val_bInvisible = false;
+	val_bInvisible = FALSE;
 	::Render = &RImplementation;
 	Engine.External.SetSkinningMode();
 }
@@ -277,20 +275,20 @@ void CRender::OnDeviceDestroy()
 	xr_delete(Models);
 }
 
-ref_shader	CRender::getShader(int id) { return nullptr; }
+ref_shader	CRender::getShader(int id) { return 0; }
 
-bool CRender::occ_visible(Fbox& B)
+BOOL CRender::occ_visible(Fbox& B)
 {
 	u32 mask = 0xff;
 	return ViewBase.testAABB(B.data(), mask);
 }
 
-bool CRender::occ_visible(sPoly& P)
+BOOL CRender::occ_visible(sPoly& P)
 {
 	return ViewBase.testPolyInside(P);
 }
 
-bool CRender::occ_visible(vis_data& P)
+BOOL CRender::occ_visible(vis_data& P)
 {
 	return occ_visible(P.box);
 }
@@ -310,22 +308,16 @@ void CRender::Calculate()
 	Target->reset_light_marker();
 	{
 		//Lights Delete queue
-		xr_list<light*> DeleteQueue;
-		{
-			xrCriticalSectionGuard guard(&LightsDequeLock);
-			DeleteQueue.swap(v_all_lights_dque);
-		}
-		for (light* L : DeleteQueue)
-		{
+		for (light*L:v_all_lights_dque)
 			xr_delete(L);
-		}
+		v_all_lights_dque.clear();
 	}
 	{
 		g_SpatialSpace->q_frustum
 		(
 			lstRenderables,
 			ISpatial_DB::O_ORDERED,
-			ESPATIAL_TYPE::RENDERABLE | ESPATIAL_TYPE::LIGHTSOURCE | ESPATIAL_TYPE::PARTICLE,
+			STYPE_RENDERABLE + STYPE_LIGHTSOURCE + STYPE_PARTICLE,
 			ViewBase
 		);
 
@@ -335,7 +327,7 @@ void CRender::Calculate()
 		m_spotlights.resize(0);
 
 		// Determine visibility for dynamic part of scene
-		set_Object(nullptr);
+		set_Object(0);
 		if (g_hud)
 		{
 			g_hud->Render_First();	// R1 shadows
@@ -356,14 +348,14 @@ void CRender::Calculate()
 		}*/
 		for (ISpatialShared& pSpatial : lstRenderables)
 		{
-			if ((pSpatial->type & ESPATIAL_TYPE::LIGHTSOURCE) != ESPATIAL_TYPE::NONE)
+			if(pSpatial->spatial.type & STYPE_LIGHTSOURCE)
 			{
 				if(light* L = (light*)pSpatial->dcast_Light())
 				{
 					if(Device.dwFrame == L->frame_render) continue;
 					L->frame_render = Device.dwFrame;
-					L->flags.bShadow = false;
-					L->flags.bOccq = false;
+					L->flags.bShadow = FALSE;
+					L->flags.bOccq = FALSE;
 					if(L->flags.type == IRender_Light::SPOT)
 					{
 						m_spotlights.push_back(L);
@@ -379,7 +371,7 @@ void CRender::Calculate()
 			if (!renderable)
 				continue;
 
-			if((pSpatial->type & ESPATIAL_TYPE::RENDERABLE) != ESPATIAL_TYPE::NONE || (pSpatial->type & ESPATIAL_TYPE::PARTICLE) != ESPATIAL_TYPE::NONE)
+			if(!!(pSpatial->spatial.type & STYPE_RENDERABLE) || !!(pSpatial->spatial.type & STYPE_PARTICLE)) 
 			{
 				set_Object(renderable);
 				renderable->renderable_Render();
@@ -424,8 +416,8 @@ void CRender::Render()
 
 		Target->reset_light_marker(true);
 
-		GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK); // back
-		RCache.set_Stencil(false);
+		RCache.set_CullMode(CULL_CCW); // back
+		RCache.set_Stencil(FALSE);
 	}
 
 	m_pointlights.resize(0);
@@ -440,19 +432,19 @@ IRender_DetailModel* CRender::model_CreateDM(IReader* F)
 	return D;
 }
 
-IRenderVisual* CRender::model_CreatePE(const char* name)
+IRenderVisual* CRender::model_CreatePE(LPCSTR name)
 {
 	PS::CPEDef* source = PSLibrary.FindPED(name);
 	return Models->CreatePE(source);
 }
 
-IRenderVisual* CRender::model_CreateParticles(const char* name)
+IRenderVisual* CRender::model_CreateParticles(LPCSTR name)
 {
 	PS::CPEDef* SE = PSLibrary.FindPED(name);
 	if (SE) return		Models->CreatePE(SE);
 	else {
 		PS::CPGDef* SG = PSLibrary.FindPGD(name);
-		return			SG ? Models->CreatePG(SG) : nullptr;
+		return			SG ? Models->CreatePG(SG) : 0;
 	}
 }
 
@@ -475,16 +467,12 @@ void	CRender::rmNormal()
 	CHK_DX(REDevice->SetViewport(&VP));
 }
 
-void CRender::RenderUI(Fcolor* color) 
-{
-}
-
 void 	CRender::set_Transform(Fmatrix* M)
 {
 	current_matrix.set(*M);
 }
 
-void CRender::add_Visual(IRenderVisual* visual, bool)
+void CRender::add_Visual(IRenderVisual* visual)
 {
 	if(val_bInvisible) {
 		return;
@@ -495,24 +483,15 @@ void CRender::add_Visual(IRenderVisual* visual, bool)
 	}
 
 	if(auto pKin = PKinematics(visual)) {
-		pKin->CalculateBones(true);
+		pKin->CalculateBones(TRUE);
 	}
 
 	Models->RenderSingle(dynamic_cast<dxRender_Visual*>(visual), current_matrix, 1.f);
 }
 
-IRenderVisual* CRender::model_Create(const char* name, IReader* data) { return Models->Create(name, data); }
-IRenderVisual* CRender::model_CreateChild(const char* name, IReader* data) { return Models->CreateChild(name, data); }
-void CRender::model_Delete(IRenderVisual*& V, bool bDiscard) 
-{
-	auto v = dynamic_cast<dxRender_Visual*>(V); 
-	if (Models != nullptr)
-	{
-		Models->Delete(v, bDiscard);
-	}
-	if (v == nullptr)
-		V = nullptr; 
-}
+IRenderVisual* CRender::model_Create(LPCSTR name, IReader* data) { return Models->Create(name, data); }
+IRenderVisual* CRender::model_CreateChild(LPCSTR name, IReader* data) { return Models->CreateChild(name, data); }
+void 			CRender::model_Delete(IRenderVisual*& V, BOOL bDiscard) { auto v = dynamic_cast<dxRender_Visual*>(V); Models->Delete(v, bDiscard); if (v == nullptr)V = nullptr; }
 IRenderVisual* CRender::model_Duplicate(IRenderVisual* V) { return Models->Instance_Duplicate(dynamic_cast<dxRender_Visual*>(V)); }
 void 			CRender::model_Render(IRenderVisual* m_pVisual, const Fmatrix& mTransform, int priority, bool strictB2F, float m_fLOD) { Models->Render(dynamic_cast<dxRender_Visual*>(m_pVisual), mTransform, priority, strictB2F, m_fLOD); }
 void 			CRender::model_RenderSingle(IRenderVisual* m_pVisual, const Fmatrix& mTransform, float m_fLOD) { Models->RenderSingle(dynamic_cast<dxRender_Visual*>(m_pVisual), mTransform, m_fLOD); }
@@ -525,7 +504,7 @@ void CRender::reset_end() {
 	Target = new CRenderTarget();
 }
 
-void CRender::set_HUD(bool V)
+void CRender::set_HUD(BOOL V)
 {
 	static CHudInitializer initalizer(false);
 
@@ -548,16 +527,11 @@ void CRender::set_HUD(bool V)
 	}
 }
 
-bool CRender::get_HUD() {
+BOOL CRender::get_HUD() {
 	return false;
 }
 
-void CRender::set_UI(bool V)
-{
-	val_bUI = V;
-}
-
-void CRender::set_Invisible(bool V)
+void CRender::set_Invisible(BOOL V)
 {
 	val_bInvisible = V;
 }
@@ -568,9 +542,9 @@ DWORD CRender::get_dx_level()
 }
 
 static class cl_lighting_enable : 
-	public RHIShaderConstant::Setup
+	public R_constant_setup
 {
-	virtual void setup(RHIShaderConstant* C)
+	virtual void setup(R_constant* C)
 	{
 		float is_lighting_enable = 0.0f;
 		if(g_pGamePersistent && psDeviceFlags.test(rsEnvironment))
@@ -600,7 +574,7 @@ void CRender::level_Unload()
 
 }
 
-// IDirect3DBaseTexture9*	texture_load			(const char*	fname, u32& msize)					= 0;
+// IDirect3DBaseTexture9*	texture_load			(LPCSTR	fname, u32& msize)					= 0;
 
 
 
@@ -657,7 +631,7 @@ public:
 	virtual void set_cone(float angle) {}
 	virtual void set_range(float R) {}
 	virtual void set_virtual_size(float R) {}
-	virtual void set_texture(const char* name) {}
+	virtual void set_texture(LPCSTR name) {}
 	virtual void set_color(const Fcolor& C) {}
 	virtual void set_color(float r, float g, float b) {}
 	virtual void set_hud_mode(bool b) {}
@@ -700,7 +674,7 @@ public:
 	virtual void					set_position(const Fvector& P) { return; }
 	virtual void					set_direction(const Fvector& P) { return; }
 	virtual void					set_radius(float			R) { return; }
-	virtual void					set_texture(const char*			name) { return; }
+	virtual void					set_texture(LPCSTR			name) { return; }
 	virtual void					set_color(const Fcolor& C) { return; }
 	virtual void					set_color(float r, float g, float b) { return; }
 	virtual void					spatial_move() { return; }
@@ -709,8 +683,8 @@ public:
 IRender_Glow* CRender::glow_create() { return new RGlow(); }
 void CRender::glow_destroy(IRender_Glow* p_) {  }
 void CRender::models_Prefetch() {}
-void CRender::models_Clear(bool b_complete) {}
-void CRender::Screenshot(ScreenshotMode mode, const char* name) {}
+void CRender::models_Clear(BOOL b_complete) {}
+void CRender::Screenshot(ScreenshotMode mode, LPCSTR name) {}
 void CRender::Screenshot(ScreenshotMode mode, CMemoryWriter& memory_writer) {}
 void CRender::ScreenshotAsyncBegin() {}
 void CRender::ScreenshotAsyncEnd(CMemoryWriter& memory_writer) {}
@@ -721,14 +695,14 @@ u32 CRender::memory_usage() { return 0; }
 //--------------------------------------------------------------------------------------------------------------
 class includer : public ID3DInclude {
 public:
-	HRESULT __stdcall Open(D3D_INCLUDE_TYPE IncludeType, const char* pFileName, LPCVOID pParentData, LPCVOID* ppData, UINT* pBytes) {
+	HRESULT __stdcall Open(D3D_INCLUDE_TYPE IncludeType, LPCSTR pFileName, LPCVOID pParentData, LPCVOID* ppData, UINT* pBytes) {
 		string_path pname;
 		xr_strconcat(pname, ::Render->getShaderPath(), pFileName);
 		IReader* R = FS.r_open("$game_shaders$", pname);
-		if (nullptr == R) {
+		if (0 == R) {
 			// possibly in shared directory or somewhere else - open directly
 			R = FS.r_open("$game_shaders$", pFileName);
-			if (nullptr == R) {
+			if (0 == R) {
 				return E_FAIL;
 			}
 		}
@@ -751,11 +725,17 @@ public:
 	}
 };
 
-static HRESULT create_shader(const char* const pTarget, DWORD const* buffer, u32 const buffer_size, const char* const file_name, void*& result)
+static HRESULT create_shader(
+	LPCSTR const	pTarget,
+	DWORD const* buffer,
+	u32	const		buffer_size,
+	LPCSTR const	file_name,
+	void*& result,
+	bool const		disasm
+)
 {
-	HRESULT _result = E_FAIL;
-	if (pTarget[0] == 'p')
-	{
+	HRESULT		_result = E_FAIL;
+	if (pTarget[0] == 'p') {
 		SPS* sps_result = (SPS*)result;
 		_result = RDevice->CreatePixelShader(buffer, &sps_result->ps);
 		if (!SUCCEEDED(_result)) {
@@ -777,8 +757,7 @@ static HRESULT create_shader(const char* const pTarget, DWORD const* buffer, u32
 			Msg("! D3DXFindShaderComment hr == 0x%08x", _result);
 		}
 	}
-	else
-	{
+	else {
 		SVS* svs_result = (SVS*)result;
 		_result = RDevice->CreateVertexShader(buffer, &svs_result->vs);
 		if (!SUCCEEDED(_result)) {
@@ -801,16 +780,27 @@ static HRESULT create_shader(const char* const pTarget, DWORD const* buffer, u32
 		}
 	}
 
-	return _result;
+	if (disasm) {
+		ID3DBlob* disasm_ = 0;
+		D3DDisassemble(buffer, buffer_size, FALSE, 0, &disasm_);
+		string_path dname;
+		xr_strconcat(dname, "disasm\\", file_name, ('v' == pTarget[0]) ? ".vs.hlsl" : ".ps.hlsl");
+		IWriter* W = FS.w_open("$logs$", dname);
+		W->w(disasm_->GetBufferPointer(), disasm_->GetBufferSize());
+		FS.w_close(W);
+		_RELEASE(disasm_);
+	}
+
+	return				_result;
 }
 
 
 HRESULT	CRender::shader_compile(
-	const char*							name,
+	LPCSTR							name,
 	DWORD const* pSrcData,
 	UINT                            SrcDataLen,
-	const char*                          pFunctionName,
-	const char*                          pTarget,
+	LPCSTR                          pFunctionName,
+	LPCSTR                          pTarget,
 	DWORD                           Flags,
 	void*& result
 )
@@ -875,8 +865,8 @@ HRESULT	CRender::shader_compile(
 	sh_name[len] = '0' + char(4 == m_skinning); ++len;
 
 	// finish
-	defines[def_it].Name = nullptr;
-	defines[def_it].Definition = nullptr;
+	defines[def_it].Name = 0;
+	defines[def_it].Definition = 0;
 	def_it++;
 	R_ASSERT(def_it < 128);
 
@@ -914,7 +904,7 @@ HRESULT	CRender::shader_compile(
 			if (RealCodeCRC == CodeSRC) {
 				u32 const real_crc = crc32(file->pointer(), file->elapsed());
 				if (real_crc == ShaderCRC) {
-					_result = create_shader(pTarget, (DWORD*)file->pointer(), file->elapsed(), file_name, result);
+					_result = create_shader(pTarget, (DWORD*)file->pointer(), file->elapsed(), file_name, result, false);
 				}
 			}
 		}
@@ -923,44 +913,47 @@ HRESULT	CRender::shader_compile(
 
 	if (FAILED(_result))
 	{
-		includer Includer;
-		xr_vector<u8> pShaderBuf;
-		xr_vector<u8> pErrorBuf;
+		includer					Includer;
+		LPD3DBLOB					pShaderBuf = nullptr;
+		LPD3DBLOB					pErrorBuf = nullptr;
 
-		_result = GRHI->BuildShader("editor", pSrcData, SrcDataLen, "", defines, &Includer, pFunctionName, pTarget, Flags, 0, pShaderBuf, pErrorBuf);
+		_result = D3DCompile(pSrcData, SrcDataLen,
+			"",//nullptr, //LPCSTR pFileName,	//	NVPerfHUD bug workaround.
+			defines, &Includer, pFunctionName,
+			pTarget,
+			Flags, 0,
+			&pShaderBuf,
+			&pErrorBuf
+		);
 
-		if (SUCCEEDED(_result))
-		{
-			if (ps_r__common_flags.test(RFLAG_USE_CACHE))
-			{
+		if (SUCCEEDED(_result)) {
+			if (ps_r__common_flags.test(RFLAG_USE_CACHE)) {
 				IWriter* file = FS.w_open(file_name);
-				u32 const crc = crc32(pShaderBuf.data(), pShaderBuf.size());
+				u32 const crc = crc32(pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize());
 				file->w_u32(crc);
 				file->w_u32(RealCodeCRC);
-				file->w(pShaderBuf.data(), pShaderBuf.size());
+				file->w(pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize());
 				FS.w_close(file);
 			}
-			_result = create_shader(pTarget, (DWORD*)pShaderBuf.data(), pShaderBuf.size(), file_name, result);
+			_result = create_shader(pTarget, (DWORD*)pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize(), file_name, result, false);
 		}
-		else
-		{
+		else {
 			Msg("! %s", file_name);
-			if (!pErrorBuf.empty())
-				Msg("! error: %s", (const char*)pErrorBuf.data());
+			if (pErrorBuf)
+				Msg("! error: %s", (LPCSTR)pErrorBuf->GetBufferPointer());
 			else
 				Msg("Can't compile shader hr=0x%08x", _result);
 		}
 	}
 
-	return _result;
+	return						_result;
 }
 
-void CBlender_accum::Compile(CBlender_Compile& C) 
-{
+void CBlender_accum::Compile(CBlender_Compile& C) {
 	IBlender::Compile(C);
 
 	if(C.iElement == 0) {
-		C.r_Pass("accum_mask", "dumb", false, true, false);
+		C.r_Pass("accum_mask", "dumb", false, TRUE, FALSE);
 		C.r_End();
 
 		return;
@@ -974,7 +967,7 @@ void CBlender_accum::Compile(CBlender_Compile& C)
 		RImplementation.addShaderOption("USE_LMAP", "1");
 	}
 
-	C.r_Pass("accum_volume", "accum_base", false, false, false, true, D3DBLEND_ONE, D3DBLEND_ONE);
+	C.r_Pass("accum_volume", "accum_base", false, FALSE, FALSE, TRUE, D3DBLEND_ONE, D3DBLEND_ONE);
 
 	C.r_Sampler_rtf("s_base", "$user$diffuse");
 	C.r_Sampler_rtf("s_position", "$user$position");

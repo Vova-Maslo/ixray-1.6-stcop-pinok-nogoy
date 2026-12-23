@@ -91,14 +91,11 @@ function stop_cam_effector(actor, npc, p)
 end
 
 function run_cam_effector_global(actor, npc, p)
-	local loop, num = false, (1000 + math.random(100))
+	local num = 1000 + math.random(100)
 	if p[2] and type(p[2]) == "number" and p[2] > 0 then
 		 num = p[2]
 	end
-	if p[3] and p[3] == "true" then
-		loop = true
-	end
-	level.add_cam_effector2("camera_effects\\" .. p[1] .. ".anm", num, loop, "xr_effects.cam_effector_callback")
+	level.add_cam_effector2("camera_effects\\" .. p[1] .. ".anm", num, false, "xr_effects.cam_effector_callback")
 	cam_effector_playing_object_id = npc:id()
 end
 
@@ -500,7 +497,7 @@ function kill_npc(actor, npc, p)
 	if p and p[1] then
 				npc = level_object_by_sid(tonumber(p[1]))
 	end
-	if npc ~= nil and npc:alive() and npc:death_time() == 0 then
+	if npc ~= nil and npc:alive() then
 		npc:kill(npc)
 	end
 	--end
@@ -575,9 +572,8 @@ function actor_punch(npc)
 	level.add_cam_effector("camera_effects\\fusker.anm", 999, false, "")
 
 	local active_slot = db.actor:active_slot()
-	if active_slot ~= CInventory.INV_SLOT_2 and
-		 active_slot ~= CInventory.INV_SLOT_3 and
-		 active_slot ~= CInventory.PISTOL_SLOT_NEW
+	if active_slot ~= 1 and
+		 active_slot ~= 2
 	then
 		return
 	end
@@ -763,7 +759,7 @@ end
 
 function game_disconnect(actor, npc)
 	local c = get_console()
-	c:execute("disconnect no_menu")
+	c:execute("disconnect")
 	c:execute("main_menu off")
 	c:execute("hide")
 end
@@ -1700,7 +1696,7 @@ function set_level_faction_community(actor, npc, p)
 			goodwill = 1000
 		end
 		for k,v in pairs(faction.squads) do
-			local squad_level = alife():level_name(gg_vertex_level_id(alife():object(v.commander_id).m_game_vertex_id))
+			local squad_level = alife():level_name(game_graph():vertex(alife():object(v.commander_id).m_game_vertex_id):level_id())
 			if(squad_level==p[2]) then
 				for kk,vv in pairs(v.squad_npc) do
 					local npc = alife():object(vv)
@@ -1882,12 +1878,7 @@ function del_cs_text(actor, npc, p)
 end
 
 function autosave_game()
-	local con = get_console()
-	if con then
-		con:execute("save "..tostring(user_name()).." - "..tostring(game.translate_string("st_save_zat_a1_game_start")))
-	else
-		SemiLog("! Error get_console() unavialable")
-	end
+	get_console():execute("save "..user_name().." - "..game.translate_string("st_save_zat_a1_game_start"))
 end
 
 function set_game_time(actor, npc, p)

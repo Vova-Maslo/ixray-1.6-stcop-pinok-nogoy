@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "dTriColliderCommon.h"
 #include "../dcylinder/dCylinder.h"
 #include "dTriCylinder.h"
@@ -628,7 +628,7 @@ if(9!=code)
 ///if we get to this poit tri touches cylinder///////////////////////
 /////////////////////////////////////////////////////////////////////
 //VERIFY( g_pGameLevel );
-CDB::TRI*       T_array      = inl_ph_world().ObjectSpace().GetStaticTris().data();
+CDB::TRI*       T_array      = inl_ph_world().ObjectSpace().GetStaticTris();
 dVector3 norm;
 unsigned int ret;
 flags8& gl_state=gl_cl_tries_state[I-B];

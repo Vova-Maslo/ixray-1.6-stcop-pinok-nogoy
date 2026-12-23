@@ -28,8 +28,8 @@ class DLL_PureWrapper : public Base, public LuabindBase
 {
 public:
 
-	IC DLL_PureWrapper() = default;
-	virtual ~DLL_PureWrapper() = default;
+	IC DLL_PureWrapper() {}
+	virtual ~DLL_PureWrapper() {}
 
 	virtual DLL_Pure* _construct()
 	{
@@ -117,7 +117,7 @@ public:
 		self->CGameObject::net_Export(*packet);
 	}
 
-	virtual bool			net_Spawn			(CSE_Abstract* data)
+	virtual BOOL			net_Spawn			(CSE_Abstract* data)
 	{
 		return			(luabind::call_member<bool>(this,"net_Spawn",data));
 	}

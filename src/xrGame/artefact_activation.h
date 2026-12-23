@@ -32,13 +32,13 @@ public:
 		shared_str	m_animation;
 		
 					SStateDef	():m_time(0.0f){};
-		void		Load		(const char* section, const char* name);
+		void		Load		(LPCSTR section, LPCSTR name);
 	};
 
 	SArtefactActivation			(CArtefact* af, u32 owner_id);
-	virtual ~SArtefactActivation		();
+	~SArtefactActivation		();
 	CArtefact*					m_af;
-	FixedVector<SStateDef,eMax>		m_activation_states;
+	svector<SStateDef,eMax>		m_activation_states;
 	EActivationStates			m_cur_activation_state;
 	float						m_cur_state_time;
 

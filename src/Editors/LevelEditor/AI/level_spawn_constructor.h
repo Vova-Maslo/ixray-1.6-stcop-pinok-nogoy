@@ -7,6 +7,8 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
+
+#include "xrThread.h"
 #include "spawn_constructor_space.h"
 
 class CSE_ALifeCreatureActor;
@@ -88,7 +90,9 @@ public:
 			bool						update								();
 	IC		CGameSpawnConstructor		&game_spawn_constructor				() const;
 private:
-	void GenerateArtefactSpawnPositions(CSE_ALifeObject* Object);
+	static void					ThreadGenerateArtefactSpawnPositionStartup(void* args);
+	void						generate_artefact_spawn_positions_worker();
+	volatile UINT32				m_generate_artefact_spawn_positions_worker_counter;
 	xrCriticalSection			m_generate_artefact_spawn_positions_worker_mutex;
 };
 

@@ -118,8 +118,8 @@ struct ECORE_API SJointIKData
         	// Kostya Slipchenko say:
             // направление вращения в ОДЕ отличается от направления вращение в X-Ray 
             // поэтому меняем знак у лимитов
-            F.w_float	(std::min(-limits[k].limit.x,-limits[k].limit.y)); // min (swap special for ODE) 
-            F.w_float	(std::max(-limits[k].limit.x,-limits[k].limit.y)); // max (swap special for ODE)
+            F.w_float	(_min(-limits[k].limit.x,-limits[k].limit.y)); // min (swap special for ODE) 
+            F.w_float	(_max(-limits[k].limit.x,-limits[k].limit.y)); // max (swap special for ODE)
             F.w_float	(limits[k].spring_factor);
             F.w_float	(limits[k].damping_factor);
         }
@@ -205,7 +205,7 @@ public:
 	shared_str		    ParentName		(){return parent_name;}
 	shared_str		    WMap			(){return wmap;}
 	IC CBone*		    Parent			(){return parent;}
-    IC bool			    IsRoot			(){return (parent==0);}
+    IC BOOL			    IsRoot			(){return (parent==0);}
 
     // transformation
     const Fvector&      _Offset			(){return mot_offset;}
@@ -247,7 +247,7 @@ public:
 
 	bool 			    Pick			(float& dist, const Fvector& S, const Fvector& D, const Fmatrix& parent);
 
-    void			    Select			(bool flag)	{ flags.set(flSelected,flag); }
+    void			    Select			(BOOL flag)	{ flags.set(flSelected,flag); }
     bool			    Selected		(){return flags.is(flSelected);}
 
     void			    ClampByLimits	();

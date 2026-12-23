@@ -1,6 +1,9 @@
 // Rain.h: interface for the CRain class.
 //
 //////////////////////////////////////////////////////////////////////
+
+#ifndef ThunderboltH
+#define ThunderboltH
 #pragma once
 
 //refs
@@ -57,7 +60,7 @@ struct SThunderboltCollection
 public:
 								SThunderboltCollection	();
 								~SThunderboltCollection	();
-						void	load					(CInifile* pIni, CInifile* thunderbolts, const char* sect);
+						void	load					(CInifile* pIni, CInifile* thunderbolts, LPCSTR sect);
 	SThunderboltDesc*			GetRandomDesc			(){VERIFY(palette.size()>0); return palette[Random.randI((u32)palette.size())];}
 };
 
@@ -77,13 +80,16 @@ private:
 	Fvector3					current_direction;
 
 	FactoryPtr<IThunderboltRender>	m_pRender;
-
+	//ref_geom			  		hGeom_model;
+	// states
 	enum EState
 	{
 		stIdle,
 		stWorking
 	};
 	EState						state;
+
+	//ref_geom			  		hGeom_gradient;
 
 	Fvector						lightning_center;
 	float						lightning_size;
@@ -92,10 +98,19 @@ private:
 	float						life_time;
 	float						current_time;
 	float						next_lightning_time;
-	bool						bEnabled;
-	bool IsEnabled = true;
+	BOOL						bEnabled;
+
+	// params
+//	Fvector2					p_var_alt;
+//	float						p_var_long;
+//	float						p_min_dist;
+//	float						p_tilt;
+//	float						p_second_prop;
+//	float						p_sky_color;
+//	float						p_sun_color;
+//	float						p_fog_color;
 private:
-	bool						RayPick				(const Fvector& s, const Fvector& d, float& range);
+	BOOL						RayPick				(const Fvector& s, const Fvector& d, float& range);
 	void						Bolt				(shared_str id, float period, float life_time);
 public:                     
 								CEffect_Thunderbolt	(); 
@@ -103,7 +118,8 @@ public:
 
 	void						OnFrame				(shared_str id,float period, float duration);
 	void						Render				();
-	void Enable(bool Value);
 
-	shared_str 					AppendDef			(CEnvironment& environment, CInifile* pIni, CInifile* thunderbolts, const char* sect);
+	shared_str 					AppendDef			(CEnvironment& environment, CInifile* pIni, CInifile* thunderbolts, LPCSTR sect);
 };
+
+#endif //ThunderboltH

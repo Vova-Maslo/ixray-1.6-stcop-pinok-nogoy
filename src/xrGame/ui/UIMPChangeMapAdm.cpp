@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UIMPChangeMapAdm.h"
 #include "UIGameCustom.h"
 #include "Level.h"
@@ -22,7 +22,7 @@ CUIMpChangeMapAdm::CUIMpChangeMapAdm()
 	map_frame->SetAutoDelete(true);
 	AttachChild(map_frame);
 	
-	map_version = new CUIStatic();
+	map_version = new CUITextWnd(); 
 	map_version->SetAutoDelete(true);
 	AttachChild(map_version);
 
@@ -43,7 +43,7 @@ void CUIMpChangeMapAdm::Init(CUIXml& xml_doc)
 {
 	CUIXmlInit::InitWindow(xml_doc, "change_map_adm", 0, this);
 	CUIXmlInit::InitStatic(xml_doc, "change_map_adm:map_frame", 0, map_frame);
-	CUIXmlInit::InitStatic(xml_doc, "change_map_adm:map_ver_txt", 0, map_version);
+	CUIXmlInit::InitTextWnd(xml_doc, "change_map_adm:map_ver_txt", 0, map_version);
 	CUIXmlInit::InitStatic(xml_doc, "change_map_adm:map_pic", 0, map_pic); 
 	CUIXmlInit::InitListBox(xml_doc, "change_map_adm:list", 0, lst);
 	CUIXmlInit::Init3tButton(xml_doc, "change_map_adm:btn_ok", 0, btn_ok);
@@ -77,7 +77,7 @@ void CUIMpChangeMapAdm::OnItemSelect()
 	map_name +=	name.c_str();
 	xr_string full_name = map_name + ".dds";
 	Frect orig_rect = map_pic->GetTextureRect();
-	if (FS.exist(_game_textures_,full_name.c_str()))
+	if (FS.exist("$game_textures$",full_name.c_str()))
 		map_pic->InitTexture(map_name.c_str());
 	else
 		map_pic->InitTexture("ui\\ui_noise");

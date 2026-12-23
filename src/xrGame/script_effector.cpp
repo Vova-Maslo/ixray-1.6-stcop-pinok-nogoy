@@ -16,7 +16,7 @@ CScriptEffector::~CScriptEffector	()
 	Msg								("CScriptEffector::~CScriptEffector() called");
 }
 
-bool CScriptEffector::Process		(SPPInfo	&pp)
+BOOL CScriptEffector::Process		(SPPInfo	&pp)
 {
 	return							(!!process(&pp));
 }

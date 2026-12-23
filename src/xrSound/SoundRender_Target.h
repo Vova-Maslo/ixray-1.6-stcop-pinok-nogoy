@@ -8,7 +8,7 @@ class CSoundRender_Target
 {
 protected:
 	CSoundRender_Emitter*		m_pEmitter;
-	bool						rendering;
+	BOOL						rendering;
 public:
 	float						priority;
 protected:
@@ -23,9 +23,9 @@ public:
 
 	OggVorbis_File*				get_data			() { return &m_ovf; }
 	CSoundRender_Emitter*		get_emitter			() const { return m_pEmitter;	}
-	bool						get_Rendering		() const { return rendering;	}
+	BOOL						get_Rendering		() const { return rendering;	}
 
-	virtual bool				_initialize			()=0;
+	virtual BOOL				_initialize			()=0;
 	virtual void				_destroy			()=0;
 	virtual void				_restart			()=0;
 

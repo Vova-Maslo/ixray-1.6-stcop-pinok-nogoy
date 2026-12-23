@@ -6,7 +6,6 @@
 
 #include "stdafx.h"
 #include "ComputeShader.h"
-#include "../xrRenderDX10/StateManager/dx10SamplerStateCache.h"
 
 void ComputeShader::Construct(
 	ID3D11ComputeShader*	cs,
@@ -59,38 +58,34 @@ void ComputeShader::Dispatch(u32 dimx, u32 dimy, u32 dimz)
 {
 	u32 count = (u32)m_ctable->m_CBTable.size();
 
-	for (u32 i = 0; i < count; ++i)
+	for (u32 i=0; i<count; ++i)
 	{
 		m_ctable->m_CBTable[i].second->Flush();
 	}
 
-	VERIFY(count <= CBackend::MaxCBuffers);
+	ID3DBuffer*	tempBuffer[CBackend::MaxCBuffers];
 
-	IRHIBuffer* tempBuffer[CBackend::MaxCBuffers];
-	for (u32 i = 0; i < count; ++i)
+	for (u32 i=0; i<count; ++i)
 	{
 		tempBuffer[i] = m_ctable->m_CBTable[i].second->GetBuffer();
 	}
 
 	// process constant-loaders
-	R_constant_table::c_table::iterator	it = m_ctable->table.begin();
-	R_constant_table::c_table::iterator	end = m_ctable->table.end();
-	for (; it != end; it++)
+	R_constant_table::c_table::iterator	it	= m_ctable->table.begin();
+	R_constant_table::c_table::iterator	end	= m_ctable->table.end	();
+	for (; it!=end; it++)	
 	{
-		RHIShaderConstant* Cs = &**it;
+		R_constant*		Cs	= &**it;
 		if (Cs->handler)	Cs->handler->setup(Cs);
 	}
 
-	GRHI->SetConstantBuffers(0, count, tempBuffer, ERHI_SHADER_TYPE::CS);
+	RContext->CSSetConstantBuffers(0, count, tempBuffer);
 
 	if (!m_Textures.empty())
 		RContext->CSSetShaderResources(0, (u32)m_Textures.size(), &m_Textures[0]);
 
 	if (!m_Samplers.empty())
-	{
 		RContext->CSSetSamplers(0, (u32)m_Samplers.size(), &m_Samplers[0]);
-		SSManager.InvalidateComputeBindings();
-	}
 
 	if (!m_Outputs.empty())
 	{
@@ -100,3 +95,4 @@ void ComputeShader::Dispatch(u32 dimx, u32 dimy, u32 dimz)
 
 	RContext->Dispatch(dimx, dimy, dimz);
 }
+

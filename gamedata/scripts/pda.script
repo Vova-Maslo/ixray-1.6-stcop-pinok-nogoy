@@ -1,18 +1,3 @@
-
-local primary_objects_filled = false
-
-function on_game_start()
-	RegisterScriptCallback("actor_on_update", this.fill_sleep_zones)
-	RegisterScriptCallback("actor_on_update", function () 
-		if not(primary_objects_filled) then
-			fill_primary_objects()
-			change_anomalies_names()
-			primary_objects_filled = true
-		end
-	end)
-end
-
-
 -- вызывается  1 раз в 3 секунды
 function fill_faction_state(state)
 	local board = sim_board.get_sim_board()
@@ -76,72 +61,38 @@ end
 -- 10 =  Talk dialog  show
 -- 11 =  Talk dialog  hide
 local last_mode = 0
-local dialog_closed = false
-local trade_closed = false
-local upgrade_closed = false
-local npc_dlg_id = nil
-
+dialog_closed = false
+trade_closed = false
+upgrade_closed = false
 function actor_menu_mode(mode)
-	return PROF_EVENT_CLOSURE("actor_menu_mode", function()
-        SendScriptCallback("on_actor_wnd_mode_switch", mode)
-        
-        if(mode==0) then
-            SendScriptCallback("on_actor_wnd_closed", mode)
-        else
-            SendScriptCallback("on_actor_wnd_opened", mode)
-        end
-        
-        if(mode==0) then
-            if(last_mode==1) then
-                inventory_wnd_closed()
-                SendScriptCallback("on_actor_inventory_wnd_closed", mode)
-            elseif(last_mode==2) then
-                trade_wnd_closed()
-                SendScriptCallback("on_actor_trade_wnd_closed", mode)
-            elseif(last_mode==3) then
-                upgrade_wnd_closed()
-                SendScriptCallback("on_actor_upgrade_wnd_closed", mode)
-            elseif(last_mode==4) then
-                dead_body_search_wnd_closed()
-                SendScriptCallback("on_actor_dead_body_search_wnd_closed", mode)
-            end
-            last_mode = 0
-        elseif(mode==1) then
-            last_mode = 1
-            inventory_wnd_opened()
-            SendScriptCallback("on_actor_inventory_wnd_opened", mode)
-        elseif(mode==2) then
-            last_mode = 2
-            trade_wnd_opened()
-            SendScriptCallback("on_actor_trade_wnd_opened", mode)
-        elseif(mode==3) then
-            last_mode = 3
-            upgrade_wnd_opened()
-            SendScriptCallback("on_actor_upgrade_wnd_opened", mode)
-        elseif(mode==4) then
-            last_mode = 4
-            dead_body_search_wnd_opened()
-            SendScriptCallback("on_actor_dead_body_search_wnd_opened", mode)
-        elseif(mode==10) then
-            -- coc export begin
-            for k,st in pairs(db.storage) do
-                if (st.object and st.object:is_talking() and st.object:id() ~= AC_ID) then
-                    npc_dlg_id = st.object:id()
-                    SetRegistryValue("used_npc_id", st.object:id())
-                    break
-                end
-            end
-            -- coc export end
-            dialog_wnd_showed()
-            SendScriptCallback("on_actor_dialog_wnd_showed", mode, npc_dlg_id)
-        elseif(mode==11) then
-            SendScriptCallback("actor_on_leave_dialog", GetRegistryValue("used_npc_id"))
-            SetRegistryValue("used_npc_id", nil)
-            dialog_wnd_closed()
-            SendScriptCallback("on_actor_dialog_wnd_closed", mode, npc_dlg_id)
-            npc_dlg_id = nil
-        end
-    end)
+	if(mode==0) then
+		if(last_mode==1) then
+			inventory_wnd_closed()
+		elseif(last_mode==2) then
+			trade_wnd_closed()
+		elseif(last_mode==3) then
+			upgrade_wnd_closed()
+		elseif(last_mode==4) then
+			dead_body_search_wnd_closed()
+		end
+		last_mode = 0
+	elseif(mode==1) then
+		last_mode = 1
+		inventory_wnd_opened()
+	elseif(mode==2) then
+		last_mode = 2
+		trade_wnd_opened()
+	elseif(mode==3) then
+		last_mode = 3
+		upgrade_wnd_opened()
+	elseif(mode==4) then
+		last_mode = 4
+		dead_body_search_wnd_opened()
+	elseif(mode==10) then
+		dialog_wnd_showed()
+	elseif(mode==11) then
+		dialog_wnd_closed()
+	end
 end
 
 function inventory_wnd_opened()
@@ -181,23 +132,21 @@ function dead_body_search_wnd_closed()
 end
 
 function dialog_wnd_showed()
-	return PROF_EVENT_CLOSURE("dialog_wnd_showed", function()
-        dialog_closed = false
-        for k,v in pairs(db.storage) do
-            local npc = v.object
-            if npc ~= nil then
-                local npc_id = npc:id()
-                if npc:is_talking() and npc_id ~= db.actor:id() then
-                    local sound_theme = xr_sound.sound_table[npc_id]
-                    if sound_theme and sound_theme.reset then
-                        sound_theme:reset(npc_id)
-                    end
-                    break
-                end
-            end
-        end
-        --printf("---:>Talk Dialog show")
-    end)
+	dialog_closed = false
+	for k,v in pairs(db.storage) do
+		local npc = v.object
+		if npc ~= nil then
+			local npc_id = npc:id()
+			if npc:is_talking() and npc_id ~= db.actor:id() then
+				local sound_theme = xr_sound.sound_table[npc_id]
+				if sound_theme and sound_theme.reset then
+					sound_theme:reset(npc_id)
+				end
+				break
+			end
+		end
+	end
+	--printf("---:>Talk Dialog show")
 end
 
 function dialog_wnd_closed()
@@ -207,42 +156,38 @@ end
 
 -- CoCray
 function get_time_elapsed()
-	return PROF_EVENT_CLOSURE("get_time_elapsed", function()
-        local s_time = level.get_start_time()
-        local seconds = tonumber(game.get_game_time():diffSec(s_time))
-        
-        if (seconds < 60) then 
-            return string.format("%d %s",seconds,game.translate_string("ui_st_secs"))
-        elseif (seconds < 3600) then 
-            return string.format("%d %s",seconds/60,game.translate_string("ui_st_mins"))
-        elseif (seconds < 86400) then 
-            return string.format("%d %s",seconds/60/60,game.translate_string("ui_st_hours"))
-        end
-        
-        return string.format("%d %s",seconds/60/60/24,game.translate_string("ui_st_days"))
-    end)
+	local s_time = level.get_start_time()
+	local seconds = tonumber(game.get_game_time():diffSec(s_time))
+	
+	if (seconds < 60) then 
+		return string.format("%d %s",seconds,game.translate_string("ui_st_secs"))
+	elseif (seconds < 3600) then 
+		return string.format("%d %s",seconds/60,game.translate_string("ui_st_mins"))
+	elseif (seconds < 86400) then 
+		return string.format("%d %s",seconds/60/60,game.translate_string("ui_st_hours"))
+	end
+	
+	return string.format("%d %s",seconds/60/60/24,game.translate_string("ui_st_days"))
 end 
 --//
 
 function get_stat(index) -- index= int        return string
-	return PROF_EVENT_CLOSURE("get_stat", function()
-        if(index==0) then
-            return tostring(get_time_elapsed())
-        elseif(index==1) then
-            return tostring(xr_statistic.actor_statistic.surges)
-        elseif(index==2) then
-            return tostring(xr_statistic.actor_statistic.completed_quests)
-        elseif(index==3) then
-            return tostring(xr_statistic.actor_statistic.killed_monsters)
-        elseif(index==4) then
-            return tostring(xr_statistic.actor_statistic.killed_stalkers)
-        elseif(index==5) then
-            return tostring(xr_statistic.actor_statistic.artefacts_founded)
-        elseif(index==6) then
-            return tostring(xr_statistic.actor_statistic.founded_secrets)
-        end
-        return "Unknown"
-    end)
+	if(index==0) then
+		return tostring(get_time_elapsed())
+	elseif(index==1) then
+		return tostring(xr_statistic.actor_statistic.surges)
+	elseif(index==2) then
+		return tostring(xr_statistic.actor_statistic.completed_quests)
+	elseif(index==3) then
+		return tostring(xr_statistic.actor_statistic.killed_monsters)
+	elseif(index==4) then
+		return tostring(xr_statistic.actor_statistic.killed_stalkers)
+	elseif(index==5) then
+		return tostring(xr_statistic.actor_statistic.artefacts_founded)
+	elseif(index==6) then
+		return tostring(xr_statistic.actor_statistic.founded_secrets)
+	end
+	return "Unknown"
 end
 
 killed_monsters_tbl =
@@ -270,10 +215,16 @@ killed_monsters_tbl =
 	none 				= {back = "", icon = ""}
 }
 function get_monster_back()
-	return xr_statistic.GetMonsterTexture("back")
+	if not(xr_statistic.actor_statistic.best_monster) or not(killed_monsters_tbl[xr_statistic.actor_statistic.best_monster]) then
+		return tostring(killed_monsters_tbl.none.back)
+	end
+		return tostring(killed_monsters_tbl[xr_statistic.actor_statistic.best_monster].back)
 end
 function get_monster_icon()
-	return xr_statistic.GetMonsterTexture("icon")
+	if not(xr_statistic.actor_statistic.best_monster) or not(killed_monsters_tbl[xr_statistic.actor_statistic.best_monster]) then
+		return tostring(killed_monsters_tbl.none.icon)
+	end
+		return tostring(killed_monsters_tbl[xr_statistic.actor_statistic.best_monster].icon)
 end
 function get_favorite_weapon()
 	if not(xr_statistic.actor_statistic.favorite_weapon_sect) then
@@ -282,7 +233,7 @@ function get_favorite_weapon()
 		return xr_statistic.actor_statistic.favorite_weapon_sect
 end
 
-primary_objects_tbl =
+local primary_objects_tbl =
 {
 	{target="zat_b55_spot",		hint="st_zat_b55_name"},
 	{target="zat_b100_spot",	hint="st_zat_b100_name"},
@@ -352,87 +303,35 @@ local change_objects_tbl =
 
 }
 
-local distance_draw_sleep_zones = 150
-local primary_locations_cache = {}
-sleep_zones_tbl =
+local sleep_zones_tbl =
 {
-	zat_a2_sr_sleep_id = { hint = "st_ui_pda_sleep_place", sobj = nil, id = nil },
-	jup_a6_sr_sleep_id = { hint = "st_ui_pda_sleep_place", sobj = nil, id = nil },
-	pri_a16_sr_sleep_id	= { hint = "st_ui_pda_sleep_place", sobj = nil, id = nil },
+	{target = "zat_a2_sr_sleep_id",		hint = "st_ui_pda_sleep_place"},
+	{target = "jup_a6_sr_sleep_id",		hint = "st_ui_pda_sleep_place"},
+	{target = "pri_a16_sr_sleep_id",	hint = "st_ui_pda_sleep_place"},
 }
 
--- Добавляем опциональную возможность отрисовки спотов только при наличии инфопорции таргета
-local is_need_info_for_draw_spots = false
-
-function get_state_need_info_for_draw_spots()
-	return is_need_info_for_draw_spots
-end
-
-function set_state_need_info_for_draw_spots(state)
-	is_need_info_for_draw_spots = state
-end
-
 function fill_primary_objects()
-	return PROF_EVENT_CLOSURE("fill_primary_objects", function()
-        for k,v in pairs(primary_objects_tbl) do
-            if type(v) == "table" and v.target ~= nil then
-                if primary_locations_cache[v.target] == nil then
-                    local obj_id = get_story_object_id(v.target)
-                    if(obj_id) then
-                        primary_locations_cache[v.target] = obj_id
-                    end
-                end
-                
-                if primary_locations_cache[v.target] and level.map_has_object_spot(primary_locations_cache[v.target], "primary_object") == 0 then
-                    if get_state_need_info_for_draw_spots() then
-                        if has_alife_info(v.target) then
-                            level.map_add_object_spot(primary_locations_cache[v.target], "primary_object", v.hint)
-                        end
-                    else
-                        level.map_add_object_spot(primary_locations_cache[v.target], "primary_object", v.hint)
-                    end
-                end
-            end
-        end
-    end)
+	for k,v in pairs(primary_objects_tbl) do
+		local obj_id = get_story_object_id(v.target)
+		if(obj_id) then
+			level.map_add_object_spot(obj_id, "primary_object", v.hint)
+		end
+	end
+	change_anomalies_names()
+	fill_sleep_zones()
 end
 
 function fill_sleep_zones()
-	return PROF_EVENT_CLOSURE("fill_sleep_zones", function()
-        return ffx_cache_utils.get_cached("fill_sleep_zones_cached", function()
-            local sim = alife()
-            local actor_pos = db.actor:position()
-            
-            for zone_story_name, opt in pairs(sleep_zones_tbl) do
-                if opt.sobj == nil then
-                    local obj_id = get_story_object_id(zone_story_name)
-                    if obj_id then
-                        local sobj = sim:object(obj_id)
-                        if sobj and sobj.id then
-                            opt.sobj = sobj
-                            opt.id = obj_id
-                        end
-                    end
-                end
-                
-                if opt.sobj and opt.id then
-                    local actor_sleep_location_name = "ui_pda2_actor_sleep_location"
-                    local has_actor_sleep_location = level.map_has_object_spot(opt.id, actor_sleep_location_name)
-                    local distance = opt.sobj.position:distance_to(actor_pos)
-        
-                    if distance <= distance_draw_sleep_zones then
-                        if has_actor_sleep_location == 0 then
-                            level.map_add_object_spot(opt.id, actor_sleep_location_name, opt.hint)
-                        end
-                    else
-                        if has_actor_sleep_location == 1 then
-                            level.map_remove_object_spot(opt.id, actor_sleep_location_name)
-                        end
-                    end
-                end
-            end
-        end, 2500, nil)
-    end)
+	for k,v in pairs(sleep_zones_tbl) do
+		local obj_id = get_story_object_id(v.target)
+		if(obj_id and db.storage[obj_id] and db.storage[obj_id].object) then
+			if(db.storage[obj_id].object:position():distance_to(db.actor:position())<=150 and level.map_has_object_spot(obj_id, "ui_pda2_actor_sleep_location")==0) then
+				level.map_add_object_spot(obj_id, "ui_pda2_actor_sleep_location", v.hint)
+			elseif(db.storage[obj_id].object:position():distance_to(db.actor:position())>150 and level.map_has_object_spot(obj_id, "ui_pda2_actor_sleep_location")~=0) then
+				level.map_remove_object_spot(obj_id, "ui_pda2_actor_sleep_location")
+			end
+		end
+	end
 end
 
 function add_quick_slot_items_on_game_start()
@@ -448,42 +347,40 @@ function add_quick_slot_items_on_game_start()
 end
 
 function change_anomalies_names()
-	return PROF_EVENT_CLOSURE("change_anomalies_names", function()
-        if has_alife_info("jup_b32_scanner_reward") then
-            for k,v in pairs(change_objects_tbl) do
-                if has_alife_info(v.group) and not v.enabled then
-                    v.enabled = true
-                end
-            end
-        end
-    
-        if level.name() ~= "jupiter" then
-            return
-        end
-        for k,v in pairs(change_objects_tbl) do
-            if v.enabled then
-                local obj_id = get_story_object_id(v.target)
-                if (obj_id) and (level.map_has_object_spot(obj_id, "primary_object") ~= 0) then
-                    level.map_remove_object_spot(obj_id, "primary_object")
-                end
-                local hint = game.translate_string(v.hint).."\\n".." \\n"
-                local has_af = false
-                local af_table = {}
-                has_af, af_table = xr_conditions.anomaly_has_artefact(db.actor, nil, {v.zone})
-                if has_af then
-                    hint = hint..game.translate_string("st_jup_b32_has_af")
-                    for k,v in pairs(af_table) do
-                        hint = hint.."\\n"..game.translate_string("st_"..v.."_name")
-                    end
-                else
-                    hint = hint..game.translate_string("st_jup_b32_no_af")
-                end
-                if (obj_id) and level.map_has_object_spot(obj_id, "primary_object") == 0 then
-                    level.map_add_object_spot(obj_id, "primary_object", hint)
-                end
-            end
-        end
-    end)
+	if has_alife_info("jup_b32_scanner_reward") then
+		for k,v in pairs(change_objects_tbl) do
+			if has_alife_info(v.group) and not v.enabled then
+				v.enabled = true
+			end
+		end
+	end
+
+	if level.name() ~= "jupiter" then
+		return
+	end
+	for k,v in pairs(change_objects_tbl) do
+		if v.enabled then
+			local obj_id = get_story_object_id(v.target)
+			if (obj_id) and (level.map_has_object_spot(obj_id, "primary_object") ~= 0) then
+				level.map_remove_object_spot(obj_id, "primary_object")
+			end
+			local hint = game.translate_string(v.hint).."\\n".." \\n"
+			local has_af = false
+			local af_table = {}
+			has_af, af_table = xr_conditions.anomaly_has_artefact(db.actor, nil, {v.zone})
+			if has_af then
+				hint = hint..game.translate_string("st_jup_b32_has_af")
+				for k,v in pairs(af_table) do
+					hint = hint.."\\n"..game.translate_string("st_"..v.."_name")
+				end
+			else
+				hint = hint..game.translate_string("st_jup_b32_no_af")
+			end
+			if (obj_id) and level.map_has_object_spot(obj_id, "primary_object") == 0 then
+				level.map_add_object_spot(obj_id, "primary_object", hint)
+			end
+		end
+	end
 end
 
 -- CoCray
@@ -497,13 +394,6 @@ end
 -- UI returned must be CUIScriptWnd
 function set_active_subdialog(section)
 	--printf("section=%s",section)
-	local tbl_dialog = {ui_wnd = nil}
-	SendScriptCallback("on_pda_set_active_subdialog", this, section, tbl_dialog)
-	
-	if tbl_dialog["ui_wnd"] ~= nil then
-		return tbl_dialog["ui_wnd"]
-	end
-	
 	if (section == "eptTasks") then 
 	
 	elseif (section == "eptRanking") then 
@@ -522,19 +412,10 @@ end
 
 function property_box_clicked(property_ui)
 	-- See CoC for implmentation
-	local list_item = property_ui:GetSelectedItem()
-	if not (list_item) then 
-		return 
-	end
-	local textControl = list_item:GetTextItem()
-	local prop = textControl:GetText()
-	
-	SendScriptCallback("map_spot_menu_property_clicked", property_ui ,map_spot_property.id, map_spot_property.level_name, prop)
 end 
 
-function property_box_add_properties(property_ui, id, level_name, hint)
+function property_box_add_properties(property_ui,id,level_name,hint)
 	-- See CoC for implmentation
-	SendScriptCallback("map_spot_menu_add_property", property_ui, id, level_name, hint)
 end
 
 -- called from engine! It's how many character rankings to display! u8 (max 255)

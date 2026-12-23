@@ -33,19 +33,19 @@ void CAI_PhraseDialogManager::ReceivePhrase (DIALOG_SHARED_PTR& phrase_dialog)
 
 void CAI_PhraseDialogManager::AnswerPhrase (DIALOG_SHARED_PTR& phrase_dialog)
 {
-	CInventoryOwner* pInvOwner = cast_inventory_owner();
+	CInventoryOwner* pInvOwner = smart_cast<CInventoryOwner*>(this);
 	THROW							(pInvOwner);
 	CGameObject* pOthersGO = smart_cast<CGameObject*>(phrase_dialog->OurPartner(this));
 	THROW							(pOthersGO);
-	CInventoryOwner* pOthersIO = pOthersGO != nullptr ? pOthersGO->cast_inventory_owner() : nullptr;
+	CInventoryOwner* pOthersIO = smart_cast<CInventoryOwner*>(pOthersGO);
 	THROW							(pOthersIO);
 
 	if(!phrase_dialog->IsFinished())
 	{
-		s32 attitude = RELATION_REGISTRY().GetAttitude(pOthersIO, pInvOwner);
+		CHARACTER_GOODWILL attitude = RELATION_REGISTRY().GetAttitude(pOthersIO, pInvOwner);
 
 		xr_vector<int> phrases;
-		s32 phrase_goodwill = -type_max(s32);
+		CHARACTER_GOODWILL phrase_goodwill = NO_GOODWILL;
 		//если не найдем более подходяещей выводим фразу
 		//последнюю из списка (самую грубую)
 		int phrase_num = (int) phrase_dialog->PhraseList().size()-1;
@@ -71,7 +71,7 @@ void CAI_PhraseDialogManager::AnswerPhrase (DIALOG_SHARED_PTR& phrase_dialog)
 		
 		if (CurrentGameUI() == nullptr)
 			return;
-		CurrentGameUI()->TalkMenu->AddAnswer	(phrase_dialog->GetPhraseText(phrase_id), pInvOwner->NameReal());
+		CurrentGameUI()->TalkMenu->AddAnswer	(phrase_dialog->GetPhraseText(phrase_id), pInvOwner->Name());
 
 		CPhraseDialogManager::SayPhrase(phrase_dialog, phrase_id);
 	}

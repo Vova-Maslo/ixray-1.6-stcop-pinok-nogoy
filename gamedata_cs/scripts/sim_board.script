@@ -24,9 +24,14 @@ squad_by_level = {
         stancia_2    = 13
 }
 
--- Populated from faction settings when factions register.
-sim_fight = {}
-faction_cluster = {}
+sim_fight = {
+        csky = "renegade",
+        renegade = "csky",
+        stalker = "bandit",
+        bandit = "stalker",
+        dolg = "freedom",
+        freedom = "duty"
+}
 
 sim_level_cluster = {
         marsh                                        = 1,
@@ -41,6 +46,14 @@ sim_level_cluster = {
         limansk                                        = 4,
         hospital                                = 5,
         stancia_2                                 = 6
+}
+
+faction_cluster	= {
+		csky = 1,
+		stalker = 2,
+		bandit = 2,
+		dolg = 2,
+		freedom = 2
 }
 
 local actor_communitites = {
@@ -120,19 +133,17 @@ function calc_point(point, prev_point, squad, src_smart_id, tgt_smart_id, arhive
     elseif (sim_level_cluster[point.smart_level] == sim_level_cluster[board.smarts[src_smart_id].smrt.smart_level]) and
 	    is_point_avail(point, squad.player_id) then
 -- Если точка доступна и она в одном кластере с нами
-	    -- Заполненная своя или ничья точка блокирует только как цель. Через транзитную отряд проходит,
-	    -- не заходя в нее (см. sim_squad_generic:get_next_action), поэтому ее работы не переполняются.
-	    if (point.player_name == "none" or point.player_name == squad.player_id) and point.id ~= tgt_smart_id then
-            point_value = point_value + 1
-	    elseif point.player_name == "none" then
+	    if point.player_name == "none" then
             -- точка ничья
             point_value = point_value + 1
-            if board:is_point_full(point, squad.player_id) then
+            local friendly_squad_quan = board:get_smart_squad_quantity(point, board.players[squad.player_id])
+            if friendly_squad_quan >= point.squad_capacity then
                 point_value = point_value + 1000
             end
         elseif point.player_name == squad.player_id then
             -- точка наша
-            if not board:is_point_full(point, squad.player_id) then
+            local friendly_squad_quan = board:get_smart_squad_quantity(point, board.players[squad.player_id]) + board:get_smart_population(point)
+            if friendly_squad_quan < point.squad_capacity then
                 -- Если точка наша и есть пустые места - вес 1
                 point_value = point_value + 1
             else
@@ -155,9 +166,6 @@ function calc_point(point, prev_point, squad, src_smart_id, tgt_smart_id, arhive
 	            if friendly_squad_quan >= point.squad_capacity then
 	                point_value = point_value + 1000
 	            end
-	        elseif point.id ~= tgt_smart_id and is_neutral_owner(squad.player_id, point.player_name) then
-	        	-- Точка невраждебной группировки. Через нее отряд проходит, не вступая в бой и не заходя в нее.
-	        	point_value = point_value + 1
 	        else
 	        	point_value = point_value + 1000
 	        end
@@ -434,7 +442,7 @@ function sim_board:register_spawn_smart(smart)
 end
 --' Заполнение логов монстров
 function sim_board:register_mutant_lair(smart)
-        self.mutant_lair[smart.id] =  gg_vertex_level_id(smart.m_game_vertex_id)
+        self.mutant_lair[smart.id] =  game_graph():vertex(smart.m_game_vertex_id):level_id()
 end
 --' Поиск точки для спауна.
 function sim_board:get_spawn_smart(player)
@@ -444,17 +452,17 @@ function sim_board:get_spawn_smart(player)
         --' Отсеиваем смарты, близко-распложенные к игроку.
         local smart = self.smarts[k].smrt
         --printf("  check smart %s", smart:name())
-        if player:in_war_cluster(smart) and is_point_avail(smart, player.player_name) then
+        if is_point_avail(smart, player.player_name) then
         	--printf("    point avail")
         	--printf(" cap %s + %s < %s", tostring(self:get_smart_squad_quantity(smart, player)), tostring(self:get_smart_population(smart)), tostring(smart.squad_capacity))
-            if self:get_smart_squad_quantity(smart, player) + self:get_smart_population(smart) + self:get_smart_departed_squad_quantity(smart) < smart.squad_capacity then
+            if self:get_smart_squad_quantity(smart, player) + self:get_smart_population(smart) < smart.squad_capacity then
             	--printf("    cap allowed")
                 local spawn_player = xr_logic.pick_section_from_condlist(db.actor_proxy, smart, v)
                 --printf("    spawn player %s", tostring(spawn_player))
                 if spawn_player == "all" or spawn_player == player.player_name then
                 	--printf("    owner suit")
                     if (smart.player_name == "none" or smart.player_name == player.player_name) and
-                      (alife():level_id() ~= gg_vertex_level_id(smart.m_game_vertex_id) or
+                      (alife():level_id() ~= game_graph():vertex(smart.m_game_vertex_id):level_id() or
                        db.actor:position():distance_to_sqr(smart.position) > smart.respawn_radius*smart.respawn_radius)
                     then
                         --' Среди остальных берем смарт, который наиболее близок к незахваченной целевой точке группировки.
@@ -514,13 +522,14 @@ function sim_board:remove_squad(squad)
                 sim_combat:unregister_squad(squad)
         end
 
-        -- Атака должна вернуть свой слот в current_attack_quantity, иначе точка остается заблокированной навсегда.
-        if squad.current_action ~= nil then
-                squad.current_action:finalize()
-                squad.current_action = nil
+        if squad.current_action == nil or
+       squad.current_action.dest_smrt == nil
+        then
+                squad.board:exit_smart(squad, self.smarts[squad.smart_id].smrt)
         end
-
-        squad.board:exit_smart(squad, self.smarts[squad.smart_id].smrt)
+        if squad.sim_combat_id ~= nil then
+                src_smart.combat_manager:unregister_squad(squad)
+        end
         squad:hide()
 
         local player = self.players[squad.player_id]
@@ -624,6 +633,7 @@ function sim_board:exit_smart(squad, smart)
 end
 --' Отряд занимает смарт (увеличиваются ресурсы)
 function sim_board:enter_smart(squad, smart_id, after_load)
+		callstack()
         if self.smarts[smart_id] == nil then
                 printf("   to tmp")
                 if self.tmp_entered_squad[smart_id] == nil then
@@ -666,9 +676,8 @@ function sim_board:enter_smart(squad, smart_id, after_load)
             player:calculate_squad_tasks()
         end
         self.smarts[smart_id].stayed_squad_quan = self.smarts[smart_id].stayed_squad_quan + 1
-		if not after_load then
-			squad.items_spawned = false
-		end
+		squad.items_spawned = false
+--		squad:spawn_box_items(smart_id)
 end
 
 -- установить squad и group в соответствии с работой
@@ -751,32 +760,6 @@ function sim_board:get_smart_population(smart)
 --                i = i + 1
 --        end
 --        return i
-end
--- Отряды, которые ушли из смарта, но их НПС еще занимают его работы (до прихода в новую точку).
-function sim_board:get_smart_departed_squad_quantity(smart)
-        local stayed_squads = self.smarts[smart.id].squads
-        local departed = {}
-        local quan = 0
-        for k,v in pairs(smart.npc_info) do
-                local squad_id = v.se_obj.squad_id
-                if squad_id ~= nil and stayed_squads[squad_id] == nil and departed[squad_id] == nil then
-                        departed[squad_id] = true
-                        quan = quan + 1
-                end
-        end
-        return quan
-end
---' Нет места для еще одного отряда группировки: в ничьей считаются атакующие, в своей еще и стоящие отряды.
--- own_attack = true: отряд сам еще числится атакующим этой точки и себя не считает.
-function sim_board:is_point_full(smart, player_id, own_attack)
-        local quan = self:get_smart_squad_quantity(smart, self.players[player_id])
-        if own_attack == true then
-                quan = quan - 1
-        end
-        if smart.player_name == player_id then
-                quan = quan + self:get_smart_population(smart)
-        end
-        return quan >= smart.squad_capacity
 end
 --' СТатистика отрядов по смарту. Возвращает количество отрядов, которые атакуют точку
 function sim_board:get_smart_squad_quantity(smart, player)
@@ -887,17 +870,6 @@ end
 
 
 --' Отрисовка игрового поля на карте.
---' Сейв не хранит мапспоты отрядов, а отряд возвращает свой только при смене действия или перехода
---' в онлайн, то есть в разное время после загрузки. Восстанавливаем все сразу на первом апдейте актора.
-function sim_board:refresh_squad_spots()
-        for k,squad in pairs(self.squads) do
-                if squad.show_spot ~= nil and not xr_surge_hide.surge_activated then
-                        squad.show_disabled = xr_logic.pick_section_from_condlist(db.actor, squad, squad.show_spot) == "true"
-                end
-                squad:refresh()
-        end
-end
-
 function sim_board:show()
 --[[        if self.show_flag == true then
                 return
@@ -944,14 +916,6 @@ end
 --' Обнуление списка на создании игры.
 function clear()
         board = nil
-end
-
---' Точка занята группировкой, которая не враг отряду. Монстров не считаем: их логова не рассчитаны на работы людей.
-function is_neutral_owner(player_id, owner)
-        if owner == "none" or owner == player_id or owner == "monster" or player_id == "monster" then
-                return false
-        end
-        return not game_relations.is_factions_enemies(player_id, owner)
 end
 
 -- Проверяет доступность смарттеррейна для симуляции

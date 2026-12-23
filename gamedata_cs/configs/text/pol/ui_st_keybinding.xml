@@ -175,25 +175,22 @@
 		<text>G³osuj na "nie"</text>
 	</string>
 	<string id="kb_weapon1">
-		<text>Broñ bia³a</text>
+		<text>Broñ 1</text>
 	</string>
 	<string id="kb_weapon2">
-		<text>Broñ dodatkowa</text>
+		<text>Broñ 2</text>
 	</string>
 	<string id="kb_weapon3">
-		<text>Broñ g³ówna</text>
+		<text>Broñ 3</text>
 	</string>
 	<string id="kb_weapon4">
-		<text>Granaty</text>
+		<text>Broñ 4</text>
 	</string>
 	<string id="kb_weapon5">
-		<text>Lornetka</text>
+		<text>Broñ 5</text>
 	</string>
 	<string id="kb_weapon6">
-		<text>Œruby</text>
-	</string>
-	<string id="kb_weapon7">
-		<text>Pistolet</text>
+		<text>Broñ 6</text>
 	</string>
 	<string id="kb_wpn_next">
 		<text>Zmieñ typ amunicji</text>
@@ -212,20 +209,5 @@
 	</string>
 	<string id="kb_detector">
 		<text>Wykrywacz</text>
-	</string>
-	<string id="kb_mouse_left">
-		<text>LPM</text>
-	</string>
-	<string id="kb_mouse_right">
-		<text>PPM</text>
-	</string>
-	<string id="kb_mouse_middle">
-		<text>ŒPM</text>
-	</string>
-	<string id="kb_mouse_4">
-		<text>Mysz 4</text>
-	</string>
-	<string id="kb_mouse_5">
-		<text>Mysz 5</text>
 	</string>
 </string_table>

@@ -5,12 +5,12 @@
 
 IRenderable::IRenderable()
 {
-	ISpatialOwner::spatial_create(g_SpatialSpace, this, ESPATIAL_TYPE::RENDERABLE);
+	ISpatialOwner::spatial_create(g_SpatialSpace, this, STYPE_RENDERABLE);
 
 	renderable.xform.identity			();
 	renderable.visual					= nullptr;
 	renderable.pROS						= nullptr;
-	renderable.pROS_Allowed				= true;
+	renderable.pROS_Allowed				= TRUE;
 }
 
 extern ENGINE_API xr_atomic_bool g_bRendering; 
@@ -21,14 +21,6 @@ IRenderable::~IRenderable()
 	if (renderable.pROS)				Render->ros_destroy					(renderable.pROS);
 	renderable.visual					= nullptr;
 	renderable.pROS						= nullptr;
-}
-
-void IRenderable::CollectShadowVisuals(const ShadowVisualSink& Submit)
-{
-	if (renderable.visual)
-	{
-		Submit(renderable.visual, renderable.xform);
-	}
 }
 
 IRender_ObjectSpecific*				IRenderable::renderable_ROS				()	

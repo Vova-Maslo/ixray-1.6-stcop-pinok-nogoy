@@ -9,7 +9,7 @@ CEffectorDOF::CEffectorDOF(const Fvector4& dof, float life_time) : CEffectorCam(
 	m_fPhase = Device.fTimeGlobal + dof.w;
 }
 
-bool CEffectorDOF::ProcessCam(SCamEffectorInfo& info)
+BOOL CEffectorDOF::ProcessCam(SCamEffectorInfo& info)
 {
 	if (m_fPhase < Device.fTimeGlobal)
 	{
@@ -17,5 +17,5 @@ bool CEffectorDOF::ProcessCam(SCamEffectorInfo& info)
 		fLifeTime = -1;
 	}
 
-	return true;
+	return TRUE;
 }

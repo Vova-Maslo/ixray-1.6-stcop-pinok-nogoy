@@ -1,18 +1,5 @@
 #include "stdafx.h"
 #include "UIPropertiesForm.h"
-#include "../xrEUI/IconsFontAwesome7.h"
-
-namespace
-{
-	void ClearTree(UIPropertiesItem& Root)
-	{
-		for (UITreeItem* Child : Root.Items)
-		{
-			xr_delete(Child);
-		}
-		Root.Items.clear();
-	}
-}
 
 UIPropertiesForm::UIPropertiesForm() :
 	m_Root("", this), SearchRoot("", this)
@@ -31,178 +18,133 @@ UIPropertiesForm::~UIPropertiesForm()
 	ClearProperties();
 }
 
-void UIPropertiesForm::UpdateCallbacks()
+void UIPropertiesForm::Draw()
 {
-	bool HasResult = false;
+	if (!bAsyncUpdated)
+	{
+		return;
+	}
 
 	if (m_EditChooseValue)
 	{
 		shared_str result;
-		if (UIChooseForm::GetResult(HasResult, result))
+		bool is_result;
+		if (UIChooseForm::GetResult(is_result, result))
 		{
-			if (HasResult)
+			if (is_result)
 			{
 				if (m_EditChooseValue->AfterEdit<ChooseValue, shared_str>(result))
-				{
 					if (m_EditChooseValue->ApplyValue<ChooseValue, shared_str>(result))
 					{
 						Modified();
 					}
-				}
 			}
-
 			m_EditChooseValue = nullptr;
 		}
 
 		UIChooseForm::Update();
 	}
-
 	if (m_EditTextureValue)
 	{
 		shared_str result;
-		if (UIChooseForm::GetResult(HasResult, result))
+		bool is_result;
+		if (UIChooseForm::GetResult(is_result, result))
 		{
-			if (HasResult)
+			if (is_result)
 			{
 				if (result.c_str() == nullptr)
 				{
 					xr_string result_as_str = "$null";
 					if (m_EditTextureValue->AfterEdit<CTextValue, xr_string>(result_as_str))
-					{
-						if (m_EditTextureValue->ApplyValue<CTextValue, const char*>(result_as_str.c_str()))
+						if (m_EditTextureValue->ApplyValue<CTextValue, LPCSTR>(result_as_str.c_str()))
 						{
 							Modified();
 						}
-					}
 				}
 				else
 				{
 					xr_string result_as_str = result.c_str();
 					if (m_EditTextureValue->AfterEdit<CTextValue, xr_string>(result_as_str))
-					{
-						if (m_EditTextureValue->ApplyValue<CTextValue, const char*>(result_as_str.c_str()))
+						if (m_EditTextureValue->ApplyValue<CTextValue, LPCSTR>(result_as_str.c_str()))
 						{
 							Modified();
 						}
-					}
 				}
-			}
 
+			}
 			m_EditTextureValue = nullptr;
 		}
 		UIChooseForm::Update();
 	}
-
 	if (m_EditShortcutValue)
 	{
 		xr_shortcut result;
-		if (UIKeyPressForm::GetResult(HasResult, result))
+		bool ok;
+		if (UIKeyPressForm::GetResult(ok, result))
 		{
-			if (HasResult)
+			if (ok)
 			{
 				if (m_EditShortcutValue->AfterEdit<ShortcutValue, xr_shortcut>(result))
-				{
 					if (m_EditShortcutValue->ApplyValue<ShortcutValue, xr_shortcut>(result))
 					{
 						Modified();
 					}
-				}
 			}
 			m_EditShortcutValue = nullptr;
 		}
 	}
 
-}
-void UIPropertiesForm::Draw()
-{
-	if (!TreeReady)
-	{
-		return;
-	}
-
-	DrawComplete = false;
-	
-	UpdateCallbacks();
-
-	const float BorderSize		= XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::TableBorder);
-	const float Padding			= XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::TableTextPaddingY);
-	const float ButtonPaddingX	= XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::ButtonPaddingH);
-	const float Icon			= XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::IconSize) * 0.7f;
-
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { BorderSize, BorderSize });
 	if (!IsSearchDisabled)
 	{
-		const size_t TableRowHeight = XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::TableRowHeight);
+		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 45);
 
-		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - TableRowHeight);
-		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, { ButtonPaddingX, Padding });
 		string32 FindStr = {};
 		xr_strcpy(FindStr, m_SearchText.c_str());
 
 		if (ImGui::InputTextWithHint("##search", "Search...", FindStr, sizeof(FindStr)))
 		{
 			m_SearchText = FindStr;
-			ClearTree(SearchRoot);
-		}
-
-		ImGui::SameLine();
-		if (ImGui::Button(ICON_FA_GEAR))
-		{
-			ImGui::OpenPopup("MenuEdit");
-		}
-
-		if (ImGui::BeginPopup("MenuEdit"))
-		{
-			if (ImGui::MenuItem("Collapse All"))
-			{
-				m_Root.SetOpenRecursive(false);
-				SearchRoot.SetOpenRecursive(false);
-			}
-
-			if (ImGui::MenuItem("Expand All"))
-			{
-				m_Root.SetOpenRecursive(true);
-				SearchRoot.SetOpenRecursive(true);
-			}
-
-			ImGui::EndPopup();
+			SearchRoot.Items.clear();
 		}
 
 		if (GUIManager->SearchIcon)
 		{
-			ImVec2 IconSize = { Icon, Icon };
+			ImVec2 IconSize = { 12,12 };
 
 			ImGui::SameLine();
-			ImVec2 CursorPos = ImGui::GetCursorPos();
-			ImGui::SetCursorPos(ImVec2(CursorPos.x - IconSize.x - BorderSize - Padding - TableRowHeight, CursorPos.y + (TableRowHeight - Icon) / 2.f));
+			ImVec2 cursorPos = ImGui::GetCursorPos();
+			ImGui::SetCursorPos(ImVec2(cursorPos.x - IconSize.x - 10.f, 1 + cursorPos.y + (IconSize.y / 4)));
 
 			ImGui::Image(GUIManager->SearchIcon, IconSize);
 		}
 
 		IsSearchActive = !m_SearchText.empty();
 
-		ImGui::PopStyleVar(2);
+		ImGui::SameLine();
+		if (ImGui::Button("Clear"))
+		{
+			m_SearchText = "";
+			IsSearchActive = false;
+		}
 
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, XRay::ImGui::GetEditorColor(XRay::ImGui::EEditorColors::BackgroundTint).Value);
-		ImGui::BeginChild("##Scroll");
-		ImGui::BeginChild("##Content", { -2.f, 0.f }, ImGuiChildFlags_AutoResizeY);
+		ImGui::Separator();
 	}
-
-	static constexpr ImGuiTableFlags DefFlags = ImGuiTableFlags_BordersInner | ImGuiTableFlags_Resizable;
-	ImGuiTableFlags Flags = DefFlags | (IsFitMode ? ImGuiTableFlags_SizingFixedFit : ImGuiTableFlags_Resizable);
-
-	ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, ImGui::GetStyle().CellPadding.y));
+	static constexpr ImGuiTableFlags DefFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoBordersInBodyUntilResize;
+	ImGuiTableFlags Flags = DefFlags;
+	if (IsFitMode)
+	{
+		Flags |= ImGuiTableFlags_SizingFixedFit;
+	}
+	else
+	{
+		Flags |= ImGuiTableFlags_Resizable;
+	}
 
 	if (ImGui::BeginTable("props", 2, Flags))
 	{
-		ImGui::TableSetupColumn(" Name", ImGuiTableColumnFlags_WidthFixed, 0.0f);
-		ImGui::TableSetupColumn(" Prop", ImGuiTableColumnFlags_WidthStretch);
+		ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 0.0f);
+		ImGui::TableSetupColumn("Prop", ImGuiTableColumnFlags_WidthStretch);
 		ImGui::TableHeadersRow();
-
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::ButtonPaddingH), 0));
-		ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.f);
-		ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0, 0));
 
 		if (IsSearchActive)
 		{
@@ -213,75 +155,53 @@ void UIPropertiesForm::Draw()
 			m_Root.DrawRoot();
 		}
 
-		ImGui::PopStyleVar(3);
-
 		ImGui::EndTable();
 	}
-
-	ImGui::PopStyleVar();
-	if (!IsSearchDisabled)
-	{
-		ImGui::EndChild();
-		ImGui::EndChild();
-		ImGui::PopStyleColor();
-	}
-	ImGui::PopStyleVar();
-
-	DrawComplete = true;
 }
 
 void UIPropertiesForm::ResetEnd()
 {
 }
 
-void UIPropertiesForm::SetItems(PropItemVec Items)
+void UIPropertiesForm::AssignItemsAsync(PropItemVec items)
 {
-	TreeTasks.wait();
-	m_Items = std::move(Items);
-	m_SearchText.clear();
-	for (PropItem* Property : m_Items)
-	{
-		Property->m_Owner = this;
-	}
-}
+	bAsyncUpdated = false;
 
-void UIPropertiesForm::AssignItemsAsync(PropItemVec Items)
-{
-	SetItems(std::move(Items));
-	if (m_Items.empty())
+	m_Items = items;
+	for (PropItem* PItem : items)
 	{
-		return;
+		PItem->m_Owner = this;
+		UIPropertiesItem* Item = static_cast<UIPropertiesItem*>(m_Root.AppendItem(PItem->Key()));
+		VERIFY(Item);
+		Item->PItem = PItem;
+		Item->IsTexture = PItem->IsTextureItem;
 	}
 
-	TreeReady = false;
-	TreeTasks.run([this]()
-	{
-		BuildTree();
-		TreeReady = true;
-	});
+	bAsyncUpdated = true;
 }
 
 void UIPropertiesForm::AssignItems(PropItemVec& items)
 {
-	SetItems(items);
-	BuildTree();
-}
+	if (!bAsyncUpdated)
+		return;
 
-void UIPropertiesForm::BuildTree()
-{
-	// Only group property descriptors by key. Bound scene values stay on the editor thread.
-	for (PropItem* Property : m_Items)
+	m_Items = items;
+
+	m_SearchText = "";
+	m_SearchText.clear();
+
+	for (PropItem* PItem : items)
 	{
-		auto* Item = static_cast<UIPropertiesItem*>(m_Root.AppendItem(Property->Key()));
+		PItem->m_Owner = this;
+		UIPropertiesItem* Item = static_cast<UIPropertiesItem*>(m_Root.AppendItem(PItem->Key()));
 		VERIFY(Item);
-		Item->PItem = Property;
-		Item->IsTexture = Property->IsTextureItem;
+		Item->PItem = PItem;
+		Item->IsTexture = PItem->IsTextureItem;
 	}
 }
 
 PropItem* UIPropertiesForm::FindItemOfName(shared_str name)
 {
-	TreeTasks.wait();
 	for (PropItem* I : m_Items)
 	{
 		const char* key = I->Key();
@@ -299,14 +219,12 @@ PropItem* UIPropertiesForm::FindItemOfName(shared_str name)
 
 void UIPropertiesForm::ClearProperties()
 {
-	TreeTasks.wait();
 	VERIFY(!m_EditChooseValue);
-	ClearTree(m_Root);
-	ClearTree(SearchRoot);
 	for (PropItem* I : m_Items)
 	{
 		xr_delete(I);
 	}
+	m_Root = UIPropertiesItem("",this);
 	m_Items.clear();
 
 	m_SearchText = "";
@@ -315,7 +233,6 @@ void UIPropertiesForm::ClearProperties()
 
 PropItem* UIPropertiesForm::FindItem(const char* name)
 {
-	TreeTasks.wait();
 	UIPropertiesItem*Item = static_cast<UIPropertiesItem *>( m_Root.FindItem(name));
 	if (Item)
 	{
@@ -326,7 +243,6 @@ PropItem* UIPropertiesForm::FindItem(const char* name)
 
 UIPropertiesItem* UIPropertiesForm::FindPropItem(const char* path)
 {
-	TreeTasks.wait();
 	UIPropertiesItem* Item = static_cast<UIPropertiesItem*>(m_Root.FindItem(path));
 	if (Item)
 	{
@@ -348,7 +264,7 @@ void UIPropertiesForm::DrawEditText()
 				xr_string out = m_EditTextValueData;
 				if (m_EditTextValue->AfterEdit<CTextValue, xr_string>(out))
 				{
-					if (m_EditTextValue->ApplyValue<CTextValue, const char*>(out.c_str()))
+					if (m_EditTextValue->ApplyValue<CTextValue, LPCSTR>(out.c_str()))
 					{
 						xr_delete(m_EditTextValueData);
 						Modified();
@@ -416,7 +332,7 @@ void UIPropertiesForm::DrawEditText()
 				xr_string out = m_EditTextValueData;
 				if (m_EditTextValue->AfterEdit<CTextValue, xr_string>(out))
 				{
-					if (m_EditTextValue->ApplyValue<CTextValue, const char*>(out.c_str()))
+					if (m_EditTextValue->ApplyValue<CTextValue, LPCSTR>(out.c_str()))
 					{
 						Modified();
 					}
@@ -572,15 +488,6 @@ void UIPropertiesForm::DrawEditGameType()
 			{
 				m_EditGameTypeChooser.m_GameType.set(eGameIDFreeMP, cheked);
 			}
-
-		}
-		{
-			bool cheked = m_EditGameTypeChooser.MatchType(eGameIDCapturePoints);
-			if (ImGui::Checkbox("CP", &cheked))
-			{
-				m_EditGameTypeChooser.m_GameType.set(eGameIDCapturePoints, cheked);
-			}
-
 		}
 		ImGui::EndGroup(); ImGui::SameLine();
 

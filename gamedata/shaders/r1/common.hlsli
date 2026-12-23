@@ -13,24 +13,8 @@ uniform float4 m_plmap_clamp[2]; // 0.w = factor
 
 float calc_fogging(float4 w_pos)
 {
-    float viewDist = distance(w_pos.xyz, eye_position);
-    return 1.0f - saturate(viewDist * fog_params.w + fog_params.x);
+    return saturate(dot(w_pos, fog_plane));
 }
-
-float3 calc_detail_lighting(float packedLight)
-{
-    // Older renderers pass signed hemisphere visibility instead of five 4-bit channels.
-    if (packedLight < 2.0f)
-    {
-        return L_ambient.rgb + L_hemi_color.rgb * abs(packedLight) + L_sun_color.rgb * (sign(packedLight) * 0.25f + 0.25f);
-    }
-
-    float bits = packedLight - 2.0f;
-    float4 channels = floor(frac(bits / float4(16.0f, 256.0f, 4096.0f, 65536.0f)) * 16.0f);
-    float3 baked = float3(channels.zw, floor(bits / 65536.0f));
-    return L_ambient.rgb + (L_hemi_color.rgb * channels.x + L_sun_color.rgb * channels.y + baked) / 15.0f;
-}
-
 float2 calc_detail(float3 w_pos)
 {
     float dtl = distance(w_pos, eye_position) * dt_params.w;
@@ -167,12 +151,10 @@ float3 v_sun_wrap(float3 n, float w)
 }
 float3 p_hemi(float2 tc)
 {
+    // float3	t_lmh 	= tex2D		(s_hemi, tc);
+    // return  dot	(t_lmh,1.h/3.h);
     float4 t_lmh = tex2D(s_hemi, tc);
-#ifdef USE_SOC_LIGHTING
-    return dot(t_lmh.rgb, 1.h / 3.h);
-#else
     return t_lmh.a;
-#endif
 }
 
 #endif // COMMON_H

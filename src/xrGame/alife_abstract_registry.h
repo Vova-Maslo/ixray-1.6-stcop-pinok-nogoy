@@ -22,7 +22,7 @@ protected:
 	OBJECT_REGISTRY					m_objects;
 
 public:
-	using _data = _data_type;
+	typedef typename _data_type		_data;
 
 	IC								CALifeAbstractRegistry	();
 	virtual							~CALifeAbstractRegistry	();

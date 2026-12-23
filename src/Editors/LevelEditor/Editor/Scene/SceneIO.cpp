@@ -32,13 +32,12 @@
 #define CHUNK_LIGHT_QUALITY		0x7851
 #define CHUNK_MAP_USAGE			0x7852
 #define CHUNK_LO_MAP_VER	 	0x7853
-#define CHUNK_LO_GENERATE_LEVEL_MAP 0x7854
 
 // Level Options
 
 void st_LevelOptions::SaveLTX( CInifile& ini )
 {
-	const char* section 	= "level_options";
+	LPCSTR section 	= "level_options";
 	ini.w_u32		(section, "version", CURRENT_LEVELOP_VERSION);
 
 	ini.w_string	(section, "level_path", m_FNLevelPath.c_str());
@@ -48,7 +47,6 @@ void st_LevelOptions::SaveLTX( CInifile& ini )
 	s				+= "\"";
 	ini.w_string	(section, "bop", s.c_str());
 	ini.w_string	(section, "map_version", m_map_version.c_str());
-	ini.w_bool(section, "generate_level_map", GenerateLevelMap);
 
 	ini.w_u32		(section, "version_bp", CURRENT_LEVELOP_BP_VERSION);
 
@@ -98,15 +96,11 @@ void st_LevelOptions::Save( IWriter& F )
 	F.open_chunk( CHUNK_MAP_USAGE );
 	F.w_u16		( m_mapUsage.m_GameType.get() );
 	F.close_chunk();
-
-	F.open_chunk(CHUNK_LO_GENERATE_LEVEL_MAP);
-	F.w_u8(GenerateLevelMap ? 1 : 0);
-	F.close_chunk();
 }
 
 void st_LevelOptions::ReadLTX(CInifile& ini)
 {
-	const char* section 	= "level_options";
+	LPCSTR section 	= "level_options";
 
 	u32 vers_op 		= ini.r_u32(section, "version");
 	if( vers_op < 0x00000008 )
@@ -121,8 +115,6 @@ void st_LevelOptions::ReadLTX(CInifile& ini)
 
 	if(vers_op > 0x0000000B)
 		m_map_version		= ini.r_string		(section, "map_version");
-
-	GenerateLevelMap = READ_IF_EXISTS(&ini, r_bool, section, "generate_level_map", DefaultGenerateLevelMap());
 
 	m_BuildParams.LoadLTX(ini);
 
@@ -145,7 +137,7 @@ void st_LevelOptions::ReadLTX(CInifile& ini)
 	{
 		m_mapUsage.m_GameType.set	(eGameIDCaptureTheArtefact,	ini.r_s32(section, "usage_captretheartefact"));
 
-		m_mapUsage.m_GameType.set	(eGameIDCapturePoints,	ini.r_s32(section, "usage_team_domination_zone"));
+		m_mapUsage.m_GameType.set	(eGameIDTeamDominationZone,	ini.r_s32(section, "usage_team_domination_zone"));
 		if(vers_op==0x00000009)
 			m_mapUsage.m_GameType.set(eGameIDDominationZone,		ini.r_s32(section, "domination_zone"));
 		else
@@ -192,7 +184,6 @@ void st_LevelOptions::Read(IReader& F)
 		m_LightHemiQuality 	= F.r_u8();
 		m_LightSunQuality 	= F.r_u8();
 	}
-
 	if (F.find_chunk(CHUNK_MAP_USAGE))
 	{
 		if(vers > 0x00000008)
@@ -206,14 +197,12 @@ void st_LevelOptions::Read(IReader& F)
 			m_mapUsage.m_GameType.set					(eGameIDArtefactHunt,	F.r_s32());
 		}
 	}
-
-	GenerateLevelMap = F.find_chunk(CHUNK_LO_GENERATE_LEVEL_MAP) == sizeof(u8) ? F.r_u8() != 0 : DefaultGenerateLevelMap();
 }
 
 
 // Scene
 
-bool EScene::LoadLevelPartLTX(ESceneToolBase* M, const char* mn)
+BOOL EScene::LoadLevelPartLTX(ESceneToolBase* M, LPCSTR mn)
 {
 	string_path map_name;
 	strcpy(map_name, mn);
@@ -235,7 +224,7 @@ bool EScene::LoadLevelPartLTX(ESceneToolBase* M, const char* mn)
 		if(!b_is_inifile)
 			return LoadLevelPartStream(M, map_name);
 
-		M->m_EditFlags.set(ESceneToolBase::flReadonly,false);
+		M->m_EditFlags.set(ESceneToolBase::flReadonly,FALSE);
 
 		CInifile			ini(map_name);
 
@@ -254,10 +243,10 @@ bool EScene::LoadLevelPartLTX(ESceneToolBase* M, const char* mn)
 		sprintf(map_name, "%s%d", mn, fnidx);
 	}
 
-	return 					true;
+	return 					TRUE;
 }
 
-bool EScene::LoadLevelPart(ESceneToolBase* M, const char* map_name)
+BOOL EScene::LoadLevelPart(ESceneToolBase* M, LPCSTR map_name)
 {
 	if(M->can_use_inifile())
 		return LoadLevelPartLTX(M, map_name);
@@ -265,12 +254,12 @@ bool EScene::LoadLevelPart(ESceneToolBase* M, const char* map_name)
 	
 }
 
-bool EScene::LoadLevelPartStream(ESceneToolBase* M, const char* map_name)
+BOOL EScene::LoadLevelPartStream(ESceneToolBase* M, LPCSTR map_name)
 {
 	if (FS.TryLoad(map_name))
 	{
 		// check locking
-		M->m_EditFlags.set(ESceneToolBase::flReadonly, false);
+		M->m_EditFlags.set(ESceneToolBase::flReadonly, FALSE);
 
 		IReader* R = FS.r_open(map_name);
 		VERIFY(R);
@@ -294,45 +283,45 @@ bool EScene::LoadLevelPartStream(ESceneToolBase* M, const char* map_name)
 		{
 			ELog.DlgMsg(mtError, "Skipping corrupted version of level part: '%s\\%s.part'", EFS.ExtractFileName(map_name).c_str(), M->ClassName());
 			FS.r_close(R);
-			return 			false;
+			return 			FALSE;
 		}
 		//success
 		FS.r_close(R);
-		return 				true;
+		return 				TRUE;
 	}
-	return 					true;
+	return 					TRUE;
 }
 
-bool EScene::LoadLevelPart(const char* map_name, ObjClassID cls)
+BOOL EScene::LoadLevelPart(LPCSTR map_name, ObjClassID cls)
 {
 	xr_string pn	= LevelPartName(map_name,cls);
 	if (LoadLevelPart(GetTool(cls),pn.c_str()))
-		return 		true;
+		return 		TRUE;
 	else
-		return 			false;
+		return 			FALSE;
 }
 
-bool EScene::UnloadLevelPart(ESceneToolBase* M)
+BOOL EScene::UnloadLevelPart(ESceneToolBase* M)
 {
 	M->Clear		();
-	return 			true;
+	return 			TRUE;
 }
 
-bool EScene::UnloadLevelPart(const char* map_name, ObjClassID cls)
+BOOL EScene::UnloadLevelPart(LPCSTR map_name, ObjClassID cls)
 {
 	xr_string pn	= LevelPartName(map_name,cls);
 	if (UnloadLevelPart(GetTool(cls)))
-		return 		true;
+		return 		TRUE;
 	else
-		return			false;
+		return			FALSE;
 }
 
-xr_string EScene::LevelPartPath(const char* full_name)
+xr_string EScene::LevelPartPath(LPCSTR full_name)
 {
 	return 			EFS.ExtractFilePath(full_name)+EFS.ExtractFileName(full_name)+"\\";
 }
 
-xr_string EScene::LevelPartName(const char* map_name, ObjClassID cls)
+xr_string EScene::LevelPartName(LPCSTR map_name, ObjClassID cls)
 {
 	xr_string path = LevelPartPath(map_name);
 	xr_string class_name = GetTool(cls)->ClassName();
@@ -355,7 +344,7 @@ xr_string EScene::LevelPartName(const char* map_name, ObjClassID cls)
 }
 
 
-void EScene::SaveLTX(const char* map_name, bool bForUndo, bool bForceSaveAll)
+void EScene::SaveLTX(LPCSTR map_name, bool bForUndo, bool bForceSaveAll)
 {
 	VERIFY			(map_name);
 	R_ASSERT		(!bForUndo);
@@ -379,7 +368,7 @@ void EScene::SaveLTX(const char* map_name, bool bForUndo, bool bForceSaveAll)
 	}
 
 	
-	CInifile ini(full_name.c_str(),false,false,true);
+	CInifile ini(full_name.c_str(),FALSE,FALSE,TRUE);
 
 	if (bSaveMain)
 	{
@@ -467,18 +456,18 @@ void EScene::SaveLTX(const char* map_name, bool bForUndo, bool bForceSaveAll)
 		
 	if (!bForUndo)
 	{
-		m_RTFlags.set	(flRT_Unsaved,false);
+		m_RTFlags.set	(flRT_Unsaved,FALSE);
 		Msg				("Saving time: %3.2f sec",T.GetElapsed_sec());
 	}
 }
 
-void EScene::SaveToolLTX(ObjClassID clsid, const char* fn)
+void EScene::SaveToolLTX(ObjClassID clsid, LPCSTR fn)
 {
 	ESceneToolBase* tool 	= GetTool(clsid);
 	int fc = tool->SaveFileCount();
 	if(fc==1)
 	{
-	  CInifile ini_part		(fn, false, false, false);
+	  CInifile ini_part		(fn, FALSE, FALSE, FALSE);
 	  tool->SaveLTX			(ini_part, 0);
 	  m_GUID.SaveLTX			(ini_part,"guid","guid");
 	  ini_part.save_as		();
@@ -493,7 +482,7 @@ void EScene::SaveToolLTX(ObjClassID clsid, const char* fn)
 			else
 				strcpy				(filename, fn);
 
-			CInifile ini_part		(filename, false, false, false);
+			CInifile ini_part		(filename, FALSE, FALSE, FALSE);
 			tool->SaveLTX			(ini_part, i);
 			m_GUID.SaveLTX			(ini_part,"guid","guid");
 			ini_part.save_as		();
@@ -501,7 +490,7 @@ void EScene::SaveToolLTX(ObjClassID clsid, const char* fn)
 	}
 }
 
-bool EScene::LoadToolLTX(ObjClassID clsid, const char* fn)
+bool EScene::LoadToolLTX(ObjClassID clsid, LPCSTR fn)
 {
 	ESceneToolBase* tool 	= GetTool(clsid);
 	tool->Clear				(true);
@@ -509,7 +498,7 @@ bool EScene::LoadToolLTX(ObjClassID clsid, const char* fn)
 	return 					res;
 }
 
-void EScene::Save(const char* map_name, bool bUndo, bool bForceSaveAll)
+void EScene::Save(LPCSTR map_name, bool bUndo, bool bForceSaveAll)
 {
 	R_ASSERT		(bUndo);
 	VERIFY			(map_name);
@@ -585,7 +574,7 @@ void EScene::Save(const char* map_name, bool bUndo, bool bForceSaveAll)
 }
 
 
-void EScene::SaveObjectLTX(CCustomObject* O, const char* sect_name, CInifile& ini)
+void EScene::SaveObjectLTX(CCustomObject* O, LPCSTR sect_name, CInifile& ini)
 {
 	ini.w_u32	(sect_name,"clsid",O->FClassID);
 	O->SaveLTX	(ini, sect_name);
@@ -602,7 +591,7 @@ void EScene::SaveObjectStream( CCustomObject* O, IWriter& F )
 }
 
 
-void EScene::SaveObjectsLTX(ObjectList& lst, const char* sect_name_parent, const char* sect_name_prefix, CInifile& ini)
+void EScene::SaveObjectsLTX(ObjectList& lst, LPCSTR sect_name_parent, LPCSTR sect_name_prefix, CInifile& ini)
 {
 	u32 i 				= 0;
 	string256			buff;
@@ -647,7 +636,7 @@ bool EScene::ReadObjectStream(IReader& F, CCustomObject*& O)
 	return bRes;
 }
 
-bool EScene::ReadObjectLTX(CInifile& ini, const char* sect_name, CCustomObject*& O)
+bool EScene::ReadObjectLTX(CInifile& ini, LPCSTR sect_name, CCustomObject*& O)
 {
 	if (!ini.section_exist(sect_name))
 		return false;
@@ -664,7 +653,7 @@ bool EScene::ReadObjectLTX(CInifile& ini, const char* sect_name, CCustomObject*&
 	return bRes;
 }
 
-bool EScene::ReadObjectsLTX(CInifile& ini,  const char* sect_name_parent, const char* sect_name_prefix, TAppendObject on_append, SPBItem* pb)
+bool EScene::ReadObjectsLTX(CInifile& ini,  LPCSTR sect_name_parent, LPCSTR sect_name_prefix, TAppendObject on_append, SPBItem* pb)
 {
 	string128			buff;
 	R_ASSERT			(on_append);
@@ -679,7 +668,7 @@ bool EScene::ReadObjectsLTX(CInifile& ini,  const char* sect_name_parent, const 
 
 		if (ReadObjectLTX(ini, buff, obj))
 		{
-			const char* obj_name = obj->GetName();
+			LPCSTR obj_name = obj->GetName();
 			CCustomObject* existing = FindObjectByName(obj_name, obj->FClassID);
 			if (existing)
 			{
@@ -748,7 +737,7 @@ bool EScene::ReadObjectsStream(IReader& F, u32 chunk_id, TAppendObject on_append
 			CCustomObject* obj	=NULL;
 			if (ReadObjectStream(*O, obj))
 			{
-				const char* obj_name = obj->GetName();
+				LPCSTR obj_name = obj->GetName();
 				CCustomObject* existing = FindObjectByName(obj_name,obj->FClassID);
 				if(existing)
 				{
@@ -808,7 +797,7 @@ bool EScene::OnLoadAppendObject(CCustomObject* O)
 }
 
 
-bool EScene::LoadLTX(const char* map_name, bool bUndo)
+bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
 {
 	DWORD version = 0;
 	if (!map_name||(0==map_name[0])) return false;
@@ -822,8 +811,6 @@ bool EScene::LoadLTX(const char* map_name, bool bUndo)
 		SDL_SetWindowTitle(g_AppInfo.Window, Name.c_str());
 	}
 
-	shared_str LevelPath = xr_path(map_name).stem().string().c_str();
-	UI->GeneralTabs[0] = { LevelPath, []()->bool {return Scene->IsUnsaved(); } };
 	full_name = map_name;
 
 	ELog.Msg( mtInformation, "EScene: loading '%s'", map_name);
@@ -898,7 +885,7 @@ bool EScene::LoadLTX(const char* map_name, bool bUndo)
 		SynchronizeObjects();
 
 		if (!bUndo)
-			m_RTFlags.set(flRT_Unsaved|flRT_Modified,false);
+			m_RTFlags.set(flRT_Unsaved|flRT_Modified,FALSE);
 		
 		return true;
 	}else
@@ -908,7 +895,7 @@ bool EScene::LoadLTX(const char* map_name, bool bUndo)
 	return false;
 }
 
-bool EScene::Load(const char* map_name, bool bUndo)
+bool EScene::Load(LPCSTR map_name, bool bUndo)
 {
 	u32 version = 0;
 
@@ -1038,7 +1025,7 @@ bool EScene::Load(const char* map_name, bool bUndo)
 		SynchronizeObjects();
 
 		if (!bUndo)
-			m_RTFlags.set(flRT_Unsaved|flRT_Modified,false);
+			m_RTFlags.set(flRT_Unsaved|flRT_Modified,FALSE);
 		
 		return true;
 	}else
@@ -1051,7 +1038,7 @@ bool EScene::Load(const char* map_name, bool bUndo)
 
 //copy/paste utils
 
-void EScene::SaveSelection( ObjClassID classfilter, const char* fname )
+void EScene::SaveSelection( ObjClassID classfilter, LPCSTR fname )
 {
 	VERIFY			( fname );
 
@@ -1102,7 +1089,7 @@ bool EScene::OnLoadSelectionAppendObject(CCustomObject* obj)
 }
 
 
-bool EScene::LoadSelection( const char* fname )
+bool EScene::LoadSelection( LPCSTR fname )
 {
 	u32 version = 0;
 
@@ -1236,13 +1223,13 @@ void EScene::CutSelection( ObjClassID classfilter )
 }
 
 
-void EScene::LoadCompilerError(const char* fn)
+void EScene::LoadCompilerError(LPCSTR fn)
 {
 	Tools->ClearDebugDraw();
 /*
 	CInifile		ini(fn);
 	string256		buff;
-	const char*			sect;
+	LPCSTR			sect;
 	u32				sz, i;
 
 	sect			= "t-junction";
@@ -1341,12 +1328,12 @@ void EScene::LoadCompilerError(const char* fn)
 
 }
 
-void EScene::SaveCompilerError(const char* fn)
+void EScene::SaveCompilerError(LPCSTR fn)
 {
 /*
-	CInifile		ini(fn,false,false,true);
+	CInifile		ini(fn,FALSE,FALSE,TRUE);
 	string256		buff;
-	const char*			sect;
+	LPCSTR			sect;
 	u32				sz, i;
 
 	sz 				= Tools->m_DebugDraw.m_Points.size();
@@ -1446,7 +1433,7 @@ void EScene::ExportObj(bool b_selected_only)
 
 }
 
-void EScene::LoadXrAICompilerError(const char* fn)
+void EScene::LoadXrAICompilerError(LPCSTR fn)
 {
 	Tools->ClearDebugDraw();
 

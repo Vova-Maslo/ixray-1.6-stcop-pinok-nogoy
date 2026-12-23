@@ -1,17 +1,9 @@
 #include "StdAfx.h"
 #include "ZoneCampfire.h"
-#include "ParticlesObject.h"
+#include "../xrParticles/stdafx.h"
+#include "../xrParticles/ParticlesObject.h"
 #include "GamePersistent.h"
 #include "../xrEngine/LightAnimLibrary.h"
-
-namespace
-{
-	bool HasDynamicCampfireLighting()
-	{
-		return Render && Render->get_generation() != IRender_interface::GENERATION_R1;
-	}
-}
-
 /*
 CZoneCampfire* g_zone = nullptr;
 void turn_zone()
@@ -36,7 +28,7 @@ CZoneCampfire::~CZoneCampfire()
 	m_disabled_sound.destroy	();
 }
 
-void CZoneCampfire::Load(const char* section)
+void CZoneCampfire::Load(LPCSTR section)
 {
 	inherited::Load(section);
 }
@@ -47,48 +39,39 @@ void CZoneCampfire::GoEnabledState()
 	
 	if(m_pDisabledParticles)
 	{
-		m_pDisabledParticles->Stop	(false);
+		m_pDisabledParticles->Stop	(FALSE);
 		Particles::Details::Destroy	(m_pDisabledParticles);
 	}
 
 	m_disabled_sound.stop		();
 	m_disabled_sound.destroy	();
 
-	const char* str						= pSettings->r_string(cNameSect(),"enabling_particles");
-	m_pEnablingParticles			= Particles::Details::Create(str,false);
+	LPCSTR str						= pSettings->r_string(cNameSect(),"enabling_particles");
+	m_pEnablingParticles			= Particles::Details::Create(str,FALSE);
 	m_pEnablingParticles->UpdateParent(XFORM(),zero_vel);
 	m_pEnablingParticles->Play		(false);
 }
 
 void CZoneCampfire::GoDisabledState()
 {
-	// Static lighting keeps the campfire and its idle sound active.
-	if (!g_dedicated_server && !HasDynamicCampfireLighting())
-	{
-		return;
-	}
-
 	inherited::GoDisabledState		();
 
 	R_ASSERT						(nullptr==m_pDisabledParticles);
-	const char* str						= pSettings->r_string(cNameSect(),"disabled_particles");
-	m_pDisabledParticles			= Particles::Details::Create(str,false);
+	LPCSTR str						= pSettings->r_string(cNameSect(),"disabled_particles");
+	m_pDisabledParticles			= Particles::Details::Create(str,FALSE);
 	m_pDisabledParticles->UpdateParent	(XFORM(),zero_vel);
 	m_pDisabledParticles->Play			(false);
 	
 	
-	const char* DisabledSound = READ_IF_EXISTS(pSettings, r_string, cNameSect(), "disabled_sound", nullptr);
-	if (DisabledSound && *DisabledSound)
-	{
-		m_disabled_sound.create(DisabledSound, st_Effect, sg_SourceType);
-		m_disabled_sound.play_at_pos(nullptr, Position(), sm_Looped);
-	}
+	str = pSettings->r_string		(cNameSect(),"disabled_sound");
+	m_disabled_sound.create			(str, st_Effect,sg_SourceType);
+	m_disabled_sound.play_at_pos	(0, Position(), true);
 }
 
 #define OVL_TIME 3000
 void CZoneCampfire::turn_on_script()
 {
-	if (HasDynamicCampfireLighting())
+	if( psDeviceFlags.test(rsR2|rsR4) )
 	{
 		m_turn_time				= Device.dwTimeGlobal+OVL_TIME;
 		m_turned_on				= true;
@@ -98,7 +81,7 @@ void CZoneCampfire::turn_on_script()
 
 void CZoneCampfire::turn_off_script()
 {
-	if (HasDynamicCampfireLighting())
+	if( psDeviceFlags.test(rsR2|rsR4) )
 	{
 		m_turn_time				= Device.dwTimeGlobal+OVL_TIME;
 		m_turned_on				= false;
@@ -132,18 +115,10 @@ void CZoneCampfire::PlayIdleParticles(bool bIdleLight)
 {
 	if(m_turn_time==0 || m_turn_time-Device.dwTimeGlobal<(OVL_TIME-2000))
 	{
-		if (!IdleEffectsPlaying)
-		{
-			inherited::PlayIdleParticles(bIdleLight);
-			IdleEffectsPlaying = true;
-		}
-		else if (bIdleLight)
-		{
-			StartIdleLight();
-		}
+		inherited::PlayIdleParticles(bIdleLight);
 		if(m_pEnablingParticles)
 		{
-			m_pEnablingParticles->Stop	(false);
+			m_pEnablingParticles->Stop	(FALSE);
 			Particles::Details::Destroy	(m_pEnablingParticles);
 		}
 	}
@@ -151,17 +126,14 @@ void CZoneCampfire::PlayIdleParticles(bool bIdleLight)
 
 void CZoneCampfire::StopIdleParticles(bool bIdleLight)
 {
-	if (m_turn_time == 0 || m_turn_time - Device.dwTimeGlobal < (OVL_TIME - 500))
-	{
+	if(m_turn_time==0 || m_turn_time-Device.dwTimeGlobal<(OVL_TIME-500))
 		inherited::StopIdleParticles(bIdleLight);
-		IdleEffectsPlaying = false;
-	}
 }
 
-bool CZoneCampfire::AlwaysTheCrow()
+BOOL CZoneCampfire::AlwaysTheCrow()
 {
 	if(m_turn_time)
-		return true;
+		return TRUE;
 	else
 		return inherited::AlwaysTheCrow();
 }

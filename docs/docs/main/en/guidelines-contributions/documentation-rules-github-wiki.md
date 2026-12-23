@@ -11,7 +11,8 @@ Disallowed in titles: `?`, `*`, `<`, `>`, `:`
 
 > [!IMPORTANT]  
 > **Status**: [Supported/Deprecated/WIP]  
-> **Minimal version**: [Product version]
+> **Minimal version**: [Product version]  
+> **Last updated**: [YYYY-MM-DD]
 ```
 
 ### 2. Overview

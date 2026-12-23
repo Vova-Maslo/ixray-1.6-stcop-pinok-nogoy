@@ -1,9 +1,5 @@
 #pragma once
-
-#define JSON_NOEXCEPTION
-#define JSON_THROW_USER do{}while(false);
-#include <nlohmann/json.hpp>
-using json = nlohmann::json;
+#include <json/json.hpp>
 
 #include "UI_MainCommand.h"
 #include "../../xrEngine/IInputReceiver.h"
@@ -29,18 +25,19 @@ struct ECORE_API SPBItem
 {
 	shared_str	text;
 	shared_str	info;
-	const float max;
-	xr_atomic_float progress;
+	volatile float max;
+	volatile float progress;
 
 public:
-				SPBItem				(const char* txt, const char* inf, float mx):text(txt),info(inf),max(mx),progress(0.f){}
+				SPBItem				(LPCSTR txt, LPCSTR inf, float mx):text(txt),info(inf),max(mx),progress(0.f){}
 	void		GetInfo				(xr_string& txt, float& p, float& m);
-	void		Inc					(const char* info=nullptr, bool bWarn=false);
+	void		Inc					(LPCSTR info=0, bool bWarn=false);
 	void		Update				(float val);
-	void 		Info				(const char* text, bool bWarn=false);
+	void 		Info				(LPCSTR text, bool bWarn=false);
 };
 
 typedef xr_vector<EEditorState> EStateList;
+typedef EStateList::iterator EStateIt;
 
 class ECORE_API TUI: public IInputReceiver,public XrUIManager
 {
@@ -57,9 +54,8 @@ protected:
 
 	bool m_bAppActive;
 protected:
-	mutable xrCriticalSection StateLock;
 	EStateList m_EditorState;
-	xr_atomic_bool bNeedAbort = false;
+	bool bNeedAbort;
 public:
 	bool m_bReady;
 protected:
@@ -143,7 +139,7 @@ public:
 					TUI				();
 	virtual 		~TUI			();
 
-	void			Quit			()	{	m_Flags.set(flNeedQuit,true); }
+	void			Quit			()	{	m_Flags.set(flNeedQuit,TRUE); }
 	bool            NeedQuit        () const { return m_Flags.test(flNeedQuit);}
 	u32 			&GetRenderWidth	()	{   return EDevice->TargetWidth; }
 	u32&GetRenderHeight	()	{   return EDevice->TargetHeight; }
@@ -161,13 +157,13 @@ public:
 	bool 			IsModified		();
 
 	bool  Idle			();
-	void 			Resize(int x, int y, bool maximize = false, bool bForced = false) { m_Size.set(x, y); m_Size_Maximize = maximize;   m_Flags.set(flResize | flRedraw, true); if (bForced) RealResize(); }
-	void 			Resize(bool bForced = false) { m_Flags.set(flResize | flRedraw, true); if (bForced) RealResize(); }
+	void 			Resize(int x, int y, bool maximize = false, bool bForced = false) { m_Size.set(x, y); m_Size_Maximize = maximize;   m_Flags.set(flResize | flRedraw, TRUE); if (bForced) RealResize(); }
+	void 			Resize(bool bForced = false) { m_Flags.set(flResize | flRedraw, TRUE); if (bForced) RealResize(); }
 
 	// add, remove, changing objects/scene
-	void 			UpdateScene			(bool bForced=false){	m_Flags.set(flUpdateScene,true); 	if (bForced) RealUpdateScene();}
+	void 			UpdateScene			(bool bForced=false){	m_Flags.set(flUpdateScene,TRUE); 	if (bForced) RealUpdateScene();}
 	// only redraw scene
-	void 			RedrawScene			(bool bForced=false){   m_Flags.set(flRedraw,true); 		if (bForced) RealRedrawScene();}
+	void 			RedrawScene			(bool bForced=false){   m_Flags.set(flRedraw,TRUE); 		if (bForced) RealRedrawScene();}
 
 	void 			SetRenderQuality	(float q)      {   EDevice->m_ScreenQuality = q;}
 // mouse action
@@ -186,13 +182,20 @@ public:
 	void  MouseRelease		(TShiftState Shift, int X, int Y);
 	void  MouseMove			(TShiftState Shift, int X, int Y);
 
-	void BeginEState(EEditorState State);
-	void EndEState();
-	void EndEState(EEditorState State);
-	EEditorState GetEState() const;
-	bool ContainEState(EEditorState State);
+	void 			BeginEState			(EEditorState st){ m_EditorState.push_back(st); }
+	void 			EndEState			(){ m_EditorState.pop_back(); }
+	void 			EndEState			(EEditorState st){
+		//VERIFY(std::find(m_EditorState.begin(),m_EditorState.end(),st)!=m_EditorState.end());
+		for (EStateIt it=m_EditorState.end()-1; it>=m_EditorState.begin(); it--)
+			if (*it==st){
+				m_EditorState.erase(it,m_EditorState.end());
+				break;
+			}
+	}
+	EEditorState 	GetEState			(){ return m_EditorState.back(); }
+	bool 			ContainEState		(EEditorState st){ return std::find(m_EditorState.begin(),m_EditorState.end(),st)!=m_EditorState.end(); }
 
-	virtual void 	SetStatus			(const char* s, bool bOutLog=true)=0;
+	virtual void 	SetStatus			(LPCSTR s, bool bOutLog=true)=0;
 	virtual void 	ResetStatus			()=0;
 	
 	// direct input
@@ -213,8 +216,8 @@ public:
 	void 			OnDeviceCreate		();
 	void			OnDeviceDestroy		();
 
-	virtual const char* 	EditorName			()=0;
-	virtual const char*	EditorDesc			()=0;
+	virtual LPCSTR 	EditorName			()=0;
+	virtual LPCSTR	EditorDesc			()=0;
 	virtual ImTextureID LoadTexture(const char*) const override;
 // commands   
 	virtual	void	RegisterCommands			()=0; 
@@ -226,24 +229,22 @@ public:
 
 	virtual void	SaveSettings				(nlohmann::json&){}
 	virtual void	LoadSettings				(nlohmann::json&){}
-
 protected:    
 // progress bar
 	using PBVec = xr_vector<SPBItem*>;
-	mutable xrCriticalSection ProgressLock;
-	PBVec m_ProgressItems;
-	xr_string ProgressStatusName;
-	float ProgressStatus = 0.f;
-
+	using PBVecIt = PBVec::iterator;
+	PBVec			m_ProgressItems;
 public:
-	SPBItem*		ProgressStart		(float max_val, const char* text);
+	SPBItem*		ProgressStart		(float max_val, LPCSTR text);
 	void 			ProgressEnd			(SPBItem*&);
 	virtual void	ProgressDraw();
-	bool GetProgress(float& Percent, xr_string& Status) const;
-	void SetProgressStatus(const char* Status);
+	SPBItem*		ProgressLast		(){return m_ProgressItems.empty()?0:m_ProgressItems.back();}
 
-	using ModifierCallback = bool(*)();
-	xr_vector <std::pair<shared_str, ModifierCallback>> GeneralTabs;
+public:
+	// Progress load
+	volatile bool IsLoading = false;
+	volatile float ProgressStatus = 0.f;
+	xr_string ProgressStatusName;
 
 	// Render form
 	ref_rt RT;
@@ -274,7 +275,7 @@ public:
 	void DestroyViewport(int ID);
 
 	size_t ViewID = -1;
-	xr_map<int, Viewport> Views;
+	xr_vector<Viewport> Views;
 
 	ref_texture	m_HeaderLogo = nullptr;
 	ref_texture	m_WinMin = nullptr;
@@ -292,7 +293,7 @@ protected:
 	mutable xr_hash_map<shared_str, ref_texture> TextureStack;
 
 public:
-   IC  void ResetUI(bool bForced=false)  { if (!bForced)m_Flags.set(flResetUI, true); if (bForced) RealResetUI(); }
+   IC  void ResetUI(bool bForced=false)  { if (!bForced)m_Flags.set(flResetUI, TRUE); if (bForced) RealResetUI(); }
    virtual Ivector2 GetRenderMousePosition()const { return Ivector2().set(0, 0); }
 };
 

@@ -1,4 +1,5 @@
-#pragma once
+#ifndef EditObjectH
+#define EditObjectH
 
 #include "../../xrEngine/Bone.h"
 #include "../../xrEngine/Motion.h"
@@ -71,8 +72,8 @@ public:
 	CSurface		()
 	{
 		m_GameMtlName="default";
-		m_ImageData	= nullptr;
-		m_Shader	= nullptr;
+		m_ImageData	= 0;
+		m_Shader	= 0;
 		m_RTFlags.zero	();
 		m_Flags.zero	();
 		m_dwFVF		= 0;
@@ -84,29 +85,20 @@ public:
 	}
 #if 1
 					~CSurface		(){R_ASSERT(!m_Shader);xr_delete(m_ImageData);}
-	IC void CopyFrom(CSurface* surf)
-	{
-		if (this == surf)
-			return;
-		RemoveImageData();
-		*this = *surf;
-		m_ImageData = nullptr;
-		m_Shader = nullptr;
-		m_RTFlags.set(rtValidShader, false);
-	}
+	IC void			CopyFrom		(CSurface* surf){*this = *surf; m_Shader=0; m_RTFlags.set(rtValidShader, FALSE);}
 	IC int			_Priority		()	{return (_Shader() && _Shader()->E[0]) ?_Shader()->E[0]->flags.iPriority:1;}
 	IC bool			_StrictB2F		()	{return (_Shader() && _Shader()->E[0]) ?_Shader()->E[0]->flags.bStrictB2F:false;}
 	IC ref_shader	_Shader			()	{if (!m_RTFlags.is(rtValidShader)) OnDeviceCreate(); return m_Shader;}
 #endif
-	IC const char*		_Name			()const {return *m_Name;}
-	IC const char*		_ShaderName		()const {return *m_ShaderName;}
-	IC const char*		_GameMtlName	()const {return *m_GameMtlName;}
-	IC const char*		_ShaderXRLCName	()const {return *m_ShaderXRLCName;}
-	IC const char*		_Texture		()const {return *m_Texture;}
-	IC const char*		_VMap			()const {return *m_VMap;}
+	IC LPCSTR		_Name			()const {return *m_Name;}
+	IC LPCSTR		_ShaderName		()const {return *m_ShaderName;}
+	IC LPCSTR		_GameMtlName	()const {return *m_GameMtlName;}
+	IC LPCSTR		_ShaderXRLCName	()const {return *m_ShaderXRLCName;}
+	IC LPCSTR		_Texture		()const {return *m_Texture;}
+	IC LPCSTR		_VMap			()const {return *m_VMap;}
 	IC u32			_FVF			()const {return m_dwFVF;}
-	IC void			SetName			(const char* name){m_Name=name;}
-	IC void			SetShader		(const char* name)
+	IC void			SetName			(LPCSTR name){m_Name=name;}
+	IC void			SetShader		(LPCSTR name)
 	{
 		R_ASSERT2(name&&name[0],"Empty shader name."); 
 		m_ShaderName=name; 
@@ -114,18 +106,24 @@ public:
 		OnDeviceDestroy(); 
 #endif
 	}
-	IC void 		SetShaderXRLC	(const char* name){m_ShaderXRLCName=name;}
-	IC void			SetGameMtl		(const char* name){m_GameMtlName=name;}
+	IC void 		SetShaderXRLC	(LPCSTR name){m_ShaderXRLCName=name;}
+	IC void			SetGameMtl		(LPCSTR name){m_GameMtlName=name;}
 	IC void			SetFVF			(u32 fvf){m_dwFVF=fvf;}
-	IC void			SetTexture		(const char* name){string512 buf; xr_strcpy(buf, sizeof(buf), name); if(strext(buf)) *strext(buf)=0; m_Texture=buf;}
-	IC void			SetVMap			(const char* name){m_VMap=name;}
+	IC void			SetTexture		(LPCSTR name){string512 buf; xr_strcpy(buf, sizeof(buf), name); if(strext(buf)) *strext(buf)=0; m_Texture=buf;}
+	IC void			SetVMap			(LPCSTR name){m_VMap=name;}
 #if 1
 	IC u32			_GameMtl		()const	{return PGMLib->GetMaterialID	(*m_GameMtlName);}
-	void OnDeviceCreate();
+	IC void			OnDeviceCreate	()
+	{ 
+		R_ASSERT(!m_RTFlags.is(rtValidShader));
+		if (m_ShaderName.size()&&m_Texture.size())	m_Shader.create(*m_ShaderName,*m_Texture); 
+		else                                       	m_Shader.create("editor\\wire");
+		m_RTFlags.set(rtValidShader,TRUE);
+	}
 	IC void			OnDeviceDestroy	()
 	{
 		m_Shader.destroy();
-		m_RTFlags.set(rtValidShader,false);
+		m_RTFlags.set(rtValidShader,FALSE);
 	}
 	void			CreateImageData	();
 	void			RemoveImageData	();
@@ -156,6 +154,18 @@ struct ECORE_API SBonePart{
 
 using BPVec = xr_vector<SBonePart>;
 using BPIt = BPVec::iterator;
+
+const u32 FVF_SV	= D3DFVF_XYZ | D3DFVF_TEX1 | D3DFVF_NORMAL;
+const D3DVERTEXELEMENT9 g_dwDeclSkinning4W[] =	// 28bytes
+{
+	{ 0, 0,		D3DDECLTYPE_FLOAT4,		D3DDECLMETHOD_DEFAULT, 	D3DDECLUSAGE_POSITION,		0 },	// : p					: 2	: -12..+12
+	{ 0, 16,	D3DDECLTYPE_FLOAT4,		D3DDECLMETHOD_DEFAULT, 	D3DDECLUSAGE_NORMAL,		0 },	// : n.xyz, w = weight0	: 1	:  -1..+1, w=0..1
+	{ 0, 32,	D3DDECLTYPE_FLOAT4,		D3DDECLMETHOD_DEFAULT, 	D3DDECLUSAGE_TANGENT,		0 },	// : T.xyz, w = weight1	: 1	:  -1..+1, w=0..1
+	{ 0, 48,	D3DDECLTYPE_FLOAT4,		D3DDECLMETHOD_DEFAULT, 	D3DDECLUSAGE_BINORMAL,		0 },	// : B.xyz,	w = weight2	: 1	:  -1..+1, w=0..1
+	{ 0, 64,	D3DDECLTYPE_FLOAT2,		D3DDECLMETHOD_DEFAULT, 	D3DDECLUSAGE_TEXCOORD,		0 },	// : xy(tc)				: 2	: -16..+16
+	{ 0, 72,	D3DDECLTYPE_D3DCOLOR,	D3DDECLMETHOD_DEFAULT, 	D3DDECLUSAGE_TEXCOORD,		1 },	// : indices			: 1	:  0..255
+	D3DDECL_END()
+};
 
 class ECORE_API CEditableObject:
 public IKinematics,
@@ -213,9 +223,9 @@ public:
 		eoSkipOpt       = (1<<7),           
 		eoFORCE32		= u32(-1)           
 	};
-	IC bool			IsDynamic				(){return m_objectFlags.is(eoDynamic);}
-	IC bool			IsStatic				(){return !m_objectFlags.is(eoSoundOccluder)&&!m_objectFlags.is(eoDynamic)&&!m_objectFlags.is(eoHOM)&&!m_objectFlags.is(eoMultipleUsage);}
-	IC bool			IsMUStatic				(){return !m_objectFlags.is(eoSoundOccluder)&&!m_objectFlags.is(eoDynamic)&&!m_objectFlags.is(eoHOM)&&m_objectFlags.is(eoMultipleUsage);}
+	IC BOOL			IsDynamic				(){return m_objectFlags.is(eoDynamic);}
+	IC BOOL			IsStatic				(){return !m_objectFlags.is(eoSoundOccluder)&&!m_objectFlags.is(eoDynamic)&&!m_objectFlags.is(eoHOM)&&!m_objectFlags.is(eoMultipleUsage);}
+	IC BOOL			IsMUStatic				(){return !m_objectFlags.is(eoSoundOccluder)&&!m_objectFlags.is(eoDynamic)&&!m_objectFlags.is(eoHOM)&&m_objectFlags.is(eoMultipleUsage);}
 private:
 	// bounding volume
 	Fbox 			m_BBox;
@@ -257,12 +267,12 @@ public:
 	xr_string		m_LibName;
 public:
 	// constructor/destructor methods
-					CEditableObject			(const char* name);
+					CEditableObject			(LPCSTR name);
 	virtual 		~CEditableObject		();
 
-	const char*			GetName					(){ return m_LibName.c_str();}
+	LPCSTR			GetName					(){ return m_LibName.c_str();}
 
-	void			SetVersionToCurrent		(bool bCreate, bool bModif);
+	void			SetVersionToCurrent		(BOOL bCreate, BOOL bModif);
 
 	void			Optimize				();
 
@@ -279,8 +289,8 @@ public:
 
 	// LOD
 	xr_string		GetLODTextureName		();
-	const char*			GetLODShaderName		(){return LOD_SHADER_NAME;}
-	void			GetLODFrame				(int frame, Fvector p[4], Fvector2 t[4], const Fmatrix* parent=nullptr);
+	LPCSTR			GetLODShaderName		(){return LOD_SHADER_NAME;}
+	void			GetLODFrame				(int frame, Fvector p[4], Fvector2 t[4], const Fmatrix* parent=0);
 
 	// skeleton
 	IC BPIt			FirstBonePart			()	{return m_BoneParts.begin();}
@@ -295,7 +305,7 @@ public:
 	IC int			BoneCount				()const	{return m_Bones.size();}
 	shared_str		BoneNameByID			(int id);
 	int				GetRootBoneID			();
-	int				PartIDByName			(const char* name);
+	int				PartIDByName			(LPCSTR name);
 	IC CBone*		GetBone					(u32 idx){VERIFY(idx<m_Bones.size()); return m_Bones[idx];}
 	IC const CBone*	GetBone					(u32 idx)const{VERIFY(idx<m_Bones.size()); return m_Bones[idx];}
 	void			GetBoneWorldTransform	(u32 bone_idx, float t, CSMotion* motion, Fmatrix& matrix);
@@ -314,7 +324,7 @@ public:
 
 	IC const Fbox&	_BCL GetBox				() const 	{return m_BBox;}
 
-	IC const char*		GetLODs					()	{return m_LODs.c_str();}
+	IC LPCSTR		GetLODs					()	{return m_LODs.c_str();}
 
 	// animation
 	IC bool			IsSkeleton				()	{return !!m_Bones.size();}
@@ -325,7 +335,7 @@ public:
 	bool			VerifyBoneParts			();
 	void			OptimizeSMotions		();
 
-	u16				BoneIDByName			(shared_str name) const;
+	u16				BoneIDByName			(shared_str name);
 
 	bool 			LoadBoneData			(IReader& F);
 	void 			SaveBoneData			(IWriter& F);
@@ -340,12 +350,12 @@ public:
 	void 			GetFaceWorld			(const Fmatrix& parent, CEditableMesh* M, int idx, Fvector* verts);
 	int 			GetFaceCount			(bool bMatch2Sided=true, bool bIgnoreOCC=true);
 	int 			GetVertexCount			();
-	int 			GetSurfFaceCount		(const char* surf_name);
+	int 			GetSurfFaceCount		(LPCSTR surf_name);
 
 	// render methods
 	void 			Render					(const Fmatrix& parent, int priority, bool strictB2F,SurfaceVec * surfaces=nullptr);
-	void 			RenderSelection			(const Fmatrix& parent, CEditableMesh* m=nullptr, CSurface* s=nullptr, u32 c=0x40E64646);
-	void 			RenderEdge				(const Fmatrix& parent, CEditableMesh* m=nullptr, CSurface* s=nullptr, u32 c=0xFFC0C0C0);
+	void 			RenderSelection			(const Fmatrix& parent, CEditableMesh* m=0, CSurface* s=0, u32 c=0x40E64646);
+	void 			RenderEdge				(const Fmatrix& parent, CEditableMesh* m=0, CSurface* s=0, u32 c=0xFFC0C0C0);
 	void 			RenderBones				(const Fmatrix& parent);
 	void 			RenderAnimation			(const Fmatrix& parent);
 	void 			RenderSingle			(const Fmatrix& parent);
@@ -358,12 +368,12 @@ public:
 	void		    EvictObject				();
 
 	// pick methods
-	bool 			RayPick					(float& dist, const Fvector& S, const Fvector& D, const Fmatrix& inv_parent, SRayPickInfo* pinf=nullptr);
+	bool 			RayPick					(float& dist, const Fvector& S, const Fvector& D, const Fmatrix& inv_parent, SRayPickInfo* pinf=0);
 
 	void			CreateBone				(shared_str Name);
 	void			AddBone					(CBone* parent_bone);
 	void			DeleteBone				(CBone* bone);
-	void			RenameBone				(CBone* bone, const char* new_name);
+	void			RenameBone				(CBone* bone, LPCSTR new_name);
 
 	void 			RayQuery				(SPickQuery& pinf);
 	void 			RayQuery				(const Fmatrix& parent, const Fmatrix& inv_parent, SPickQuery& pinf);
@@ -384,40 +394,40 @@ public:
 	// clone/copy methods
 	void			RemoveMesh				(CEditableMesh* mesh);
 
-	bool			RemoveSMotion			(const char* name);
-	bool			RenameSMotion			(const char* old_name, const char* new_name);
-	bool			AppendSMotion			(const char* fname, SMotionVec* inserted=nullptr);
+	bool			RemoveSMotion			(LPCSTR name);
+	bool			RenameSMotion			(LPCSTR old_name, LPCSTR new_name);
+	bool			AppendSMotion			(LPCSTR fname, SMotionVec* inserted=0);
 	void			ClearSMotions			();
-	bool			SaveSMotions			(const char* fname);
+	bool			SaveSMotions			(LPCSTR fname);
 
 	// load/save methods
 	bool 			Reload					();
-	bool 			Load					(const char* fname);
-	bool 			Save					(const char* fname);
+	bool 			Load					(LPCSTR fname);
+	bool 			Save					(LPCSTR fname);
 	bool 			Load					(IReader&);
 	void 			Save					(IWriter&);
 #if 1
-	void 			FillMotionList			(const char* pref, ListItemsVec& items, int modeID);
-	void 			FillBoneList			(const char* pref, ListItemsVec& items, int modeID);
-	void			FillSurfaceList			(const char* pref, ListItemsVec& items, int modeID);
-	void			FillSurfaceProps		(CSurface* surf, const char* pref, PropItemVec& items);
-	void 			FillBasicProps			(const char* pref, PropItemVec& items);
-	void 			FillSummaryProps		(const char* pref, PropItemVec& items);
+	void 			FillMotionList			(LPCSTR pref, ListItemsVec& items, int modeID);
+	void 			FillBoneList			(LPCSTR pref, ListItemsVec& items, int modeID);
+	void			FillSurfaceList			(LPCSTR pref, ListItemsVec& items, int modeID);
+	void			FillSurfaceProps		(CSurface* surf, LPCSTR pref, PropItemVec& items);
+	void 			FillBasicProps			(LPCSTR pref, PropItemVec& items);
+	void 			FillSummaryProps		(LPCSTR pref, PropItemVec& items);
 	bool			CheckShaderCompatible	();
 #endif
 
 	// contains methods
-	CEditableMesh* 	FindMeshByName			(const char* name, CEditableMesh* Ignore=nullptr);
+	CEditableMesh* 	FindMeshByName			(LPCSTR name, CEditableMesh* Ignore=0);
 	void			VerifyMeshNames			();
 	bool 			ContainsMesh			(const CEditableMesh* m);
-	CSurface*		FindSurfaceByName		(const char* surf_name, int* s_id=nullptr);
-	int				FindBoneByNameIdx		(const char* name);
-	BoneIt			FindBoneByNameIt		(const char* name);
-	CBone*			FindBoneByName			(const char* name);
+	CSurface*		FindSurfaceByName		(LPCSTR surf_name, int* s_id=0);
+	int				FindBoneByNameIdx		(LPCSTR name);
+	BoneIt			FindBoneByNameIt		(LPCSTR name);
+	CBone*			FindBoneByName			(LPCSTR name);
 	int				GetSelectedBones		(BoneVec& sel_bones);
-	u16				GetBoneIndexByWMap		(const char* wm_name);
-	CSMotion* 		FindSMotionByName		(const char* name, const CSMotion* Ignore=nullptr);
-	void			GenerateSMotionName		(char* buffer, const char* start_name, const CSMotion* M);
+	u16				GetBoneIndexByWMap		(LPCSTR wm_name);
+	CSMotion* 		FindSMotionByName		(LPCSTR name, const CSMotion* Ignore=0);
+	void			GenerateSMotionName		(char* buffer, LPCSTR start_name, const CSMotion* M);
 	bool			GenerateBoneShape		(bool bSelOnly);
 
 	// device dependent routine
@@ -435,20 +445,20 @@ public:
 	bool			PrepareRigidOGF			(IWriter& F, bool gen_tb, CEditableMesh* mesh);
 	// ogf
 	bool			PrepareOGF				(IWriter& F, u8 infl, bool gen_tb, CEditableMesh* mesh);
-	bool			ExportOGF				(const char* fname, u8 skl_infl);
+	bool			ExportOGF				(LPCSTR fname, u8 skl_infl);
 	// omf
 	bool			PrepareOMF				(IWriter& F);
-	bool			ExportOMF				(const char* fname);
+	bool			ExportOMF				(LPCSTR fname);
 	// obj
-	bool			ExportOBJ				(const char* name);
+	bool			ExportOBJ				(LPCSTR name);
 
-	const char*			GenerateSurfaceName		(const char* base_name);
+	LPCSTR			GenerateSurfaceName		(LPCSTR base_name);
 #ifdef _MAYA_EXPORT
-	bool			ParseMAMaterial			(CSurface* dest, SXRShaderData& d);
-	CSurface*		CreateSurface			(const char* m_name, SXRShaderData& d);
+	BOOL			ParseMAMaterial			(CSurface* dest, SXRShaderData& d);
+	CSurface*		CreateSurface			(LPCSTR m_name, SXRShaderData& d);
 	CSurface*		CreateSurface			(MObject shader);
 #endif
-	bool			ExportLWO				(const char* fname);
+	bool			ExportLWO				(LPCSTR fname);
 	bool			Validate				();
 private:
 	float 			GetBonesBottom			();
@@ -464,12 +474,12 @@ private:
 	virtual		void			EnumBoneVertices	(SEnumVerticesCallback &C, u16 bone_id) 							{ VERIFY(false); }
 
 	// Low level interface
-	virtual u16			_BCL	LL_BoneID(const char*  B)																   	{ int id = FindBoneByNameIdx( B ); VERIFY(id<u16(-1)); return (u16)id; }
+	virtual u16			_BCL	LL_BoneID(LPCSTR  B)																   	{ int id = FindBoneByNameIdx( B ); VERIFY(id<u16(-1)); return (u16)id; }
 	virtual u16			_BCL	LL_BoneID(const shared_str& B)                                                          { return LL_BoneID( B.c_str() ); }
-	virtual const char*		_BCL	LL_BoneName_dbg(u16 ID) 																;
+	virtual LPCSTR		_BCL	LL_BoneName_dbg(u16 ID) 																;
 
-	virtual CInifile*	_BCL	LL_UserData() 																			{ return nullptr; }
-	virtual accel*				LL_Bones() 																				{ VERIFY(false); return nullptr; }
+	virtual CInifile*	_BCL	LL_UserData() 																			{ return 0; }
+	virtual accel*				LL_Bones() 																				{ VERIFY(false); return 0; }
 
 	virtual  CBoneInstance&	_BCL LL_GetBoneInstance(u16 bone_id);
 
@@ -489,8 +499,8 @@ virtual	const IBoneData&_BCL	GetBoneData(u16 bone_id) const 															{ ret
 	virtual u16			_BCL	LL_GetBoneRoot() 																		{ u16 root_id = (u16)GetRootBoneID(); VERIFY( root_id < u16(-1) ); return root_id; }
 	virtual void				LL_SetBoneRoot(u16 bone_id) 															{ VERIFY(false); }
 
-	virtual bool		_BCL	LL_GetBoneVisible(u16 bone_id) 															{ return true; }
-	virtual void				LL_SetBoneVisible(u16 bone_id, bool val, bool bRecursive) 								{ VERIFY(false); }
+	virtual BOOL		_BCL	LL_GetBoneVisible(u16 bone_id) 															{ return TRUE; }
+	virtual void				LL_SetBoneVisible(u16 bone_id, BOOL val, BOOL bRecursive) 								{ VERIFY(false); }
 
 	virtual VisMask _BCL LL_GetBonesVisible() {
 		VisMask x; x.set_all(); return x;
@@ -499,10 +509,9 @@ virtual	const IBoneData&_BCL	GetBoneData(u16 bone_id) const 															{ ret
 	virtual void				LL_SetBonesVisibleAll() {};
 
 	virtual void				LL_SetBonesVisible(VisMask mask) 														{ VERIFY(false); }
-	virtual void				BonesHistory_Invalidate() override {}
 
 	// Main functionality
-	virtual void				CalculateBones(bool bForceExact	= false) 												{ } // Recalculate skeleton
+	virtual void				CalculateBones(BOOL bForceExact	= FALSE) 												{ } // Recalculate skeleton
 	virtual void				CalculateBones_Invalidate()																{ }
 	virtual void				Callback(UpdateCallback C, void* Param) 												{ VERIFY(false); }
 
@@ -510,12 +519,12 @@ virtual	const IBoneData&_BCL	GetBoneData(u16 bone_id) const 															{ ret
 	virtual void				SetUpdateCallback(UpdateCallback pCallback) 											{ VERIFY(false); }
 	virtual void				SetUpdateCallbackParam(void* pCallbackParam)											{ VERIFY(false); }
 
-	virtual UpdateCallback		GetUpdateCallback() 																	{ VERIFY(false); return nullptr; }
-	virtual void*				GetUpdateCallbackParam() 																{ VERIFY(false); return nullptr; }
+	virtual UpdateCallback		GetUpdateCallback() 																	{ VERIFY(false); return 0; }
+	virtual void*				GetUpdateCallbackParam() 																{ VERIFY(false); return 0; }
 	//UpdateCallback				Update_Callback;
 	//void*						Update_Callback_Param;
-	virtual IRenderVisual* _BCL dcast_RenderVisual()																	{ 	return nullptr; }
-	virtual IKinematicsAnimated* dcast_PKinematicsAnimated() 															{ VERIFY(false); return nullptr; }
+	virtual IRenderVisual* _BCL dcast_RenderVisual()																	{ 	return 0; }
+	virtual IKinematicsAnimated* dcast_PKinematicsAnimated() 															{ VERIFY(false); return 0; }
 
 	// debug
 #ifdef DEBUG_DRAW
@@ -554,6 +563,8 @@ private:
 #define EOBJ_CHUNK_SMOTIONS3		0x0926
 //----------------------------------------------------
 
+
+#endif /*_INCDEF_EditObject_H_*/
 
 
 

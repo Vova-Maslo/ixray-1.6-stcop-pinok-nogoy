@@ -3,12 +3,13 @@
 #include "../../xrUI/Widgets/UIDialogWnd.h"
 
 class CUIStatic;
+class CUITextWnd;
 class CUI3tButton;
 class CUIFrameWindow;
 class CUIListBox;
 class CUIXml;
 
-class CUIChangeMap final : public CUIDialogWnd 
+class CUIChangeMap : public CUIDialogWnd 
 {
 public:
 					CUIChangeMap			();
@@ -28,10 +29,10 @@ protected:
 			void	FillUpList				();
 
 	CUIStatic*		bkgrnd;
-	CUIStatic*		header;
+	CUITextWnd*		header;
 	CUIStatic*		map_pic;
 	CUIStatic*		map_frame;
-	CUIStatic*		map_version;
+	CUITextWnd*		map_version;
 	CUIFrameWindow* frame;
 	CUIFrameWindow* lst_back;
 	CUIListBox*		lst;

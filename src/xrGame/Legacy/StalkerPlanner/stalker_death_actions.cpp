@@ -27,7 +27,7 @@ using namespace StalkerDecisionSpace;
 // CStalkerActionDead
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerActionDead::CStalkerActionDead	(CAI_Stalker *object, const char* action_name) :
+CStalkerActionDead::CStalkerActionDead	(CAI_Stalker *object, LPCSTR action_name) :
 	inherited							(object,action_name)
 {
 }
@@ -37,9 +37,7 @@ bool CStalkerActionDead::fire			() const
 	if (object().inventory().TotalWeight() <= 0)
 		return							(false);
 	
-	PIItem active_item = object().inventory().ActiveItem();
-
-	CWeapon								*weapon = active_item != nullptr ? active_item->cast_weapon() : nullptr;
+	CWeapon								*weapon = smart_cast<CWeapon*>(object().inventory().ActiveItem());
 	if (!weapon)
 		return							(false);
 
@@ -73,9 +71,8 @@ void CStalkerActionDead::initialize		()
 	u16 active_slot						= object().inventory().GetActiveSlot();
 	if (active_slot == INV_SLOT_3) {
 		CInventoryItem*					item = object().inventory().ItemFromSlot(active_slot);
-		if (item)
-		{
-			CWeaponMagazined*			weapon = item->cast_weapon_magazined();
+		if (item) {
+			CWeaponMagazined*			weapon = smart_cast<CWeaponMagazined*>(item);
 			VERIFY						(weapon);
 			weapon->SetQueueSize		(weapon->GetAmmoElapsed() + weapon->GetAmmoChamberElapsed());
 		}
@@ -125,7 +122,7 @@ void CStalkerActionDead::execute		()
 
 		if (I == object().inventory().GetActiveSlot())
 		{
-			item->SetDropManual(true);
+			item->SetDropManual(TRUE);
 			continue;
 		}
 		object().inventory().Ruck		(item);

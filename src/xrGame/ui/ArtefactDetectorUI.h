@@ -25,7 +25,7 @@ protected:
 	float m_step = 0.0f;
 public:
 	CUIDetectorWave() = default;
-	void InitFromXML(CUIXml& xml, const char* path);
+	void InitFromXML(CUIXml& xml, LPCSTR path);
 	void SetVelocity(float v) { m_curr_v = v; }
 	void Update() override;
 
@@ -79,8 +79,6 @@ class CUIArtefactDetectorElite final : public CUIArtefactDetectorBase, public CU
 public:
 	void update() override;
 	void Draw() override;
-	Fvector2 WorkAreaSize() const { return m_wrk_area->GetWndSize(); }
-	void DrawAt(const Fmatrix& Transform, const Fvector& Origin, const Fvector& Direction);
 
 	void construct(CEliteDetector* p);
 	void Clear();

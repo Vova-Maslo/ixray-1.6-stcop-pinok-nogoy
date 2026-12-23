@@ -1,9 +1,7 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "UITopBarForm.h"
 #include <shellapi.h>
 #include "IconsFontAwesome6.h"
-#include "../xrECore/Editor/imgui_EditorEx.h"
-
 UITopBarForm::UITopBarForm()
 {
     m_timeUndo               = 0;
@@ -15,22 +13,54 @@ UITopBarForm::UITopBarForm()
     m_tTerminated            = EDevice->Resources->_CreateTexture("ed\\bar\\terminated");
 
     m_tReloadConfigs         = EDevice->Resources->_CreateTexture("ed\\bar\\reload_configs");
-    
-	InitIcons();
-
-	m_VerifySpaceRestrictors = false;
+    m_VerifySpaceRestrictors = false;
     m_Simulate               = false;
+
+	m_PreferencesIcon = EDevice->Resources->_CreateTexture("ed\\bar\\win_preferences");
 }
 
-UITopBarForm::~UITopBarForm() 
-{
-	Icons.clear();
-}
+UITopBarForm::~UITopBarForm() {}
 
-
-#define IMGUI_HINT_BUTTON(Name, Ptr, Hint, dImDrawFlags, Callback) \
+#define IMGUI_HINT_BUTTON(Name, Ptr, Hint, Callback) \
 			Ptr->Load(); \
-			if (XRay::ImGui::ToolbarIconButton("##" Name, Ptr->get_SRView()->GetRawSRV(), nullptr, dImDrawFlags)) \
+			if (ImGui::ImageButton("##" Name, Ptr->pSurface, ImVec2(20, 20))) \
+				Callback(); \
+			if (ImGui::IsItemHovered()) \
+			{ \
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); \
+				ImGui::SetTooltip(Hint); \
+			} \
+			ImGui::SameLine()
+
+#define IMGUI_HINT_BUTTON_EX(Name, Ptr, Timer, Hint, Callback) \
+			Ptr->Load(); \
+			if (ImGui::ImageButton("##" Name, Ptr->pSurface, ImVec2(20, 20), ImVec2(Timer > EDevice->TimerAsync() ? 0.5 : 0, 0), ImVec2(Timer > EDevice->TimerAsync() ? 1 : 0.5, 1))) \
+			{ \
+				Callback(); \
+				Timer = EDevice->TimerAsync() + 130;\
+			} \
+			if (ImGui::IsItemHovered()) \
+			{ \
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); \
+				ImGui::SetTooltip(Hint); \
+			} \
+			ImGui::SameLine()
+#define STR_HELPER(x) #x
+#define STR(x) STR_HELPER(x)
+#define IMGUI_HINT_AF_BUTTON_EX(Name, Timer, Hint, Callback) \
+			if (ImGui::Button(Name"##" STR(__LINE__) , ImVec2(yMaxSize, yMaxSize))) \
+			{ \
+				Callback(); \
+				Timer = EDevice->TimerAsync() + 130;\
+			} \
+			if (ImGui::IsItemHovered()) \
+			{ \
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); \
+				ImGui::SetTooltip(Hint); \
+			} \
+			ImGui::SameLine()
+#define IMGUI_HINT_AF_BUTTON(Name, Hint, Callback) \
+			if (ImGui::Button(Name"##" STR(__LINE__), ImVec2(yMaxSize, yMaxSize))) \
 				Callback(); \
 			if (ImGui::IsItemHovered()) \
 			{ \
@@ -42,12 +72,8 @@ UITopBarForm::~UITopBarForm()
 void UITopBarForm::Draw()
 {
 	ImGuiViewport* viewport = ImGui::GetMainViewport();
-	const float ButtonSize = XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::ButtonSize);
-	const float IconSize = XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::IconSize);
-	const float ButtonRadius = XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::ButtonRadius);
-	const float ToolbarPadding = XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::ToolbarPadding);
 	ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + UI->GetMenuBarHeight()));
-	ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, ButtonSize + ToolbarPadding * 2));
+	ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, UIToolBarSize));
 	ImGui::SetNextWindowViewport(viewport->ID);
 
 	ImGuiWindowFlags window_flags = 0
@@ -60,20 +86,20 @@ void UITopBarForm::Draw()
 		;
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ToolbarPadding, 0));
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-	ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(ToolbarPadding, ToolbarPadding));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2( 2,0));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(2, 2));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(-2, 0));
+	ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(6, 6));
 	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-	ImGui::PushStyleColor(ImGuiCol_Button, XRay::ImGui::GetEditorColor(XRay::ImGui::EEditorColors::ToolbarButtonTint).Value);
-	ImGui::PushStyleColor(ImGuiCol_WindowBg, XRay::ImGui::GetEditorColor(XRay::ImGui::EEditorColors::PanelBorderTint).Value);
+	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
 
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, { ButtonSize, ButtonSize + ToolbarPadding * 2 });
 	if (ImGui::Begin("TOOLBAR", NULL, window_flags))
 	{
-		ImGui::PopStyleVar(); // WindowMinSize
-		if (ImGui::BeginTable("##ToolbarTable", 10, ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_ContextMenuInBody | ImGuiTableFlags_Hideable))
+		ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6);
+
+		if (ImGui::BeginTable("##ToolbarTable", 10, ImGuiTableFlags_BordersV | ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_ContextMenuInBody | ImGuiTableFlags_Hideable))
 		{
-			ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableSetupColumn("Actions");
 			ImGui::TableSetupColumn("File");
 			ImGui::TableSetupColumn("PIE Pre-Build");
 			ImGui::TableSetupColumn("PIE Actions");
@@ -85,44 +111,44 @@ void UITopBarForm::Draw()
 			ImGui::TableSetupColumn("Preferences");
 
 			auto yMaxSize = ImGui::GetContentRegionAvail().y;
+
 			if (ImGui::TableNextColumn())
 			{
-				IMGUI_HINT_BUTTON("Undo", Icons["undo"], "Undo the last action", ImDrawFlags_RoundCornersLeft, ClickUndo);
-				IMGUI_HINT_BUTTON("Redo", Icons["redo"], "Repeat the last action", ImDrawFlags_RoundCornersRight, ClickRedo);
+				IMGUI_HINT_AF_BUTTON_EX(ICON_FA_ROTATE_LEFT, m_timeUndo, "Undo the last action", ClickUndo);
+				IMGUI_HINT_AF_BUTTON_EX(ICON_FA_ROTATE_RIGHT, m_timeRedo, "Repeat the last action", ClickRedo);
+			}
 
+
+			if (ImGui::TableNextColumn())
+			{
+				IMGUI_HINT_AF_BUTTON(ICON_FA_FILE, "Clear/New Scene", ClickNew);
+				IMGUI_HINT_AF_BUTTON(ICON_FA_FILE_IMPORT, "Open level", ClickOpen);
+				IMGUI_HINT_AF_BUTTON(ICON_FA_FLOPPY_DISK, "Save level", ClickSave);
 			}
 
 			if (ImGui::TableNextColumn())
 			{
-				IMGUI_HINT_BUTTON("I_CNS", Icons["new_scene"],"Clear/New Scene", ImDrawFlags_RoundCornersLeft, ClickNew);
-				IMGUI_HINT_BUTTON("I_OL", Icons["open_level"], "Open level", ImDrawFlags_RoundCornersNone, ClickOpen);
-				IMGUI_HINT_BUTTON("I_SL", Icons["save_level"],"Save level", ImDrawFlags_RoundCornersRight, ClickSave);
-			}
-
-			if (ImGui::TableNextColumn())
-			{
-				IMGUI_HINT_BUTTON("BuildCFORM", Icons["build_cform"], "Build CFORM", ImDrawFlags_RoundCornersLeft, ClickCForm);
-				IMGUI_HINT_BUTTON("BuildAIMap", Icons["build_ai_map"], "Build AI-Map", ImDrawFlags_RoundCornersNone, ClickAIMap);
-				IMGUI_HINT_BUTTON("BuildGameGraph", Icons["build_game_graph"], "Build Game Graph", ImDrawFlags_RoundCornersRight, ClickGGraph);
+				IMGUI_HINT_AF_BUTTON(ICON_FA_CUBE, "Build CFORM", ClickCForm);
+				IMGUI_HINT_BUTTON("BuildAIMap", m_tAIMap, "Build AI-Map", ClickAIMap);
+				IMGUI_HINT_AF_BUTTON(ICON_FA_DIAGRAM_PROJECT, "Build Game Graph", ClickGGraph);
 			}
 
 			if (ImGui::TableNextColumn())
 			{
 				if (LTools->IsCompilerRunning() || LTools->IsGameRunning())
 				{
-					IMGUI_HINT_BUTTON("StopPIE", m_tTerminated, "Stop Play in Editor", ImDrawFlags_RoundCornersLeft, ClickTerminated);
+					IMGUI_HINT_BUTTON("StopPIE", m_tTerminated, "Stop Play in Editor", ClickTerminated);
 				}
 				else if (Scene->IsPlayInEditor())
 				{
-					IMGUI_HINT_BUTTON("StopPIE", m_tTerminated, "Stop Play in Editor", ImDrawFlags_RoundCornersLeft, Scene->Stop);
+					IMGUI_HINT_BUTTON("StopPIE", m_tTerminated, "Stop Play in Editor", Scene->Stop);
 				}
 				else
 				{
-					IMGUI_HINT_BUTTON("StartPIE", Icons["play_in_editor"], "Start Play in Editor", ImDrawFlags_RoundCornersLeft, ClickPlayInEditor);
+					IMGUI_HINT_BUTTON("StartPIE", m_tPlayInEditor, "Start Play in Editor", ClickPlayInEditor);
 				}
 
-				Icons["play_in_editor_settings"]->Load();
-				if (XRay::ImGui::ToolbarIconButton("##PlaySettings", Icons["play_in_editor_settings"]->get_SRView()->GetRawSRV(), nullptr, ImDrawFlags_RoundCornersRight, ButtonRadius, { ButtonSize * 0.5f, ButtonSize }, { IconSize * 0.4f, IconSize * 0.4f }))
+				if (ImGui::ArrowButton("##PlaySettings", ImGuiDir_Down, ImVec2(ImGui::GetFrameHeight(), 20), 0))
 				{
 					ImGui::OpenPopup("test");
 				}
@@ -145,39 +171,41 @@ void UITopBarForm::Draw()
 			if (ImGui::TableNextColumn())
 			{
 				ImGui::BeginDisabled(LTools->IsCompilerRunning() || LTools->IsGameRunning());
-				IMGUI_HINT_BUTTON("ReloadCfg", Icons["reload_configs"], "Reload Configs", ImDrawFlags_RoundCornersLeft, ClickReloadConfigs);
-				IMGUI_HINT_BUTTON("BuildandMake", Icons["build_and_make"], "Build and Make", ImDrawFlags_RoundCornersRight, ClickBuildAndMake);
+				IMGUI_HINT_BUTTON("ReloadCfg", m_tReloadConfigs, "Reload Configs", ClickReloadConfigs);
+				IMGUI_HINT_AF_BUTTON(ICON_FA_FILE_EXPORT, "Build and Make", ClickBuildAndMake);
 				ImGui::EndDisabled();
 			}
 
 			if (ImGui::TableNextColumn())
 			{
 				ImGui::BeginDisabled(LTools->IsCompilerRunning() || LTools->IsGameRunning());
-				IMGUI_HINT_BUTTON("PlayPC", Icons["play_level"], "Play level", ImDrawFlags_RoundCornersLeft, ClickPlayPC);
-				IMGUI_HINT_BUTTON("PlayLIG", Icons["play_level_in_game"], "Play level in game", ImDrawFlags_RoundCornersRight, ClickPlayCleanGame);
+				IMGUI_HINT_BUTTON("PlayPC", m_tPlayPC, "Play level", ClickPlayPC);
+				IMGUI_HINT_BUTTON("PlayLIG", m_tPlayCleanGame, "Play level in game", ClickPlayCleanGame);
 				ImGui::EndDisabled();
 			}
 
 			if (ImGui::TableNextColumn())
 			{
-				IMGUI_HINT_BUTTON("I_OGF", Icons["open_gamedata_folder"],"Open 'gamedata' folder", ImDrawFlags_RoundCornersAll, ClickOpenGameData);
+				IMGUI_HINT_AF_BUTTON(ICON_FA_FOLDER_OPEN, "Open 'gamedata' folder", ClickOpenGameData);
 			}
 
 			if (ImGui::TableNextColumn())
 			{
+				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3);
+				ImGui::Checkbox("Hint ", &MainForm->GetRenderForm()->UseHint);
+				ImGui::SameLine();
+
 				ImGui::BeginDisabled(psDeviceFlags.is(rsMuteSounds));
-				ImGui::SetNextItemWidth(GUIManager->ScaleByDpi(150));
-				bool IsDisableSound = EPrefs->sound_volume < 0.01f || psDeviceFlags.is(rsMuteSounds);
-
-				ImGui::SliderFloat(!IsDisableSound ? ICON_FA_VOLUME_HIGH : ICON_FA_VOLUME_XMARK, &EPrefs->sound_volume, 0, 1, "%.2f");
+				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3);
+				ImGui::SetNextItemWidth(150);
+				ImGui::SliderFloat("Volume", &EPrefs->sound_volume, 0, 1, "%.2f");
 				ImGui::EndDisabled();
 			}
 
 			if (ImGui::TableNextColumn())
 			{
-				ImGui::PushStyleColor(ImGuiCol_ButtonActive, XRay::ImGui::GetEditorColor(XRay::ImGui::EEditorColors::Accent).Value);
-				
-				if (XRay::ImGui::ToolbarButton("PhysSimulation228","Phys Simulation", &m_Simulate, { 0.f, ButtonSize }, ImDrawFlags_RoundCornersLeft))
+				ImGui::SetCursorPosY(3);
+				if (ImGui::Checkbox("Phys Simulation", &m_Simulate))
 				{
 					ExecCommand(COMMAND_SIMULATE, true);
 				}
@@ -186,9 +214,13 @@ void UITopBarForm::Draw()
 					ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 					ImGui::SetTooltip("Activates the physics simulation of the selected objects");
 				}
-				ImGui::SameLine(0, 0);
+				ImGui::SameLine(0, 10);
 
-				if (XRay::ImGui::ToolbarButton("UsePos228", "Use Pos", nullptr, { 0.f, ButtonSize }, ImDrawFlags_RoundCornersRight))
+				ImGui::SetCursorPosY(3);
+
+
+				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.15f));
+				if (ImGui::Button("Use Pos"))
 				{
 					ExecCommand(COMMAND_USE_SIMULATE_POSITIONS, true);
 				}
@@ -203,36 +235,16 @@ void UITopBarForm::Draw()
 
 			if (ImGui::TableNextColumn())
 			{
-				IMGUI_HINT_BUTTON("I_Preferences", Icons["prefs"], "Preferences", ImDrawFlags_RoundCornersAll, ClickPreferences);
+				IMGUI_HINT_AF_BUTTON(ICON_FA_SLIDERS, "Preferences", ClickPreferences);
 			}
         }
 		ImGui::EndTable();
 	}
+
 	ImGui::End();
-	ImGui::PopStyleColor(2);
-	ImGui::PopStyleVar(6);
-}
-
-void UITopBarForm::InitIcons()
-{
-	Icons["undo"] = EDevice->Resources->_CreateTexture("ed\\icons\\Edit Undo");
-	Icons["redo"] = EDevice->Resources->_CreateTexture("ed\\icons\\Edit Redo");
-	Icons["new_scene"] = EDevice->Resources->_CreateTexture("ed\\icons\\File New");
-	Icons["open_level"] = EDevice->Resources->_CreateTexture("ed\\icons\\File Open");
-	Icons["save_level"] = EDevice->Resources->_CreateTexture("ed\\icons\\File Save");
-	Icons["build_cform"] = EDevice->Resources->_CreateTexture("ed\\icons\\Build CForm");
-	Icons["build_ai_map"] = EDevice->Resources->_CreateTexture("ed\\icons\\Build AI-Map");
-	Icons["build_game_graph"] = EDevice->Resources->_CreateTexture("ed\\icons\\Build Graph");
-	Icons["play_in_editor"] = EDevice->Resources->_CreateTexture("ed\\icons\\Run PiE");
-	Icons["play_in_editor_settings"] = EDevice->Resources->_CreateTexture("ed\\bar\\arrow");
-
-	Icons["reload_configs"] = EDevice->Resources->_CreateTexture("ed\\icons\\Settings Update Configs");
-	Icons["build_and_make"] = EDevice->Resources->_CreateTexture("ed\\icons\\Build and Make");
-	Icons["play_level"] = EDevice->Resources->_CreateTexture("ed\\icons\\Play Level");
-	Icons["play_level_in_game"] = EDevice->Resources->_CreateTexture("ed\\icons\\Play Game");
-	Icons["open_gamedata_folder"] = EDevice->Resources->_CreateTexture("ed\\icons\\File Open Game Data Folder");
-	Icons["prefs"] = EDevice->Resources->_CreateTexture("ed\\icons\\Tab Outliner");
-
+	ImGui::PopStyleColor();
+	ImGui::PopStyleVar(7);
+	
 }
 
 void UITopBarForm::ClickUndo()
@@ -262,11 +274,11 @@ void UITopBarForm::ClickReloadConfigs()
 	xr_delete(pSettings);
 	string_path 			si_name;
 	FS.update_path(si_name, "$game_config$", "system.ltx");
-	pSettings = new CInifile(si_name, true);// false,true,true);
+	pSettings = new CInifile(si_name, TRUE);// FALSE,TRUE,TRUE);
 	xr_delete(pGameIni);
 	string_path					fname;
 	FS.update_path(fname, "$game_config$", "game.ltx");
-	pGameIni = new CInifile(fname, true);
+	pGameIni = new CInifile(fname, TRUE);
 	g_SEFactoryManager->reload();
 	g_pGamePersistent->OnAppEnd();
 	g_pGamePersistent->OnAppStart();

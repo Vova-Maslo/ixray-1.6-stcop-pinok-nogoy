@@ -40,6 +40,7 @@ EnableEngineArtefactSpawn = true ; read artifact spawn params from anomaly confi
 
 [render]
 DisableLoadScreenTips = true ; disable tips on the loading screen
+UseLegacyParticleLoader = true ; use SoC particle format for particles.xr
 +```
 
 ## Info portions system
@@ -56,10 +57,4 @@ Example:
         <article_disable>test_article</article_disable> <!-- remove an article from the encyclopedia -->
         <disable>test_info_1</disable> <!-- disable a previously granted info portion -->
     </info_portion>
-```
-
-If the `id` attribute is empty or missing, the engine reads the identifier from the text of the `info_portion` element and trims surrounding whitespace.
-
-```xml
-<info_portion id="">mar_intro_scene_2_end</info_portion>
 ```

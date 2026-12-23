@@ -75,7 +75,7 @@ END
 // PNG
 //
 
-IDB_FONT                PNG                     "font.png"
+IDB_PNG1                PNG                     "ixray_splash.png"
 
 #endif    // Russian (Russia) resources
 /////////////////////////////////////////////////////////////////////////////
@@ -116,42 +116,6 @@ END
 #endif    // APSTUDIO_INVOKED
 
 #endif    // Ukrainian (Ukraine) resources
-/////////////////////////////////////////////////////////////////////////////
-
-
-/////////////////////////////////////////////////////////////////////////////
-// English (United States) resources
-
-#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENU)
-LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
-#pragma code_page(1252)
-
-/////////////////////////////////////////////////////////////////////////////
-//
-// PNG
-//
-
-IDB_COP_SPLASH_BG       PNG                     "SplashBackgrounds/splash_cop_bg.png"
-
-IDB_LOAD_ICON           PNG                     "splash_ld.png"
-
-IDB_COP_SPLASH_BG_HW    PNG                     "SplashBackgrounds/splash_cop_bg_HW.png"
-
-IDB_COP_SPLASH_BG_NG    PNG                     "SplashBackgrounds/splash_cop_bg_NY.png"
-
-IDB_CS_SPLASH_BG        PNG                     "SplashBackgrounds\\splash_cs_bg.png"
-
-IDB_CS_SPLASH_BG_HW     PNG                     "SplashBackgrounds\\splash_cs_bg_HW.png"
-
-IDB_CS_SPLASH_BG_NG     PNG                     "SplashBackgrounds\\splash_cs_bg_NY.png"
-
-IDB_SOC_SPLASH_BG       PNG                     "SplashBackgrounds\\splash_soc_bg.png"
-
-IDB_SOC_SPLASH_BG_HW    PNG                     "SplashBackgrounds\\splash_soc_bg_HW.png"
-
-IDB_SOC_SPLASH_BG_NG    PNG                     "SplashBackgrounds\\splash_soc_bg_NY.png"
-
-#endif    // English (United States) resources
 /////////////////////////////////////////////////////////////////////////////
 
 

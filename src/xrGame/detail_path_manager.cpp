@@ -12,8 +12,8 @@
 #include "ai_object_location.h"
 #include "level_graph.h"
 
-#ifndef MASTER_GOLD
-#	include "Creature.h"
+#ifdef DEBUG
+#	include "custommonster.h"
 #endif
 
 CDetailPathManager::CDetailPathManager	(CRestrictedObject *object)
@@ -30,7 +30,6 @@ void CDetailPathManager::reinit			()
 {
 	m_actuality				= false;
 	m_failed				= false;
-	LastFailureLogTime.reset();
 	m_start_position		= Fvector().set(0,0,0);
 	m_dest_position			= Fvector().set(0,0,0);
 	m_current_travel_point	= u32(-1);
@@ -66,89 +65,76 @@ bool CDetailPathManager::valid			(const Fvector &position) const
 
 Fvector CDetailPathManager::direction() const
 {
-	Fvector Direction;
-	if (!try_get_direction(Direction))
-	{
-		Direction.set(0.f, 0.f, 1.f);
-	}
+	if ((m_path.size() < 2) || (m_path.size() <= m_current_travel_point + 1))
+		return				(Fvector().set(0,0,1));
+	
+	Fvector					direction;
+	direction.sub			(m_path[m_current_travel_point + 1].position, m_path[m_current_travel_point].position);
 
-	return Direction;
+	if (direction.square_magnitude() < EPS_L)
+		direction.set		(0.f,0.f,1.f);
+	else
+		direction.normalize	();
+
+	return					(direction);
 }
 
-bool CDetailPathManager::try_get_direction(Fvector& Direction) const
+bool CDetailPathManager::try_get_direction(Fvector& direction) const
 {
-	if (m_path.size() < 2 || m_current_travel_point >= m_path.size() - 1)
-	{
-		return false;
-	}
+	if ((m_path.size() < 2) || (m_path.size() <= m_current_travel_point + 1))
+		return				false;
+	
+	direction.sub			(m_path[m_current_travel_point + 1].position, m_path[m_current_travel_point].position);
 
-	Direction.sub(m_path[m_current_travel_point + 1].position, m_path[m_current_travel_point].position);
-	if (Direction.square_magnitude() < EPS_L)
-	{
-		return false;
-	}
+	if (direction.square_magnitude() < EPS_L)
+		return				false;
+	else
+		direction.normalize	();
 
-	Direction.normalize();
-	return true;
+	return					true;
 }
 
-void CDetailPathManager::build_path(const xr_vector<u32>& LevelPath, u32 IntermediateIndex)
+void CDetailPathManager::build_path(const xr_vector<u32> &level_path, u32 intermediate_index)
 {
-	m_actuality = false;
-	m_failed = true;
-	m_distance_to_target_actual = false;
-	m_path.clear();
-	m_start_params.clear();
-
-	if (LevelPath.empty() || IntermediateIndex >= LevelPath.size())
-	{
-		return;
-	}
-
-	const char* FailureReason = "invalid start or destination position";
-	if (valid(m_start_position) && valid(m_dest_position))
-	{
-		switch (m_path_type)
-		{
-			case eDetailPathTypeSmooth:
-			case eDetailPathTypeSmoothDodge:
-			case eDetailPathTypeSmoothCriteria:
-			{
-				FailureReason = build_smooth_path(LevelPath, IntermediateIndex);
+	if (valid(m_start_position) && valid(m_dest_position)) {
+		switch (m_path_type) {
+			case eDetailPathTypeSmooth : {
+				build_smooth_path(level_path,intermediate_index);
 				break;
 			}
-			default: NODEFAULT;
+			case eDetailPathTypeSmoothDodge : {
+				build_smooth_path(level_path,intermediate_index);
+				break;
+			}
+			case eDetailPathTypeSmoothCriteria : {
+				build_smooth_path(level_path,intermediate_index);
+				break;
+			}
+			default : NODEFAULT;
 		}
-	}
-
-	if (!FailureReason)
-	{
-		m_failed = false;
-		m_actuality = true;
-		m_current_travel_point = 0;
-		m_time_path_built = Device.dwTimeGlobal;
-		return;
-	}
-
-	m_path.clear();
-
+		if (failed()) {
 #ifndef MASTER_GOLD
-	constexpr u32 FailureLogInterval = 1000;
-	const u32 Now = Device.dwTimeGlobal;
-	if (!LastFailureLogTime || Now - *LastFailureLogTime >= FailureLogInterval)
-	{
-		LastFailureLogTime = Now;
-		Msg("! DetailPathManager has failed for object %s: %s, level vertices [%u -> %u], velocity mask [%u], desirable mask [%u], from [%f,%f,%f] to [%f,%f,%f]",
-			m_restricted_object ? *m_restricted_object->object().cName() : "unknown", FailureReason,
-			LevelPath.front(), LevelPath.back(), m_velocity_mask, m_desirable_mask, VPUSH(m_start_position), VPUSH(m_dest_position));
+			Msg						("! DetailPathManager has failed : from [%f,%f,%f] to [%f,%f,%f]", VPUSH(ai().level_graph().vertex_position(level_path.front())), VPUSH(ai().level_graph().vertex_position(level_path.back())));
+#endif // #ifndef MASTER_GOLD
 #ifdef DEBUG
-		for (const auto& Params : m_start_params)
-		{
-			Msg("! Detail path velocity [%u]: linear [%f], angular [%f]", Params.index, Params.linear_velocity, Params.angular_velocity);
+			Msg						("! DetailPathManager has failed for object %s : from [%f,%f,%f] to [%f,%f,%f]", m_restricted_object ? *m_restricted_object->object().cName() : "unknown", VPUSH(ai().level_graph().vertex_position(level_path.front())), VPUSH(ai().level_graph().vertex_position(level_path.back())));
+			Msg						("List of available velocities :");
+			xr_vector<STravelParamsIndex>::const_iterator	I = m_start_params.begin();
+			xr_vector<STravelParamsIndex>::const_iterator	E = m_start_params.end();
+			for ( ; I != E; ++I)
+				Msg					("[%d] : [%f][%f]",(*I).index,(*I).linear_velocity,(*I).angular_velocity);
+
+//			for (;;)
+//				build_smooth_path(level_path,intermediate_index);
+#endif
 		}
-#endif
+
+		if (valid()) {
+			m_actuality				= true;
+			m_current_travel_point	= 0;
+			m_time_path_built		= Device.dwTimeGlobal;
+		}
 	}
-#endif
 }
 
 void CDetailPathManager::update_distance_to_target	()
@@ -205,4 +191,3 @@ u32 CDetailPathManager::location_on_path		(const CGameObject *object, float dist
 	result						= path().back().position;
 	return						(path().back().vertex_id);
 }
-

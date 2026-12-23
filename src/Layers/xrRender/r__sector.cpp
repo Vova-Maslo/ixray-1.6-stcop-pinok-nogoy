@@ -50,9 +50,6 @@ void CPortal::Setup(Fvector* V, int vcnt, CSector* face, CSector* back)
 	pFace = face;
 	pBack = back;
 	marker = 0xffffffff;
-	FadeMarker = 0xffffffff;
-	Visits = 0;
-	OnPath = false;
 
 	Fvector N, T;
 
@@ -82,139 +79,79 @@ CSector::~CSector()
 extern float r_ssaDISCARD			;
 extern float r_ssaLOD_A, r_ssaLOD_B ;
 
-void CSector::traverse(CFrustum& F, _scissor& R_scissor, CPortalTraverser& Traverser)
+void CSector::traverse			(CFrustum &F, _scissor& R_scissor)
 {
-	const auto* Capture = Traverser.Capture;
-	if (Capture)
-	{
-		if (Capture->Cancelled())
-		{
-			return;
-		}
-		Traverser.StaticRoots.push_back({this, F});
+	// Register traversal process
+	if (r_marker	!=	PortalTraverser.i_marker)	{
+		r_marker							=	PortalTraverser.i_marker;
+		PortalTraverser.r_sectors.push_back	(this);
+		r_frustums.clear					();
+		r_scissors.clear					();
 	}
-	else
-	{
-		Traverser.AddSectorFrustum(this, F, R_scissor);
-	}
-
-	const bool DrawPortals = Capture ? Traverser.DrawStaticPortals : psGameFlags.test(rsDrawPortals) != 0;
-	auto VisiblePortal = [&](sPoly& Polygon)
-	{
-		return Capture ? Capture->Occlusion.Visible(Polygon) : RImplementation.HOM.visible(Polygon);
-	};
+	r_frustums.push_back		(F);
+	r_scissors.push_back		(R_scissor);
 
 	// Search visible portals and go through them
 	sPoly	S,D;
 	for	(u32 I=0; I<m_portals.size(); I++)
 	{
+		if (m_portals[I]->marker == PortalTraverser.i_marker) continue;
+
 		CPortal* PORTAL = m_portals[I];
-
-		// A portal may be crossed through several openings of one traversal: a sector reached by
-		// two paths needs both frustums. It is never crossed twice on one path, and the visit
-		// limit keeps traversal of dense portal graphs bounded.
-		u32* Visits = &PORTAL->Visits;
-		bool* OnPath = &PORTAL->OnPath;
-		if (Capture)
-		{
-			auto& State = Traverser.StaticVisits[PORTAL];
-			Visits = &State.Visits;
-			OnPath = &State.OnPath;
-		}
-		else if (PORTAL->marker != Traverser.i_marker)
-		{
-			PORTAL->marker = Traverser.i_marker;
-			*Visits = 0;
-			*OnPath = false;
-		}
-		if (*OnPath || *Visits >= CPortalTraverser::MaxPortalVisits)
-		{
-			continue;
-		}
-
-		// A frustum built from a portal the view point lies on is degenerate, so such portals
-		// lead in both directions and keep the current frustum
-		const bool NearPortal = Traverser.IsNearPortal(*PORTAL);
+		CSector* pSector;
 
 		// Select sector (allow intersecting portals to be finely classified)
-		CSector* pSector;
-		if (NearPortal) {
+		if (PORTAL->bDualRender) {
 			pSector = PORTAL->getSector						(this);
 		} else {
-			pSector = PORTAL->getSectorBack					(Traverser.i_vBase);
+			pSector = PORTAL->getSectorBack					(PortalTraverser.i_vBase);
+			if (pSector==this)								continue;
+			if (pSector==nullptr)							continue;
+			if (pSector==PortalTraverser.i_start)			continue;
 		}
-		if (pSector==this)								continue;
-		if (pSector==nullptr)							continue;
-		if (pSector==Traverser.i_start)			continue;	// already has the whole view frustum
 
 		// Early-out sphere
 		if (!F.testSphere_dirty(PORTAL->S.P,PORTAL->S.R))	continue;
 
-		const auto CrossPortal = [&](CFrustum& Frustum, _scissor& Scissor)
-		{
-			if (Traverser.RecordCrossedPortals)
-			{
-				Traverser.CrossedPortals.push_back(PORTAL);
-			}
-			++*Visits;
-			*OnPath = true;
-			pSector->traverse(Frustum, Scissor, Traverser);
-			*OnPath = false;
-		};
-		if (NearPortal)
-		{
-			CrossPortal(F, R_scissor);
-			continue;
-		}
-
-		if (DrawPortals)
-		{
-			if (Capture)
-			{
-				Traverser.DebugPortals.push_back(PORTAL);
-			}
-			else
-			{
-				Traverser.fade_portal(PORTAL, 1.f);
-			}
-		}
+		if(PortalTraverser.i_options&CPortalTraverser::VQ_FADE|CPortalTraverser::VQ_SSA&&psGameFlags.test(rsDrawPortals))
+			PortalTraverser.fade_portal			(PORTAL,1.f);
 		else
 		{
 			// SSA	(if required)
-			if (Traverser.i_options&CPortalTraverser::VQ_SSA)
+			if (PortalTraverser.i_options&CPortalTraverser::VQ_SSA)
 			{
 				Fvector				dir2portal;
-				dir2portal.sub		(PORTAL->S.P,	Traverser.i_vBase);
+				dir2portal.sub		(PORTAL->S.P,	PortalTraverser.i_vBase);
 				float R				=	PORTAL->S.R	;
 				float distSQ		=	dir2portal.square_magnitude();
 				float ssa			=	R*R/distSQ;
 				dir2portal.div		(_sqrt(distSQ));
-				ssa					*= std::abs(PORTAL->P.n.dotproduct(dir2portal));
-				if (ssa < (Capture ? Capture->Options.Discard : r_ssaDISCARD))	continue;
+				ssa					*=	_abs(PORTAL->P.n.dotproduct(dir2portal));
+				if (ssa<r_ssaDISCARD)	continue;
 
-				if (Traverser.i_options&CPortalTraverser::VQ_FADE)	{
-					if (!Capture && ssa < r_ssaLOD_A)	Traverser.fade_portal(PORTAL, ssa);
-					if (ssa < (Capture ? Capture->Options.LodB : r_ssaLOD_B))	continue;
+				if (PortalTraverser.i_options&CPortalTraverser::VQ_FADE)	{
+					if (ssa<r_ssaLOD_A)	PortalTraverser.fade_portal			(PORTAL,ssa);
+					if (ssa<r_ssaLOD_B)	continue							;
 				}
 			}
 		}
 
 		// Clip by frustum
-		FixedVector<Fvector,8>&	POLY = PORTAL->getPoly();
+		svector<Fvector,8>&	POLY = PORTAL->getPoly();
 		S.assign			(&*POLY.begin(),POLY.size()); D.clear();
 		sPoly* P			= F.ClipPoly(S,D);
 		if (0==P)			continue;
 
 		// Scissor and optimized HOM-testing
 		_scissor			scissor	;
-		if (Traverser.i_options&CPortalTraverser::VQ_SCISSOR)
+		if (PortalTraverser.i_options&CPortalTraverser::VQ_SCISSOR && (!PORTAL->bDualRender))
 		{
 			// Build scissor rectangle in projection-space
 			Fbox2	bb;	bb.invalidate(); float depth = flt_max;
 			sPoly&	p	= *P;
 			for		(u32 vit=0; vit<p.size(); vit++)	{
 				Fvector4	t;	
-				Fmatrix&	M	= Traverser.i_mXFORM_01;
+				Fmatrix&	M	= PortalTraverser.i_mXFORM_01;
 				Fvector&	v	= p[vit];
 
 				t.x = v.x*M._11 + v.y*M._21 + v.z*M._31 + M._41;
@@ -229,13 +166,14 @@ void CSector::traverse(CFrustum& F, _scissor& R_scissor, CPortalTraverser& Trave
 				if (t.y > bb.max.y) bb.max.y	= t.y;
 				if (t.z < depth)	depth		= t.z;
 			}
+			// Msg	("bb(%s): (%f,%f)-(%f,%f), d=%f", PORTAL->bDualRender?"true":"false",bb.min.x, bb.min.y, bb.max.x, bb.max.y,depth);
 			if (depth<EPS)	{
 				scissor	= R_scissor;
 
 				// Cull by HOM (slower algo)
 				if  (
-					(Traverser.i_options&CPortalTraverser::VQ_HOM) &&
-					(!VisiblePortal(*P))
+					(PortalTraverser.i_options&CPortalTraverser::VQ_HOM) && 
+					(!RImplementation.HOM.visible(*P))
 					)	continue;
 			} else {
 				// perform intersection (this is just to be sure, it is probably clipped in 3D already)
@@ -252,7 +190,7 @@ void CSector::traverse(CFrustum& F, _scissor& R_scissor, CPortalTraverser& Trave
 
 				// Cull by HOM (faster algo)
 				if  (
-					(Traverser.i_options&CPortalTraverser::VQ_HOM) &&
+					(PortalTraverser.i_options&CPortalTraverser::VQ_HOM) && 
 					(!RImplementation.HOM.visible(scissor,depth))
 					)	continue;
 			}
@@ -261,15 +199,18 @@ void CSector::traverse(CFrustum& F, _scissor& R_scissor, CPortalTraverser& Trave
 
 			// Cull by HOM (slower algo)
 			if  (
-				(Traverser.i_options&CPortalTraverser::VQ_HOM) &&
-				(!VisiblePortal(*P))
+				(PortalTraverser.i_options&CPortalTraverser::VQ_HOM) && 
+				(!RImplementation.HOM.visible(*P))
 				)	continue;
 		}
 
 		// Create _new_ frustum and recurse
 		CFrustum				Clip;
-		Clip.CreateFromPortal(P, PORTAL->P.n, Traverser.i_vBase, Traverser.i_mXFORM);
-		CrossPortal(Clip, scissor);
+		Clip.CreateFromPortal	(P, PORTAL->P.n, PortalTraverser.i_vBase,PortalTraverser.i_mXFORM);
+		PORTAL->marker			= PortalTraverser.i_marker;
+		PORTAL->bDualRender		= FALSE;
+		if(pSector)
+			pSector->traverse		(Clip,scissor);
 	}
 }
 

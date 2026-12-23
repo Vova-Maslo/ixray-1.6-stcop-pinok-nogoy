@@ -3,7 +3,7 @@
 #include "../Include/xrRender/Kinematics.h"
 #include "player_hud.h"
 
-void CCompass::Load(const char* section)
+void CCompass::Load(LPCSTR section)
 {
 	CHudItemObject::Load(section);
 }
@@ -67,10 +67,10 @@ void CUICompass::update()
 
 	IKinematics* kin = hid->m_model;
 
-	bool b_visible = !fis_zero(m_target_dir.magnitude());
+	BOOL b_visible = !fis_zero(m_target_dir.magnitude());
 	if (b_visible != kin->LL_GetBoneVisible(m_bid))
 	{
-		kin->LL_SetBoneVisible(m_bid, b_visible, true);
+		kin->LL_SetBoneVisible(m_bid, b_visible, TRUE);
 	}
 
 	if (!b_visible)

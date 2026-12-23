@@ -483,10 +483,23 @@ void CLevelSpawnConstructor::generate_artefact_spawn_positions()
 	CTimer Timer;
 	Timer.Start();
 	Msg("Generate artefact spawn positions ...");
-	xr_parallel_foreach(m_spawns.begin(), m_spawns.end(), [this](CSE_ALifeObject* Object)
+	size_t CountThread = std::min((size_t)CPU::ID.n_threads, m_spawns.size());
+	m_generate_artefact_spawn_positions_worker_counter = m_spawns.size();
+	xr_vector<HANDLE> Threads;
+	Msg("* create workers %d", CountThread);
+	for (size_t i = 0; i < CountThread; i++)
 	{
-		GenerateArtefactSpawnPositions(Object);
-	});
+		string_path Name;
+		xr_sprintf(Name, "GenerateArtefactSpawnPositionWorker_%d", i);
+		Threads.push_back(thread_spawn(&CLevelSpawnConstructor::ThreadGenerateArtefactSpawnPositionStartup, Name, 0,
+		                               this));
+	}
+
+	for (HANDLE& i : Threads)
+	{
+		WaitForSingleObject(i, INFINITE);
+	}
+
 
 	Msg("* Completed. Time %3.2f", Timer.GetElapsed_sec());
 	//
@@ -584,78 +597,90 @@ void CLevelSpawnConstructor::generate_artefact_spawn_positions()
 #endif
 }
 
-void CLevelSpawnConstructor::GenerateArtefactSpawnPositions(CSE_ALifeObject* Object)
+void CLevelSpawnConstructor::ThreadGenerateArtefactSpawnPositionStartup(void* args)
 {
-	auto* zone = smart_cast<CSE_ALifeAnomalousZone*>(Object);
-	if (!zone)
-	{
-		return;
-	}
+	reinterpret_cast<CLevelSpawnConstructor*>(args)->generate_artefact_spawn_positions_worker();
+}
 
+void CLevelSpawnConstructor::generate_artefact_spawn_positions_worker()
+{
 	xr_vector<u32> l_tpaStack;
+	SPAWN_STORAGE zones;
 	l_tpaStack.reserve(1024);
-	CSE_Abstract* Abstract = Object;
-	Object->m_tNodeID = level_graph().vertex(Object->m_tNodeID, Abstract->o_Position);
-	if (!level_graph().valid_vertex_position(Abstract->o_Position) || !level_graph().inside(
-		Object->m_tNodeID, Abstract->o_Position))
-		Object->m_tNodeID = level_graph().vertex(u32(-1), Abstract->o_Position);
-	const IGameLevelCrossTable::CCell& cell = cross_table().vertex(Object->m_tNodeID);
-	Object->m_tGraphID = cell.game_vertex_id();
-	Object->m_fDistance = cell.distance();
 
-	xr_vector<u32> CheckNodes;
-	l_tpaStack.push_back(Object->m_tNodeID);
-	CheckNodes.push_back(Object->m_tNodeID);
-
-	xr_set<u32> NodeVisited;
-
-	float m_distance_xz = level_graph().header().cell_size();
-	ILevelGraph::CVertex* MainNode = level_graph().vertex(Object->m_tNodeID);
-	while(CheckNodes.size() > 0)
+	while (InterlockedCompareExchange(&m_generate_artefact_spawn_positions_worker_counter, 0, 0))
 	{
-		u32 CurrentNodeID = CheckNodes.back();
-		CheckNodes.pop_back();
-		ILevelGraph::CVertex* Node = level_graph().vertex(CurrentNodeID);
-		NodeVisited.emplace(CurrentNodeID);
+		size_t Index = InterlockedDecrement(&m_generate_artefact_spawn_positions_worker_counter);
+		CSE_ALifeObject* Object = m_spawns[Index];
+		CSE_ALifeAnomalousZone* zone = smart_cast<CSE_ALifeAnomalousZone*>(Object);
+		if (!zone)
+			continue;
+		CSE_Abstract* Abstract = Object;
+		//		if (!level_graph().valid_vertex_position(zone->o_Position)) {
+		//			zone->m_artefact_spawn_count	= 0;
+		//			zone->m_artefact_position_offset		= m_level_points.size();
+		//			continue;
+		//		}
+		Object->m_tNodeID = level_graph().vertex(Object->m_tNodeID, Abstract->o_Position);
+		if (!level_graph().valid_vertex_position(Abstract->o_Position) || !level_graph().inside(
+			Object->m_tNodeID, Abstract->o_Position))
+			Object->m_tNodeID = level_graph().vertex(u32(-1), Abstract->o_Position);
+		const IGameLevelCrossTable::CCell& cell = cross_table().vertex(Object->m_tNodeID);
+		Object->m_tGraphID = cell.game_vertex_id();
+		Object->m_fDistance = cell.distance();
 
-		auto DistanceNode = [this,m_distance_xz](ILevelGraph::CVertex* Node1,ILevelGraph::CVertex* Node2)
-		{
-			return level_graph().distance(Node1,Node2);
-		};
+		xr_vector<u32> CheckNodes;
+		l_tpaStack.push_back(Object->m_tNodeID);
+		CheckNodes.push_back(Object->m_tNodeID);
 
-		for (s32 NeighborIndex = 0; NeighborIndex < 4; NeighborIndex++)
+		xr_set<u32> NodeVisited;
+
+		float m_distance_xz = level_graph().header().cell_size();
+		ILevelGraph::CVertex* MainNode = level_graph().vertex(Object->m_tNodeID);
+		while(CheckNodes.size() > 0)
 		{
-			const u32 NeighborID = Node->link(NeighborIndex);
-			if (!level_graph().valid_vertex_id(NeighborID)) continue;
-			ILevelGraph::CVertex* NeighborNode = level_graph().vertex(Object->m_tNodeID);
-			if(DistanceNode(MainNode,NeighborNode) < zone->m_offline_interactive_radius)
+			u32 CurrentNodeID = CheckNodes.back();
+			CheckNodes.pop_back();
+			ILevelGraph::CVertex* Node = level_graph().vertex(CurrentNodeID);
+			NodeVisited.emplace(CurrentNodeID);
+
+			auto DistanceNode = [this,m_distance_xz](ILevelGraph::CVertex* Node1,ILevelGraph::CVertex* Node2)
 			{
-				if (!NodeVisited.contains(NeighborID))
+				return level_graph().distance(Node1,Node2);
+			};
+
+			for (s32 NeighborIndex = 0; NeighborIndex < 4; NeighborIndex++)
+			{
+				const u32 NeighborID = Node->link(NeighborIndex);
+				if (!level_graph().valid_vertex_id(NeighborID)) continue;
+				ILevelGraph::CVertex* NeighborNode = level_graph().vertex(Object->m_tNodeID);
+				if(DistanceNode(MainNode,NeighborNode) < zone->m_offline_interactive_radius)
 				{
-					l_tpaStack.push_back(NeighborID);
-					CheckNodes.push_back(NeighborID);
+					if (!NodeVisited.contains(NeighborID))
+					{
+						l_tpaStack.push_back(NeighborID);
+						CheckNodes.push_back(NeighborID);
+					}
 				}
 			}
 		}
-	}
 
-	l_tpaStack.erase(
-		std::remove_if(
-			l_tpaStack.begin(),
-			l_tpaStack.end(),
-			remove_too_far_predicate(
-				&level_graph(),
-				Abstract->o_Position,
-				zone->m_offline_interactive_radius
-			)
-		),
-		l_tpaStack.end()
-	);
+		l_tpaStack.erase(
+			std::remove_if(
+				l_tpaStack.begin(),
+				l_tpaStack.end(),
+				remove_too_far_predicate(
+					&level_graph(),
+					Abstract->o_Position,
+					zone->m_offline_interactive_radius
+				)
+			),
+			l_tpaStack.end()
+		);
 
-	random_shuffle(l_tpaStack.begin(), l_tpaStack.end());
+		random_shuffle(l_tpaStack.begin(), l_tpaStack.end());
 
-	{
-		xrCriticalSectionGuard Guard(m_generate_artefact_spawn_positions_worker_mutex);
+		m_generate_artefact_spawn_positions_worker_mutex.Enter();
 		zone->m_artefact_position_offset = m_level_points.size();
 		m_level_points.resize(zone->m_artefact_position_offset + zone->m_artefact_spawn_count);
 
@@ -672,6 +697,8 @@ void CLevelSpawnConstructor::GenerateArtefactSpawnPositions(CSE_ALifeObject* Obj
 			(*I).fDistance = cross_table().vertex(*i).distance();
 			//			Msg							("    [%f][%f][%f] : %f",VPUSH((*I).tPoint),zone->o_Position.distance_to((*I).tPoint));
 		}
+		m_generate_artefact_spawn_positions_worker_mutex.Leave();
+		l_tpaStack.clear();
 	}
 }
 

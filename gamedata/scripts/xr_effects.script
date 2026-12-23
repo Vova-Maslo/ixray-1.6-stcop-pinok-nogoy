@@ -823,9 +823,8 @@ function actor_punch(npc)
 	level.add_cam_effector("camera_effects\\fusker.anm", 999, false, "")
 
 	local active_slot = db.actor:active_slot()
-	if active_slot ~= CInventory.INV_SLOT_2 and
-		 active_slot ~= CInventory.INV_SLOT_3 and
-		 active_slot ~= CInventory.PISTOL_SLOT_NEW
+	if active_slot ~= 2 and
+		 active_slot ~= 3
 	then
 		return
 	end
@@ -1060,7 +1059,9 @@ end
 
 function game_disconnect(actor, npc)
 	local c = get_console()
-	c:execute("disconnect no_menu")
+	c:execute("disconnect")
+--	c:execute_deferred("main_menu off")
+--	c:execute_deferred("hide")
 end
 
 function game_credits(actor, npc)
@@ -1444,16 +1445,12 @@ function create_squad(actor, obj, p)
 	end
 
 	local squad = board:create_squad(smart, squad_id)
-	if not squad then
-		return
-	end
+
 
 	board:enter_smart(squad, smart.id)
 
-	local npcCountLast = squad:npc_count() - 1
-	for i = 0, npcCountLast, 1 do
-		local object = squad:getSquadMember(i)
-		board:setup_squad_and_group(object)
+	for k in squad:squad_members() do
+		board:setup_squad_and_group(k.object)
 	end
 
 	squad:update()
@@ -1524,13 +1521,11 @@ function kill_squad(actor, obj, p)
 		return
 	end
 	local squad_npcs = {}
-	local npcCountLast = squad:npc_count() - 1
-	for i = 0, npcCountLast, 1 do
-		local currentId = squad:getSquadMemberId(i)
-		squad_npcs[currentId] = true
+	for k in squad:squad_members() do
+		squad_npcs[k.id] = true
 	end
 
-	for k, v in pairs(squad_npcs) do
+	for k,v in pairs(squad_npcs) do
 		local cl_obj = db.storage[k] and db.storage[k].object
 		if cl_obj == nil then
 			alife():object(tonumber(k)):kill()
@@ -1553,11 +1548,8 @@ function heal_squad(actor, obj, p)
 	if squad == nil then
 		return
 	end
-
-	local npcCountLast = squad:npc_count() - 1
-	for i = 0, npcCountLast, 1 do
-		local id = squad:getSquadMemberId(i)
-		local cl_obj = db.storage[id] and db.storage[id].object
+	for k in squad:squad_members() do
+		local cl_obj = db.storage[k.id] and db.storage[k.id].object
 		if cl_obj ~= nil then
 			cl_obj.health = health_mod
 		end
@@ -1909,30 +1901,28 @@ end
 ]]--
 
 function set_level_faction_community(actor, npc, p)
-	if (p[1] ~= nil) and (p[2] ~= nil) and (p[3] ~= nil) then
+	if(p[1]~=nil) and (p[2]~= nil) and (p[3]~= nil) then
 		local faction = sim_board.get_sim_board().players[p[1]]
 		local goodwill = 0
-		if (p[3] == "enemy") then
+		if(p[3]=="enemy") then
 			goodwill = -3000
-		elseif (p[3] == "friend") then
+		elseif(p[3]=="friend") then
 			goodwill = 1000
 		end
-		for k, v in pairs(faction.squads) do
-			local squad_level = alife():level_name(gg_vertex_level_id(alife():object(v:commander_id()).m_game_vertex_id))
-			if (squad_level == p[2]) then
-				local npcCountLast = v:npc_count() - 1
-				for i = 0, npcCountLast, 1 do
-					local currentMember = v:getSquadMember(i)
-					local npc = currentMember
+		for k,v in pairs(faction.squads) do
+			local squad_level = alife():level_name(game_graph():vertex(alife():object(v:commander_id()).m_game_vertex_id):level_id())
+			if(squad_level==p[2]) then
+				for kk in v:squad_members() do
+					local npc = kk.object
 					local tbl = game_relations.temp_goodwill_table
-					if (tbl.communities == nil) then
+					if(tbl.communities==nil) then
 						tbl.communities = {}
 					end
-					if (tbl.communities[p[1]] == nil) then
+					if(tbl.communities[p[1]]==nil) then
 						tbl.communities[p[1]] = {}
 					end
 					tbl.communities[p[1]][npc.id] = goodwill
-					if (db.storage[npc.id] ~= nil) then
+					if(db.storage[npc.id]~=nil) then
 						game_relations.set_level_faction_community(db.storage[npc.id].object)
 					end
 				end
@@ -1947,17 +1937,14 @@ function make_actor_visible_to_npc(actor,npc,p)
 end
 ]]--
 
-function make_actor_visible_to_squad(actor, npc, p)
+function make_actor_visible_to_squad(actor,npc,p)
 	local story_id = p and p[1]
 	local squad = get_story_squad(story_id)
 	if squad == nil then abort("There is no squad with id[%s]", story_id) end
-
-	local npcCountLast = squad:npc_count() - 1
-	for i = 0, npcCountLast, 1 do
-		local id = squad:getSquadMemberId(i)
-		local obj = level.object_by_id(id)
+	for k in squad:squad_members() do
+		local obj = level.object_by_id(k.id)
 		if obj ~= nil then
-			obj:make_object_visible_somewhen(db.actor)
+			obj:make_object_visible_somewhen( db.actor )
 		end
 	end
 end
@@ -2165,15 +2152,11 @@ function set_squads_enemies(actor, npc, p)
 		return
 	end
 
-	local npcCountLast = squad_1:npc_count() - 1
-	for i = 0, npcCountLast, 1 do
-		local id = squad_1:getSquadMemberId(i)
-		local npc_obj_1 = db.storage[id] and db.storage[id].object
+ 	for k in squad_1:squad_members() do
+		local npc_obj_1 = db.storage[k.id] and db.storage[k.id].object
 		if npc_obj_1 ~= nil then
-			local npcCountLast2 = squad_2:npc_count() - 1
-			for j = 0, npcCountLast2, 1 do
-				local id_2 = squad_2:getSquadMemberId(j)
-				local npc_obj_2 = db.storage[id_2] and db.storage[id_2].object
+			for kk in squad_2:squad_members() do
+				local npc_obj_2 = db.storage[kk.id] and db.storage[kk.id].object
 				if npc_obj_2 ~= nil then
 					npc_obj_1:set_relation(game_object.enemy, npc_obj_2)
 					npc_obj_2:set_relation(game_object.enemy, npc_obj_1)
@@ -2719,9 +2702,7 @@ function oasis_heal()
 	if(db.actor.bleeding>0) then
 		db.actor.bleeding = d_bleeding
 	end
-	
 		db.actor.satiety = 0.01
-	db.actor.thirst = 0.01
 end
 
 --Функция принимает только одно значение, определяющее для какой групировки запускается. доступные значения [duty, freedom]
@@ -3142,7 +3123,7 @@ function create_cutscene_actor_with_weapon(actor, npc, p)
 
 	if slot_override == 0 then
 		slot = db.actor:active_slot()
-		if(slot~=CInventory.INV_SLOT_2 and slot~=CInventory.INV_SLOT_3) then
+		if(slot~=2 and slot~=3) then
 			return
 		end
 		active_item = db.actor:active_item()
@@ -3190,10 +3171,8 @@ end
 
 function zat_b33_pic_snag_container(actor, npc)
 	if xr_conditions.actor_in_zone(actor, npc, {"zat_b33_tutor"}) then
-		if not has_alife_info("zat_b33_find_package") then
-	        give_actor(actor, npc, { "zat_b33_safe_container" })
-	        db.actor:give_info_portion("zat_b33_find_package")
-        end
+		give_actor(actor, npc, {"zat_b33_safe_container"})
+		db.actor:give_info_portion("zat_b33_find_package")
 		if not has_alife_info("zat_b33_safe_container") then
 			local zone = db.zone_by_name["zat_b33_tutor"]
 			play_sound(actor, zone, {"pda_news"})
@@ -3393,7 +3372,7 @@ function jup_b200_count_found(actor)
 			local parent = material_obj:parent()
 			if parent then
 				local parent_id = parent:id()
-				if parent_id ~= alife_const.invalid_object_id and parent_id == actor:id() then
+				if parent_id ~= 65535 and parent_id == actor:id() then
 					cnt = cnt + 1
 				end
 			end

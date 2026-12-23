@@ -6,8 +6,7 @@ on:
       - '**'
     paths:
       - '.github/workflows/**'
-      - 'cmake/**'
-      - 'gamedata*/**'
+      - 'gamedata/**'
       - 'sdk/**'
       - 'src/**'
       - '**/CMakeLists.txt'
@@ -18,8 +17,7 @@ on:
       - '**'
     paths:
       - '.github/workflows/**'
-      - 'cmake/**'
-      - 'gamedata*/**'
+      - 'gamedata/**'
       - 'sdk/**'
       - 'src/**'
       - '**/CMakeLists.txt'
@@ -37,7 +35,7 @@ jobs:
     strategy:
       matrix:
         system:
-          - windows-2022
+          - windows-latest
         preset:
           - Editors
         platform:
@@ -50,12 +48,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Cache packages
-        uses: actions/cache@v6
+        uses: actions/cache@v5
         with:
           key: ${{ matrix.preset }}-NuGet-${{ hashFiles('**/Packages.config') }}
           restore-keys: |
@@ -109,68 +107,45 @@ jobs:
 
   pack-assets:
     name: 'Pack assets'
-    needs: [build-editors]
+
+    needs:
+      - build-editors
+
     strategy:
       matrix:
-        system: [windows-2022]
+        system:
+          - windows-latest
+
     runs-on: ${{ matrix.system }}
-  
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
-  
+
       - name: Setup compressor
-        uses: ixray-team/setup-compressor@v0.3
+        uses: ixray-team/setup-compressor@v0.1
         with:
           codebase: '1.6-stcop'
-  
-      - name: Generate patches
+
+      - name: Generate patch
         run: |
-          ${{ github.workspace }}/util/generate-patch.bat xrCompress.exe
-          type *.log
-  
-      - name: Upload assets (CoP)
-        shell: cmd
-        run: |
-          if exist gamedata rd /s /q gamedata
-          xcopy /e /i patch gamedata
-      - uses: actions/upload-artifact@v7
+          ${{ github.workspace }}/util/generate-patch.bat `
+            xrCompress.exe
+          type `
+            *.log
+          move `
+            ${{ github.workspace }}/gamedata `
+            ${{ github.workspace }}/gamedata_full
+          move `
+            ${{ github.workspace }}/patch `
+            ${{ github.workspace }}/gamedata
+
+      - name: Upload assets
+        uses: actions/upload-artifact@v7
         with:
-          name: editors-assets-cop-${{ github.sha }}
-          path: |
-            gamedata/
-            rawdata/
-            .xrignore
-            ActorEditorLevel.cform
-            fs*.ltx
-          include-hidden-files: true
-  
-      - name: Upload assets (CS)
-        shell: cmd
-        run: |
-          if exist gamedata rd /s /q gamedata
-          xcopy /e /i patch_cs gamedata
-      - uses: actions/upload-artifact@v7
-        with:
-          name: editors-assets-cs-${{ github.sha }}
-          path: |
-            gamedata/
-            rawdata/
-            .xrignore
-            ActorEditorLevel.cform
-            fs*.ltx
-          include-hidden-files: true
-  
-      - name: Upload assets (SoC)
-        shell: cmd
-        run: |
-          if exist gamedata rd /s /q gamedata
-          xcopy /e /i patch_soc gamedata
-      - uses: actions/upload-artifact@v7
-        with:
-          name: editors-assets-soc-${{ github.sha }}
+          name: editors-assets-${{ github.sha }}
           path: |
             gamedata/
             rawdata/
@@ -180,39 +155,49 @@ jobs:
           include-hidden-files: true
 
   publish-editors:
-    name: 'Publish editors ${{ matrix.variant }}'
-    needs: [pack-assets]
+    name: 'Publish editors'
+
+    needs:
+      - pack-assets
+
     strategy:
       matrix:
-        system: [windows-2022]
-        platform: [x64]
-        preset: [Editors]
-        config: [RelWithDebInfo]
-        variant: [cop, cs, soc]
+        system:
+          - windows-latest
+        platform:
+          - x64
+        preset:
+          - Editors
+        config:
+          - RelWithDebInfo
+
     runs-on: ${{ matrix.system }}
-  
+
     steps:
-      - name: Get editors binaries
+      - name: Get editors
         uses: actions/download-artifact@v8
         with:
           name: editors-binaries-${{ matrix.system }}-${{ matrix.platform }}-${{ matrix.config }}-${{ github.sha }}
           path: build/${{ matrix.platform }}/${{ matrix.preset }}-${{ runner.os }}/bin/${{ matrix.config }}/
-  
-      - name: Get assets (${{ matrix.variant }})
+
+      - name: Get assets
         uses: actions/download-artifact@v8
         with:
-          name: editors-assets-${{ matrix.variant }}-${{ github.sha }}
+          name: editors-assets-${{ github.sha }}
           path: ./
-  
-      - name: Move binaries to ./bin
+
+      - name: Move files
         run: |
-          mkdir ${{ github.workspace }}/bin
-          move ${{ github.workspace }}/build/${{ matrix.platform }}/${{ matrix.preset }}-${{ runner.os }}/bin/${{ matrix.config }}/*.* ${{ github.workspace }}/bin
-  
-      - name: Upload publish artifact (${{ matrix.variant }})
+          mkdir `
+            ${{ github.workspace }}/bin
+          move `
+            ${{ github.workspace }}/build/${{ matrix.platform }}/${{ matrix.preset }}-${{ runner.os }}/bin/${{ matrix.config }}/*.* `
+            ${{ github.workspace }}/bin
+
+      - name: Upload editors
         uses: actions/upload-artifact@v7
         with:
-          name: editors-publish-${{ matrix.variant }}-${{ matrix.system }}-${{ matrix.platform }}-${{ github.sha }}
+          name: editors-publish-${{ matrix.system }}-${{ matrix.platform }}-${{ github.sha }}
           path: |
             bin/
             gamedata/

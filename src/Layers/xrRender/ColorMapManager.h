@@ -9,7 +9,7 @@
 class ColorMapManager
 {
 public:
-	ColorMapManager(const char* First = "$user$cmap0", const char* Second = "$user$cmap1");
+	ColorMapManager();
 
 	void	SetTextures(const shared_str &tex0, const shared_str &tex1);
 

@@ -220,7 +220,7 @@ void cover::evaluate_loophole				(Fvector const &position, smart_cover::loophole
 	direction.normalize			();
 	float						cos_alpha = this->fov_direction(*source).dotproduct(direction);
 
-	float						alpha = std::abs(acosf(cos_alpha));
+	float						alpha = _abs(acosf(cos_alpha));
 	if (alpha >= source->fov()/2)
 		return;
 
@@ -293,7 +293,7 @@ bool cover::loophole_path					(shared_str const &source_raw, shared_str const &t
 
 void cover::check_loopholes_connectivity	() const
 {
-	VERIFY2						(!loopholes().empty(), make_string<const char*>("smart cover [%s] with description [%s] has no available loopholes", m_id.c_str(), m_description->table_id().c_str()));
+	VERIFY						(!loopholes().empty());
 
 	shared_str					enter = transform_vertex("", true);
 	shared_str					exit =  transform_vertex("", false);

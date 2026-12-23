@@ -6,7 +6,6 @@
 #include "pch_script.h"
 #include "script_game_object.h"
 #include "InventoryOwner.h"
-#include "InventoryVolumeSystem.h"
 #include "PDA.h"
 #include "xrMessages.h"
 #include "character_info.h"
@@ -22,16 +21,16 @@
 #include "../xrEngine/string_table.h"
 #include "alife_registry_wrappers.h"
 #include "relation_registry.h"
-#include "Creature.h"
+#include "CustomMonster.h"
 #include "ActorCondition.h"
 #include "level_graph.h"
 #include "HudItem.h"
 #include "ui/UITalkWnd.h"
 #include "Inventory.h"
 #include "InfoPortion.h"
-#include "ai/stalker/ai_stalker.h"
 #include "ai/monsters/basemonster/base_monster.h"
 #include "WeaponMagazined.h"
+#include "ai/stalker/ai_stalker.h"
 #include "agent_manager.h"
 #include "agent_member_manager.h"
 #include "stalker_animation_manager.h"
@@ -43,7 +42,6 @@
 #include "smart_cover_object.h"
 #include "smart_cover.h"
 #include "CustomDevice.h"
-#include "LegacyDetector.h"
 #include "doors_manager.h"
 #include "doors_door.h"
 #include "Torch.h"
@@ -52,11 +50,10 @@
 #include "GametaskManager.h"
 #include "player_hud.h"
 #include "CustomOutfit.h"
-#include "ArmorBase.h"
 #include "ActorBackpack.h"
 #include "Car.h"
 
-bool CScriptGameObject::GiveInfoPortion(const char* info_id)
+bool CScriptGameObject::GiveInfoPortion(LPCSTR info_id)
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -67,7 +64,7 @@ bool CScriptGameObject::GiveInfoPortion(const char* info_id)
 	return false;
 }
 
-bool CScriptGameObject::DisableInfoPortion(const char* info_id)
+bool CScriptGameObject::DisableInfoPortion(LPCSTR info_id)
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -78,118 +75,62 @@ bool CScriptGameObject::DisableInfoPortion(const char* info_id)
 	return false;
 }
 
-void _AddIconedTalkMessage(const char* text, const char* texture_name, const Frect& tex_rect, const char* templ_name)
-{
-	CUIGameSP* pGameSP = smart_cast<CUIGameSP*>(CurrentGameUI());
-	if (!pGameSP)
-		return;
+void _AddIconedTalkMessage(LPCSTR caption, LPCSTR text, LPCSTR texture_name, LPCSTR templ_name);
 
-	if (pGameSP->TalkMenu->IsActiveTalkUi())
-	{
-		pGameSP->TalkMenu->AddIconedMessage(text, texture_name, tex_rect, templ_name ? templ_name : "iconed_answer_item");
-	}
+void CScriptGameObject::AddIconedTalkMessage(LPCSTR caption, LPCSTR text, LPCSTR texture_name, LPCSTR templ_name)
+{
+	_AddIconedTalkMessage(caption, text, texture_name, templ_name);
 }
 
-void  CScriptGameObject::AddIconedTalkMessage(const char* text, const char* texture_name, Frect tex_rect, const char* templ_name)
-{
-	return _AddIconedTalkMessage(text,
-		texture_name,
-		tex_rect,
-		templ_name);
-}
-
-void _AddIconedTalkMessage(const char* caption, const char* text, const char* texture_name, const char* templ_name)
+void _AddIconedTalkMessage(LPCSTR caption, LPCSTR text, LPCSTR texture_name, LPCSTR templ_name)
 {
 	if (CUIGameCustom* current_ui = CurrentGameUI())
 	{
-		if (current_ui->TalkMenu->IsActiveTalkUi())
+		if (current_ui->TalkMenu->IsShown())
 		{
 			current_ui->TalkMenu->AddIconedMessage(caption, text, texture_name, templ_name ? templ_name : "iconed_answer_item");
 		}
 	}
 }
 
-void CScriptGameObject::AddIconedTalkMessage(const char* caption, const char* text, const char* texture_name, const char* templ_name)
+void _give_news(LPCSTR caption, LPCSTR news, LPCSTR texture_name, int delay, int show_time, int type);
+
+void CScriptGameObject::GiveGameNews(LPCSTR caption, LPCSTR news, LPCSTR texture_name, int delay, int show_time)
 {
-	_AddIconedTalkMessage(caption, text, texture_name, templ_name);
+	GiveGameNews(caption, news,	texture_name, delay, show_time, 0);
 }
 
-xrTime CScriptGameObject::GetInfoTime(const char* info_id)
+void CScriptGameObject::GiveGameNews(LPCSTR caption, LPCSTR news, LPCSTR texture_name, int delay, int show_time, int type)
 {
-	CInventoryOwner* pInventoryOwner = smart_cast<CInventoryOwner*>(&object());
-	if (!pInventoryOwner)
-		return xrTime(0);
-
-	INFO_DATA info_data;
-	if (pInventoryOwner->GetInfo(info_id, info_data))
-		return xrTime(info_data.receive_time);
-	else
-		return xrTime(0);
+	_give_news(caption, news, texture_name, delay, show_time, type);	
 }
 
-void _give_news(const char* caption, const char* news, const char* texture_name, int delay, int show_time, int type);
-bool _give_news(const char* news, const char* texture_name, const Frect& tex_rect, int delay, int show_time);
-
-void  CScriptGameObject::GiveGameNews(const char* caption, const char* news, const char* texture_name, int delay, int show_time)
+void _give_news(LPCSTR caption, LPCSTR text, LPCSTR texture_name, int delay, int show_time, int type)
 {
-	GiveGameNews(caption, news, texture_name, delay, show_time, 0);
-}
-
-void  CScriptGameObject::GiveGameNews(const char* caption, const char* news, const char* texture_name, int delay, int show_time, int type)
-{
-	_give_news(caption, news, texture_name, delay, show_time, type);
-}
-
-bool  CScriptGameObject::GiveGameNews(const char* news, const char* texture_name, Frect tex_rect, int delay, int show_time)
-{
-	return _give_news(news,
-		texture_name,
-		tex_rect,
-		delay,
-		show_time);
-}
-
-void _give_news(const char* caption, const char* text, const char* texture_name, int delay, int show_time, int type)
-{
-	GAME_NEWS_DATA				news_data;
-	news_data.m_type = (GAME_NEWS_DATA::ENewsKind)type;
+	GAME_NEWS_DATA news_data;
+	news_data.m_type = (GAME_NEWS_DATA::eNewsType)type;
 	news_data.news_caption = caption;
 	news_data.news_text = text;
 	if (show_time != 0)
+	{
 		news_data.show_time = show_time;// override default
+	}
 
 	VERIFY(xr_strlen(texture_name) > 0);
 
 	news_data.texture_name = texture_name;
 
 	if (delay == 0)
+	{
 		Actor()->AddGameNews(news_data);
+	}
 	else
+	{
 		Actor()->AddGameNews_deffered(news_data, delay);
+	}
 }
 
-bool _give_news(const char* text, const char* texture_name, const Frect& tex_rect, int delay, int show_time)
-{
-	GAME_NEWS_DATA				news_data;
-	news_data.news_text = text;
-	if (show_time != 0)
-		news_data.show_time = show_time;// override default
-
-	VERIFY(xr_strlen(texture_name) > 0);
-
-	news_data.texture_name = texture_name;
-	news_data.tex_rect = tex_rect;
-
-
-	if (delay == 0)
-		Actor()->AddGameNews(news_data);
-	else
-		Actor()->AddGameNews_deffered(news_data, delay);
-
-	return true;
-}
-
-bool CScriptGameObject::HasInfo(const char* info_id)
+bool CScriptGameObject::HasInfo(LPCSTR info_id)
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -199,7 +140,7 @@ bool CScriptGameObject::HasInfo(const char* info_id)
 	return false;
 
 }
-bool CScriptGameObject::DontHasInfo(const char* info_id)
+bool CScriptGameObject::DontHasInfo(LPCSTR info_id)
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -381,7 +322,7 @@ void CScriptGameObject::MarkItemDropped(CScriptGameObject *item)
 		return;
 	}
 
-	inventory_item->SetDropManual(true);
+	inventory_item->SetDropManual(TRUE);
 }
 
 bool CScriptGameObject::MarkedDropped(CScriptGameObject *item)
@@ -561,60 +502,6 @@ u32 CScriptGameObject::Money()
 	return pOurOwner->get_money();
 }
 
-u32 CScriptGameObject::GetActorMoneyEarned()
-{
-	if (CActor* actor = object().cast_actor())
-	{
-		return actor->GetStatMoneyEarned();
-	}
-	return 0;
-}
-
-u32 CScriptGameObject::GetActorMoneySpent()
-{
-	if (CActor* actor = object().cast_actor())
-	{
-		return actor->GetStatMoneySpent();
-	}
-	return 0;
-}
-
-float CScriptGameObject::GetActorDistanceKm()
-{
-	if (CActor* actor = object().cast_actor())
-	{
-		return actor->GetStatDistanceMeters() / 1000.0f;
-	}
-	return 0.0f;
-}
-
-u32 CScriptGameObject::GetActorHeadshots()
-{
-	if (CActor* actor = object().cast_actor())
-	{
-		return actor->GetStatHeadshots();
-	}
-	return 0;
-}
-
-u32 CScriptGameObject::GetActorDeaths()
-{
-	if (CActor* actor = object().cast_actor())
-	{
-		return actor->GetStatDeaths();
-	}
-	return 0;
-}
-
-u32 CScriptGameObject::GetActorHelpWounded()
-{
-	if (CActor* actor = object().cast_actor())
-	{
-		return actor->GetStatHelpWounded();
-	}
-	return 0;
-}
-
 void CScriptGameObject::TransferMoney(int money, CScriptGameObject* pForWho)
 {
 	if (pForWho == nullptr)
@@ -629,9 +516,10 @@ void CScriptGameObject::TransferMoney(int money, CScriptGameObject* pForWho)
 	CInventoryOwner* pOtherOwner = pForWho->object().cast_inventory_owner();
 	VERIFY(pOtherOwner);
 
-	if ((int)pOurOwner->get_money() - money < 0)
+	if (pOurOwner->get_money() - money < 0)
 	{
-		money = pOurOwner->get_money();
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,"Character does not have enought money");
+		return;
 	}
 
 	pOurOwner->set_money(pOurOwner->get_money() - money, true);
@@ -743,7 +631,7 @@ void CScriptGameObject::SetSympathy(float sympathy)
 	}
 }
 
-int CScriptGameObject::GetCommunityGoodwill_obj(const char* community)
+int CScriptGameObject::GetCommunityGoodwill_obj(LPCSTR community)
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -757,7 +645,7 @@ int CScriptGameObject::GetCommunityGoodwill_obj(const char* community)
 	return 0;
 }
 
-void CScriptGameObject::SetCommunityGoodwill_obj(const char* community, int goodwill)
+void CScriptGameObject::SetCommunityGoodwill_obj(LPCSTR community, int goodwill)
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -776,7 +664,7 @@ int	CScriptGameObject::GetAttitude(CScriptGameObject* pToWho)
 {
 	CInventoryOwner* pInventoryOwner = object().cast_inventory_owner();
 	VERIFY(pInventoryOwner);
-	if (pInventoryOwner->Community() == s32(-1))
+	if (pInventoryOwner->Community() == NO_COMMUNITY_INDEX)
 	{
 		g_pScriptEngine->print_stack();
 		R_ASSERT2(false, "Unable to get attitude from owner with invalid community index");
@@ -788,7 +676,7 @@ int	CScriptGameObject::GetAttitude(CScriptGameObject* pToWho)
 	return RELATION_REGISTRY().GetAttitude(pInventoryOwner, pOthersInventoryOwner);
 }
 
-const char* CScriptGameObject::ProfileName()
+LPCSTR CScriptGameObject::ProfileName()
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -803,7 +691,7 @@ const char* CScriptGameObject::ProfileName()
 	return 0;
 }
 
-const char* CScriptGameObject::CharacterName()
+LPCSTR CScriptGameObject::CharacterName()
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -814,7 +702,7 @@ const char* CScriptGameObject::CharacterName()
 	return 0;
 }
 
-const char* CScriptGameObject::CharacterIcon()
+LPCSTR CScriptGameObject::CharacterIcon()
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -900,7 +788,7 @@ void CScriptGameObject::SetCharacterReputation(int char_rep)
 	}
 }
 
-const char* CScriptGameObject::CharacterCommunity()
+LPCSTR CScriptGameObject::CharacterCommunity()
 {
 	if (object().cast_base_monster())
 	{
@@ -916,7 +804,7 @@ const char* CScriptGameObject::CharacterCommunity()
 	return 0;
 }
 
-void CScriptGameObject::SetCharacterCommunity(const char* comm, int squad, int group)
+void CScriptGameObject::SetCharacterCommunity(LPCSTR comm, int squad, int group)
 {
 	CInventoryOwner* pInventoryOwner = object().cast_inventory_owner();
 	CEntity* entity	= object().cast_entity();
@@ -941,7 +829,7 @@ void CScriptGameObject::SetCharacterCommunity(const char* comm, int squad, int g
 	}
 }
 
-const char* CScriptGameObject::sound_voice_prefix() const
+LPCSTR CScriptGameObject::sound_voice_prefix() const
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -952,26 +840,22 @@ const char* CScriptGameObject::sound_voice_prefix() const
 	return 0;
 }
 
-#include "GametaskManager.h"
-ETaskState CScriptGameObject::GetGameTaskState	(const char* task_id, u16 objective_id)
+ETaskState CScriptGameObject::GetGameTaskState(LPCSTR task_id)
 {
 	shared_str shared_name = task_id;
-	CGameTask* t = Level().GameTaskManager()->HasGameTask(shared_name, true);
-
-	if(nullptr==t) 
-		return eTaskStateDummy;
-	if (objective_id >= t->GetObjectivesCount())
+	
+	if (CGameTask* t = Level().GameTaskManager()->HasGameTask(shared_name, true))
 	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "wrong objective num", task_id);
-		return eTaskStateDummy;
+		return t->GetTaskState();
 	}
-	return t->ObjectiveState(objective_id);
+
+	return eTaskStateDummy;
 }
 
-void CScriptGameObject::SetGameTaskState	(ETaskState state, const char* task_id, u16 objective_id)
+void CScriptGameObject::SetGameTaskState(ETaskState state, LPCSTR task_id)
 {
-	shared_str shared_name	= task_id;
-	Level().GameTaskManager()->SetTaskState(shared_name, state, objective_id);
+	shared_str shared_name = task_id;
+	Level().GameTaskManager()->SetTaskState(shared_name, state);
 }
 
 void CScriptGameObject::SwitchToTrade()
@@ -984,7 +868,7 @@ void CScriptGameObject::SwitchToTrade()
 
 	if (CUIGameCustom* current_ui = CurrentGameUI())
 	{
-		if (current_ui->TalkMenu->IsActiveTalkUi())
+		if (current_ui->TalkMenu->IsShown())
 		{
 			current_ui->TalkMenu->SwitchToTrade();
 		}
@@ -1001,7 +885,7 @@ void CScriptGameObject::SwitchToUpgrade()
 
 	if (CUIGameCustom* current_ui = CurrentGameUI())
 	{
-		if (current_ui->TalkMenu && current_ui->TalkMenu->IsActiveTalkUi())
+		if (current_ui->TalkMenu && current_ui->TalkMenu->IsShown())
 			current_ui->TalkMenu->HideDialog();
 
 		current_ui->StartUpgrade(Actor(), nullptr);
@@ -1069,9 +953,9 @@ void construct_restriction_vector(shared_str restrictions, xr_vector<ALife::_OBJ
 	}
 }
 
-void CScriptGameObject::add_restrictions(const char* out, const char* in)
+void CScriptGameObject::add_restrictions(LPCSTR out, LPCSTR in)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->movement().restrictions().add_restrictions(out, in);
 	}
@@ -1081,9 +965,9 @@ void CScriptGameObject::add_restrictions(const char* out, const char* in)
 	}
 }
 
-void CScriptGameObject::remove_restrictions(const char* out, const char* in)
+void CScriptGameObject::remove_restrictions(LPCSTR out, LPCSTR in)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->movement().restrictions().remove_restrictions(out, in);
 	}
@@ -1095,7 +979,7 @@ void CScriptGameObject::remove_restrictions(const char* out, const char* in)
 
 void CScriptGameObject::remove_all_restrictions()
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->movement().restrictions().remove_all_restrictions();
 	}
@@ -1105,9 +989,9 @@ void CScriptGameObject::remove_all_restrictions()
 	}
 }
 
-const char* CScriptGameObject::in_restrictions()
+LPCSTR CScriptGameObject::in_restrictions()
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		return (*monster->movement().restrictions().in_restrictions());
 	}
@@ -1116,9 +1000,9 @@ const char* CScriptGameObject::in_restrictions()
 	return "";
 }
 
-const char* CScriptGameObject::out_restrictions()
+LPCSTR CScriptGameObject::out_restrictions()
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		return (*monster->movement().restrictions().out_restrictions());
 	}
@@ -1127,9 +1011,9 @@ const char* CScriptGameObject::out_restrictions()
 	return "";
 }
 
-const char* CScriptGameObject::base_in_restrictions()
+LPCSTR CScriptGameObject::base_in_restrictions()
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		return (*monster->movement().restrictions().base_in_restrictions());
 	}
@@ -1138,9 +1022,9 @@ const char* CScriptGameObject::base_in_restrictions()
 	return "";
 }
 
-const char* CScriptGameObject::base_out_restrictions()
+LPCSTR CScriptGameObject::base_out_restrictions()
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		return (*monster->movement().restrictions().base_out_restrictions());
 	}
@@ -1151,7 +1035,7 @@ const char* CScriptGameObject::base_out_restrictions()
 
 bool CScriptGameObject::accessible_position(const Fvector &position)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		return monster->movement().restrictions().accessible(position);
 	}
@@ -1167,7 +1051,7 @@ bool CScriptGameObject::accessible_vertex_id(u32 level_vertex_id)
 		return false;
 	}
 
-	CCreature* monster = object().cast_creature();
+	CCustomMonster* monster = object().cast_custom_monster();
 
 	if (monster == nullptr)
 	{
@@ -1181,7 +1065,7 @@ bool CScriptGameObject::accessible_vertex_id(u32 level_vertex_id)
 
 u32 CScriptGameObject::accessible_nearest(const Fvector &position, Fvector &result)
 {
-	CCreature* monster = object().cast_creature();
+	CCustomMonster* monster = object().cast_custom_monster();
 	if (!monster)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,"CRestrictedObject : cannot access class member accessible!");
@@ -1199,9 +1083,9 @@ u32 CScriptGameObject::accessible_nearest(const Fvector &position, Fvector &resu
 
 void CScriptGameObject::enable_attachable_item(bool value)
 {
-	if (object().cast_attachable_item())
+	if (CAttachableItem* attachable_item = object().cast_attachable_item())
 	{
-		Level().SetAttachmentEnabled(object(), value);
+		attachable_item->enable(value);
 	}
 	else
 	{
@@ -1211,9 +1095,9 @@ void CScriptGameObject::enable_attachable_item(bool value)
 
 bool CScriptGameObject::attachable_item_enabled() const
 {
-	if (object().cast_attachable_item())
+	if (CAttachableItem* attachable_item = object().cast_attachable_item())
 	{
-		return Level().AttachmentEnabled(object());
+		return attachable_item->enabled();
 	}
 
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CAttachableItem : cannot access class member attachable_item_enabled!");
@@ -1295,18 +1179,6 @@ bool CScriptGameObject::IsInventoryDisabled()
 	return false;
 }
 
-void CScriptGameObject::SetUseDisabled(bool value)
-{
-	if (CActor* actor = object().cast_actor())
-	{
-		actor->set_use_disabled(value);
-	}
-	else
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member set_use_disabled!");
-	}
-}
-
 bool CScriptGameObject::night_vision_enabled() const
 {
 	if (CActor* actor = object().cast_actor())
@@ -1341,7 +1213,7 @@ bool CScriptGameObject::torch_enabled() const
 	return false;
 }
 
-void CScriptGameObject::attachable_item_load_attach(const char* section)
+void CScriptGameObject::attachable_item_load_attach(LPCSTR section)
 {
 	CAttachableItem* attachable_item = object().cast_attachable_item();
 	if (CAttachableItem* attachable_item = object().cast_attachable_item())
@@ -1502,14 +1374,10 @@ CScriptGameObject* CScriptGameObject::active_detector() const
 
 	if (CInventoryItem* result = inventory_owner->inventory().ItemFromSlot(DEVICE_SLOT))
 	{
-		if (CCustomDevice* device = result->cast_custom_device())
-		{
-			return device->IsWorking() ? result->object().lua_game_object() : nullptr;
-		}
-		if (CLegacyDetector* detector = smart_cast<CLegacyDetector*>(&result->object()))
-		{
-			return detector->IsWorking() ? result->object().lua_game_object() : nullptr;
-		}
+		CCustomDevice* device = result->cast_custom_device();
+		VERIFY(device);
+
+		return device->IsWorking() ? result->object().lua_game_object() : 0;
 	}
 
 	return 0;
@@ -1532,7 +1400,7 @@ void CScriptGameObject::GiveTaskToActor(CGameTask* t, u32 dt, bool bCheckExistin
 	Level().GameTaskManager()->GiveGameTaskToActor(t, dt, bCheckExisting, t_timer);
 }
 
-CGameTask* CScriptGameObject::GetTask(const char* id, bool only_inprocess)
+CGameTask* CScriptGameObject::GetTask(LPCSTR id, bool only_inprocess)
 {
 	return Level().GameTaskManager()->HasGameTask(id, only_inprocess);
 }
@@ -1614,7 +1482,7 @@ float CScriptGameObject::GetBoosterInfluenceTime(EBoostParams param)
 	return 0.0f;
 }
 
-void CScriptGameObject::ApplyBooster(const char* sect)
+void CScriptGameObject::ApplyBooster(LPCSTR sect)
 {
 	CActor* pActor = object().cast_actor();
 	if (CActor* pActor = object().cast_actor())
@@ -1677,38 +1545,26 @@ void CScriptGameObject::SetActorMovementState(ACTOR_DEFS::EMovementStates state,
 	}
 }
 
-void CScriptGameObject::ActorFire() const
-{
-	if (CActor* pActor = object().cast_actor())
-	{
-		pActor->SetActorKeyRepeatFlag(ACTOR_DEFS::kfFIRE, true);
-	}
-	else
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member ActorFire!");
-	}
-}
-
 void CScriptGameObject::enable_movement(bool enable)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->movement().enable_movement(enable);
 	}
 	else
 	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CCreature : cannot access class member movement_enabled!");
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CCustomMonster : cannot access class member movement_enabled!");
 	}
 }
 
 bool CScriptGameObject::movement_enabled()
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		return monster->movement().enabled();
 	}
 
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CCreature : cannot access class member movement_enabled!");
+	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CCustomMonster : cannot access class member movement_enabled!");
 	return false;
 }
 
@@ -1895,7 +1751,7 @@ bool CScriptGameObject::sniper_fire_mode() const
 	return false;
 }
 
-void CScriptGameObject::aim_bone_id(const char* bone_id)
+void CScriptGameObject::aim_bone_id(LPCSTR bone_id)
 {
 	if (CAI_Stalker* stalker = object().cast_stalker())
 	{
@@ -1907,7 +1763,7 @@ void CScriptGameObject::aim_bone_id(const char* bone_id)
 	}
 }
 
-const char* CScriptGameObject::aim_bone_id() const
+LPCSTR CScriptGameObject::aim_bone_id() const
 {
 	if (CAI_Stalker* stalker = object().cast_stalker())
 	{
@@ -2113,7 +1969,7 @@ void CScriptGameObject::Weapon_AddonAttach(CScriptGameObject* item)
 		return;
 	}
 
-	CInventoryItem* pItm = item ? item->object().cast_inventory_item() : nullptr;
+	CInventoryItem* pItm = item->object().cast_inventory_item();
 	if (!pItm)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CWeaponMagazined : trying to attach non-CInventoryItem!");
@@ -2126,7 +1982,7 @@ void CScriptGameObject::Weapon_AddonAttach(CScriptGameObject* item)
 	}
 }
 
-void CScriptGameObject::Weapon_AddonDetach(const char* item_section, bool b_spawn_item = true)
+void CScriptGameObject::Weapon_AddonDetach(LPCSTR item_section, bool b_spawn_item = true)
 {
 	if (CWeaponMagazined* weapon = object().cast_weapon_magazined())
 	{
@@ -2141,17 +1997,12 @@ void CScriptGameObject::Weapon_AddonDetach(const char* item_section, bool b_spaw
 	}
 }
 
-void CScriptGameObject::Weapon_SetCurrentScope(int type)
+void CScriptGameObject::Weapon_SetCurrentScope(u8 type)
 {
 	CWeaponMagazined* weapon = object().cast_weapon_magazined();
 	if (weapon != nullptr)
 	{
-		if (type < 0 || type > 255 || size_t(type) >= weapon->m_scopes.size())
-		{
-			ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "weapon_set_scope: invalid scope index %d", type);
-			return;
-		}
-		weapon->m_cur_scope = static_cast<u8>(type);
+		weapon->m_cur_scope = type;
 	}
 	else
 	{
@@ -2171,34 +2022,7 @@ u8 CScriptGameObject::Weapon_GetCurrentScope()
 	return 255;
 }
 
-void CScriptGameObject::AddonsAttacher(u8 addons, int scope_idx)
-{
-	if (CWeaponMagazined* weapon = object().cast_weapon_magazined())
-	{
-		if (weapon->ScopeAttachable() && (addons & CSE_ALifeItemWeapon::EWeaponAddonState::eWeaponAddonScope))
-		{
-			if (scope_idx < 0 || scope_idx > 255 || size_t(scope_idx) >= weapon->m_scopes.size())
-			{
-				ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "addons_attach: invalid scope index %d", scope_idx);
-				return;
-			}
-			weapon->m_cur_scope = static_cast<u8>(scope_idx);
-		}
-
-		weapon->SetAddonsState(addons);
-
-		weapon->InitAddons();
-		weapon->UpdateAddonsVisibility();
-		weapon->UpdateHUDAddonsVisibility();
-		weapon->ProcessScope();
-	}
-	else
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CWeaponMagazined : cannot access class member AddonsAttacher!");
-	}
-}
-
-const char* CScriptGameObject::Weapon_GetAmmoSection(u8 ammo_type)
+LPCSTR CScriptGameObject::Weapon_GetAmmoSection(u8 ammo_type)
 {
 	CWeaponMagazined* weapon = object().cast_weapon_magazined();
 	if (weapon == nullptr)
@@ -2247,24 +2071,6 @@ CScriptGameObject *CScriptGameObject::ItemOnBelt(u32 item_id) const
 
 	CInventoryItem* result = belt.at(item_id);
 	return result ? result->object().lua_game_object() : 0;
-}
-
-bool CScriptGameObject::IsDefaultToRuck()
-{
-	if (CInventoryItem* inventory_item = object().cast_inventory_item())
-	{
-		return inventory_item->m_flags.test(inventory_item->EIIFlags::FRuckDefault) == true;
-	}
-
-	return false;
-}
-
-void CScriptGameObject::SetDefaultToRuck(bool state)
-{
-	if (CInventoryItem* inventory_item = object().cast_inventory_item())
-	{
-		inventory_item->m_flags.set(inventory_item->EIIFlags::FRuckDefault, state ? true : false);
-	}
 }
 
 bool CScriptGameObject::IsOnBelt(CScriptGameObject *obj) const
@@ -2389,50 +2195,6 @@ float CScriptGameObject::Weight() const
 	return 0.0f;
 }
 
-float CScriptGameObject::GetInventoryVolume() const
-{
-	if (CInventoryOwner* inventory_owner = object().cast_inventory_owner())
-	{
-		return CInventoryVolumeSystem::Get().CalcRuckVolume(*inventory_owner);
-	}
-
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CInventoryOwner : cannot access class member GetInventoryVolume!");
-	return 0.0f;
-}
-
-float CScriptGameObject::GetInventoryVolumeCapacity() const
-{
-	if (CInventoryOwner* inventory_owner = object().cast_inventory_owner())
-	{
-		return CInventoryVolumeSystem::Get().GetCapacity(*inventory_owner);
-	}
-
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CInventoryOwner : cannot access class member GetInventoryVolumeCapacity!");
-	return 0.0f;
-}
-
-float CScriptGameObject::GetInventoryVolumeOverload() const
-{
-	if (CInventoryOwner* inventory_owner = object().cast_inventory_owner())
-	{
-		return CInventoryVolumeSystem::Get().GetOverloadFactor(*inventory_owner);
-	}
-
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CInventoryOwner : cannot access class member GetInventoryVolumeOverload!");
-	return 1.0f;
-}
-
-float CScriptGameObject::GetItemVolume() const
-{
-	if (CInventoryItem* inventory_item = object().cast_inventory_item())
-	{
-		return CInventoryVolumeSystem::Get().GetItemVolume(*inventory_item);
-	}
-
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CInventoryItem : cannot access class member GetItemVolume!");
-	return 0.0f;
-}
-
 void CScriptGameObject::SetWeight(float w)
 {
 	if (CInventoryItem* inventory_item = object().cast_inventory_item())
@@ -2442,18 +2204,6 @@ void CScriptGameObject::SetWeight(float w)
 	else
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CSciptEntity : cannot access class member SetWeight!");
-	}
-}
-
-void CScriptGameObject::SetCost(u32 Value)
-{
-	if (CInventoryItem* InventoryItem = object().cast_inventory_item())
-	{
-		InventoryItem->setCost(Value);
-	}
-	else
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CSciptEntity : cannot access class member SetCost!");
 	}
 }
 
@@ -2549,7 +2299,7 @@ void CScriptGameObject::SetActorRunBackCoef(float run_back_coef)
 	}
 }
 
-void CScriptGameObject::SetCharacterIcon(const char* iconName)
+void CScriptGameObject::SetCharacterIcon(LPCSTR iconName)
 {
 	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
 	{
@@ -2561,7 +2311,7 @@ void CScriptGameObject::SetCharacterIcon(const char* iconName)
 	}
 }
 
-void CScriptGameObject::SetActorDefaultVisual(const char* visualName)
+void CScriptGameObject::SetActorDefaultVisual(LPCSTR visualName)
 {
 	if (CActor* pActor = object().cast_actor())
 	{
@@ -2573,11 +2323,11 @@ void CScriptGameObject::SetActorDefaultVisual(const char* visualName)
 	}
 }
 
-void CScriptGameObject::StartActorAnimator(const char* section)
+void CScriptGameObject::StartActorAnimator(LPCSTR section)
 {
 	if (CActor* pActor = object().cast_actor())
 	{
-		if (pActor->HudAnimator() != nullptr)
+		if (pActor->HudAnimator())
 		{
 			pActor->StartAnimator(section);
 		}
@@ -2592,9 +2342,9 @@ void CScriptGameObject::StopActorAnimator()
 {
 	if (CActor* pActor = object().cast_actor())
 	{
-		if (pActor->HudAnimator() != nullptr)
+		if (pActor->HudAnimator())
 		{
-			pActor->HudAnimator()->ItemAnimator()->StopAnimator();
+			pActor->HudAnimator()->StopAnimator();
 		}
 	}
 	else
@@ -2603,11 +2353,11 @@ void CScriptGameObject::StopActorAnimator()
 	}
 }
 
-const char* CScriptGameObject::GetActorAnimatorSection()
+LPCSTR CScriptGameObject::GetActorAnimatorSection()
 {
 	if (CActor* pActor = object().cast_actor())
 	{
-		return pActor->HudAnimator() != nullptr ? *pActor->HudAnimator()->ItemAnimator()->GetSection() : "null";
+		return pActor->HudAnimator() ? *pActor->HudAnimator()->GetSection() : "null";
 	}
 
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member GetActorAnimatorSection!");
@@ -2618,7 +2368,7 @@ bool CScriptGameObject::IsAnimatorActive()
 {
 	if (CActor* pActor = object().cast_actor())
 	{
-		return pActor->HudAnimator()->ItemAnimator() != nullptr && pActor->HudAnimator()->ItemAnimator()->IsActive();
+		return pActor->HudAnimator() && pActor->HudAnimator()->IsActive();
 	}
 
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member IsAnimatorActive!");
@@ -2629,7 +2379,7 @@ u8 CScriptGameObject::GetActorAnimatorRestoredSlot()
 {
 	if (CActor* pActor = object().cast_actor())
 	{
-		return pActor->HudAnimator() != nullptr ? pActor->HudAnimator()->SlotToRestore() : 0;
+		return pActor->HudAnimator() ? pActor->HudAnimator()->GetSlotToRestore() : 0;
 	}
 
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member GetActorAnimatorRestoredSlot!");
@@ -2640,7 +2390,7 @@ bool CScriptGameObject::GetAnimatorForceHideItems()
 {
 	if (CActor* pActor = object().cast_actor())
 	{
-		return pActor->HudAnimator() != nullptr && pActor->HudAnimator()->ForceHideItems();
+		return pActor->HudAnimator() && pActor->HudAnimator()->IsForceHideItems();
 	}
 
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member GetAnimatorForceHideItems!");
@@ -2651,44 +2401,14 @@ void CScriptGameObject::SetAnimatorForceHideItems(bool status)
 {
 	if (CActor* pActor = object().cast_actor())
 	{
-		if (pActor->HudAnimator() != nullptr)
+		if (pActor->HudAnimator())
 		{
-			pActor->HudAnimator()->ForceHideItems() = status;
+			pActor->HudAnimator()->SetForceHideItems(status);
 		}
 	}
 	else
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member SetAnimatorForceHideItems!");
-	}
-}
-
-void CScriptGameObject::ShowStateAnimator(const char* section)
-{
-	if (CActor* pActor = object().cast_actor())
-	{
-		if (pActor->HudAnimator() != nullptr)
-		{
-			pActor->HudAnimator()->HudStateAnimator()->ShowStateAnimator(section);
-		}
-	}
-	else
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member ShowStateAnimator!");
-	}
-}
-
-void CScriptGameObject::HideStateAnimator()
-{
-	if (CActor* pActor = object().cast_actor())
-	{
-		if (pActor->HudAnimator() != nullptr)
-		{
-			pActor->HudAnimator()->HudStateAnimator()->HideStateAnimator();
-		}
-	}
-	else
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member HideStateAnimator!");
 	}
 }
 
@@ -2712,9 +2432,9 @@ float CScriptGameObject::GetActorPowerBoostTime()
 	return 0.0f;
 }
 
-const char* CScriptGameObject::GetCutsceneVisual()
+LPCSTR CScriptGameObject::GetCutsceneVisual()
 {
-	if (CActor* pActor = object().cast_actor())
+	if (CActor* pActor = smart_cast<CActor*>(&object()))
 	{
 		CCustomOutfit* pOutfit = pActor->GetOutfit();
 		return pOutfit ? pOutfit->m_ActorVisual.c_str() : pActor->m_DefaultVisualOutfit.c_str();
@@ -2723,14 +2443,14 @@ const char* CScriptGameObject::GetCutsceneVisual()
 	{
 		Msg("! GetCutsceneVisual(): method applicable only for actor!");
 	}
-	return "";
+	return nullptr;
 }
 
 void CScriptGameObject::SetInvulnerable(bool value)
 {
-	if (CActor* pActor = object().cast_actor())
+	if (CActor* pActor = smart_cast<CActor*>(&object()))
 	{
-		psActorFlags.set(AF_GOD_MODE, value);
+		psActorFlags.set(AF_GODMODE, value);
 	}
 	else
 	{
@@ -2740,7 +2460,7 @@ void CScriptGameObject::SetInvulnerable(bool value)
 
 void CScriptGameObject::SetFire(bool value)
 {
-	if (CInventoryOwner* pInventoryOwner = object().cast_inventory_owner())
+	if (CInventoryOwner* pInventoryOwner = smart_cast<CInventoryOwner*>(&object()))
 	{
 		pInventoryOwner->inventory().Action((u16)kWPN_FIRE, value ? CMD_START : CMD_STOP);
 		return;
@@ -2752,10 +2472,8 @@ void CScriptGameObject::SetFire(bool value)
 
 bool CScriptGameObject::IsInCar()
 {
-	if (CActor* pActor = object().cast_actor())
-	{
+	if (CActor* pActor = smart_cast<CActor*>(&object()))
 		return smart_cast<CCar*>(pActor->Holder());
-	}
 
 	Msg("! IsInCar(): method applicable only for actor!");
 	return false;
@@ -2763,104 +2481,29 @@ bool CScriptGameObject::IsInCar()
 
 bool CScriptGameObject::GetGasmaskStatus()
 {
-	const CActor* Actor = object().cast_actor();
-	CArmorBase* Armor = Actor ? Actor->GetVisorArmor() : nullptr;
-	return Armor && Armor->IsHudGasMaskAvailable();
+	//if (CActor* pActor = smart_cast<CActor*>(&object()))
+	//{
+	//	return g_pGamePersistent && g_pGamePersistent->m_pGShaderConstants
+	//		&& g_pGamePersistent->m_pGShaderConstants->m_fGasMaskEnabled;
+	//}
+	//else
+	//{
+	//	Msg("! GetGasmaskStatus(): method applicable only for actor!");
+	//}
+	return false;
 }
 
 float CScriptGameObject::GetGasmaskCondition()
 {
-	const CActor* Actor = object().cast_actor();
-	const CArmorBase* Armor = Actor ? Actor->GetVisorArmor() : nullptr;
-	return Armor ? Armor->GetCondition() : 1.f;
-}
-
-bool CScriptGameObject::IsActorSafemode() const
-{
-	CActor* pActor = object().cast_actor();
-
-	if (pActor == nullptr)
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member IsActorSafemode!");
-		return false;
-	}
-
-	return pActor->IsSafemode();
-}
-
-void CScriptGameObject::SetControllerSuicideAllowed(bool Allowed)
-{
-	if (CActor* Target = object().cast_actor())
-	{
-		Target->SetControllerSuicideAllowed(Allowed);
-		return;
-	}
-
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "set_controller_suicide_allowed requires an actor");
-}
-
-bool CScriptGameObject::IsPsiBlocked() const
-{
-	CActor* pActor = object().cast_actor();
-
-	if (pActor == nullptr)
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member IsPsiBlocked!");
-		return false;
-	}
-
-	return pActor->IsPsiBlocked();
-}
-
-void CScriptGameObject::SetActorSafemode(bool status)
-{
-	CActor* pActor = object().cast_actor();
-
-	if (pActor == nullptr)
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CActor : cannot access class member SetActorSafemode!");
-		return;
-	}
-
-	pActor->SetSafemodeStatus(status);
-}
-
-void CScriptGameObject::IterateRuck(::luabind::functor<bool> functor, ::luabind::object object)
-{
-	CInventoryOwner* inventory_owner = smart_cast<CInventoryOwner*>(&this->object());
-	if (!inventory_owner)
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CScriptGameObject::IterateRuck non-CInventoryOwner object !!!");
-		return;
-	}
-
-	TIItemContainer::iterator I = inventory_owner->inventory().m_ruck.begin();
-	TIItemContainer::iterator E = inventory_owner->inventory().m_ruck.end();
-	for (; I != E; ++I)
-	{
-		if (functor(object, (*I)->object().lua_game_object()) == true)
-		{
-			return;
-		}
-	}
-}
-
-void CScriptGameObject::IterateBelt(::luabind::functor<bool> functor, ::luabind::object object)
-{
-	CInventoryOwner* inventory_owner = smart_cast<CInventoryOwner*>(&this->object());
-	if (!inventory_owner)
-	{
-		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CScriptGameObject::IterateBelt non-CInventoryOwner object !!!");
-		return;
-	}
-
-	TIItemContainer::iterator I = inventory_owner->inventory().m_belt.begin();
-	TIItemContainer::iterator E = inventory_owner->inventory().m_belt.end();
-	for (; I != E; ++I)
-	{
-		if (functor(object, (*I)->object().lua_game_object()) == true)
-		{
-			return;
-		}
-	}
+	//if (CActor* pActor = smart_cast<CActor*>(&object()))
+	//{
+	//	return g_pGamePersistent && g_pGamePersistent->m_pGShaderConstants
+	//		&& g_pGamePersistent->m_pGShaderConstants->m_fGasMaskCondition;
+	//}
+	//else
+	//{
+	//	Msg("! GetGasmaskCondition(): method applicable only for actor!");
+	//}
+	//return 0.f;
+	return 1.f;
 }

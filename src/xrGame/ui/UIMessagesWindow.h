@@ -15,7 +15,7 @@ class CUIChatWnd;
 struct GAME_NEWS_DATA;
 struct KillMessageStruct;
 
-class CUIMessagesWindow final : public CUIWindow
+class CUIMessagesWindow : public CUIWindow 
 {
 public:
 						CUIMessagesWindow				();

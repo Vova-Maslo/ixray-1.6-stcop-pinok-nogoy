@@ -24,7 +24,6 @@ protected:
 	float				m_MaxPos;
 
 	float				m_CurrentLength;
-	float GradientPosition = -1.0f;
 	
 	bool				m_bBackgroundPresent;
 	Fvector2			m_BackgroundOffset;
@@ -57,21 +56,10 @@ public:
 	float				GetRange_max				() 							{ return  m_MaxPos; }
 
 	void				SetProgressPos				(float _Pos);
-	// A negative position uses the current fill for the gradient.
-	void SetGradientPosition(float Position);
 	float				GetProgressPos				()							{ return m_ProgressPos.y; }
 
 	void				ShowBackground				(bool status)				{ m_bBackgroundPresent = status; }
 	bool				IsShownBackground			()							{ return m_bBackgroundPresent; }
-	virtual void SetColor(u32 color) { m_UIProgressItem.SetTextureColor(color); }
-
-	void UseColor(bool status) { m_bUseColor = status; }
-	virtual void SetMinColor(u32 color) { m_minColor.set(color); }
-	virtual void SetMiddleColor(u32 color) { m_middleColor.set(color); }
-	virtual void SetMaxColor(u32 color) { m_maxColor.set(color); }
-	CUIStatic& GetProgressStatic() { return m_UIProgressItem; }
-	u32 GetFillColor() const;
-	void SnapProgressPos() { m_ProgressPos.x = m_ProgressPos.y; }
 
 	virtual void		Draw						();
 	virtual void		Update						();

@@ -10,10 +10,10 @@ public:
 					CWeaponAutomaticShotgun	();
 	virtual			~CWeaponAutomaticShotgun();
 
-	virtual void	Load					(const char* section);
-	virtual void	LoadSounds				(const char* section);
+	virtual void	Load					(LPCSTR section);
+	virtual void	LoadSounds				(LPCSTR section);
 	
-	virtual bool	net_Spawn				(CSE_Abstract* DC);
+	virtual BOOL	net_Spawn				(CSE_Abstract* DC);
 	virtual void	net_Export				(NET_Packet& P);
 	virtual void	net_Import				(NET_Packet& P);
 
@@ -31,20 +31,17 @@ public:
 	void			PlayAnimCloseWeapon		();
 
 	virtual	int		GetCurrentFireMode	() { return m_aFireModes[m_iCurFireMode]; };
-	virtual void	OnMotionMark(u8 state, const motion_marks&);
+	virtual void	OnMotionMark(u32 state, const motion_marks&);
 
-	virtual CWeaponAutomaticShotgun* cast_weapon_auto_shotgun() override { return this; }
 
 protected:
-	virtual void	OnAnimationEnd			(u8 state);
+	virtual void	OnAnimationEnd			(u32 state);
 	void			TriStateReload			();
-	virtual void	OnStateSwitch			(u8 S);
+	virtual void	OnStateSwitch			(u32 S);
 
 	ESoundTypes		m_eSoundOpen;
 	ESoundTypes		m_eSoundAddCartridge;
 	ESoundTypes		m_eSoundClose;
-
-	bool bReloadEmptyByScheme = false;
 
 	DECLARE_SCRIPT_REGISTER_FUNCTION
 };

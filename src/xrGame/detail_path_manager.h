@@ -10,8 +10,7 @@
 
 #include "restricted_object.h"
 #include "detail_path_manager_space.h"
-#include "../xrCore/Containers/associative_vector.h"
-#include <optional>
+#include "../xrCore/associative_vector.h"
 
 using namespace DetailPathManager;
 
@@ -22,7 +21,7 @@ public:
 		float			angular_velocity; 
 		float			real_angular_velocity; 
 
-		STravelParams() = default;
+		STravelParams(){}
 		STravelParams(float l, float a) : linear_velocity(l), angular_velocity(a), real_angular_velocity(a) {}
 		STravelParams(float l, float a, float ra) : linear_velocity(l), angular_velocity(a), real_angular_velocity(ra) {}
 	};
@@ -30,7 +29,7 @@ public:
 	struct STravelParamsIndex : public STravelParams {
 		u32				index;
 		
-		STravelParamsIndex() = default;
+		STravelParamsIndex(){}
 		STravelParamsIndex(float l, float a, u32 i) : STravelParams(l,a), index(i) {}
 	};
 
@@ -95,8 +94,6 @@ private:
 private:
 	bool										m_actuality;
 	bool										m_failed;
-	bool CanRetryKeyPoints = true;
-	std::optional<u32> LastFailureLogTime;
 	EDetailPathType								m_path_type;
 
 private:
@@ -149,9 +146,8 @@ private:
 			bool	fill_key_points				(const xr_vector<u32>	&level_path,	  u32							intermediate_index,   STrajectoryPoint				&start,					  STrajectoryPoint				&dest);
 			void	add_patrol_point			();
 			void	postprocess_key_points		(const xr_vector<u32>	&level_path,	  u32							intermediate_index,   STrajectoryPoint				&start,					  STrajectoryPoint				&dest,xr_vector<STravelParamsIndex> &finish_params,		const u32							straight_line_index,const u32							straight_line_index_negative);
-	bool build_path_via_key_points(STrajectoryPoint& Start, STrajectoryPoint& Dest,
-		const xr_vector<STravelParamsIndex>& FinishParams, u32 StraightLineIndex, u32 ReverseStraightLineIndex);
-	const char* build_smooth_path(const xr_vector<u32>& LevelPath, u32 IntermediateIndex);
+			void	build_path_via_key_points	(STrajectoryPoint		&start,			  STrajectoryPoint				&dest,				  xr_vector<STravelParamsIndex> &finish_params,		const u32							straight_line_index,const u32							straight_line_index_negative);
+			void	build_smooth_path			(const xr_vector<u32>	&level_path,	  u32							intermediate_index);
 
 private:
 			void	update_distance_to_target	();
@@ -166,7 +162,7 @@ protected:
 	friend class CDetailPathBuilder;
 #ifdef DEBUG_DRAW
 	friend class CLevelGraph;
-	friend class CCreature;
+	friend class CCustomMonster;
 #endif
 
 public:
@@ -205,7 +201,6 @@ public:
 	IC		void								set_dest_position		(const Fvector &dest_position);
 	IC		void								set_dest_direction		(const Fvector &dest_direction);
 	IC		void								set_path_type			(const EDetailPathType path_type);
-	void SetKeyPointRetryEnabled(bool IsEnabled) { CanRetryKeyPoints = IsEnabled; }
 	IC		void								set_velocity_mask		(const u32 mask);
 	IC		void								set_desirable_mask		(const u32 mask);
 	IC		void								set_try_min_time		(const bool try_min_time);
@@ -226,4 +221,3 @@ public:
 };
 
 #include "detail_path_manager_inline.h"
-

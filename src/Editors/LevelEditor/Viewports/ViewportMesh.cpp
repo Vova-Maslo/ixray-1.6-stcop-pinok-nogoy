@@ -10,7 +10,7 @@ static void ViewportFocusCallback()
 
 CViewportMesh::CViewportMesh()
 {
-	View.OnFocusCallback = (xr_delegate<void()>)ViewportFocusCallback;
+	View.OnFocusCallback = ViewportFocusCallback;
 	ViewName = "Empty mesh";
 }
 

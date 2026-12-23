@@ -1,7 +1,6 @@
 #pragma once
 
 #include	"animation_motion.h"
-#include <cmath>
 //*** Run-time Blend definition *******************************************************************
 #ifdef	DEBUG
 class	bnon_copy
@@ -55,51 +54,17 @@ public:
 	float			blendPower = 0.0f;			
 	float			speed = 0.0f;
 
-	bool			playing = false;
-	bool			stop_at_end_callback = false;
-	bool			update_callback = false;
-	bool			stop_at_end = false;
-	bool			fall_at_end = false;
+	BOOL			playing = false;
+	BOOL			stop_at_end_callback = false;
+	BOOL			update_callback = false;
+	BOOL			stop_at_end = false;
+	BOOL			fall_at_end = false;
 	PlayCallback	Callback = nullptr;
 	void*			CallbackParam = nullptr;
 
 	u32				dwFrame = 0;
 
 	u32				mem_usage			(){ return sizeof(*this); }
-
-	// Forward playback wraps at the last sample, before the full track length.
-	IC float GetEndTime() const
-	{
-		return timeTotal - END_EPS;
-	}
-
-	IC float GetPlaybackTime() const
-	{
-		const float End = GetEndTime();
-		if (End <= 0.f || timeCurrent <= 0.f)
-		{
-			return 0.f;
-		}
-		if (timeCurrent <= End)
-		{
-			return timeCurrent;
-		}
-
-		return stop_at_end ? End : std::fmod(timeCurrent, End);
-	}
-
-	IC float GetPhase() const
-	{
-		const float End = GetEndTime();
-		return End > 0.f ? GetPlaybackTime() / End : 0.f;
-	}
-
-	IC void SetPhase(float Phase)
-	{
-		const float End = GetEndTime();
-		timeCurrent = End > 0.f ? Phase * End : 0.f;
-	}
-
 IC	bool			update_time			( float dt );
 IC  void			update_play			( float dt, PlayCallback _Callback );
 IC	bool			update_falloff		( float dt );
@@ -179,7 +144,7 @@ IC void CBlend::update_play( float dt, PlayCallback _Callback )
 	if ( _Callback &&  stop_at_end_callback )	
 		_Callback( this );		// callback only once
 
-	stop_at_end_callback		= false;
+	stop_at_end_callback		= FALSE;
 
 	if( fall_at_end )
 	{
@@ -198,7 +163,7 @@ IC	bool CBlend::update_time			( float dt )
 	timeCurrent += quant; // stop@end - time is not going
 
 	bool	running_fwrd	=  ( quant > 0 );
-	bool	at_end			=	running_fwrd && ( timeCurrent > GetEndTime() );
+	bool	at_end			=	running_fwrd && ( timeCurrent > ( timeTotal-END_EPS ) );
 	bool	at_begin		=	!running_fwrd && ( timeCurrent < 0.f );
 	
 	if( !stop_at_end )
@@ -206,7 +171,7 @@ IC	bool CBlend::update_time			( float dt )
 		if( at_begin )
 			timeCurrent+= timeTotal;
 		if( at_end )
-			timeCurrent -= GetEndTime();
+			timeCurrent -= ( timeTotal-END_EPS );
 		VERIFY( timeCurrent>=0.f );
 		return false;
 	}
@@ -215,7 +180,7 @@ IC	bool CBlend::update_time			( float dt )
 
 	if( at_end )
 	{
-		timeCurrent	= GetEndTime();		// stop@end - time frozen at the end
+		timeCurrent	= timeTotal-END_EPS;		// stop@end - time frozen at the end
 		if( timeCurrent<0.f ) timeCurrent =0.f; 
 	}
 	else

@@ -18,43 +18,43 @@ Detail list of all contributors to IX-Ray project
   - Drombeys
   - Hozar2002
   - MayLay
+  - Mortan (Shitposting Goddess)
   - Misery (Shtrecker)
   - ForserX
   - v2v3v4
   - ggGhosTt
   - ugozapad
+  - K0cTep (ice[icicle)
   - Red Panda (isobolevskiy)
   - LVutner
   - VodkaNET
+  - St4lker0k765
   - wh1t3lord
   - GladiatorVS
   - Se7kills (DimaKuzmin)
   - Romann
   - mnelenpridumivat
+  - MiX225
   - kola2451
   - FFx0001
   - Desert Cliff (mrGlock5)
-  - vertver
-  - NewKidHere
-  - Aphile
-  - CAMOXOD
 
 - IX-Ray Partners:
   - _V_O_IN_
   - Воскресенский (ЛилЖук)
   - borshig
   - Seakad
+  - KWAN
   - Oswald
+  - krairon
   - Kuprin
-  - Viнt@rь (ViHtarb)
+  - Viнt@rь
   - after_glow
   - MafiosiGhost
   - Mawrak
-  - Mortan (Shitposting Goddess)
-  - K0cTep (ice[icicle)
-  - MiX225
+  - BigBro
 
-- Thanks for helping with testing:
+- IX-Ray Testers:
   - Kystman
   - Makson2097
   - Sinner
@@ -65,30 +65,6 @@ Detail list of all contributors to IX-Ray project
   - ROOZBAN
   - moof1x
   - Georgiy-Timoshin
-  - veniamin42
-  - Dimon the Suslik
-  - rar33225 (RAR)
-  - Delzy
-  - FENIXFUFIX
-  - Kord
-  - Alximest
-  - Infanterist
-  - PK_demon
-  - it's boomer
-  - Apollinaria
-  - xr-Renn
-  - Sans5Papyrus
-  - savich
-  - Jätkä
-  - hater8
-  - stalkered
-  - YOUR_PHANTOM_PAIN
-  - Licatten
-  - .dss
-  - 7auBr0
-  - Mop_MyXa
-  - altogolik
-  - VitiPlayer
 
 ## Community helpers
 
@@ -98,6 +74,7 @@ Detail list of all contributors to IX-Ray project
 - ValeroK
 - xrEugene
 - xrLil-Batya
+- Vertver
 - revolucas (Alundaio)
 - tatarinrafa
 - Giperion
@@ -127,33 +104,9 @@ Detail list of all contributors to IX-Ray project
 - BASE1707
 - tabudz
 - openhands
-- Emmis (Emm1s)
+- Emmis
 - wikiraccoon
 - SaloEater
-- MiS (MiS-SP / m1ss8d)
-- gunslingermod
-- xroo
-- damiansirbu
-- dragonx86dev
-- Alximest
-- AlistairFox
-- ahhglass
-- hardcoon
-- CUDA735
-- xr-lucy
-- Castlesoap
-- stalkersnowy
-- avoitishin
-- moscowlights
-- tsmp
-- saas
-- st-tyopa (Sergei Teplov)
-- Peter
-- Zagolski
-- Im-Dex
-- KWAN
-- krairon
-- BigBro
 
 ## Former Contributors
 
@@ -163,4 +116,3 @@ Detail list of all contributors to IX-Ray project
 - Z3SA
 - DJYar
 - morrazzzz
-- St4lker0k765

@@ -7,29 +7,8 @@ CBlender_cas::~CBlender_cas() {}
 void CBlender_cas::Compile(CBlender_Compile& C)
 {
     IBlender::Compile(C);
-
-	if (C.iElement == 0)
-	{
-		C.r_Pass("stub_fullscreen_triangle", "contrast_adaptive_sharpening", false, false, false);
-		C.r_dx10Texture("s_image", r2_RT_backbuffer_final);
-		C.r_dx10Sampler("smp_rtlinear");
-		C.r_dx10Sampler("smp_nofilter");
-		C.r_End();
-	}
-	else if (C.iElement == 1)
-	{
-		C.r_Pass("stub_fullscreen_triangle", "ui_postprocess_fill", false, false, false);
-		C.r_dx10Texture("s_image", r2_RT_backbuffer_lut);
-		C.r_dx10Sampler("smp_rtlinear");
-		C.r_dx10Sampler("smp_nofilter");
-		C.r_End();
-	}
-	else if (C.iElement == 2)
-	{
-		C.r_Pass("stub_fullscreen_triangle", "ui_postprocess", false, false, false, true, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA);
-		C.r_dx10Texture("s_image", r2_RT_ui_color);
-		C.r_dx10Sampler("smp_rtlinear");
-		C.r_dx10Sampler("smp_nofilter");
-		C.r_End();
-	}
+	C.r_Pass("stub_notransform_t", "contrast_adaptive_sharpening", FALSE, FALSE, FALSE);
+	C.r_dx10Texture("s_image", r2_RT_backbuffer_final);
+	C.r_dx10Sampler("smp_rtlinear");
+	C.r_End();
 }

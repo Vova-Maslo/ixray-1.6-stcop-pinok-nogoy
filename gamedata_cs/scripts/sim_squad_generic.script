@@ -107,7 +107,7 @@ function sim_squad_generic:init_box_items(smart)
 	local mul_by_level = {}
 	local level_name = "default"
 		if smart ~= nil then
-			level_name = alife():level_name(gg_vertex_level_id(smart.m_game_vertex_id))
+				level_name = alife():level_name(game_graph():vertex(smart.m_game_vertex_id):level_id())
 		end
 	if not death_ini:section_exist(level_name) then
 		level_name = "default"
@@ -200,22 +200,6 @@ function sim_squad_generic:spawn_box_items(smart_id)
 	end
 end
 --' Создание чуваков в отряд
--- Spread squad members only along reachable cells of the loaded level.
-function sim_squad_generic:member_spawn_position(smart, origin, vertex_id)
-	if not db.actor or smart.smart_level ~= level.name() then
-		return origin, vertex_id
-	end
-
-	local x, z = math.random(-2, 2), math.random(-2, 2)
-	if x ~= 0 or z ~= 0 then
-		local id = level.vertex_in_direction(vertex_id, vector():set(x, 0, z), math.sqrt(x*x + z*z))
-		if id ~= vertex_id and id ~= 4294967295 then
-			return level.vertex_position(id), id
-		end
-	end
-	return origin, vertex_id
-end
-
 function sim_squad_generic:create_npc(spawn_smart)
 	self.squad_power = 0
 
@@ -232,7 +216,7 @@ function sim_squad_generic:create_npc(spawn_smart)
 	local custom_resource = nil
 	local min_npc, max_npc = 3,5
 	if self.player_id == "monster" then
-		local level_name = alife():level_name(gg_vertex_level_id(spawn_smart.m_game_vertex_id))
+		local level_name = alife():level_name(game_graph():vertex(spawn_smart.m_game_vertex_id):level_id())
 		local min, max = 0,5
 		if monster_resource_by_level[level_name] ~= nil then
 			min = monster_resource_by_level[level_name][1]
@@ -252,13 +236,15 @@ function sim_squad_generic:create_npc(spawn_smart)
 
 
 	for i=1,npc_in_squad do
-		local position, spawn_lvi = self:member_spawn_position(spawn_smart, base_spawn_position, base_lvi)
+		local position = base_spawn_position
+		position.x = position.x + math.random(-2,2)
+		position.z = position.z + math.random(-2,2)
 
 
 		local spawn_section = player:get_spawn_section(spawn_smart, custom_resource)
 		local obj =  alife():create(spawn_section,
 									position,
-									spawn_lvi,
+									base_lvi,
 									base_gvi)
 
 		obj.squad_id = self.squad_id
@@ -407,10 +393,16 @@ function sim_squad_generic:assign_smart(smart)
 	for k,v in pairs(self.squad_npc) do
 		local obj = alife():object(k)
 		if obj ~= nil then
-			if obj.m_smart_terrain_id ~= smart.id then
-				if obj.m_smart_terrain_id ~= alife_const.invalid_object_id and obj.m_smart_terrain_id == old_smart then
-					self.board.smarts[old_smart].smrt:unregister_npc(obj)
-				end
+			--printf("    npc [%s] smart [%s]", obj:name(), tostring(obj.m_smart_terrain_id))
+			if obj.m_smart_terrain_id == self.smart_id then
+				return
+			end
+
+			if obj.m_smart_terrain_id ~= 65535 and obj.m_smart_terrain_id == old_smart then
+				self.board.smarts[old_smart].smrt:unregister_npc(obj)
+			end
+
+			if smart ~= nil then
 				smart:register_npc(obj)
 			end
 		else
@@ -459,7 +451,6 @@ function sim_squad_generic:update()
 		--printf("[%s] CURRENT ACTION [%s]", self.squad_id, self.current_action.name)
 		local is_finished =	self.current_action:update(self)
 		if not is_finished then
-			self:refresh_relation()
 			return
 		end
 		self.current_action:finalize()
@@ -500,14 +491,28 @@ function sim_squad_generic:get_next_action()
 
 
 	local target_smart = nil
-	local target_smart_id = self:get_attack_target_id()
-	if target_smart_id ~= nil then
-		target_smart = self.board.smarts[target_smart_id].smrt
+	if self.assigned_target_smart_id ~= nil then
+		target_smart = self.board.smarts[self.assigned_target_smart_id].smrt
 	end
 
 	local attack_threshold = self.squad_power + self.squad_attack_power
 
+	--' Условие что мы атакуем по квесту.
+	local tm = task_manager.get_task_manager()
 	local player = self.board.players[self.player_id]
+	--' Если мы выдали игроку задание - то идем атаковать в любом случае
+	for k,task in pairs(tm.inited_tasks) do
+		--printf("Squad [%s] check task %s(%s) [%s]", self.squad_id, task.type, task.name, task.status)
+		if task.status == "selected" then
+			if task.src_obj == self.squad_id  then
+				-- Этот таск выдали мы
+				local target_obj = self.board.smarts[task.target].smrt
+				--printf("Squad [%s] Found player task. [%s]->[%s]", self.squad_id, task.type, target_obj:name())
+				target_smart = target_obj
+				break
+			end
+		end
+	end
 
 	if target_smart == nil then
 		--printf("[%s] target_smart nil", self.squad_id)
@@ -524,15 +529,6 @@ function sim_squad_generic:get_next_action()
 	--' Устанавливаем действие согласно выбранной стратегии.
 	local clear_path = self.board:find_path(smart.id, target_smart.id, self)
 	local next_point = clear_path[1]
-	--' Через заполненную транзитную точку отряд проходит, не останавливаясь (см. sim_attack_point:update).
-	--' Решение об атаке принимаем по первой точке, где отряд действительно остановится.
-	local decision_point = next_point
-	for k,v in ipairs(clear_path) do
-		decision_point = v
-		if not self:is_transit_point(self.board.smarts[v.id].smrt, target_smart.id, false) then
-			break
-		end
-	end
 
 	-- Если у игрока есть квест на эту точку - повышаем желание атаковать.
 	self.attacking_by_quest = nil
@@ -559,11 +555,7 @@ function sim_squad_generic:get_next_action()
 	if next_point.value == 0 then
 		--' Мы уже пришли в точку
 		self.current_action = sim_stay_point(self)
-	elseif decision_point.value < attack_threshold and self:is_transit_point(self.board.smarts[next_point.id].smrt, target_smart.id, false) then
-		--' Транзитную точку проходим сразу: отложенная атака и чужие задания на нее нас не касаются.
-		self.current_action = sim_attack_point(self, next_point.id, self.attacking_by_quest~=nil)
-		self.current_action.target_power_value = next_point.value
-	elseif decision_point.value < attack_threshold then
+	elseif next_point.value < attack_threshold then
 		-- Проверяем, если на точку выдана отсроченная атака - мы остаемся и ждем ее завершения.
 		local exist_task_type = nil
 		local exist_task_community = nil
@@ -583,7 +575,7 @@ function sim_squad_generic:get_next_action()
 			-- На точку выдано задание capture_smart от чужой группировки
 			self.current_action = sim_stay_point(self)
 		else
-			if player.brain.use_delay_attack == true and self.use_delay_attack ~= false and
+			if player.brain.use_delay_attack == true and
 				 next_smart.player_name ~= "none" and
 				 next_smart.player_name ~= self.player_id and
 				 exist_task_type == nil
@@ -620,47 +612,6 @@ function sim_squad_generic:get_next_action()
 	self.current_action:make()
 	--self:refresh()
 end
---' Конечная цель атаки: назначенная группировкой или точка задания, которое отряд выдал игроку.
-function sim_squad_generic:get_attack_target_id()
-	local target_smart_id = self.assigned_target_smart_id
-	--' Если мы выдали игроку задание - то идем атаковать в любом случае
-	for k,task in pairs(task_manager.get_task_manager().inited_tasks) do
-		if task.status == "selected" and task.src_obj == self.squad_id then
-			target_smart_id = task.target
-			break
-		end
-	end
-	return target_smart_id
-end
---' Точка пути, где отряд не может остановиться: точка невраждебной группировки или своя/ничья без места для отряда.
---' Если зайти в нее, НПС займут ее работы сверх лимита.
-function sim_squad_generic:is_transit_point(smart, target_smart_id, attacking)
-	if smart.id == target_smart_id then
-		return false
-	end
-	--' Остановиться в точке невраждебной группировки отряд не может никогда.
-	if sim_board.is_neutral_owner(self.player_id, smart.player_name) then
-		return true
-	end
-	if smart.player_name ~= "none" and smart.player_name ~= self.player_id then
-		return false
-	end
-	return self.board:is_point_full(smart, self.player_id, attacking)
-end
---' Взял ли игрок у отряда задание bring_item или recover_item, которое еще не сдал.
-function sim_squad_generic:has_active_item_task()
-	local tm = task_manager.get_task_manager()
-	for _, index in ipairs({3, 4}) do
-		local task_entity_id = self.random_tasks[index]
-		if task_entity_id ~= nil then
-			local task = tm:get_task_by_entity_id(task_entity_id)
-			if task ~= nil and task.status == "selected" then
-				return true
-			end
-		end
-	end
-	return false
-end
 --' Возвращает скриптовую цель.
 function sim_squad_generic:get_script_target()
 	return nil
@@ -669,11 +620,8 @@ end
 function sim_squad_generic:find_target()
 	local player = self.board.players[self.player_id]
 	local tt = player:find_target(self)
-	-- Если группировка сняла цель, отряд не должен идти к старой.
 	if tt ~= nil then
 		self.assigned_target_smart_id = self.board.smarts[tt].smrt.id
-	else
-		self.assigned_target_smart_id = nil
 	end
 end
 
@@ -682,6 +630,7 @@ function sim_squad_generic:init_squad_task()
 	local tm = task_manager.get_task_manager()
 	local player = self.board.players[self.player_id]
 	--' Перед обнулением анрегистрим таск
+	local recover_task = self.random_tasks[3]
 	self.random_tasks = {}
 	--' Проверяем рандом таски
 	local enemy_quan = 0
@@ -692,7 +641,7 @@ function sim_squad_generic:init_squad_task()
 	if self.board:get_smart_population(smart) > 1 and self:get_script_target() == nil then
 		for k,v in pairs(self.board:get_nearest_smarts(smart)) do
 			--' Если в соседней точке есть враги - то самый раз выдать на него случайное задание!
-			if sim_board.is_point_avail(v, v.player_id) and v.player_name ~= "none" and v.player_name ~= self.player_id and not sim_board.is_neutral_owner(self.player_id, v.player_name) then
+			if sim_board.is_point_avail(v, v.player_id) and v.player_name ~= "none" and v.player_name ~= self.player_id then
 				enemy_quan = enemy_quan + 1
 				local task = tm:select_task("capture_smart", v, player.player_name)
 				task.src_obj = self.squad_id
@@ -706,15 +655,28 @@ function sim_squad_generic:init_squad_task()
 		end
 	end
 
-	local recover = tm:select_task("recover_item", self.squad_id, player.player_name)
-	if recover then
-		self.random_tasks[3] = recover.entity_id
+--	if not self.recover_task_given then
+	local task = tm:select_task("recover_item", self.squad_id, player.player_name)
+	if(task~=nil) then
+        self.random_tasks[3] = task.entity_id
+-- 		self.recover_task_given = true
+--	end
+	elseif recover_task ~= nil then
+		self.random_tasks[3] = recover_task
 	end
 
-	local bring = tm:select_task("bring_item", self.commander_id, player.player_name)
-	if bring then
-		self.random_tasks[4] = bring.entity_id
+	local task = tm:select_task("bring_item", self.commander_id, player.player_name)
+--  table.insert(self.random_tasks, task.entity_id)
+	if task ~= nil then
+		self.random_tasks[4] = task.entity_id
 	end
+
+
+		--' После того как мы сгенерили рандом таски - надо выбрать из них наиболее важный.
+--    if #self.random_tasks > 0 then
+--        table.sort(self.random_tasks, function (a,b) return a.prior > b.prior end)
+--    end
+
 end
 --' Вызыввается при выдаче сквадом таска
 function sim_squad_generic:give_squad_task(target_smart)
@@ -872,27 +834,27 @@ function sim_squad_generic:save(packet)
 
 	-- Сохранение позиции отряда
 	if self.smart_id == nil then
-		packet:w_object_id(-1)
+		packet:w_u16(-1)
 	else
-		packet:w_object_id(self.smart_id)
+		packet:w_u16(self.smart_id)
 	end
 
 	if self.assigned_target_smart_id == nil then
-		packet:w_object_id(-1)
+		packet:w_u16(-1)
 	else
-		packet:w_object_id(self.assigned_target_smart_id)
+		packet:w_u16(self.assigned_target_smart_id)
 	end
 
 	if self.sim_combat_id == nil then
-		packet:w_object_id(-1)
+		packet:w_u16(-1)
 	else
-		packet:w_object_id(self.sim_combat_id)
+		packet:w_u16(self.sim_combat_id)
 	end
 
 	if self.delayed_attack_task == nil then
-		packet:w_object_id(-1)
+		packet:w_u16(-1)
 	else
-		packet:w_object_id(self.delayed_attack_task)
+		packet:w_u16(self.delayed_attack_task)
 	end
 
 	local n = 0
@@ -901,21 +863,21 @@ function sim_squad_generic:save(packet)
 	end
 	packet:w_u8(n)
 	for k,v in pairs(self.random_tasks) do
-		packet:w_object_id(k)
-		packet:w_object_id(v)
+		packet:w_u16(k)
+		packet:w_u16(v)
 	end
 
 	-- Сохранение членов отряда
 	packet:w_u8(self.npc_count)
 	packet:w_float(self.squad_power)	--Вариант для оптимизации, можно не сохранять, а считат на загрузке
-	packet:w_object_id(self.commander_id)
+	packet:w_u16(self.commander_id)
 	n = 0
 	for k,v in pairs(self.squad_npc) do		--Вариант для оптимизации, можно сохранять в НПС ссылку на сквад
 		n = n + 1
 	end
 	packet:w_u8(n)
 	for k,v in pairs(self.squad_npc) do
-		packet:w_object_id(v)
+		packet:w_u16(v)
 	end
 
 
@@ -947,7 +909,7 @@ function sim_squad_generic:save(packet)
 		packet:w_bool(true)
 		if self.current_action.name == "attack_point" then
 			packet:w_bool(true)
-			packet:w_object_id(self.current_action.dest_smrt_id)
+			packet:w_u16(self.current_action.dest_smrt_id)
 		else
 			packet:w_bool(false)
 		end
@@ -961,33 +923,33 @@ end
 function sim_squad_generic:load(packet, registred)
 	set_save_marker(packet, "load", false, "sim_squad_generic")
 
-	self.smart_id = packet:r_object_id()
-	if self.smart_id == alife_const.invalid_object_id then
+	self.smart_id = packet:r_u16()
+	if self.smart_id == 65535 then
 		self.smart_id = nil
 	end
 	--printf("load squad %s smart_id %s", self.squad_id, tostring(self.smart_id))
 
-	self.assigned_target_smart_id = packet:r_object_id()
-	if self.assigned_target_smart_id == alife_const.invalid_object_id then
+	self.assigned_target_smart_id = packet:r_u16()
+	if self.assigned_target_smart_id == 65535 then
 		self.assigned_target_smart_id = nil
 	end
 
-	self.sim_combat_id = packet:r_object_id()
-	if self.sim_combat_id == alife_const.invalid_object_id then
+	self.sim_combat_id = packet:r_u16()
+	if self.sim_combat_id == 65535 then
 		self.sim_combat_id = nil
 	end
 	--printf("load squad %s sim_com_id %s", self.squad_id, tostring(self.sim_combat_id))
 
-	self.delayed_attack_task = packet:r_object_id()
-	if self.delayed_attack_task == alife_const.invalid_object_id then
+	self.delayed_attack_task = packet:r_u16()
+	if self.delayed_attack_task == 65535 then
 		self.delayed_attack_task = nil
 	end
 
 	local n = packet:r_u8()
 	self.random_tasks = {}
 	for i = 1,n do
-		local k = packet:r_object_id()
-		local v = packet:r_object_id()
+		local k = packet:r_u16()
+		local v = packet:r_u16()
 		self.random_tasks[k] = v
 	end
 
@@ -999,11 +961,11 @@ function sim_squad_generic:load(packet, registred)
 
 	--printf("load squad %s squad_power %s", self.squad_id, tostring(self.squad_power))
 
-	self.commander_id = packet:r_object_id()
+	self.commander_id = packet:r_u16()
 	n =	packet:r_u8()
 	self.squad_npc = {}
 	for i = 1,n do
-		local k = packet:r_object_id()
+		local k = packet:r_u16()
 		self.squad_npc[k] = k
 		-- Добавить в саундменеджер.
 		self.sound_manager:register_npc(k)
@@ -1012,8 +974,8 @@ function sim_squad_generic:load(packet, registred)
 
 
 --[[
-	self.current_spot_id = packet:r_object_id()
-	if self.current_spot_id == alife_const.invalid_object_id then
+	self.current_spot_id = packet:r_u16()
+	if self.current_spot_id == 65535 then
 		self.current_spot_id = nil
 	end
 	self.spot_section = packet:r_stringZ()
@@ -1035,7 +997,7 @@ function sim_squad_generic:load(packet, registred)
 	if flag == true then
 		local class = packet:r_bool()
 		if class == true then
-			local dest_smrt_id = packet:r_object_id()
+			local dest_smrt_id = packet:r_u16()
 			self.current_action = sim_attack_point(self, dest_smrt_id)
 		else
 			self.current_action = sim_stay_point(self)
@@ -1049,13 +1011,6 @@ function sim_squad_generic:load(packet, registred)
 end
 -- Инициализация отряда на загрузке
 function sim_squad_generic:init_squad_on_load()
-	-- Drop references to another squad's recovery task from older saves.
-	if self.random_tasks[3] then
-		local task = task_manager.get_task_manager():get_task_by_entity_id(self.random_tasks[3])
-		if not task or task.squad_id ~= self.squad_id then
-			self.random_tasks[3] = nil
-		end
-	end
 	-- Прописываем сквад в нужные смарты
 	--printf("Init squad %s on load", self.squad_id)
 	self.board:assign_squad_to_smart(self, self.smart_id)
@@ -1096,6 +1051,22 @@ function sim_squad_generic:switch_online(is_online, npc_id)
 		end
 	else
 		if self.online_object[npc_id] ~= nil then
+			if npc_id == self.commander_id then
+				if not db.goodwill.relations then
+					db.goodwill.relations = {}
+				end
+				local obj = db.storage[npc_id].object
+				if obj and db.actor then
+					local relation = obj:general_goodwill(db.actor)
+					if relation <= -1000 then
+						db.goodwill.relations[npc_id] = "enemy"
+					elseif relation >= 1000 then
+						db.goodwill.relations[npc_id] = "friend"
+					else
+						db.goodwill.relations[npc_id] = "neutral"
+					end
+				end
+			end
 			self.online_object[npc_id] = nil
 			self.online_counter = self.online_counter - 1
 		end
@@ -1116,14 +1087,6 @@ function sim_squad_generic:switch_online(is_online, npc_id)
 				sim_combat:squad_go_offline(self)
 			end
 		end
-	end
-end
-
--- A commander can change sides while the squad keeps its current action.
-function sim_squad_generic:refresh_relation()
-	if self.player_id ~= "monster" and time_global() >= (self.next_relation_check or 0) then
-		self.next_relation_check = time_global() + 1000
-		self:refresh()
 	end
 end
 
@@ -1158,18 +1121,16 @@ function sim_squad_generic:show()
 	local spot = self.spot_section
 	if self.player_id == "monster" then
 		spot = "alife_presentation_squad_monster"
-	elseif self.relationship == "enemy" then
-		spot = "alife_presentation_squad_enemy"
 	else
 		local commander = db.storage[self.commander_id] and db.storage[self.commander_id].object
 		local relation
 		if commander ~= nil and db.actor then
 			relation = commander:general_goodwill(db.actor)
 		else
-			if self.relationship == "friend" then
+			if self.relationship == "enemy" then
+				relation = -1000
+			elseif self.relationship == "friend" then
 				relation = 1000
-			elseif db.actor and IsStalker(alife():object(self.commander_id)) then
-				relation = relation_registry.get_general_goodwill_between(self.commander_id, db.actor:id())
 			end
 			if relation == nil then
 				if db.actor then
@@ -1230,7 +1191,7 @@ function sim_squad_generic:get_squad_props()
 		end
 		if current_action and current_action.name == "attack_point" then
 			if self.assigned_target_smart_id ~= nil then
-				str = "#"..str.."#\\n#st_target#: #"..smart_names.get_smart_terrain_name_key(self.board.smarts[self.assigned_target_smart_id].smrt).."#"
+				str = game.translate_string(str).."\\n"..game.translate_string("st_target")..": "..smart_names.get_smart_terrain_name(self.board.smarts[self.assigned_target_smart_id].smrt)
 			end
 		end
 		return str
@@ -1305,18 +1266,6 @@ function sim_attack_point:load(packet)
 	end
 	set_save_marker(packet, "load", true, "sim_attack_point")
 end
---' Командир отряда в точке атаки: внутри ее зоны обороны или ближе 30 м к центру.
-function sim_attack_point:commander_at_dest(squad, dest_smart)
-	local commander = squad.commander_id and alife():object(squad.commander_id)
-	if commander == nil or gg_vertex_level_id(commander.m_game_vertex_id) ~= gg_vertex_level_id(dest_smart.m_game_vertex_id) then
-		return false
-	end
-	local zone = dest_smart.def_restr ~= nil and db.zone_by_name[dest_smart.def_restr] or nil
-	if zone ~= nil then
-		return zone:inside(commander.position)
-	end
-	return commander.position:distance_to_sqr(dest_smart.position) <= 900
-end
 --' Апдейт действия
 function sim_attack_point:update()
 	local is_finished = true
@@ -1330,77 +1279,48 @@ function sim_attack_point:update()
 --	end
 
 	local dest_smart = self.board.smarts[self.dest_smrt_id].smrt
-	local passing_neutral = sim_board.is_neutral_owner(squad.player_id, dest_smart.player_name)
 	--' Проверяем нужно ли сражаться текущему отряду:
 	local squad_stage = dest_smart.combat_manager:get_squad_stage(squad)
-	if squad_stage == nil and not passing_neutral then
-		--' Шли через невраждебную точку без боя, а она сменила хозяина: дальше это обычная атака.
-		dest_smart.combat_manager:register_squad(squad)
-		return false
-	end
-	--' В онлайне стадию move снимает только сигнал arrive_to_wait с точки пути атаки. Если он пришел,
-	--' когда отряд не был зарегистрирован в бою (шел насквозь через нейтральную точку, сменился хозяин)
-	--' или потерялся при загрузке, НПС стоят в конце пути, а отряд ждет вечно. Сообщаем о приходе сами.
-	if squad_stage == "move" and squad.squad_online and self:commander_at_dest(squad, dest_smart) then
-		dest_smart.combat_manager:request_squad_stage(squad, "prepare")
-		squad_stage = dest_smart.combat_manager:get_squad_stage(squad)
-	end
-	if squad_stage ~= nil and squad_stage ~= "idle" and squad_stage ~= "defence" then
+	if squad_stage ~= "idle" and squad_stage ~= "defence" then
 		--printf("    false combat")
 		return false
 	end
 
 	--' Проверяем что отряд дошел до смарта.
 	--' Будем проверять только по командиру отряда.
-	local commander = squad.commander_id and alife():object(squad.commander_id)
-	if commander == nil or gg_vertex_level_id(commander.m_game_vertex_id) ~= gg_vertex_level_id(dest_smart.m_game_vertex_id) then
-		return false
-	end
-	if squad.squad_online and not self:commander_at_dest(squad, dest_smart) then
-		return false
-	end
-	if passing_neutral and not squad.squad_online then
-		if commander.m_game_vertex_id ~= commander.attack_game_vertex_id and not self:commander_at_dest(squad, dest_smart) then
-			return false
-		end
-	end
+	local commander = alife():object(squad.commander_id)
 
-	-- Transit changes the route jobs without occupying a resident squad slot.
-	local target_smart_id = squad:get_attack_target_id()
-	if passing_neutral and (target_smart_id == nil or target_smart_id == self.dest_smrt_id) then
-		--' Цели больше нет, а зайти в чужую точку нельзя: остаемся при старом смарте и выбираем действие заново.
-		dest_smart.combat_manager:unregister_squad(squad)
-		self.board.smarts[squad.smart_id].squads[squad.squad_id] = squad
-		return true
-	end
-	local can_enter = dest_smart:can_accept_squad(squad)
-	if target_smart_id ~= nil and target_smart_id ~= self.dest_smrt_id and
-		 (squad:is_transit_point(dest_smart, target_smart_id, true) or not can_enter)
-	then
-		local next_point = self.board:find_path(self.dest_smrt_id, target_smart_id, squad)[1]
-		local next_action = sim_attack_point(squad, next_point.id, self.major)
-		next_action.target_power_value = next_point.value
-		--' Действие меняем до регистрации НПС, чтобы они сразу выбрали работы атаки.
-		squad.current_action = next_action
-		if not dest_smart:can_accept_squad(squad, true) then
-			--' Работ атаки на всех тоже нет: ждем на подходе, пока они освободятся.
-			squad.current_action = self
-			return false
-		end
-		printf("Squad [%s] passes point [%s] to [%s]", squad.squad_id, dest_smart:name(), self.board.smarts[next_point.id].smrt:name())
-		dest_smart.combat_manager:unregister_squad(squad)
-		self:finalize()
-		self.board:assign_squad_to_smart(squad, self.dest_smrt_id)
-		self.board.smarts[self.dest_smrt_id].squads[squad.squad_id] = nil
-		next_action.src_smrt_id = self.dest_smrt_id
-		next_action:make()
-		--' Действие не завершено: squad:update не должен финализировать новое.
+	--if commander == nil then
+	--	printf("id %s for %s", tostring(squad.commander_id), squad.squad_id)
+	--	print_table(squad.squad_npc)
+	--end
+
+	local obj_gv, obj_pos = game_graph():vertex(commander.m_game_vertex_id), commander.position
+	local job_gv          = game_graph():vertex(dest_smart.m_game_vertex_id)
+
+	if obj_gv:level_id() ~= job_gv:level_id() then
+		--' Стопудова еще не пришли.
+		--printf("    false level")
 		return false
 	end
 
-	if not can_enter then
-		--' Это цель, но работ на весь отряд нет: ждем на подходе, иначе update_jobs прервет игру.
-		return false
+	if self.squad_online then
+		--' Проверка для онлайна
+		if (dest_smart.def_restr ~= nil and not db.zone_by_name[dest_smart.def_restr]:inside(obj_pos)) or
+			 (dest_smart.def_restr == nil and obj_pos:distance_to_sqr(dest_smart.position) > 900)
+		then
+			--printf("    false online")
+			return false
+		end
+--	else
+		--' Проверка для оффлайна
+		--if obj_pos:distance_to_sqr(dest_smart.position) > 1600 then
+		--if commander.m_game_vertex_id ~= self.dest_smrt.m_game_vertex_id then
+			--printf("    false offline")
+			--printf("    comm game[%s] level[%s]", commander.m_game_vertex_id, commander.m_level_vertex_id)
+			--printf("    smrt game[%s] level[%s]", self.dest_smrt.m_game_vertex_id, self.dest_smrt.m_level_vertex_id)
+--			return false
+		--end
 	end
 
 	dest_smart.combat_manager:unregister_squad(squad)
@@ -1437,13 +1357,9 @@ function sim_attack_point:make()
 
 	self.attack_smart_owner = dest_smart.player_name
 
-	--' Через точку невраждебной группировки идем без боя: для ее хозяев она не под атакой.
-	local passing_neutral = sim_board.is_neutral_owner(squad.player_id, dest_smart.player_name)
-
 	--' Начинаем разыгрывать историю "Сбор в атаку"
 	if self.attack_smart_owner ~= "none" and
-		 self.attack_smart_owner ~= squad.player_id and
-		 not passing_neutral
+		 self.attack_smart_owner ~= squad.player_id
 	then
 		squad.sound_manager:set_storyteller(squad.commander_id)
 		squad.sound_manager:set_story("squad_begin_attack")
@@ -1455,9 +1371,7 @@ function sim_attack_point:make()
 		src_smart.combat_manager:unregister_squad(squad)
 	end
 	--' Регистрируем отряд в сражение за смарт
-	if not passing_neutral then
-		dest_smart.combat_manager:register_squad(squad)
-	end
+	dest_smart.combat_manager:register_squad(squad)
 
 	self.board:exit_smart(squad, src_smart)
 
@@ -1521,9 +1435,9 @@ function sim_stay_point:save(packet)
 	set_save_marker(packet, "save", false, "sim_stay_point")
 	packet:w_bool(self.stay_defended)
 	if self.next_point_id == nil then
-		packet:w_object_id(-1)
+		packet:w_u16(-1)
 	else
-		packet:w_object_id(self.next_point_id)
+		packet:w_u16(self.next_point_id)
 	end
 
 	if self.begin_time == nil then
@@ -1538,8 +1452,8 @@ end
 function sim_stay_point:load(packet)
 	set_save_marker(packet, "load", false, "sim_stay_point")
 	self.stay_defended = packet:r_bool()
-	self.next_point_id = packet:r_object_id()
-	if self.next_point_id == alife_const.invalid_object_id then
+	self.next_point_id = packet:r_u16()
+	if self.next_point_id == 65535 then
 		self.next_point_id = nil
 	end
 
@@ -1555,16 +1469,24 @@ function sim_stay_point:update()
 	--printf("Squad[%s] stay_update", self.squad_id)
 
 
-	-- Мы не можем уйти, если ждем от игрока какой то квест на bring_item или return_item.
-	-- При смене состояния пересчитываем цели группировки, чтобы нашу цель взял другой свободный отряд.
-	local item_task_busy = squad:has_active_item_task()
-	if item_task_busy ~= (squad.item_task_busy == true) then
-		squad.item_task_busy = item_task_busy
-		self.board.players[self.player_id]:calculate_squad_tasks()
+	-- Мы не можем уйти, если ждем от игрока какой то квест на bring_item или return_item
+	local task_entity_id = squad.random_tasks[3]
+	local tm = task_manager.get_task_manager()
+	if task_entity_id ~= nil then
+		local task = tm:get_task_by_entity_id(task_entity_id)
+		if task.status == "selected" then
+			return false
+		end
 	end
-	if item_task_busy then
-		return false
+
+	task_entity_id = squad.random_tasks[4]
+	if task_entity_id ~= nil then
+		local task = tm:get_task_by_entity_id(task_entity_id)
+		if task.status == "selected" then
+			return false
+		end
 	end
+
 
 	--??? Мы не можем уйти, если мы являемся инициатором задания на отложенную атаку
 	if squad.delayed_attack_task ~= nil then

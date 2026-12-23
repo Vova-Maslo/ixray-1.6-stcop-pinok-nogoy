@@ -1,15 +1,15 @@
 #pragma once
 #include "Missile.h"
 #include "../xrPhysics/DamageSource.h"
-
-class CBolt final : public CMissile,
-	public IDamageSource
+class CBolt :
+					public CMissile,
+					public IDamageSource
 {
-	using inherited = CMissile;
-	u16	m_thrower_id = u16(-1);
+	typedef CMissile inherited;
+	u16			m_thrower_id;
 public:
-	CBolt() = default;
-	virtual ~CBolt() = default;
+				CBolt				();
+	virtual		~CBolt				();
 
 	virtual void OnH_A_Chield		();
 	
@@ -21,11 +21,8 @@ public:
 	virtual bool Useful				() const;
     virtual void activate_physic_shell	();
 
-	virtual bool UsedAI_Locations	() {return false;}
+	virtual BOOL UsedAI_Locations	() {return FALSE;}
 	virtual IDamageSource*	cast_IDamageSource			()	{return this;}
 
-	void FastThrow();
-
-	virtual CBolt* cast_bolt() override { return this; }
-	virtual CMissile* cast_missile() override { return this; }
+	virtual CBolt* cast_bolt() { return this; }
 };

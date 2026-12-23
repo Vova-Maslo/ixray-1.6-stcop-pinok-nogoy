@@ -16,15 +16,13 @@ end
 class "crow_binder" (object_binder)
 -- Class constructor
 function crow_binder:__init(obj) super(obj)
-    self.body_timer = nil
+    self.body_timer = 0
 end
 -- Class update
 function crow_binder:update(delta)
 -- standart update
     object_binder.update(self, delta)
- 	SendScriptCallback("crow_on_update", self.object, self.st)
-
-    if self.body_timer and not self.object:alive() and time_global() - self.body_timer >= 120000 then
+    if not(self.object:alive()) and (self.body_timer<=time_global()-120000) and (self.body_timer~=0) then
 -- if crow is killed and body lays down for two minutes - release it
         printf("releasing object ["..self.object:name().."]")
         alife():release(alife():object(self.object:id()), true)
@@ -36,7 +34,7 @@ function crow_binder:reload(section)
 end
 -- Reinitialize object
 function crow_binder:reinit()
-    self.body_timer = nil
+    self.body_timer = 0
     object_binder.reinit(self)
     db.storage[self.object:id()] = {}
     self.st = db.storage[self.object:id()]
@@ -46,14 +44,6 @@ function crow_binder:net_spawn(sobject)
     if not(object_binder.net_spawn(self, sobject)) then
         return false
     end
-
-	local se_obj = alife():object(self.object:id())
-	if not (se_obj) then 
-		return false 
-	end
-
-	SendScriptCallback("crow_on_net_spawn", self.object, se_obj)
-
     db.add_obj(self.object)
     bind_crow.crow_storage[self.object:id()] = self.object:id()
 	bind_crow.crow_counter = bind_crow.crow_counter + 1
@@ -63,8 +53,6 @@ end
 -- Net destroy
 function crow_binder:net_destroy()
     self.object:set_callback(callback.death, nil)
-   	SendScriptCallback("crow_on_net_destroy", self.object)
-
     if (bind_crow.crow_storage[self.object:id()] ~= nil) then --*Crow FIX*
         bind_crow.crow_storage[self.object:id()] = nil
         bind_crow.crow_counter = bind_crow.crow_counter - 1
@@ -85,8 +73,6 @@ function crow_binder:death_callback(victim, who)
             bind_crow.crow_counter = 0 --*Crow FIX*
         end --*Crow FIX*
     end --*Crow FIX*
-
-    SendScriptCallback("crow_on_death", victim, who)
 end
 -- Standart function for save
 function crow_binder:net_save_relevant()
@@ -97,9 +83,7 @@ function crow_binder:save(package)
 	set_save_marker(package, "save", false, "crow_binder")
 	object_binder.save(self, package)
 	xr_logic.save_obj(self.object, package)
-	-- Keep the u32 slot. Zero means alive, high bit marks elapsed time.
-	local age = self.body_timer and math.max(0, time_global() - self.body_timer)
-	package:w_u32(age and 0x80000000 + math.min(age, 120000) or 0)
+	package:w_u32(self.body_timer)
 	set_save_marker(package, "save", true, "crow_binder")
 end
 -- Loading crow
@@ -107,8 +91,6 @@ function crow_binder:load(reader)
 	set_save_marker(reader, "load", false, "crow_binder")
 	object_binder.load(self, reader)
 	xr_logic.load_obj(self.object, reader)
-	local saved = reader:r_u32()
-	local age = saved >= 0x80000000 and saved - 0x80000000 or 0
-	self.body_timer = saved ~= 0 and time_global() - age or nil
+	self.body_timer = reader:r_u32()
 	set_save_marker(reader, "load", true, "crow_binder")
 end

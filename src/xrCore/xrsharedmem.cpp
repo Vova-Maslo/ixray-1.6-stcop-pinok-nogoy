@@ -7,10 +7,10 @@ XRCORE_API	smem_container*	g_pSharedMemoryContainer	= nullptr;
 
 smem_value*			smem_container::dock			(u32 dwCRC, u32 dwLength, void* ptr)
 {
-	VERIFY(dwLength && ptr); // данные пришли валидные с dwCRC = 0, мне охренеть как "повезло"?
+	VERIFY						(dwCRC && dwLength && ptr);
 
 	cs.Enter					();
-	smem_value*		result		= nullptr;
+	smem_value*		result		= 0;
 
 	// search a place to insert
 	u8				storage		[4*sizeof(u32)];
@@ -36,7 +36,7 @@ smem_value*			smem_container::dock			(u32 dwCRC, u32 dwLength, void* ptr)
 	}
 
 	// if not found - create new entry
-	if (nullptr==result)
+	if (0==result)
 	{
 		result					= (smem_value*) Memory.mem_alloc(4*sizeof(u32) + dwLength);
 		result->dwReference		= 0;
@@ -57,7 +57,7 @@ void				smem_container::clean			()
 	cdb::iterator	it	= container.begin	();
 	cdb::iterator	end	= container.end		();
 	for (; it!=end; it++)	if (0==(*it)->dwReference)	xr_free	(*it);
-	container.erase	(remove(container.begin(),container.end(),(smem_value*)nullptr),container.end());
+	container.erase	(remove(container.begin(),container.end(),(smem_value*)0),container.end());
 	if (container.empty())	container.clear	();
 	cs.Leave		();
 }

@@ -18,7 +18,7 @@ void UIChooseForm::UpdateSelected(UIChooseFormItem*NewSelected)
 		if (E.flags.test(SChooseEvents::flClearTexture))
 		{
 			if (m_Texture)
-				m_Texture->Release();
+				((IDirect3DBaseTexture9*)(m_Texture))->Release();
 			m_Texture = 0;
 		}
 		if (!E.on_get_texture.empty())
@@ -72,10 +72,6 @@ void UIChooseForm::CheckFavorite()
 	m_RootItem.CheckFavorited();
 	m_SelectedItems.clear();
 	m_RootItem.FillFavorited(m_SelectedItems);
-	if (m_SelectedList >= static_cast<int>(m_SelectedItems.size()))
-	{
-		m_SelectedList = -1;
-	}
 }
 
 UIChooseForm::UIChooseForm():m_Texture(nullptr),m_SelectedItem(nullptr), m_RootItem(""), m_SelectedList(-1)
@@ -86,8 +82,7 @@ UIChooseForm::UIChooseForm():m_Texture(nullptr),m_SelectedItem(nullptr), m_RootI
 UIChooseForm::~UIChooseForm()
 {
 	if (m_Texture)
-		m_Texture->Release();
-
+		((IDirect3DBaseTexture9*)(m_Texture))->Release();
 	if (!E.on_close.empty())
 	{
 		E.on_close();
@@ -96,12 +91,9 @@ UIChooseForm::~UIChooseForm()
 }
 void UIChooseForm::Draw()
 {
-	if (PendingPreview)
-	{
-		UpdateSelected(PendingPreview);
-		PendingPreview = nullptr;
-	}
-	else if (m_SelectedItem&& E.flags.test(SChooseEvents::flAnimated))
+ 
+	
+	if (m_SelectedItem&& E.flags.test(SChooseEvents::flAnimated))
 	{
 		if (!E.on_get_texture.empty())E.on_get_texture(m_SelectedItem->Object->name.c_str(), m_Texture);
 	}
@@ -120,14 +112,7 @@ void UIChooseForm::Draw()
 					ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed);
 					ImGui::TableHeadersRow();
 
-					Navigation.Begin();
 					m_RootItem.DrawRoot();
-					if (auto* Target = Navigation.Finish())
-					{
-						m_RootItem.ClearSelection();
-						Target->bSelected = true;
-						UpdateSelected(Target);
-					}
 					ImGui::EndTable();
 				}
 			}
@@ -142,8 +127,7 @@ void UIChooseForm::Draw()
 				{
 					if (m_Texture)
 					{
-						IRHIShaderResourceView* SRV = GRHI->CreateShaderResourceView(m_Texture, nullptr);
-						ImGui::Image(SRV->GetRawSRV(), ImVec2(192, 192));
+						ImGui::Image(m_Texture, ImVec2(192, 192));
 					}
 					else
 					{
@@ -159,12 +143,12 @@ void UIChooseForm::Draw()
 				if (m_SelectedItem == nullptr)
 				{
 					ImGui::Text("Name:");
-					ImGui::Text("Hint:");
+					ImGui::Text("Hit:");
 				}
 				else
 				{
 					ImGui::Text("Name:%s", m_SelectedItem->Object->name.c_str());
-					ImGui::Text("Hint:%s", m_SelectedItem->Object->hint.c_str());
+					ImGui::Text("Hit:%s", m_SelectedItem->Object->hint.c_str());
 				}
 				ImGui::Separator();
 			}
@@ -191,21 +175,13 @@ void UIChooseForm::Draw()
 
 					int HereY = -m_SelectedList - 2;
 					if (HereY >= 0)m_SelectedList = HereY;
-					const bool Moved = UIListNavigation::MoveIndex(m_SelectedList, static_cast<int>(m_SelectedItems.size()));
 					for (auto& item : m_SelectedItems)
 					{
 						if (HereY == i)
 							ImGui::SetScrollHereY();
-						const bool Clicked = ImGui::Selectable(item->name.c_str(), m_SelectedList == i);
-						if (Clicked || (Moved && m_SelectedList == i))
+						if (ImGui::Selectable(item->name.c_str(), m_SelectedList == i))
 						{
 							m_SelectedList = i;
-							// The current preview texture is already queued for drawing.
-							PendingPreview = static_cast<UIChooseFormItem*>(m_RootItem.FindItem(item->name.c_str()));
-						}
-						if (Moved && m_SelectedList == i)
-						{
-							UIListNavigation::ScrollToRow(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 						}
 						i++;
 					}
@@ -282,19 +258,17 @@ bool UIChooseForm::GetResult(bool& change, shared_str& result)
 			int i = 0;
 			for (auto& item : Form->m_SelectedItems)
 			{
-				if (reuslt_temp.size() + item->name.size() + 1 >= 4096)
-				{
-					Msg("! Error: out string len > 4096");
-					break;
-				}
-
 				if (i != 0)
 				{
 					reuslt_temp.append(",");
 				}
-
 				reuslt_temp.append(item->name.c_str());
 				i++;
+			}
+
+			if (reuslt_temp.size() >= 4096)
+			{
+				Msg("! Error: out string len > 4096");
 			}
 
 			result = reuslt_temp.c_str();
@@ -378,7 +352,7 @@ bool UIChooseForm::GetResult(bool& change, xr_vector<xr_string>& result)
 
 	return false;
 }
-void UIChooseForm::SelectItem(u32 choose_ID, int sel_cnt, const char* init_name, TOnChooseFillItems item_fill, void* fill_param, TOnChooseSelectItem item_select, ChooseItemVec* items, u32 mask)
+void UIChooseForm::SelectItem(u32 choose_ID, int sel_cnt, LPCSTR init_name, TOnChooseFillItems item_fill, void* fill_param, TOnChooseSelectItem item_select, ChooseItemVec* items, u32 mask)
 {
 	VERIFY(!Form);
 
@@ -464,7 +438,7 @@ void UIChooseForm::SelectItem(u32 choose_ID, int sel_cnt, const char* init_name,
 	}
 }
 
-void UIChooseForm::AppendEvents(u32 choose_ID, const char* caption, TOnChooseFillItems on_fill, TOnChooseSelectItem on_sel, TGetTexture on_thm, TOnChooseClose on_close, u32 flags)
+void UIChooseForm::AppendEvents(u32 choose_ID, LPCSTR caption, TOnChooseFillItems on_fill, TOnChooseSelectItem on_sel, TGetTexture on_thm, TOnChooseClose on_close, u32 flags)
 {
 	EventsMapIt it = m_Events.find(choose_ID); VERIFY(it == m_Events.end());
 	m_Events.insert(std::make_pair(choose_ID, SChooseEvents(caption, on_fill, on_sel, on_thm, on_close, flags)));

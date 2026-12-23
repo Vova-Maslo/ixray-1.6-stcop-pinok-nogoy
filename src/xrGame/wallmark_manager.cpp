@@ -25,13 +25,13 @@ void CWalmarkManager::AddWallmark(const Fvector& dir, const Fvector& start_pos,
 								  float range, float wallmark_size,
 								  IWallMarkArray& wallmarks_vector,int t)
 {
-	CDB::TRI&	pTri	= Level().ObjectSpace.GetStaticTris()[t];//result.element;
-	SGameMtl*	pMaterial = GMLib.GetMaterialByIdx(pTri.material);
+	CDB::TRI*	pTri	= Level().ObjectSpace.GetStaticTris()+t;//result.element;
+	SGameMtl*	pMaterial = GMLib.GetMaterialByIdx(pTri->material);
 
 	if(pMaterial->Flags.is(SGameMtl::flBloodmark))
 	{
 		//вычислить нормаль к пораженной поверхности
-        xr_vector<Fvector>& pVerts	= Level().ObjectSpace.GetStaticVerts();
+		Fvector*	pVerts	= Level().ObjectSpace.GetStaticVerts();
 
 		//вычислить точку попадания
 		Fvector end_point;
@@ -40,7 +40,7 @@ void CWalmarkManager::AddWallmark(const Fvector& dir, const Fvector& start_pos,
 
 		if (!wallmarks_vector.empty())
 		{		
-			::Render->add_StaticWallmark(&wallmarks_vector, end_point, wallmark_size, &pTri, pVerts.data());
+			::Render->add_StaticWallmark(&wallmarks_vector, end_point, wallmark_size, pTri, pVerts);
 		}
 
 		/*
@@ -92,67 +92,76 @@ float Distance (const Fvector& rkPoint, const Fvector rkTri[3], float& pfSParam,
 
 void CWalmarkManager::StartWorkflow(const shared_str& sect, bool UseCamDir)
 {
-    float m_trace_dist = pSettings->r_float(sect, "dist");
-    float m_wallmark_size = pSettings->r_float(sect, "size");
-    u32 max_wallmarks_count = pSettings->r_u32(sect, "max_count");
+	float				m_trace_dist		= pSettings->r_float(sect,"dist");
+	float				m_wallmark_size		= pSettings->r_float(sect,"size");
+	u32					max_wallmarks_count = pSettings->r_u32(sect,"max_count");
 
-    thread_local CDB::COLLIDER XRC;
-    XRC.box_options(0);
-    XRC.box_query(Level().ObjectSpace.GetStaticModel(), m_pos, Fvector().set(m_trace_dist, m_trace_dist, m_trace_dist));
 
-    xr_vector<CDB::TRI>& T_array = Level().ObjectSpace.GetStaticTris();
-    xr_vector<Fvector>& V_array = Level().ObjectSpace.GetStaticVerts();
-    CDB::RESULT* R_begin = XRC.r_begin();
-    CDB::RESULT* R_end = XRC.r_end();
+	XRC.box_options							(0);
+	XRC.box_query							(Level().ObjectSpace.GetStaticModel(),m_pos,Fvector().set(m_trace_dist,m_trace_dist,m_trace_dist));
 
-    u32 wm_count = 0;
+	CDB::TRI*		T_array					= Level().ObjectSpace.GetStaticTris();
+	Fvector*		V_array					= Level().ObjectSpace.GetStaticVerts();
+	CDB::RESULT*	R_begin                 = XRC.r_begin();
+	CDB::RESULT*    R_end                   = XRC.r_end();
 
-    for (CDB::RESULT* Res = R_begin; Res != R_end; ++Res)
-    {
-        if (wm_count >= max_wallmarks_count)
+	u32				wm_count	= 0;
+
+
+	u32 _ray_test		= 0;
+	u32 _tri_not_plane	= 0;
+	u32 _not_dist		= 0;
+
+	for (CDB::RESULT* Res=R_begin; Res!=R_end; ++Res)
+	{
+		if(wm_count >= max_wallmarks_count)
             break;
+		
+		Fvector						end_point;
+		Fvector						pdir;
+		float						pfSParam;
+		float						pfTParam;
 
-        Fvector end_point;
-        Fvector pdir;
-        float pfSParam;
-        float pfTParam;
+		Fvector						_tri[3];
 
-        Fvector _tri[3];
+		CDB::TRI*		_t			= T_array + Res->id;
 
-        CDB::TRI& _t = T_array[Res->id];
+		_tri[0]						= V_array[_t->verts[0]];
+		_tri[1]						= V_array[_t->verts[1]];
+		_tri[2]						= V_array[_t->verts[2]];
 
-		_tri[0] = V_array[_t.verts[0]];
-		_tri[1] = V_array[_t.verts[1]];
-		_tri[2] = V_array[_t.verts[2]];
+		float dist					= Distance (m_pos, _tri, pfSParam, pfTParam, end_point, pdir);
 
-        float dist = Distance(m_pos, _tri, pfSParam, pfTParam, end_point, pdir);
-        float test = dist - EPS_L;
+		float test					= dist-EPS_L;
+		
+		if(test>0.f)
+		{
+			if(Level().ObjectSpace.RayTest(m_pos, pdir, test, collide::rqtStatic, nullptr, m_owner))
+			{
+				++_ray_test;
+				continue;
+			}
+		}
+		if( fis_zero(pfSParam) || fis_zero(pfTParam) || fsimilar(pfSParam,1.0f) || fsimilar(pfTParam,1.0f)  )
+		{
+			++_tri_not_plane;
+			continue;
+		}
 
-        if (test > 0.f)
-        {
-            if (Level().ObjectSpace.RayTest(m_pos, pdir, test, collide::rqtStatic, nullptr, m_owner))
-            {
-                continue;
-            }
-        }
-        if (fis_zero(pfSParam) || fis_zero(pfTParam) || fsimilar(pfSParam, 1.0f) || fsimilar(pfTParam, 1.0f))
-        {
-            continue;
-        }
-
-        if (dist <= m_trace_dist)
-        {
-            ::Render->add_StaticWallmark(&*m_wallmarks, end_point, m_wallmark_size, &_t, V_array.data(), UseCamDir);
-            ++wm_count;
-        }
-    }
+		if(dist <= m_trace_dist )
+		{
+			::Render->add_StaticWallmark(&*m_wallmarks, end_point, m_wallmark_size, _t, V_array, UseCamDir);
+			++wm_count;
+		}else
+			++_not_dist;
+	}
 }
 
-void CWalmarkManager::Load (const char* section)
+void CWalmarkManager::Load (LPCSTR section)
 {
 	//кровавые отметки на стенах
     string256 tmp;
-    const char* wallmarks_name = pSettings->r_string(section, "wallmarks");
+    pcstr wallmarks_name = pSettings->r_string(section, "wallmarks");
     const int cnt = _GetItemCount(wallmarks_name);
     VERIFY(cnt);
 
@@ -190,7 +199,7 @@ float Distance (const Fvector& rkPoint, const Fvector rkTri[3], float& pfSParam,
 //.    float fC = kDiff.SquaredLength();
     float fC = kDiff.square_magnitude();
 
-    float fDet = std::abs(fA00*fA11-fA01*fA01);
+    float fDet = _abs(fA00*fA11-fA01*fA01);
 
     float fS = fA01*fB1-fA11*fB0;
     float fT = fA01*fB0-fA00*fB1;
@@ -409,5 +418,5 @@ float Distance (const Fvector& rkPoint, const Fvector rkTri[3], float& pfSParam,
 	
 	dir.sub				(closest, rkPoint);
 	dir.normalize_safe	();
-    return _sqrt		(std::abs(fSqrDist));
+    return _sqrt		(_abs(fSqrDist));
 }

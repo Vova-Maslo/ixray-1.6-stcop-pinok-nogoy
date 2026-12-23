@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "AnimNotifyGame.h"
 #include "pch_script.h"
 #include "alife_object_registry.h"
@@ -16,22 +16,29 @@
 #include "Level.h"
 #include "../xrCore/AnimNotify/AnimNotifyRegistry.h"
 
-void CAnimNotifyHandler::TriggerNotify(IAnimNotifyMessage&& notify)
+void CAnimNotifyHandler::TriggerNotify(IAnimNotifyMessage* notify)
 {
-    xrCriticalSectionGuard guard(cs);
-    m_msgs.push_back(notify);
+    xrCriticalSectionGuard guard(NotifyQueue.Lock);
+    NotifyQueue.Queue.push(notify);
 }
 
 void CAnimNotifyHandler::Update()
 {
-    xrCriticalSectionGuard guard(cs);
-    for (IAnimNotifyMessage& Message : m_msgs)
+    xrCriticalSectionGuard guard(NotifyQueue.Lock);
+    while (!NotifyQueue.Queue.empty())
     {
-        IAnimNotify* Notify = CAnimNotifyRegistry::GetInstance().get(Message.notify);
-        R_ASSERT3(Notify, "Invalid notify", Message.notify.c_str());
-        Notify->Execute(Message.render_visual, Message.bone_id);
+        auto Name = NotifyQueue.Queue.front();
+        NotifyQueue.Queue.pop();
+        ProcessNotify(Name);
+        xr_delete(Name);
     }
-    m_msgs.clear();
+}
+
+void CAnimNotifyHandler::ProcessNotify(IAnimNotifyMessage* Message)
+{
+    auto Notify = CAnimNotifyRegistry::GetInstance().get(Message->notify);
+    R_ASSERT3(Notify, "Invalid notify", Message->notify.c_str());
+    Notify->Execute(Message->render_visual, Message->bone_id);
 }
 
 IAnimNotify* CAnimNotifyHandler::ConstructNotify(const EAnimNotifyType type)

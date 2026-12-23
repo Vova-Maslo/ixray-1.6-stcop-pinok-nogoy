@@ -20,8 +20,8 @@ CEffectorPP::CEffectorPP(EEffectorPPType type, f32 lifeTime, bool free_on_remove
 
 CEffectorPP::~CEffectorPP() {}
 
-bool CEffectorPP::Process(SPPInfo &PPInfo) 
+BOOL CEffectorPP::Process(SPPInfo &PPInfo) 
 {
 	fLifeTime -= Device.fTimeDelta;
-	return true;
+	return TRUE;
 }

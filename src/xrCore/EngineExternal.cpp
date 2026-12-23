@@ -1,32 +1,24 @@
 #include "stdafx.h"
 
 #include "EngineExternal.h"
+#include <magic_enum/magic_enum.hpp>
 
 XRCORE_API CEngineExternal* g_pEngineExternal = nullptr;
 
-CEngineExternal::CEngineExternal() : 
-	m_platform_type(EEngineExternalPlatform::Unknown),
-	pOptions(nullptr)
+CEngineExternal::CEngineExternal() : m_platform_type(EEngineExternalPlatform::Unknown), pOptions(nullptr)
 {
 	string_path fname;
-	FS.update_path(fname, _game_config_, "engine_external.ltx");
+	FS.update_path(fname, "$game_config$", "engine_external.ltx");
 	pOptions = new CInifile(fname);
 
 	if (pOptions->section_exist("shaders_options"))
 	{
 		for (auto& Line : pOptions->r_section("shaders_options").Data)
 		{
-			const char* Value = Line.second.c_str();
-			if (!Value || !*Value)
-			{
-				Msg("! Ignoring shader option without a value: %s", *Line.first);
-				continue;
-			}
-
-			if (xr_strcmp(Value, "0") != 0)
+			if (!!xr_strcmp(Line.second, "0"))
 			{
 				Msg("Enable shader option: %s", *Line.first);
-				ShadersOptions[*Line.first] = Value;
+				ShadersOptions[*Line.first] = *Line.second;
 			}
 			else
 			{
@@ -37,69 +29,19 @@ CEngineExternal::CEngineExternal() :
 
 	if (pOptions->section_exist("general"))
 	{
-		InitPlatform(GetCurrentPlatformName());
+		InitPlatform(READ_IF_EXISTS(pOptions, r_string, "general", "Platform", "cop"));
 	}
 
 	if (!ClearSkyMode() && !CallOfPripyatMode() && !ShadowOfChernobylMode())
 	{
 		R_ASSERT2(false, "Unknown platform mode specified. Please check your engine_external.ltx.");
 	}
-
-	LoadSettings();
-}
-
-void CEngineExternal::LoadSettings()
-{
-	UIFlags = ReadFlags<EEngineExternalUI>(pOptions, "ui");
-	PhysicalFlags = ReadFlags<EEngineExternalPhysical>(pOptions, "physics");
-	GameFlags = ReadFlags<EEngineExternalGame>(pOptions, "gameplay");
-	SpawnSuppliesFlags = ReadFlags<EEngineExternalSpawnSupplies>(pOptions, "spawn_supplies");
-	RenderFlags = ReadFlags<EEngineExternalRender>(pOptions, "render");
-	EnvironmentFlags = ReadFlags<EEngineExternalEnvironment>(pOptions, "environment");
-	SoundFlags = ReadFlags<EEngineExternalSound>(pOptions, "sound");
-	SystemFlags = ReadFlags<EEngineExternalSystem>(pOptions, "system");
-
-	const char* BalanceName = READ_IF_EXISTS(pOptions, r_string, "gameplay", "BalanceMode", "auto");
-	BalanceMode = EngineBalance::Parse(BalanceName);
-	if (BalanceMode == EEngineExternalBalance::Unknown)
-	{
-		Msg("! Unknown gameplay BalanceMode '%s'; using auto", BalanceName ? BalanceName : "<empty>");
-		BalanceMode = EEngineExternalBalance::Auto;
-	}
-
 	gamesaveSize = READ_IF_EXISTS(pOptions, r_ivector2, "general", "SaveImageSize", Ivector2().set(128, 128));
 }
 
 CEngineExternal::~CEngineExternal() 
 {
 	xr_delete(pOptions);
-}
-
-bool CEngineExternal::Reload()
-{
-	string_path FileName;
-	FS.update_path(FileName, _game_config_, "engine_external.ltx");
-
-	CInifile* NewOptions = new CInifile(FileName);
-	if (!NewOptions->section_exist("general"))
-	{
-		Msg("! Cannot reload %s: section [general] is missing", FileName);
-		xr_delete(NewOptions);
-		return false;
-	}
-
-	const char* NewPlatform = READ_IF_EXISTS(NewOptions, r_string, "general", "Platform", "cop");
-	if (xr_strcmp(NewPlatform, GetCurrentPlatformName()) != 0)
-	{
-		Msg("! engine_external.ltx: Platform change to '%s' requires a restart", NewPlatform);
-	}
-
-	CInifile::Retire(pOptions);
-	pOptions = NewOptions;
-	LoadSettings();
-
-	Msg("engine_external.ltx was reloaded. Shader options, platform and values cached at load time need a restart.");
-	return true;
 }
 
 xr_string CEngineExternal::GetTitle() const
@@ -133,7 +75,7 @@ const xr_vector<shared_str> CEngineExternal::StepWallmarksMaterials() const
 		Iter++;
 	}
 
-	return TempVector;
+	return std::move(TempVector);
 }
 
 const xr_string CEngineExternal::WallmarkLeft() const
@@ -144,6 +86,37 @@ const xr_string CEngineExternal::WallmarkLeft() const
 const xr_string CEngineExternal::WallmarkRight() const
 {
 	return READ_IF_EXISTS(pOptions, r_string_wb, "step_wallmark", "right_mark", "").c_str();
+}
+
+bool CEngineExternal::operator[](const EEngineExternalUI& ID) const
+{
+	return READ_IF_EXISTS(pOptions, r_bool, "ui", magic_enum::enum_name(ID).data(), false);
+}
+
+bool CEngineExternal::operator[](const EEngineExternalPhysical& ID) const
+{
+	return READ_IF_EXISTS(pOptions, r_bool, "physics", magic_enum::enum_name(ID).data(), false);
+}
+
+bool CEngineExternal::operator[](const EEngineExternalGame& ID) const
+{
+	return READ_IF_EXISTS(pOptions, r_bool, "gameplay", magic_enum::enum_name(ID).data(), false);
+}
+
+bool CEngineExternal::operator[](const EEngineExternalRender& ID) const
+{
+	return READ_IF_EXISTS(pOptions, r_bool, "render", magic_enum::enum_name(ID).data(), false);
+}
+
+bool CEngineExternal::operator[](const EEngineExternalEnvironment& ID) const {
+	return READ_IF_EXISTS(pOptions, r_bool, "environment", magic_enum::enum_name(ID).data(), false);
+}
+
+bool CEngineExternal::operator[](const EEngineExternalPlatform& ID) const {
+	if (static_cast<unsigned char>(ID) > (static_cast<unsigned char>(sizeof(g_Platforms) / sizeof(g_Platforms[0])) - 1))
+		return false;
+
+	return g_Platforms[static_cast<unsigned char>(ID)] == m_platform_type;
 }
 
 void CEngineExternal::InitPlatform(const char* pPlatformName)
@@ -190,34 +163,12 @@ const char* CEngineExternal::GetCurrentPlatformFullName()
 	return Translate_EEngineExternalPlatform(m_platform_type);
 }
 
-const char* CEngineExternal::GetCurrentPlatformName()
-{
-	return READ_IF_EXISTS(pOptions, r_string, "general", "Platform", "cop");
-}
-
-EEngineExternalPlatform CEngineExternal::GetCurrentPlatform()
-{
-	return m_platform_type;
-}
-
 XRCORE_API CEngineExternal& EngineExternal()
 {
 	if (g_pEngineExternal == nullptr) {
 		g_pEngineExternal = new CEngineExternal;
 	}
 	return *g_pEngineExternal;
-}
-
-float CEngineExternal::GetViewportNear() const
-{
-	const float Value = READ_IF_EXISTS(pOptions, r_float, "render", "ViewportNear", 0.2f);
-	return Value >= 0.05f && Value <= 0.2f ? Value : 0.2f;
-}
-
-float CEngineExternal::GetHudViewportNear() const
-{
-	const float Value = READ_IF_EXISTS(pOptions, r_float, "render", "HudViewportNear", 0.2f);
-	return Value >= 0.001f && Value <= 0.2f ? Value : 0.2f;
 }
 
 u32 CEngineExternal::GetFontAltasSize() const
@@ -250,28 +201,6 @@ bool CEngineExternal::ShadowOfChernobylMode() const
 	return m_platform_type == EEngineExternalPlatform::ShadowOfChernobyl;
 }
 
-EEngineExternalBalance CEngineExternal::GetBalanceMode() const
-{
-	return BalanceMode;
-}
-
-EEngineExternalBalance CEngineExternal::GetEffectiveBalanceMode() const
-{
-	EEngineExternalBalance PlatformBalance = EEngineExternalBalance::CallOfPripyat;
-	switch (m_platform_type)
-	{
-	case EEngineExternalPlatform::ShadowOfChernobyl:
-		PlatformBalance = EEngineExternalBalance::ShadowOfChernobyl;
-		break;
-	case EEngineExternalPlatform::ClearSky:
-		PlatformBalance = EEngineExternalBalance::ClearSky;
-		break;
-	default:
-		break;
-	}
-	return EngineBalance::Resolve(BalanceMode, PlatformBalance);
-}
-
 Fvector4 CEngineExternal::GetTalkDof() const
 {
 	return READ_IF_EXISTS(pOptions, r_fvector4, "gameplay", "TalkDof", Fvector4().set(0.0f, 0.5f, 5.0f, 0.0f));
@@ -285,14 +214,4 @@ float CEngineExternal::GetTalkFovScale() const
 float CEngineExternal::GetSprintFovFactor() const
 {
 	return READ_IF_EXISTS(pOptions, r_float, "gameplay", "SprintFovFactor", 7.0f);
-}
-
-shared_str CEngineExternal::GetInventoryItemCountPrefix()
-{
-	return READ_IF_EXISTS(pOptions, r_string_wb, "ui", "InventoryItemCountPrefix", "x");
-}
-
-CInifile* CEngineExternal::GetIniFile()
-{
-	return pOptions;
 }

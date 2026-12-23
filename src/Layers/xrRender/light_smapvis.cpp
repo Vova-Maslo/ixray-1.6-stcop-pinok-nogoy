@@ -1,4 +1,4 @@
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "light.h"
 #include "FBasicVisual.h"
 

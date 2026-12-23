@@ -4,10 +4,11 @@
 #include "xrstring.h"
 
 #include "FS_impl.h"
-void xr_string::Split(xr_vector<xr_string>& splitted_vec, char splitCh) const
+
+xr_vector<xr_string> xr_string::Split(char splitCh) const
 {
-	splitted_vec.clear();
-	splitted_vec.reserve(32);
+	xr_vector<xr_string> Result;
+
 	u32 SubStrBeginCursor = 0;
 	u32 Len = 0;
 
@@ -19,12 +20,12 @@ void xr_string::Split(xr_vector<xr_string>& splitted_vec, char splitCh) const
 			if ((StrCursor - SubStrBeginCursor) > 0)
 			{
 				Len = StrCursor - SubStrBeginCursor;
-				splitted_vec.emplace_back(&at(SubStrBeginCursor), Len);
+				Result.emplace_back(&at(SubStrBeginCursor), Len);
 				SubStrBeginCursor = StrCursor + 1;
 			}
 			else
 			{
-				splitted_vec.emplace_back("");
+				Result.emplace_back("");
 				SubStrBeginCursor = StrCursor + 1;
 			}
 		}
@@ -33,18 +34,12 @@ void xr_string::Split(xr_vector<xr_string>& splitted_vec, char splitCh) const
 	if (StrCursor > SubStrBeginCursor)
 	{
 		Len = StrCursor - SubStrBeginCursor;
-		splitted_vec.emplace_back(&at(SubStrBeginCursor), Len);
+		Result.emplace_back(xr_string(&at(SubStrBeginCursor), Len));
 	}
-}
-
-xr_vector<xr_string> xr_string::Split(char splitCh) const
-{
-	xr_vector<xr_string> Result;
-	Split(Result, splitCh);
 	return Result;
 }
 
-xr_string::xr_string(const char* Str, u32 Size)
+xr_string::xr_string(LPCSTR Str, u32 Size)
 	: Super(Str, Size)
 {
 }
@@ -54,12 +49,12 @@ xr_string::xr_string(Super&& other)
 {
 }
 
-xr_string::xr_string(const char* Str)
-	: Super(Str ? Str : "")
+xr_string::xr_string(LPCSTR Str)
+	: Super(Str)
 {
 }
 
-xr_string& xr_string::operator=(const char* Str) 
+xr_string& xr_string::operator=(LPCSTR Str) 
 {
 	Super::operator=(Str);
 	return *this;
@@ -136,13 +131,13 @@ bool xr_string::StartWith(const xr_string& Other) const
 }
 
 
-bool xr_string::StartWith(const char* Str) const 
+bool xr_string::StartWith(LPCSTR Str) const 
 {
 	u32 StrLen = xr_strlen(Str);
 	return StartWith(Str, (int)StrLen);
 }
 
-bool xr_string::StartWith(const char* Str, size_t Size) const 
+bool xr_string::StartWith(LPCSTR Str, size_t Size) const 
 {
 	size_t OurSize = size();
 
@@ -183,7 +178,7 @@ xr_string xr_string::ToString(int Value)
 	string64 buf = { 0 };
 	itoa(Value, &buf[0], 10);
 
-	return xr_string(buf);
+	return std::move(xr_string(buf));
 }
 
 xr_string xr_string::ToString(unsigned int Value)
@@ -191,7 +186,7 @@ xr_string xr_string::ToString(unsigned int Value)
 	string64 buf = { 0 };
 	sprintf(buf, "%u", Value);
 
-	return xr_string(buf);
+	return std::move(xr_string(buf));
 }
 
 xr_string xr_string::ToString(float Value) 

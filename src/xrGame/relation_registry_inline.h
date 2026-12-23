@@ -50,9 +50,9 @@ ALife::ERelationType RELATION_REGISTRY::GetRelationType		(T from, T to) const
 	static int attitude_neutral = pSettings->r_s16(GAME_RELATIONS_SECT, "attitude_neutal_threshold");
 	static int attitude_friend = pSettings->r_s16(GAME_RELATIONS_SECT, "attitude_friend_threshold");
 
-	s32 attitude = GetAttitude(from, to);
+	CHARACTER_GOODWILL attitude = GetAttitude(from, to);
 
-	if(attitude == -type_max(s32))
+	if(attitude == NO_GOODWILL)
 		return ALife::eRelationTypeNeutral;
 
 	if(attitude<attitude_neutral)
@@ -66,22 +66,22 @@ ALife::ERelationType RELATION_REGISTRY::GetRelationType		(T from, T to) const
 
 //////////////////////////////////////////////////////////////////////////
 template<typename T>
-s32	 RELATION_REGISTRY::GetAttitude	(T from, T to) const 
+CHARACTER_GOODWILL	 RELATION_REGISTRY::GetAttitude	(T from, T to) const 
 {
 	//личное отношение from к to
-	s32 presonal_goodwill		= GetGoodwill(from->object_id(), to->object_id()); VERIFY(presonal_goodwill != -type_max(s32));
+	CHARACTER_GOODWILL presonal_goodwill		= GetGoodwill(from->object_id(), to->object_id()); VERIFY(presonal_goodwill != NO_GOODWILL);
 	//влияние репутации персонажей
-	s32 reputation_goodwill		= GetReputationRelation(from->Reputation(), to->Reputation());
+	CHARACTER_GOODWILL reputation_goodwill		= GetReputationRelation(from->Reputation(), to->Reputation());
 	//влияние рангов персонажей
-	s32 rank_goodwill			= GetRankRelation(from->Rank(), to->Rank());
+	CHARACTER_GOODWILL rank_goodwill			= GetRankRelation(from->Rank(), to->Rank());
 
 
 	//отношение группировки from персонально к to
-	s32 community_goodwill		= GetCommunityGoodwill(from->Community(), to->object_id()); VERIFY(community_goodwill != -type_max(s32));
+	CHARACTER_GOODWILL community_goodwill		= GetCommunityGoodwill(from->Community(), to->object_id()); VERIFY(community_goodwill != NO_GOODWILL);
 	//отношение группировки from к группировки to
-	s32 community_to_community	= GetCommunityRelation(from->Community(), to->Community());
+	CHARACTER_GOODWILL community_to_community	= GetCommunityRelation(from->Community(), to->Community());
 
-	s32 attitude = presonal_goodwill + 
+	CHARACTER_GOODWILL attitude = presonal_goodwill + 
 		reputation_goodwill +
 		rank_goodwill +
 		community_goodwill + 

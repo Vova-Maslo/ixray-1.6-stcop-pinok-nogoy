@@ -10,30 +10,24 @@ UILightTool::~UILightTool()
 
 void UILightTool::Draw()
 {
-	float ItemSpacingX	= ImGui::GetStyle().ItemSpacing.x;
-
-	if (XRay::ImGui::BeginDarkChild("ObjectToolsBorder", { 0, 0 }, ImGuiChildFlags_AutoResizeY))
+	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
+	if (ImGui::TreeNode("Affect in D3D"))
 	{
-		ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 0.f);
-
-		ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-		if (XRay::ImGui::BeginExpand("Affect in D3D"))
+		ImGui::Unindent(ImGui::GetTreeNodeToLabelSpacing());
+		ImGui::PushItemWidth(-1);
+		float size = float(ImGui::CalcItemWidth());
 		{
-			float SizeX = (ImGui::GetContentRegionAvail().x - ItemSpacingX) / 2;
-			if (XRay::ImGui::Button("Enable Sel", { SizeX, 0 })) UseInD3D(false, true);
-			ImGui::SameLine(0, ItemSpacingX);
-			if (XRay::ImGui::Button("Enable All", { SizeX, 0 })) UseInD3D(true, true);
+			if(ImGui::Button("Enable Sel",ImVec2(size/2,0)))UseInD3D(false,true);
+			ImGui::SameLine(0, 2);
+			if (ImGui::Button("Enable All", ImVec2(size / 2, 0)))UseInD3D(true, true);
 
-			if (XRay::ImGui::Button("Disable Sel", { SizeX, 0 })) UseInD3D(false, false);
-			ImGui::SameLine(0, ItemSpacingX);
-			if (XRay::ImGui::Button("Disable All", { SizeX, 0 })) UseInD3D(true, false);
-
-			XRay::ImGui::EndExpand();
+			if (ImGui::Button("Disable Sel", ImVec2( size / 2,0)))UseInD3D(false, false);
+			ImGui::SameLine(0, 2);
+			if (ImGui::Button("Disable All", ImVec2(size / 2, 0)))UseInD3D(true, false);
 		}
 
-		ImGui::PopStyleVar(); // IndentSpacing
-
-		XRay::ImGui::EndDarkChild();
+		ImGui::Indent(ImGui::GetTreeNodeToLabelSpacing());
+		ImGui::TreePop();
 	}
 }
 

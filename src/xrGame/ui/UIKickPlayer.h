@@ -10,7 +10,7 @@ class CUISpinNum;
 class CUIXml;
 struct game_PlayerState;
 
-class CUIKickPlayer final : public CUIDialogWnd
+class CUIKickPlayer : public CUIDialogWnd 
 {
 public:
 					CUIKickPlayer	();

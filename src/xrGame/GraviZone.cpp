@@ -10,16 +10,16 @@
 #include "Level.h"
 #include "CharacterPhysicsSupport.h"
 
-CBaseGraviZone ::CBaseGraviZone()
+CBaseGraviZone ::CBaseGraviZone (void)
 {
 	m_dwTeleTime = 0;
 }
 
-CBaseGraviZone::~CBaseGraviZone()
+CBaseGraviZone ::~CBaseGraviZone (void)
 {
 }
 
-void CBaseGraviZone ::Load(const char* section)
+void CBaseGraviZone ::Load(LPCSTR section)
 {
 	inherited::Load(section);
 	
@@ -43,24 +43,25 @@ void CBaseGraviZone ::Load(const char* section)
 		m_sTeleParticlesSmall = nullptr;
 }
 
-bool CBaseGraviZone::net_Spawn(CSE_Abstract* DC)
+BOOL CBaseGraviZone ::net_Spawn(CSE_Abstract* DC)
 {
 	return inherited::net_Spawn(DC);
 }
 
-void CBaseGraviZone::net_Destroy()
+void CBaseGraviZone ::net_Destroy()
 {
-	telekinesis()->deactivate();
+	Telekinesis().deactivate();
 	inherited::net_Destroy();
 }
 
-void CBaseGraviZone::shedule_Update	(u32 dt)
+void CBaseGraviZone ::shedule_Update		(u32 dt)
 {
 	inherited::shedule_Update(dt);
-	telekinesis()->schedule_update();
+	Telekinesis().schedule_update();
 }
 
-bool  CBaseGraviZone::BlowoutState()
+
+bool  CBaseGraviZone ::BlowoutState()
 {
 	bool result = inherited::BlowoutState();
 
@@ -70,7 +71,8 @@ bool  CBaseGraviZone::BlowoutState()
 	return result;
 }
 
-bool CBaseGraviZone::IdleState()
+
+bool CBaseGraviZone ::IdleState()
 {
 	bool result = inherited::IdleState();
 
@@ -86,9 +88,9 @@ bool CBaseGraviZone::IdleState()
 				{
 					CPhysicsShellHolder* GO = info.object->cast_physics_shell_holder();
 
-					if (GO && GO->PPhysicsShell() && telekinesis()->is_active_object(GO))
+					if (GO && GO->PPhysicsShell() && Telekinesis().is_active_object(GO))
 					{
-						telekinesis()->deactivate(GO);
+						Telekinesis().deactivate(GO);
 						StopTeleParticles(GO);
 					}
 				}
@@ -102,29 +104,19 @@ bool CBaseGraviZone::IdleState()
 			{
 				if (info.object && !info.object->getDestroy())
 				{
-					CPhysicsShellHolder* physics_object = info.object->cast_physics_shell_holder();
+					CPhysicsShellHolder* GO = info.object->cast_physics_shell_holder();
 
-					if (physics_object && physics_object->PPhysicsShell() && !telekinesis()->is_active_object(physics_object))
+					if (GO && GO->PPhysicsShell() && !Telekinesis().is_active_object(GO))
 					{
-						STelekineticObjectParams tele_object_params
-						{
-							.telekinesis = telekinesis(),
-							.object = physics_object,
-							.strength = 0.1f,
-							.target_height = m_fTeleHeight,
-							.time_to_keep = m_dwTimeToTele,
-							.rotate_object = true
-						};
-
-						telekinesis()->append_tobject(new STelekineticObject(tele_object_params));
-						PlayTeleParticles(physics_object);
+						Telekinesis().activate(GO, 0.1f, m_fTeleHeight, m_dwTimeToTele);
+						PlayTeleParticles(GO);
 					}
 				}
 			}
 		}
 	}
 	else
-		telekinesis()->deactivate();
+		Telekinesis().deactivate();
 
 	return result;
 }
@@ -134,7 +126,7 @@ bool CBaseGraviZone::CheckAffectField(CPhysicsShellHolder* GO,float dist_to_radi
 	return dist_to_radius>BlowoutRadiusPercent(GO);
 }
 
-void CBaseGraviZone::Affect(SZoneObjectInfo* O) 
+void CBaseGraviZone ::Affect(SZoneObjectInfo* O) 
 {
 	CPhysicsShellHolder* GO = smart_cast<CPhysicsShellHolder*>(O->object);
 	if(!GO) return;
@@ -158,7 +150,7 @@ void CBaseGraviZone::Affect(SZoneObjectInfo* O)
 	else 
 		throw_in_dir.set(0.f,1.f,0.f);
 
-	bool CanApplyPhisImpulse = GO->Local() == true;
+	bool CanApplyPhisImpulse = GO->Local() == TRUE;
 
 	if( CheckAffectField(GO,dist_to_radius)&& CanApplyPhisImpulse)
 	{
@@ -184,7 +176,7 @@ void CBaseGraviZone::Affect(SZoneObjectInfo* O)
 
 void CBaseGraviZone::ThrowInCenter(Fvector& C)
 {
-	inherited::Center(C);
+	Center(C);
 }
 
 void CBaseGraviZone::AffectPull(CPhysicsShellHolder* GO,const Fvector& throw_in_dir,float dist)
@@ -231,9 +223,12 @@ void CBaseGraviZone::AffectThrow(SZoneObjectInfo* O, CPhysicsShellHolder* GO,con
 	}
 }
 
+
 void CBaseGraviZone::PlayTeleParticles(CGameObject* pObject)
 {
-	TParticlesPlayer* PPlayer = pObject->GetOrCreateComponent<TParticlesPlayer>();
+	CParticlesPlayer* PP = smart_cast<CParticlesPlayer*>(pObject);
+	if(!PP) return;
+
 	shared_str particle_str = nullptr;
 
 	//разные партиклы дл€ объектов разного размера
@@ -248,12 +243,13 @@ void CBaseGraviZone::PlayTeleParticles(CGameObject* pObject)
 		particle_str = m_sTeleParticlesBig;
 	}
 
-	PPlayer->StartParticles(particle_str, Fvector().set(0,1,0), ID());
+	PP->StartParticles(particle_str, Fvector().set(0,1,0), ID());
 }
 
 void CBaseGraviZone::StopTeleParticles(CGameObject* pObject)
 {
-	TParticlesPlayer* PPlayer = pObject->GetOrCreateComponent<TParticlesPlayer>();
+	CParticlesPlayer* PP = smart_cast<CParticlesPlayer*>(pObject);
+	if(!PP) return;
 	shared_str particle_str = nullptr;
 
 	//разные партиклы дл€ объектов разного размера
@@ -269,11 +265,12 @@ void CBaseGraviZone::StopTeleParticles(CGameObject* pObject)
 	}
 
 	//остановить партиклы
-	PPlayer->StopParticles	(particle_str, BI_NONE, true);
+	PP->StopParticles	(particle_str, BI_NONE, true);
 }
 
 void CBaseGraviZone::net_Relcase(CObject* O)
 {
 	inherited::net_Relcase(O);
-	telekinesis()->remove_links(O);
+	
+	Telekinesis().remove_links(O);
 }

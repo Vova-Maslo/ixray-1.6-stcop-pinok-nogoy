@@ -18,22 +18,16 @@ public:
 	dx10SamplerStateCache();
 	~dx10SamplerStateCache();
 
-	ID3DSamplerState* GetNativeSampler(SHandle Handle) const
-	{
-		return Handle < m_StateArray.size() ? m_StateArray[Handle].m_pState : nullptr;
-	}
-
 	void	ClearStateArray();
 
-	SHandle	GetState(RHISampleDesc& desc );
+	SHandle	GetState( D3D_SAMPLER_DESC& desc );
 
-	void	VSApplySamplers(const HArray& Samplers);
-	void	PSApplySamplers(const HArray& Samplers);
-	void	GSApplySamplers(const HArray& Samplers);
-	void	HSApplySamplers(const HArray& Samplers);
-	void	DSApplySamplers(const HArray& Samplers);
-	void	CSApplySamplers(const HArray& Samplers);
-	void	InvalidateComputeBindings();
+	void	VSApplySamplers(HArray &samplers);
+	void	PSApplySamplers(HArray &samplers);
+	void	GSApplySamplers(HArray &samplers);
+	void	HSApplySamplers(HArray &samplers);
+	void	DSApplySamplers(HArray &samplers);
+	void	CSApplySamplers(HArray &samplers);
 
 	void	SetMaxAnisotropy( UINT uiMaxAniso);
 	void SetMipLodBias(float mipMapLODBias);
@@ -43,6 +37,7 @@ public:
 	//	Private declarations
 private:
 	typedef	ID3DSamplerState	IDeviceState;
+	typedef	D3D_SAMPLER_DESC	StateDecs;
 
 	struct StateRecord 
 	{
@@ -51,32 +46,28 @@ private:
 	};
 
 private:
-	void	CreateState(RHISampleDesc desc, IDeviceState** ppIState );
-	SHandle	FindState( const RHISampleDesc& desc, u32 StateCRC );
+	void	CreateState( StateDecs desc, IDeviceState** ppIState );
+	SHandle	FindState( const StateDecs& desc, u32 StateCRC );
 
-	static constexpr u32 SamplerSlots = D3D_COMMONSHADER_SAMPLER_SLOT_COUNT;
-	static constexpr u32 UnknownCount = SamplerSlots + 1;
-
-	struct Bindings
-	{
-		xr_array<SHandle, SamplerSlots> Handles{};
-		u32 Count = UnknownCount;
-	};
-
-	template <typename Setter>
-	void ApplySamplers(const HArray& Samplers, Bindings& Current, Setter SetSamplers) const;
+	void	PrepareSamplerStates(
+		HArray &samplers, 
+		ID3DSamplerState	*pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT],
+		SHandle pCurrentState[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT],
+		u32	&uiMin,
+		u32	&uiMax
+	) const;
 
 	//	Private data
 private:
 	//	This must be cleared on device destroy
 	xr_vector<StateRecord>	m_StateArray;
 
-	Bindings PixelBindings;
-	Bindings VertexBindings;
-	Bindings GeometryBindings;
-	Bindings HullBindings;
-	Bindings DomainBindings;
-	Bindings ComputeBindings;
+	SHandle					m_aPSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
+	SHandle					m_aVSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
+	SHandle					m_aGSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
+	SHandle					m_aHSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
+	SHandle					m_aDSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
+	SHandle					m_aCSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
 
 	u32						m_uiMaxAnisotropy;
 	float m_mipLodBias;

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "UIMessageBox.h"
 #include "UIMessageBoxEx.h"
@@ -19,7 +19,6 @@ void CUIMessageBox::script_register(lua_State *L)
 
 		class_<CUIMessageBoxEx, CUIDialogWnd>("CUIMessageBoxEx")
 		.def(constructor<>())
-		.def("Init",	&CUIMessageBoxEx::InitMessageBox) // SoC compatibility
 		.def("InitMessageBox",	&CUIMessageBoxEx::InitMessageBox)
 		.def("SetText",		&CUIMessageBoxEx::SetText)
 		.def("GetHost",		&CUIMessageBoxEx::GetHost)

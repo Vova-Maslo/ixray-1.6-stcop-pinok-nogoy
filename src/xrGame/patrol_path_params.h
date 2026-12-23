@@ -28,18 +28,20 @@ public:
 	Fvector m_dummy;
 
 public:
-									CPatrolPathParams	(const char* caPatrolPathToGo, const PatrolPathManager::EPatrolStartType tPatrolPathStart = PatrolPathManager::ePatrolStartTypeNearest, const PatrolPathManager::EPatrolRouteType tPatrolPathStop = PatrolPathManager::ePatrolRouteTypeContinue, bool bRandom = true, u32 index = u32(-1));
+									CPatrolPathParams	(LPCSTR caPatrolPathToGo, const PatrolPathManager::EPatrolStartType tPatrolPathStart = PatrolPathManager::ePatrolStartTypeNearest, const PatrolPathManager::EPatrolRouteType tPatrolPathStop = PatrolPathManager::ePatrolRouteTypeContinue, bool bRandom = true, u32 index = u32(-1));
 	virtual							~CPatrolPathParams	();
 			u32						count				() const;
 	virtual	const Fvector			&point				(u32 index) const;
 			u32						level_vertex_id		(u32 index) const;
 			GameGraph::_GRAPH_ID	game_vertex_id		(u32 index) const;
-	virtual	u32						point				(const char* name) const;
+	virtual	u32						point				(LPCSTR name) const;
 			u32						point				(const Fvector &point) const;
-			const char*					name				(u32 index) const;	
+			LPCSTR					name				(u32 index) const;	
 			bool					flag				(u32 index, u8 flag_index) const;
 			Flags32					flags				(u32 index) const;
 			bool					terminal			(u32 index) const;
 
 	DECLARE_SCRIPT_REGISTER_FUNCTION
 };
+
+#include "patrol_path_params_inline.h"

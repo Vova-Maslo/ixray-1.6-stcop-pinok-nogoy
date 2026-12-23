@@ -1,4 +1,4 @@
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "UIComboBox.h"
 #include "../UITextureMaster.h"
 #include "UIScrollBar.h"
@@ -25,15 +25,8 @@ CUIComboBox::~CUIComboBox()
 
 void CUIComboBox::SetListLength(int length)
 {
-	int prev_height = m_iListHeight;
+	R_ASSERT(0 == m_iListHeight);
 	m_iListHeight = length;
-
-	if (m_bInited)
-	{
-		float item_height = m_list_box.GetHeight() / prev_height;
-		m_list_box.SetWndSize(Fvector2().set(m_list_box.GetWidth(), item_height * m_iListHeight));
-		m_list_frame.SetWndSize(Fvector2().set(m_list_frame.GetWidth(), m_list_box.GetItemHeight() * m_iListHeight));
-	}
 }
 
 void CUIComboBox::InitComboBox(Fvector2 pos, float width)
@@ -43,11 +36,11 @@ void CUIComboBox::InitComboBox(Fvector2 pos, float width)
 	CUIXml xml_doc;
 	xml_doc.Load(CONFIG_PATH, UI_PATH, "backend\\combobox.xml");
 	float comboBoxHeight = xml_doc.ReadFlt("height", 0, 20.0f);
-	const char* frameLineDefault = xml_doc.Read("frameline_default", 0, "ui_inGame2_combobox_linetext");
-	const char* frameLineHighlighted = xml_doc.Read("frameline_highlighted", 0, "ui_inGame2_combobox_linetext");
-	const char* arrow = xml_doc.Read("arrow", 0, "ui_inGame2_combobox_arrow");
-	const char* listBoxTexture = xml_doc.Read("list_box", 0, "ui_inGame2_combobox_line");
-	const char* listFrameTexture = xml_doc.Read("list_frame", 0, "ui_inGame2_combobox");
+	LPCSTR frameLineDefault = xml_doc.Read("frameline_default", 0, "ui_inGame2_combobox_linetext");
+	LPCSTR frameLineHighlighted = xml_doc.Read("frameline_highlighted", 0, "ui_inGame2_combobox_linetext");
+	LPCSTR arrow = xml_doc.Read("arrow", 0, "ui_inGame2_combobox_arrow");
+	LPCSTR listBoxTexture = xml_doc.Read("list_box", 0, "ui_inGame2_combobox_line");
+	LPCSTR listFrameTexture = xml_doc.Read("list_frame", 0, "ui_inGame2_combobox");
 
 	string256 listBoxTextureHeight;
 	xr_strconcat(listBoxTextureHeight, listBoxTexture, "_b");
@@ -106,7 +99,7 @@ void CUIComboBox::InitComboBox(Fvector2 pos, float width)
 	m_list_box.SetMessageTarget			(this);
 }
 
-CUIListBoxItem* CUIComboBox::AddItem_(const char* str, int _data)
+CUIListBoxItem* CUIComboBox::AddItem_(LPCSTR str, int _data)
 {
 	R_ASSERT2			(m_bInited, "Can't add item to ComboBox before Initialization");
 	CUIListBoxItem* itm = m_list_box.AddTextItem(str);
@@ -129,7 +122,7 @@ void CUIComboBox::OnListItemSelect()
 		GetMessageTarget()->SendMessage(this, LIST_ITEM_SELECT, nullptr);
 }
 
-void CUIComboBox::SetText(const char* text)
+void CUIComboBox::SetText(LPCSTR text)
 {
 	if (!text)
 		return;
@@ -170,7 +163,7 @@ void CUIComboBox::SetCurrentOptValue()
 		tok++;
 	}
 
-	const char* cur_val		= *g_pStringTable->translate( GetOptTokenValue());
+	LPCSTR cur_val		= *g_pStringTable->translate( GetOptTokenValue());
 	m_text.SetText		( cur_val );
 	m_list_box.SetSelectedText( cur_val );
 	
@@ -201,7 +194,7 @@ void CUIComboBox::SaveOptValue()
 	xr_token* tok					= GetOptToken();
 	if(tok)
 	{
-		const char*	cur_val				= get_token_name(tok, m_itoken_id);
+		LPCSTR	cur_val				= get_token_name(tok, m_itoken_id);
 		SaveOptStringValue			(cur_val);
 	}
 }
@@ -211,7 +204,7 @@ bool CUIComboBox::IsChangedOptValue() const
 	return		(m_opt_backup_value != m_itoken_id);
 }
 
-const char* CUIComboBox::GetText()
+LPCSTR CUIComboBox::GetText()
 {
 	return m_text.GetText	();
 }
@@ -221,7 +214,7 @@ u32 CUIComboBox::GetSize()
 	return m_list_box.GetSize();
 }
 
-const char* CUIComboBox::GetTextOf(int index)
+LPCSTR CUIComboBox::GetTextOf(int index)
 {
 	if (u32(index) >= GetSize())
 		return "";
@@ -229,7 +222,7 @@ const char* CUIComboBox::GetTextOf(int index)
 	return m_list_box.GetText(index);
 }
 
-const char* CUIComboBox::GetValueOf(int index) {
+LPCSTR CUIComboBox::GetValueOf(int index) {
 	if (u32(index) >= GetSize())
 		return "";
 
@@ -398,10 +391,4 @@ void CUIComboBox::SetSelectedIDX(u32 idx)
 u32 CUIComboBox::GetSelectedIDX()
 {
 	return m_list_box.GetSelectedIDX();
-}
-
-void CUIComboBox::SetHighlighted(bool val)
-{
-	m_frameLine.SetCurrentState((val || m_bCursorOverWindow) ? S_Highlighted : S_Enabled);
-	m_arrow.SetCurrentState((val || m_bCursorOverWindow) ? S_Highlighted : S_Enabled);
 }

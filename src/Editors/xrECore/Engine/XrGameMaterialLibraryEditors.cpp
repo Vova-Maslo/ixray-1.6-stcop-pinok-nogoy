@@ -19,9 +19,9 @@ void XrGameMaterialLibraryEditors::CopyMtlPairs(SGameMtl* from, SGameMtl* to)
 
 }
 
-bool XrGameMaterialLibraryEditors::UpdateMtlPairs(SGameMtl* src)
+BOOL XrGameMaterialLibraryEditors::UpdateMtlPairs(SGameMtl* src)
 {
-    bool bRes = false;
+    BOOL bRes = FALSE;
     SGameMtl* M0 = src;
     for (GameMtlIt m1_it = materials.begin(); m1_it != materials.end(); ++m1_it)
     {
@@ -36,19 +36,19 @@ bool XrGameMaterialLibraryEditors::UpdateMtlPairs(SGameMtl* src)
             if (p_it == material_pairs.end())
             {
                 // create pair
-                CreateMaterialPair(M0->GetID(), M1->GetID(), nullptr);
-                bRes = true;
+                CreateMaterialPair(M0->GetID(), M1->GetID(), 0);
+                bRes = TRUE;
             }
         }
     }
     return bRes;
 }
 
-bool XrGameMaterialLibraryEditors::UpdateMtlPairs()
+BOOL XrGameMaterialLibraryEditors::UpdateMtlPairs()
 {
-    bool bRes = false;
+    BOOL bRes = FALSE;
     for (GameMtlIt m0_it = materials.begin(); m0_it != materials.end(); m0_it++)
-        if (UpdateMtlPairs(*m0_it)) bRes = true;
+        if (UpdateMtlPairs(*m0_it)) bRes = TRUE;
     return bRes;
 }
 
@@ -74,7 +74,7 @@ SGameMtl* XrGameMaterialLibraryEditors::AppendMaterial(SGameMtl* parent)
     if (parent)	CopyMtlPairs(parent, M);
     return 					M;
 }
-void XrGameMaterialLibraryEditors::RemoveMaterial(const char* name)
+void XrGameMaterialLibraryEditors::RemoveMaterial(LPCSTR name)
 {
     // find material
     GameMtlIt 	rem_it = GetMaterialIt(name);
@@ -88,7 +88,7 @@ void XrGameMaterialLibraryEditors::RemoveMaterial(const char* name)
 //------------------------------------------------------------------------------
 // material library routines
 //------------------------------------------------------------------------------
-const char* XrGameMaterialLibraryEditors::MtlPairToName(int mtl0, int mtl1)
+LPCSTR XrGameMaterialLibraryEditors::MtlPairToName(int mtl0, int mtl1)
 {
     static string512 buf;
     SGameMtl* M0 = GetMaterialByID(mtl0);	R_ASSERT(M0);
@@ -99,7 +99,7 @@ const char* XrGameMaterialLibraryEditors::MtlPairToName(int mtl0, int mtl1)
     sprintf(buf, "%s \\ %s", buf0, buf1);
     return buf;
 }
-void XrGameMaterialLibraryEditors::NameToMtlPair(const char* name, int& mtl0, int& mtl1)
+void XrGameMaterialLibraryEditors::NameToMtlPair(LPCSTR name, int& mtl0, int& mtl1)
 {
     string256 		buf0, buf1;
     if (_GetItemCount(name, '\\') < 2) {
@@ -114,7 +114,7 @@ void XrGameMaterialLibraryEditors::NameToMtlPair(const char* name, int& mtl0, in
     SGameMtl* M0 = GetMaterial(buf0);	mtl0 = M0 ? M0->GetID() : GAMEMTL_NONE_ID;
     SGameMtl* M1 = GetMaterial(buf1);	mtl1 = M1 ? M1->GetID() : GAMEMTL_NONE_ID;
 }
-void XrGameMaterialLibraryEditors::MtlNameToMtlPair(const char* name, int& mtl0, int& mtl1)
+void XrGameMaterialLibraryEditors::MtlNameToMtlPair(LPCSTR name, int& mtl0, int& mtl1)
 {
     string256 buf;
     SGameMtl* M0 = GetMaterial(_GetItem(name, 0, buf, ','));	R_ASSERT(M0); 	mtl0 = M0->GetID();
@@ -143,7 +143,7 @@ SGameMtlPair* XrGameMaterialLibraryEditors::AppendMaterialPair(int m0, int m1, S
         return 		S;
     }
 }
-void XrGameMaterialLibraryEditors::RemoveMaterialPair(const char* name)
+void XrGameMaterialLibraryEditors::RemoveMaterialPair(LPCSTR name)
 {
     int mtl0, mtl1;
     NameToMtlPair(name, mtl0, mtl1);
@@ -189,7 +189,7 @@ GameMtlPairIt XrGameMaterialLibraryEditors::GetMaterialPairIt(int id)
 SGameMtlPairEditor* XrGameMaterialLibraryEditors::GetMaterialPair(int id)
 {
     GameMtlPairIt it = GetMaterialPairIt(id);
-    return static_cast<SGameMtlPairEditor*>(it != material_pairs.end() ? *it : nullptr);
+    return static_cast<SGameMtlPairEditor*>(it != material_pairs.end() ? *it : 0);
 }
 GameMtlPairIt XrGameMaterialLibraryEditors::GetMaterialPairIt(u16 mtl0, u16 mtl1)
 {
@@ -200,17 +200,17 @@ GameMtlPairIt XrGameMaterialLibraryEditors::GetMaterialPairIt(u16 mtl0, u16 mtl1
 SGameMtlPair* XrGameMaterialLibraryEditors::GetMaterialPair(u16 mtl0, u16 mtl1)
 {
     GameMtlPairIt it = GetMaterialPairIt(mtl0, mtl1);
-    return it != material_pairs.end() ? *it : nullptr;
+    return it != material_pairs.end() ? *it : 0;
 }
-SGameMtlPairEditor* XrGameMaterialLibraryEditors::GetMaterialPair(const char* name)
+SGameMtlPairEditor* XrGameMaterialLibraryEditors::GetMaterialPair(LPCSTR name)
 {
     if (name && name[0]) {
         int mtl0, mtl1;
         NameToMtlPair(name, mtl0, mtl1);
         GameMtlPairIt it = GetMaterialPairIt(mtl0, mtl1);
-        return static_cast<SGameMtlPairEditor*>(it != material_pairs.end() ? *it : nullptr);
+        return static_cast<SGameMtlPairEditor*>(it != material_pairs.end() ? *it : 0);
     }
-    return nullptr;
+    return 0;
 }
 
 void XrGameMaterialLibraryEditors::Load()
@@ -269,7 +269,7 @@ void XrGameMaterialLibraryEditors::Load()
 
 bool XrGameMaterialLibraryEditors::Save()
 {
-    R_ASSERT(false == UpdateMtlPairs());
+    R_ASSERT(FALSE == UpdateMtlPairs());
     // save
     CMemoryWriter fs;
     fs.open_chunk(GAMEMTLS_CHUNK_VERSION);
@@ -308,10 +308,10 @@ bool XrGameMaterialLibraryEditors::Save()
 //------------------------------------------------------------------------------
 void SGameMtlEditor::FillProp(PropItemVec& items, ListItem* owner)
 {
-    PropValue* V = nullptr;
+    PropValue* V = 0;
     PHelper().CreateRText(items, "Desc", &m_Desc);
     // flags                                                      	
-    V = PHelper().CreateFlag32(items, "Flags\\Dynamic", &Flags, flDynamic);	V->Owner()->Enable(false);
+    V = PHelper().CreateFlag32(items, "Flags\\Dynamic", &Flags, flDynamic);	V->Owner()->Enable(FALSE);
     PHelper().CreateFlag32(items, "Flags\\Passable", &Flags, flPassable);
     if (Flags.is(flDynamic))
         PHelper().CreateFlag32(items, "Flags\\Breakable", &Flags, flBreakable);
@@ -370,19 +370,19 @@ IC u32 SetMask(u32 mask, Flags32 flags, u32 flag)
 
 IC SGameMtlPairEditor* GetLastParentValue(SGameMtlPairEditor* who, u32 flag)
 {
-    if (!who)					return nullptr;
+    if (!who)					return 0;
     if ((GAMEMTL_NONE_ID == who->GetParent()) || (who->OwnProps.is(flag))) return who;
     else						return GetLastParentValue(GameMaterialLibraryEditors->GetMaterialPair(who->GetParent()), flag);
 }
 
-IC bool ValidateParent(SGameMtlPair* who, SGameMtlPair* parent)
+IC BOOL ValidateParent(SGameMtlPair* who, SGameMtlPair* parent)
 {
-    if (!parent)				return true;
-    if (who == parent)			return false;
+    if (!parent)				return TRUE;
+    if (who == parent)			return FALSE;
     else						return ValidateParent(who, GameMaterialLibraryEditors->GetMaterialPair(parent->GetParent()));
 }
 
-bool SGameMtlPairEditor::SetParent(int parent)
+BOOL SGameMtlPairEditor::SetParent(int parent)
 {
     int ID_parent_save = ID_parent;
     ID_parent = parent;
@@ -390,7 +390,7 @@ bool SGameMtlPairEditor::SetParent(int parent)
     for (GameMtlPairIt it = GameMaterialLibraryEditors->FirstMaterialPair(); it != GameMaterialLibraryEditors->LastMaterialPair(); it++) {
         if (!ValidateParent(*it, GameMaterialLibraryEditors->GetMaterialPair((*it)->GetParent()))) {
             ID_parent = ID_parent_save;
-            return false;
+            return FALSE;
         }
     }
     // all right
@@ -405,7 +405,7 @@ bool SGameMtlPairEditor::SetParent(int parent)
         OwnProps.set(flCollideParticles, EditorProp->CollideParticles.size());
         OwnProps.set(flCollideMarks, EditorProp->CollideMarks.size());
     }
-    return true;
+    return TRUE;
 }
 
 void  SGameMtlPairEditor::FillChooseMtl(ChooseItemVec& items, void* param)
@@ -428,10 +428,10 @@ void  SGameMtlPairEditor::OnParentClick(ButtonValue* V, bool& bModif, bool& bSaf
     {
     case 0:
     {
-        const char* MP = nullptr;
+        LPCSTR MP = 0;
         SGameMtlPair* P = GameMaterialLibraryEditors->GetMaterialPair(ID_parent);
         xr_string nm = P ? GameMaterialLibraryEditors->MtlPairToName(P->GetMtl0(), P->GetMtl1()) : NONE_CAPTION;
-        UIChooseForm::SelectItem(smCustom, 1, (nm == NONE_CAPTION) ? nullptr : nm.c_str(), TOnChooseFillItems(this, &SGameMtlPairEditor::FillChooseMtl));
+        UIChooseForm::SelectItem(smCustom, 1, (nm == NONE_CAPTION) ? 0 : nm.c_str(), TOnChooseFillItems(this, &SGameMtlPairEditor::FillChooseMtl));
         m_EditParent = true;
     }break;
     }
@@ -444,7 +444,7 @@ void  SGameMtlPairEditor::OnCommandClick(ButtonValue* V, bool& bModif, bool& bSa
     case 0: {
         SGameMtlPair* P = GameMaterialLibraryEditors->GetMaterialPair(ID_parent);
         xr_string nm = P ? GameMaterialLibraryEditors->MtlPairToName(P->GetMtl0(), P->GetMtl1()) : NONE_CAPTION;
-        UIChooseForm::SelectItem(smCustom, 128, nullptr, TOnChooseFillItems(this, &SGameMtlPairEditor::FillChooseMtl));
+        UIChooseForm::SelectItem(smCustom, 128, 0, TOnChooseFillItems(this, &SGameMtlPairEditor::FillChooseMtl));
         m_EditCommand = true;
     }
           break;
@@ -453,9 +453,9 @@ void  SGameMtlPairEditor::OnCommandClick(ButtonValue* V, bool& bModif, bool& bSa
 
 void SGameMtlPairEditor::FillProp(PropItemVec& items)
 {
-    PropValue::TOnChange OnChange = nullptr;
+    PropValue::TOnChange OnChange = 0;
     u32 show_CB = 0;
-    SGameMtlPair* P = nullptr;
+    SGameMtlPair* P = 0;
     if (ID_parent != GAMEMTL_NONE_ID) {
         OnChange.bind(this, &SGameMtlPairEditor::OnFlagChange);
         show_CB = PropItem::flShowCB;
@@ -467,11 +467,11 @@ void SGameMtlPairEditor::FillProp(PropItemVec& items)
     B = PHelper().CreateButton(items, "Parent", P ? GameMaterialLibraryEditors->MtlPairToName(P->GetMtl0(), P->GetMtl1()) : NONE_CAPTION, 0);
     B->OnBtnClickEvent.bind(this, &SGameMtlPairEditor::OnParentClick);
 
-    propBreakingSounds = PHelper().CreateChoose(items, "Breaking Sounds", &EditorProp->BreakingSounds, smSoundSource, nullptr, nullptr, GAMEMTL_SUBITEM_COUNT);
-    propStepSounds = PHelper().CreateChoose(items, "Step Sounds", &EditorProp->StepSounds, smSoundSource, nullptr, nullptr, GAMEMTL_STEPSOUND_SUBITEM_COUNT);
-    propCollideSounds = PHelper().CreateChoose(items, "Collide Sounds", &EditorProp->CollideSounds, smSoundSource, nullptr, nullptr, GAMEMTL_SUBITEM_COUNT);
-    propCollideParticles = PHelper().CreateChoose(items, "Collide Particles", &EditorProp->CollideParticles, smParticles, nullptr, nullptr, GAMEMTL_SUBITEM_COUNT);
-    propCollideMarks = PHelper().CreateChoose(items, "Collide Marks", &EditorProp->CollideMarks, smTexture, nullptr, nullptr, GAMEMTL_SUBITEM_COUNT);
+    propBreakingSounds = PHelper().CreateChoose(items, "Breaking Sounds", &EditorProp->BreakingSounds, smSoundSource, 0, 0, GAMEMTL_SUBITEM_COUNT);
+    propStepSounds = PHelper().CreateChoose(items, "Step Sounds", &EditorProp->StepSounds, smSoundSource, 0, 0, GAMEMTL_STEPSOUND_SUBITEM_COUNT);
+    propCollideSounds = PHelper().CreateChoose(items, "Collide Sounds", &EditorProp->CollideSounds, smSoundSource, 0, 0, GAMEMTL_SUBITEM_COUNT);
+    propCollideParticles = PHelper().CreateChoose(items, "Collide Particles", &EditorProp->CollideParticles, smParticles, 0, 0, GAMEMTL_SUBITEM_COUNT);
+    propCollideMarks = PHelper().CreateChoose(items, "Collide Marks", &EditorProp->CollideMarks, smTexture, 0, 0, GAMEMTL_SUBITEM_COUNT);
 
     propBreakingSounds->Owner()->m_Flags.assign(SetMask(show_CB, OwnProps, flBreakingSounds));
     propStepSounds->Owner()->m_Flags.assign(SetMask(show_CB, OwnProps, flStepSounds));
@@ -488,11 +488,11 @@ void SGameMtlPairEditor::FillProp(PropItemVec& items)
     if (show_CB)
     {
         SGameMtlPairEditor* O;
-        if (nullptr != (O = GetLastParentValue(this, flBreakingSounds)))	EditorProp->BreakingSounds = O->EditorProp->BreakingSounds;
-        if (nullptr != (O = GetLastParentValue(this, flStepSounds))) 		EditorProp->StepSounds = O->EditorProp->StepSounds;
-        if (nullptr != (O = GetLastParentValue(this, flCollideSounds))) 	EditorProp->CollideSounds = O->EditorProp->CollideSounds;
-        if (nullptr != (O = GetLastParentValue(this, flCollideParticles))) EditorProp->CollideParticles = O->EditorProp->CollideParticles;
-        if (nullptr != (O = GetLastParentValue(this, flCollideMarks))) 	EditorProp->CollideMarks = O->EditorProp->CollideMarks;
+        if (0 != (O = GetLastParentValue(this, flBreakingSounds)))	EditorProp->BreakingSounds = O->EditorProp->BreakingSounds;
+        if (0 != (O = GetLastParentValue(this, flStepSounds))) 		EditorProp->StepSounds = O->EditorProp->StepSounds;
+        if (0 != (O = GetLastParentValue(this, flCollideSounds))) 	EditorProp->CollideSounds = O->EditorProp->CollideSounds;
+        if (0 != (O = GetLastParentValue(this, flCollideParticles))) EditorProp->CollideParticles = O->EditorProp->CollideParticles;
+        if (0 != (O = GetLastParentValue(this, flCollideMarks))) 	EditorProp->CollideMarks = O->EditorProp->CollideMarks;
     }
 }
 
@@ -629,25 +629,25 @@ void SGameMtlPairEditor::Save(IWriter& fs)
     if (ID_parent != GAMEMTL_NONE_ID)
     {
         SGameMtlPairEditor* P;
-        if ((nullptr != (P = GetLastParentValue(this, flBreakingSounds))) && (P != this))
+        if ((0 != (P = GetLastParentValue(this, flBreakingSounds))) && (P != this))
             EditorProp->BreakingSounds = P->EditorProp->BreakingSounds;
-        if ((nullptr != (P = GetLastParentValue(this, flStepSounds))) && (P != this))
+        if ((0 != (P = GetLastParentValue(this, flStepSounds))) && (P != this))
             EditorProp->StepSounds = P->EditorProp->StepSounds;
-        if ((nullptr != (P = GetLastParentValue(this, flCollideSounds))) && (P != this))
+        if ((0 != (P = GetLastParentValue(this, flCollideSounds))) && (P != this))
             EditorProp->CollideSounds = P->EditorProp->CollideSounds;
-        if ((nullptr != (P = GetLastParentValue(this, flCollideParticles))) && (P != this))
+        if ((0 != (P = GetLastParentValue(this, flCollideParticles))) && (P != this))
             EditorProp->CollideParticles = P->EditorProp->CollideParticles;
-        if ((nullptr != (P = GetLastParentValue(this, flCollideMarks))) && (P != this))
+        if ((0 != (P = GetLastParentValue(this, flCollideMarks))) && (P != this))
             EditorProp->CollideMarks = P->EditorProp->CollideMarks;
     }
     /*
         else{
             OwnProps.zero();
-            if (!BreakingSounds.IsEmpty())	OwnProps.set(flBreakingSounds,true);
-            if (!StepSounds.IsEmpty())		OwnProps.set(flStepSounds,true);
-            if (!CollideSounds.IsEmpty())	OwnProps.set(flCollideSounds,true);
-            if (!CollideParticles.IsEmpty())OwnProps.set(flCollideParticles,true);
-            if (!CollideMarks.IsEmpty())	OwnProps.set(flCollideMarks,true);
+            if (!BreakingSounds.IsEmpty())	OwnProps.set(flBreakingSounds,TRUE);
+            if (!StepSounds.IsEmpty())		OwnProps.set(flStepSounds,TRUE);
+            if (!CollideSounds.IsEmpty())	OwnProps.set(flCollideSounds,TRUE);
+            if (!CollideParticles.IsEmpty())OwnProps.set(flCollideParticles,TRUE);
+            if (!CollideMarks.IsEmpty())	OwnProps.set(flCollideMarks,TRUE);
         }
     */
     // save    
@@ -720,7 +720,7 @@ void  SGameMtlPairEditor::OnDrawUI()
                 }
                 ExecCommand(COMMAND_UPDATE_PROPERTIES);
             }
-            m_EditCommand = false;
+            m_EditCommand = FALSE;
         }
         UIChooseForm::Update();
     }

@@ -2,7 +2,7 @@
 #include "PhysicsSkeletonObject.h"
 //#include "PhysicsShell.h"
 #include "../xrPhysics/PhysicsShell.h"
-#include "PHSynchronize.h"
+#include "phsynchronize.h"
 #include "xrServer_Objects_ALife.h"
 #include "../Include/xrRender/Kinematics.h"
 #include "../xrEngine/xr_collide_form.h"
@@ -17,7 +17,7 @@ CPhysicsSkeletonObject::~CPhysicsSkeletonObject()
 
 }
 
-bool CPhysicsSkeletonObject::net_Spawn(CSE_Abstract* DC)
+BOOL CPhysicsSkeletonObject::net_Spawn(CSE_Abstract* DC)
 {
 	CSE_Abstract *e	= (CSE_Abstract*)(DC);
 
@@ -25,23 +25,23 @@ bool CPhysicsSkeletonObject::net_Spawn(CSE_Abstract* DC)
 	xr_delete(collidable.model);
 	collidable.model = new CCF_Skeleton(this);
 	CPHSkeleton::Spawn(e);
-	setVisible(true);
-	setEnabled(true);
+	setVisible(TRUE);
+	setEnabled(TRUE);
 
 	if (PPhysicsShell() && !PPhysicsShell()->isBreakable())
 		SheduleUnregister();
 
-	return true;
+	return TRUE;
 }
 
 void	CPhysicsSkeletonObject::SpawnInitPhysics	(CSE_Abstract	*D)
 {
 	CreatePhysicsShell(D);
-	IKinematics* K = PKinematics(Visual());
+	IKinematics* K=smart_cast<IKinematics*>	(Visual());
 	if(K)	
 	{	
 		K->CalculateBones_Invalidate();
-		K->CalculateBones	(true);
+		K->CalculateBones	(TRUE);
 	}
 }
 
@@ -53,7 +53,7 @@ void CPhysicsSkeletonObject::net_Destroy()
 
 }
 
-void CPhysicsSkeletonObject::Load(const char* section)
+void CPhysicsSkeletonObject::Load(LPCSTR section)
 {
 	inherited::Load(section);
 	CPHSkeleton::Load(section);
@@ -84,15 +84,15 @@ void CPhysicsSkeletonObject::net_Save(NET_Packet &P)
 
 
 
-bool CPhysicsSkeletonObject::net_SaveRelevant()
+BOOL CPhysicsSkeletonObject::net_SaveRelevant()
 {
-	return true;//!m_flags.test(CSE_ALifeObjectPhysic::flSpawnCopy);
+	return TRUE;//!m_flags.test(CSE_ALifeObjectPhysic::flSpawnCopy);
 }
 
 
-bool CPhysicsSkeletonObject::UsedAI_Locations()
+BOOL CPhysicsSkeletonObject::UsedAI_Locations()
 {
-	return					(false);
+	return					(FALSE);
 }
 
 void CPhysicsSkeletonObject::UpdateCL()

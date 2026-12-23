@@ -18,10 +18,10 @@ public:
 public:
 
 	bool PIEArtSpawnPos = false;
-	bool OpenObjectList = true;
-	bool OpenProperties = true;
-	bool OpenWorldProperties = false;
-	bool OpenSnapList = false;
-	bool OpenLightAnim = false;
+	bool OpenObjectList;
+	bool OpenProperties;
+	bool OpenWorldProperties;
+	bool OpenSnapList;
+	bool OpenLightAnim;
 	bool PreviewRenderLibrary = false;
 };

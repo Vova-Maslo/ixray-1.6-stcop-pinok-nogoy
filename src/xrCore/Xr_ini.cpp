@@ -3,92 +3,23 @@
 #include <regex>
 
 #include "FS_internal.h"
-#include "IniCache.h"
-
-XRCORE_API xr_hash_map<xr_string, CInifile*>* cached_ini_map = nullptr;
-
-void ClearCachedIniFiles()
-{
-	if (cached_ini_map == nullptr)
-	{
-		return;
-	}
-
-	xr_hash_map<xr_string, CInifile*> CachedIniFiles;
-	CachedIniFiles.swap(*cached_ini_map);
-	for (auto& Entry : CachedIniFiles)
-	{
-		xr_delete(Entry.second);
-	}
-}
 
 static constexpr const char* DLTX_DELETE = "DLTX_DELETE";
 
 XRCORE_API CInifile* pSettings = nullptr;
 
-CInifile* CInifile::Create(const char* szFileName, bool ReadOnly)
+CInifile* CInifile::Create(const char* szFileName, BOOL ReadOnly)
 {	return new CInifile(szFileName,ReadOnly); }
 
 void CInifile::Destroy(CInifile* ini)
 {	xr_delete(ini); }
 
-namespace
+bool sect_pred(const CInifile::Sect *x, LPCSTR val)
 {
-	xrCriticalSection RetiredIniLock;
-	xr_vector<CInifile*> RetiredIniFiles;
-}
-
-void CInifile::Retire(CInifile* Ini)
-{
-	if (Ini == nullptr)
-	{
-		return;
-	}
-
-	xrCriticalSectionGuard Guard(RetiredIniLock);
-	RetiredIniFiles.push_back(Ini);
-}
-
-void CInifile::DestroyRetired()
-{
-	xr_vector<CInifile*> Retired;
-	{
-		xrCriticalSectionGuard Guard(RetiredIniLock);
-		Retired.swap(RetiredIniFiles);
-	}
-
-	for (CInifile*& Ini : Retired)
-	{
-		xr_delete(Ini);
-	}
-}
-
-bool ReloadSystemSettings()
-{
-	string_path FileName;
-	FS.update_path(FileName, _game_config_, "system.ltx");
-
-	CInifile* NewSettings = new CInifile(FileName, true);
-	if (NewSettings->section_count() == 0)
-	{
-		Msg("! Cannot reload %s: file is missing or empty", FileName);
-		xr_delete(NewSettings);
-		return false;
-	}
-
-	CInifile::Retire(pSettings);
-	pSettings = NewSettings;
-
-	Msg("system.ltx was reloaded.");
-	return true;
-}
-
-ICF bool sect_pred(const CInifile::Sect &x, const char* val)
-{
-	return xr_strcmp(*x.Name,val)<0;
+	return xr_strcmp(*x->Name,val)<0;
 };
 
-ICF bool item_pred(const CInifile::Item& x, const char* val)
+bool item_pred(const CInifile::Item& x, LPCSTR val)
 {
 	if ((!x.first) || (!val))	return x.first<val;
 	else				   		return xr_strcmp(*x.first,val)<0;
@@ -97,9 +28,9 @@ ICF bool item_pred(const CInifile::Item& x, const char* val)
 //------------------------------------------------------------------------------
 //Тело функций Inifile
 //------------------------------------------------------------------------------
-XRCORE_API bool _parse(LPSTR dest, const char* src)
+XRCORE_API BOOL _parse(LPSTR dest, LPCSTR src)
 {
-	bool bInsideSTR = false;
+	BOOL bInsideSTR = false;
 	if (src) 
 	{
 		while (*src) 
@@ -116,10 +47,9 @@ XRCORE_API bool _parse(LPSTR dest, const char* src)
 					++src;
 				}
 				continue;
-			}
- else if (*src == '"')
- {
-	 bInsideSTR = !bInsideSTR;
+			} else if (*src=='"') 
+			{
+				bInsideSTR = !bInsideSTR;
 			}
 			*dest++ = *src++;
 		}
@@ -128,20 +58,19 @@ XRCORE_API bool _parse(LPSTR dest, const char* src)
 	return bInsideSTR;
 }
 
-XRCORE_API void _decorate(LPSTR dest, const char* src)
+XRCORE_API void _decorate(LPSTR dest, LPCSTR src)
 {
-	if (src)
+	if (src) 
 	{
-		bool bInsideSTR = false;
-		while (*src)
+		BOOL bInsideSTR = false;
+		while (*src) 
 		{
-			if (*src == ',')
+			if (*src == ',') 
 			{
 				if (bInsideSTR) { *dest++ = *src++; }
-				else { *dest++ = *src++; *dest++ = ' '; }
+				else			{ *dest++ = *src++; *dest++ = ' '; }
 				continue;
-			}
-			else if (*src == '"')
+			} else if (*src=='"')
 			{
 				bInsideSTR = !bInsideSTR;
 			}
@@ -152,109 +81,122 @@ XRCORE_API void _decorate(LPSTR dest, const char* src)
 }
 //------------------------------------------------------------------------------
 
-bool	CInifile::Sect::line_exist(const char* L, const char** val)
+BOOL	CInifile::Sect::line_exist( LPCSTR L, LPCSTR* val )
 {
-	SectCIt A = std::lower_bound(Data.begin(), Data.end(), L, item_pred);
-	if (A != Data.end() && xr_strcmp(*A->first, L) == 0) {
+	SectCIt A = std::lower_bound(Data.begin(),Data.end(),L,item_pred);
+	if (A!=Data.end() && xr_strcmp(*A->first,L)==0){
 		if (val) *val = *A->second;
-		return true;
+		return TRUE;
 	}
-	return false;
+	return FALSE;
 }
 //------------------------------------------------------------------------------
 
-CInifile::CInifile(IReader* F, const char* path, allow_include_func_t allow_include_func)
+CInifile::CInifile(IReader* F ,LPCSTR path ,allow_include_func_t allow_include_func)
 {
 	PROF_EVENT("CInifile::CInifile IReader");
-	m_file_name[0] = 0;
-	m_flags.zero();
-	m_flags.set(eSaveAtEnd, false);
-	m_flags.set(eReadOnly, true);
-	m_flags.set(eOverrideNames, false);
-	Load(F, path, allow_include_func);
+	m_file_name[0]	= 0;
+	m_flags.zero	();
+	m_flags.set		(eSaveAtEnd,		FALSE);
+	m_flags.set		(eReadOnly,			TRUE);
+	m_flags.set		(eOverrideNames,	FALSE);
+	Load			(F,path, allow_include_func);
 }
 
-CInifile::CInifile(const char* szFileName, bool ReadOnly, bool bLoad, bool SaveAtEnd, u32 sect_count, allow_include_func_t allow_include_func)
+CInifile::CInifile(LPCSTR szFileName, BOOL ReadOnly, BOOL bLoad, BOOL SaveAtEnd, u32 sect_count, allow_include_func_t allow_include_func)
 {
 	PROF_EVENT("CInifile::CInifile FileName");
-	if (szFileName && strstr(szFileName, "system"))
-		Msg("-----loading %s", szFileName);
+	if(szFileName && strstr(szFileName,"system"))
+		Msg("-----loading %s",szFileName);
 
-	m_file_name[0] = 0;
-	m_flags.zero();
-	if (szFileName)
-		xr_strcpy(m_file_name, sizeof(m_file_name), szFileName);
+	m_file_name[0]	= 0;
+	m_flags.zero	();
+	if(szFileName)
+		xr_strcpy		(m_file_name, sizeof(m_file_name), szFileName);
 
-	m_flags.set(eSaveAtEnd, SaveAtEnd);
-	m_flags.set(eReadOnly, ReadOnly);
+	m_flags.set		(eSaveAtEnd, SaveAtEnd);
+	m_flags.set		(eReadOnly, ReadOnly);
 
 	if (bLoad)
-	{
-		string_path	path, folder;
-		_splitpath(m_file_name, path, folder, nullptr, nullptr);
-		xr_strcat(path, sizeof(path), folder);
-		IReader* R = FS.r_open(szFileName);
-		if (R) {
-			if (sect_count)
+	{	
+		string_path	path,folder; 
+		_splitpath	(m_file_name, path, folder, 0, 0 );
+		xr_strcat		(path,sizeof(path),folder);
+		IReader* R 	= FS.r_open(szFileName);
+		if (R){
+			if(sect_count)
 				DATA.reserve(sect_count);
-			Load(R, path
-				, allow_include_func
+			Load		(R, path
+			, allow_include_func
 			);
-			FS.r_close(R);
+			FS.r_close	(R);
 		}
 	}
 }
 
-CInifile::~CInifile()
+CInifile::~CInifile( )
 {
-	if (!m_flags.test(eReadOnly) && m_flags.test(eSaveAtEnd))
+	if (!m_flags.test(eReadOnly) && m_flags.test(eSaveAtEnd)) 
 	{
 		if (!save_as())
 			Msg("!Can't save inifile: %s", m_file_name);
 	}
 
-	if (cached_ini_map == nullptr)
-	{
-		return;
-	}
+	RootIt I = DATA.begin();
+	RootIt E = DATA.end();
 
-	auto iter = std::find_if(cached_ini_map->begin(), cached_ini_map->end(),
-		[this](const std::pair<xr_string, CInifile*>& left) {
-			return left.second == this;
-		}
-	);
-
-	if (iter != cached_ini_map->end())
-	{
-		cached_ini_map->erase(iter);
-	}
+	for ( ; I != E; ++I)
+		xr_delete	(*I);
 }
 
-void CInifile::EvaluateSection(const xr_string& SectName, xr_vector<xr_string>& PreviousEvaluations)
+void CInifile::EvaluateSection(xr_string SectionName, xr_vector<xr_string>& PreviousEvaluations)
 {
-	if (FinalData.contains(SectName))
-	{
+	std::unordered_set<xr_string> FinalizedSections;
+
+	if (FinalizedSections.contains(SectionName))
 		return;
-	}
 
-	PreviousEvaluations.push_back(SectName);
+	PreviousEvaluations.push_back(SectionName);
 
-	xr_vector<xr_string>& BaseParents = BaseParentDataMap[SectName];
-	xr_vector<xr_string>& OverrideParents = OverrideParentDataMap[SectName];
+	xr_vector<xr_string>* BaseParents = &BaseParentDataMap[SectionName];
+	xr_vector<xr_string>* OverrideParents = &OverrideParentDataMap[SectionName];
 
-	bool bDeleteSectionIfEmpty = false;
-
-	MergeParentSet(BaseParents, OverrideParents, false);
-
-	std::pair<xr_string, Sect> CurrentSecPair(SectName, Sect(SectName.c_str()));
-	Sect* CurrentSect = &CurrentSecPair.second;
-
-	auto InsertItemWithDelete = [&bDeleteSectionIfEmpty, &CurrentSect](const Item& CurrentItem, InsertType Type)
+	auto vectorToString = [&](const xr_vector<xr_string>& vec)
 		{
-			if (CurrentItem.first == DLTX_DELETE)
+			xr_string result;
+			for (const xr_string& str : vec)
+			{
+				result += str + ", ";
+			}
+			if (!result.empty())
+			{
+				result = result.substr(0, result.length() - 2);
+			}
+			return result;
+		};
+
+	BOOL bDeleteSectionIfEmpty = FALSE;
+
+	MergeParentSet(*BaseParents, *OverrideParents, false);
+
+	std::pair<xr_string, Sect> CurrentSecPair = std::pair<xr_string, Sect>(SectionName, Sect());
+
+	Sect* CurrentSect = &CurrentSecPair.second;
+	CurrentSect->Name = SectionName.c_str();
+
+	auto IsStringDLTXDelete = [&](shared_str str)
+		{
+			const char* RawString = str.c_str();
+
+			return RawString && xr_string(RawString) == DLTX_DELETE;
+		};
+
+	auto InsertItemWithDelete = [&](Item CurrentItem, InsertType Type)
+		{
+			if (IsStringDLTXDelete(CurrentItem.first))
 			{
 				// Delete section
-				bDeleteSectionIfEmpty = true;
+				bDeleteSectionIfEmpty = TRUE;
 			}
 			else
 			{
@@ -263,58 +205,57 @@ void CInifile::EvaluateSection(const xr_string& SectName, xr_vector<xr_string>& 
 
 				if (sect_it != CurrentSect->Data.end() && sect_it->first.equal(CurrentItem.first))
 				{
-					bool bShouldInsert = false;
+					bool bShouldInsert = [&]()
+						{
+							switch (Type)
+							{
+							case InsertType::Override: return true;
+							case InsertType::Base: return false;
+							case InsertType::Parent: return IsStringDLTXDelete(sect_it->second);
+							}
 
-					switch (Type)
-					{
-					case InsertType::Override:
-						bShouldInsert = true;
-						break;
+							return true;
+						}();
 
-					case InsertType::Base:
-						bShouldInsert = false;
-						break;
-
-					case InsertType::Parent:
-						bShouldInsert = (sect_it->second == DLTX_DELETE);
-						break;
-
-					default:
-						bShouldInsert = true;
-						break;
-					}
-
-					if (bShouldInsert)
-						sect_it->second = CurrentItem.second;
+						if (bShouldInsert)
+						{
+							sect_it->second = CurrentItem.second;
+						}
 				}
 				else
+				{
 					CurrentSect->Data.insert(sect_it, CurrentItem);
+				}
 			}
 		};
 
 	// Insert variables of own data
-	auto InsertData = [&SectName, &InsertItemWithDelete](xr_string_map<xr_string, Sect>& Data, bool bIsBase)
+	auto InsertData = [&](xr_string_map<xr_string, Sect>* Data, BOOL bIsBase)
 		{
-			auto It = Data.find(SectName);
+			auto It = Data->find(SectionName);
 
-			if (It != Data.end())
+			if (It != Data->end())
 			{
 				Sect* DataSection = &It->second;
-				for (const Item& CurrentItem : DataSection->Data)
+				for (Item CurrentItem : DataSection->Data)
+				{
 					InsertItemWithDelete(CurrentItem, bIsBase ? InsertType::Base : InsertType::Override);
+				}
 
 				if (!bIsBase)
-					Data.erase(It);
+				{
+					Data->erase(It);
+				}
 			}
 		};
 
-	InsertData(OverrideData, false);
-	InsertData(BaseData, true);
+	InsertData(&OverrideData, false);
+	InsertData(&BaseData, true);
 
 	// Insert variables from parents
-	for (auto It = BaseParents.rbegin(); It != BaseParents.rend(); ++It)
+	for (auto It = BaseParents->rbegin(); It != BaseParents->rend(); ++It)
 	{
-		const xr_string& ParentSectionName = *(It.base() - 1);
+		xr_string ParentSectionName = *(It.base() - 1);
 
 		for (const xr_string& It : PreviousEvaluations)
 		{
@@ -336,50 +277,79 @@ void CInifile::EvaluateSection(const xr_string& SectName, xr_vector<xr_string>& 
 			Debug.fatal(DEBUG_INFO,
 				"Section '%s' inherits from non-existent section '%s'. Check this file and its DLTX mods: %s, "
 				"mod file %s",
-				SectName.c_str(), ParentSectionName.c_str(), m_file_name, DLTXCurrentFileName);
+				SectionName.c_str(), ParentSectionName.c_str(), m_file_name, DLTXCurrentFileName);
 
 			return;
 		}
 
-		Items& ParentSecItems = ParentIt->second.Data;
-		for (const Item& CurrentItem : ParentSecItems)
+		Sect* ParentSec = &ParentIt->second;
+
+		for (Item CurrentItem : ParentSec->Data)
+		{
 			InsertItemWithDelete(CurrentItem, InsertType::Parent);
+		}
 	}
 
 	// Delete entries that are still marked DLTX_DELETE
 	for (auto It = CurrentSect->Data.rbegin(); It != CurrentSect->Data.rend(); ++It)
 	{
-		if (It->second == DLTX_DELETE)
+		if (IsStringDLTXDelete(It->second))
+		{
 			CurrentSect->Data.erase(It.base() - 1);
+		}
 	}
 
 	// If there is data to modify parameters lists
-	if (OverrideModifyListData.find(SectName) != OverrideModifyListData.end())
+	if (OverrideModifyListData.find(xr_string(CurrentSect->Name.c_str())) != OverrideModifyListData.end())
 	{
-		Items& items = OverrideModifyListData[SectName];
-		for (Item& item : items)
+		for (auto It = OverrideModifyListData[xr_string(CurrentSect->Name.c_str())].begin();
+			It != OverrideModifyListData[xr_string(CurrentSect->Name.c_str())].end(); ++It)
 		{
-			// If section exists with item list, split list and perform operation
-			char dltx_listmode = item.first[0];
-			item.first = item.first.c_str() + 1;
+			CInifile::Item& I = *It;
 
-			CInifile::SectIt_ sect_it = std::lower_bound(CurrentSect->Data.begin(), CurrentSect->Data.end(), *item.first, item_pred);
-			if (sect_it != CurrentSect->Data.end() && sect_it->first.equal(item.first))
+			// If section exists with item list, split list and perform operation
+			char dltx_listmode = I.first[0];
+			I.first = I.first.c_str() + 1;
+
+			CInifile::SectIt_ sect_it =
+				std::lower_bound(CurrentSect->Data.begin(), CurrentSect->Data.end(), *I.first, item_pred);
+			if (sect_it != CurrentSect->Data.end() && sect_it->first.equal(I.first))
 			{
 				// Msg("%s has dltx_listmode %s", I.first.c_str(), xr_string(1, dltx_listmode).c_str());
 
 				if (dltx_listmode && sect_it->second != nullptr)
 				{
-					xr_string split_str(sect_it->second.c_str());
-					thread_local xr_vector<xr_string> sect_it_items_vec;
-					split_str.Split(sect_it_items_vec);
+					// Split list
 
-					split_str = item.second.c_str();
-					thread_local xr_vector<xr_string> I_items_vec;
-					split_str.Split(I_items_vec);
+					auto split_list = [](const xr_string items, const xr_string delimiter = ",") {
+						xr_string i = items;
+						xr_vector<xr_string> vec;
+						size_t pos = 0;
+						xr_string token;
+						while ((pos = i.find(delimiter)) != xr_string::npos)
+						{
+							token = i.substr(0, pos);
+							vec.push_back(token);
+							i.erase(0, pos + delimiter.length());
+						}
+						vec.push_back(i);
+
+						auto trim = [](xr_string& s, const char* t = " \t\n\r\f\v")
+							{
+								s.erase(s.find_last_not_of(t) + 1);
+								s.erase(0, s.find_first_not_of(t));
+							};
+						for (auto& item : vec)
+						{
+							trim(item);
+						}
+						return vec;
+						};
+					xr_vector<xr_string> sect_it_items_vec = split_list(sect_it->second.c_str());
+					xr_vector<xr_string> I_items_vec = split_list(I.second.c_str());
 
 					// Add or remove to the list
-					auto find_and_store_index = [](const xr_vector<xr_string>& items_vec, const xr_string& item, int& vec_index)
+					auto find_and_store_index = [](const xr_vector<xr_string>& items_vec, const xr_string item, int& vec_index)
 						{
 							auto it = std::find(items_vec.begin(), items_vec.end(), item);
 							if (it != items_vec.end())
@@ -396,7 +366,7 @@ void CInifile::EvaluateSection(const xr_string& SectName, xr_vector<xr_string>& 
 
 					int vec_index = -1;
 
-					for (const xr_string& item : I_items_vec)
+					for (const auto& item : I_items_vec)
 					{
 						if (dltx_listmode == '>')
 						{
@@ -410,24 +380,47 @@ void CInifile::EvaluateSection(const xr_string& SectName, xr_vector<xr_string>& 
 							}
 						}
 					}
-					sect_it->second = xr_string().Join(sect_it_items_vec.begin(), sect_it_items_vec.end(), ',').c_str();
+
+					// Store result back
+					auto join_list = [](const xr_vector<xr_string>& items_vec,
+						const xr_string delimiter = ",")
+						{
+							xr_string ret;
+							for (const auto& i : items_vec)
+							{
+								if (!ret.empty())
+								{
+									ret += delimiter;
+								}
+								ret += i;
+							}
+							return ret;
+						};
+
+					sect_it->second = join_list(sect_it_items_vec, ",").c_str();
 				}
 			}
 		}
 	}
 
-	PreviousEvaluations.pop_back();
+	// Pop from stack
+	auto LastElement = PreviousEvaluations.end();
+	LastElement--;
+
+	PreviousEvaluations.erase(LastElement);
 
 	// Finalize
 	if (!bDeleteSectionIfEmpty || CurrentSecPair.second.Data.size())
 	{
-		FinalData.emplace(std::move(CurrentSecPair));
+		FinalData.emplace(CurrentSecPair);
 	}
+
+	FinalizedSections.insert(SectionName);
 }
 
 void CInifile::MergeParentSet(xr_vector<xr_string>& ParentsBase, xr_vector<xr_string>& ParentsOverride, bool bIncludeRemovers)
 {
-	for (const xr_string& CurrentParent : ParentsOverride)
+	for (xr_string CurrentParent : ParentsOverride)
 	{
 		bool bIsParentRemoval = CurrentParent[0] == '!';
 		xr_string StaleParentString = (!bIsParentRemoval ? "!" : "") + CurrentParent.substr(1);
@@ -467,7 +460,7 @@ void CInifile::insert_item(CInifile::Sect* tgt, const CInifile::Item& I)
 	}
 }
 
-IC bool	is_empty_line_now(IReader* F) 
+IC BOOL	is_empty_line_now(IReader* F) 
 { 
 	char* a0 = (char*)F->pointer()-4;
 	char* a1 = (char*)(F->pointer())-3;
@@ -479,35 +472,33 @@ IC bool	is_empty_line_now(IReader* F)
 
 void CInifile::save_as	(IWriter& writer, bool bcheck) const
 {
-	string4096 temp,val;
-	const CInifile::Root& sections = DATA;
-	for (const CInifile::Sect& sect : sections)
+	string4096		temp,val;
+	for (RootCIt r_it=DATA.begin(); r_it!=DATA.end(); ++r_it)
 	{
-		const shared_str& sect_name = sect.Name;
-		xr_sprintf		(temp, sizeof(temp), "[%s]", sect_name.c_str());
+		xr_sprintf		(temp, sizeof(temp), "[%s]", (*r_it)->Name.c_str());
 		writer.w_string	(temp);
 		if(bcheck)
 		{
-			xr_sprintf		(temp, sizeof(temp), "; %d %d %d", sect_name._get()->dwCRC,
-																sect_name._get()->dwReference.load(),
-																sect_name._get()->dwLength);
+			xr_sprintf		(temp, sizeof(temp), "; %d %d %d", (*r_it)->Name._get()->dwCRC, 
+																(*r_it)->Name._get()->dwReference.load(),
+																(*r_it)->Name._get()->dwLength);
 			writer.w_string	(temp);
 		}
-		const CInifile::Items& items = sect.Data;
-		for (const CInifile::Item& item : items)
+
+		for (SectCIt s_it=(*r_it)->Data.begin(); s_it!=(*r_it)->Data.end(); ++s_it)
 		{
-			const shared_str& line_name = item.first;
-			if (*line_name)
+			const Item&	I = *s_it;
+			if (*I.first) 
 			{
-				if (*item.second)
+				if (*I.second) 
 				{
-					_decorate	(val, *item.second);
+					_decorate	(val, *I.second);
 					// only name and value
-					xr_sprintf	(temp, sizeof(temp), "%8s%-32s = %-32s"," ", line_name.c_str(),val);
+					xr_sprintf	(temp, sizeof(temp), "%8s%-32s = %-32s"," ",I.first.c_str(),val);
 				}else 
 				{
 					// only name
-					xr_sprintf(temp, sizeof(temp), "%8s%-32s = "," ", line_name.c_str());
+					xr_sprintf(temp, sizeof(temp), "%8s%-32s = "," ",I.first.c_str());
 				}
 			}else 
 			{
@@ -521,7 +512,7 @@ void CInifile::save_as	(IWriter& writer, bool bcheck) const
 	}
 }
 
-bool CInifile::save_as	(const char* new_fname)
+bool CInifile::save_as	(LPCSTR new_fname)
 {
 	// save if needed
 	if (new_fname && new_fname[0])
@@ -549,27 +540,27 @@ bool CInifile::save_as	(const char* new_fname)
 	return true;
 }
 
-bool CInifile::section_exist(const char* S) const
+BOOL CInifile::section_exist(LPCSTR S) const
 {
 	if (S == nullptr)
 		return false;
 
 	RootCIt I = std::lower_bound(DATA.begin(), DATA.end(), S, sect_pred);
-	return (I != DATA.end() && xr_strcmp(*(*I).Name, S) == 0);
+	return (I != DATA.end() && xr_strcmp(*(*I)->Name, S) == 0);
 }
 
-bool CInifile::line_exist( const char* S, const char* L )const
+BOOL CInifile::line_exist( LPCSTR S, LPCSTR L )const
 {
 	if (S == nullptr || L == nullptr)
 		return false;
 
-	if (!section_exist(S)) return false;
+	if (!section_exist(S)) return FALSE;
 	Sect&	I = r_section(S);
 	SectCIt A = std::lower_bound(I.Data.begin(),I.Data.end(),L,item_pred);
 	return (A!=I.Data.end() && xr_strcmp(*A->first,L)==0);
 }
 
-u32	CInifile::line_count(const char* Sname)const
+u32	CInifile::line_count(LPCSTR Sname)const
 {
 	Sect&	S = r_section(Sname);
 	SectCIt	I = S.Data.begin();
@@ -586,29 +577,28 @@ u32	CInifile::section_count	( )const
 
 //--------------------------------------------------------------------------------------
 CInifile::Sect&	CInifile::r_section		( const shared_str& S	)const					{ return	r_section(*S);		}
-bool			CInifile::line_exist	( const shared_str& S, const shared_str& L )const	{ return	line_exist(*S,*L);	}
+BOOL			CInifile::line_exist	( const shared_str& S, const shared_str& L )const	{ return	line_exist(*S,*L);	}
 u32				CInifile::line_count	( const shared_str& S	)const					{ return	line_count(*S);		}
-bool			CInifile::section_exist	( const shared_str& S	)const					{ return	section_exist(*S);	}
+BOOL			CInifile::section_exist	( const shared_str& S	)const					{ return	section_exist(*S);	}
 
 //--------------------------------------------------------------------------------------
 // Read functions
 //--------------------------------------------------------------------------------------
-CInifile::Sect& CInifile::r_section( const char* S )const
+CInifile::Sect& CInifile::r_section( LPCSTR S )const
 {
 	R_ASSERT2(S && strlen(S),
 		"Empty section (null\\'') passed into CInifile::r_section(). See info above ^, check "
 		"your configs and 'call stack'."); //--#SM+#--
 	char	section[256]; xr_strcpy(section,sizeof(section),S); _strlwr(section);
 	RootCIt I = std::lower_bound(DATA.begin(),DATA.end(),section,sect_pred);
-	if (!(I!=DATA.end() && xr_strcmp(*(*I).Name,section)==0))
+	if (!(I!=DATA.end() && xr_strcmp(*(*I)->Name,section)==0))
 	{
 		Debug.fatal			(DEBUG_INFO,"Can't open section '%s'. Please attach [*.ini_log] file to your bug report",S);
 	}
-
-	return	const_cast<Sect&>(*I);
+	return	**I;
 }
 
-const char*	CInifile::r_string(const char* S, const char* L)const
+LPCSTR	CInifile::r_string(LPCSTR S, LPCSTR L)const
 {
 	if (!S || !L || !strlen(S) ||
 		!strlen(L)) //--#SM+#-- [fix for one of "xrDebug - Invalid handler" error log]
@@ -620,14 +610,14 @@ const char*	CInifile::r_string(const char* S, const char* L)const
 	if (A!=I.Data.end() && xr_strcmp(*A->first,L)==0)	return *A->second;
 	else
 		Debug.fatal(DEBUG_INFO,"Can't find variable %s in [%s]",L,S);
-	return nullptr;
+	return 0;
 }
 
-shared_str		CInifile::r_string_wb(const char* S, const char* L)const
+shared_str		CInifile::r_string_wb(LPCSTR S, LPCSTR L)const
 {
-	const char*		_base		= r_string(S,L);
+	LPCSTR		_base		= r_string(S,L);
 	
-	if	(nullptr==_base)					return	shared_str(nullptr);
+	if	(0==_base)					return	shared_str(0);
 
 	string4096						_original;
 	xr_strcpy						(_original,sizeof(_original),_base);
@@ -638,127 +628,127 @@ shared_str		CInifile::r_string_wb(const char* S, const char* L)const
 	return									shared_str(_original);
 }
 
-u8 CInifile::r_u8(const char* S, const char* L)const
+u8 CInifile::r_u8(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		u8(atoi(C));
 }
 
-u16 CInifile::r_u16(const char* S, const char* L)const
+u16 CInifile::r_u16(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		u16(atoi(C));
 }
 
-u32 CInifile::r_u32(const char* S, const char* L)const
+u32 CInifile::r_u32(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		u32(atoi(C));
 }
 
-u64 CInifile::r_u64(const char* S, const char* L)const
+u64 CInifile::r_u64(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		_strtoui64(C,nullptr,10);
 }
 
-s64 CInifile::r_s64(const char* S, const char* L)const
+s64 CInifile::r_s64(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		_atoi64(C);
 }
 
-s8 CInifile::r_s8(const char* S, const char* L)const
+s8 CInifile::r_s8(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		s8(atoi(C));
 }
 
-s16 CInifile::r_s16(const char* S, const char* L)const
+s16 CInifile::r_s16(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		s16(atoi(C));
 }
 
-s32 CInifile::r_s32(const char* S, const char* L)const
+s32 CInifile::r_s32(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		s32(atoi(C));
 }
 
-float CInifile::r_float(const char* S, const char* L)const
+float CInifile::r_float(LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		float(atof( C ));
 }
 
-Fcolor CInifile::r_fcolor( const char* S, const char* L )const
+Fcolor CInifile::r_fcolor( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	Fcolor		V={0,0,0,0};
 	sscanf		(C,"%f,%f,%f,%f",&V.r,&V.g,&V.b,&V.a);
 	return V;
 }
 
-u32 CInifile::r_color( const char* S, const char* L )const
+u32 CInifile::r_color( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	u32			r=0,g=0,b=0,a=255;
-	sscanf		(C,"%u,%u,%u,%u",&r,&g,&b,&a);
+	sscanf		(C,"%d,%d,%d,%d",&r,&g,&b,&a);
 	return color_rgba(r,g,b,a);
 }
 
-Ivector2 CInifile::r_ivector2( const char* S, const char* L )const
+Ivector2 CInifile::r_ivector2( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	Ivector2	V={0,0};
 	sscanf		(C,"%d,%d",&V.x,&V.y);
 	return V;
 }
 
-Ivector3 CInifile::r_ivector3( const char* S, const char* L )const
+Ivector3 CInifile::r_ivector3( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
-	Ivector3	V={0,0,0};
+	LPCSTR		C = r_string(S,L);
+	Ivector		V={0,0,0};
 	sscanf		(C,"%d,%d,%d",&V.x,&V.y,&V.z);
 	return V;
 }
 
-Ivector4 CInifile::r_ivector4( const char* S, const char* L )const
+Ivector4 CInifile::r_ivector4( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	Ivector4	V={0,0,0,0};
 	sscanf		(C,"%d,%d,%d,%d",&V.x,&V.y,&V.z,&V.w);
 	return V;
 }
 
-Fvector2 CInifile::r_fvector2( const char* S, const char* L )const
+Fvector2 CInifile::r_fvector2( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	Fvector2	V={0.f,0.f};
 	sscanf		(C,"%f,%f",&V.x,&V.y);
 	return V;
 }
 
-Fvector3 CInifile::r_fvector3( const char* S, const char* L )const
+Fvector3 CInifile::r_fvector3( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	Fvector3	V={0.f,0.f,0.f};
 	sscanf		(C,"%f,%f,%f",&V.x,&V.y,&V.z);
 	return V;
 }
 
-Fvector4 CInifile::r_fvector4( const char* S, const char* L )const
+Fvector4 CInifile::r_fvector4( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	Fvector4	V={0.f,0.f,0.f,0.f};
 	sscanf		(C,"%f,%f,%f,%f",&V.x,&V.y,&V.z,&V.w);
 	return V;
 }
 
-bool	CInifile::r_bool( const char* S, const char* L )const
+BOOL	CInifile::r_bool( LPCSTR S, LPCSTR L )const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	VERIFY2		(
 		xr_strlen(C) <= 5,
 		make_string<const char*>(
@@ -775,35 +765,35 @@ bool	CInifile::r_bool( const char* S, const char* L )const
 	return 		IsBOOL(B);
 }
 
-CLASS_ID CInifile::r_clsid( const char* S, const char* L)const
+CLASS_ID CInifile::r_clsid( LPCSTR S, LPCSTR L)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	return		TEXT2CLSID(C);
 }
 
-int CInifile::r_token( const char* S, const char* L, const xr_token *token_list)const
+int CInifile::r_token( LPCSTR S, LPCSTR L, const xr_token *token_list)const
 {
-	const char*		C = r_string(S,L);
+	LPCSTR		C = r_string(S,L);
 	for( int i=0; token_list[i].name; i++ )
 		if( !_stricmp(C,token_list[i].name) )
 			return token_list[i].id;
 	return 0;
 }
 
-bool	CInifile::r_line( const char* S, int L, const char** N, const char** V )const
+BOOL	CInifile::r_line( LPCSTR S, int L, const char** N, const char** V )const
 {
 	Sect&	SS = r_section(S);
-	if (L>=(int)SS.Data.size() || L<0 ) return false;
+	if (L>=(int)SS.Data.size() || L<0 ) return FALSE;
 	for (SectCIt I=SS.Data.begin(); I!=SS.Data.end(); I++)
 		if (!(L--)){
 			*N = *I->first;
 			*V = *I->second;
-			return true;
+			return TRUE;
 		}
-	return false;
+	return FALSE;
 }
 
-bool CInifile::r_line( const shared_str& S, int L, const char** N, const char** V )const
+BOOL CInifile::r_line( const shared_str& S, int L, const char** N, const char** V )const
 {
 	return r_line(*S,L,N,V);
 }
@@ -811,7 +801,7 @@ bool CInifile::r_line( const shared_str& S, int L, const char** N, const char** 
 //--------------------------------------------------------------------------------------------------------
 // Write functions
 //--------------------------------------------------------------------------------------
-void CInifile::w_string(const char* S, const char* L, const char* V, const char* comment)
+void CInifile::w_string(LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
 {
 	R_ASSERT(!m_flags.test(eReadOnly));
 
@@ -823,8 +813,10 @@ void CInifile::w_string(const char* S, const char* L, const char* V, const char*
 	if (!section_exist(sect))
 	{
 		// create _new_ section
+		Sect* NEW = new Sect();
+		NEW->Name = sect;
 		RootIt I = std::lower_bound(DATA.begin(), DATA.end(), sect, sect_pred);
-		DATA.insert(I, Sect{ sect });
+		DATA.insert(I, NEW);
 	}
 
 	// parse line/value
@@ -836,8 +828,8 @@ void CInifile::w_string(const char* S, const char* L, const char* V, const char*
 	// duplicate & insert
 	Item	I;
 	Sect& data = r_section(sect);
-	I.first = (line[0] ? line : nullptr);
-	I.second = (value[0] ? value : nullptr);
+	I.first = (line[0] ? line : 0);
+	I.second = (value[0] ? value : 0);
 
 	//#ifdef DEBUG
 	//	I.comment		= (comment?comment:0);
@@ -849,7 +841,7 @@ void CInifile::w_string(const char* S, const char* L, const char* V, const char*
 		// Check for "first" matching
 		if (0 == xr_strcmp(*it->first, *I.first))
 		{
-			bool b = m_flags.test(eOverrideNames);
+			BOOL b = m_flags.test(eOverrideNames);
 			R_ASSERT2(b, make_string<const char*>("name[%s] already exist in section[%s]", line, sect));
 			*it = I;
 		}
@@ -862,109 +854,109 @@ void CInifile::w_string(const char* S, const char* L, const char* V, const char*
 		data.Data.insert(it, I);
 	}
 }
-void	CInifile::w_u8			( const char* S, const char* L, u8				V, const char* comment )
+void	CInifile::w_u8			( LPCSTR S, LPCSTR L, u8				V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d",V);
 	w_string	(S,L,temp,comment);
 }
-void	CInifile::w_u16			( const char* S, const char* L, u16				V, const char* comment )
+void	CInifile::w_u16			( LPCSTR S, LPCSTR L, u16				V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d",V);
 	w_string	(S,L,temp,comment);
 }
-void	CInifile::w_u32			( const char* S, const char* L, u32				V, const char* comment )
+void	CInifile::w_u32			( LPCSTR S, LPCSTR L, u32				V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d",V);
 	w_string	(S,L,temp,comment);
 }
 
-void CInifile::w_u64(const char* S, const char* L, u64 V, const char* comment)
+void CInifile::w_u64(LPCSTR S, LPCSTR L, u64 V, LPCSTR comment)
 {
 	string128 temp;
 	_ui64toa_s(V, temp, sizeof(temp), 10);
 	w_string(S, L, temp, comment);
 }
 
-void CInifile::w_s64(const char* S, const char* L, s64 V, const char* comment)
+void CInifile::w_s64(LPCSTR S, LPCSTR L, s64 V, LPCSTR comment)
 {
 	string128			temp;
 	_i64toa_s(V, temp, sizeof(temp), 10);
 	w_string(S, L, temp, comment);
 }
 
-void	CInifile::w_s8			( const char* S, const char* L, s8				V, const char* comment )
+void	CInifile::w_s8			( LPCSTR S, LPCSTR L, s8				V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d",V);
 	w_string	(S,L,temp,comment);
 }
-void	CInifile::w_s16			( const char* S, const char* L, s16				V, const char* comment )
+void	CInifile::w_s16			( LPCSTR S, LPCSTR L, s16				V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d",V);
 	w_string	(S,L,temp,comment);
 }
-void	CInifile::w_s32			( const char* S, const char* L, s32				V, const char* comment )
+void	CInifile::w_s32			( LPCSTR S, LPCSTR L, s32				V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d",V);
 	w_string	(S,L,temp,comment);
 }
-void	CInifile::w_float		( const char* S, const char* L, float				V, const char* comment )
+void	CInifile::w_float		( LPCSTR S, LPCSTR L, float				V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%f",V);
 	w_string	(S,L,temp,comment);
 }
-void	CInifile::w_fcolor		( const char* S, const char* L, const Fcolor&		V, const char* comment )
+void	CInifile::w_fcolor		( LPCSTR S, LPCSTR L, const Fcolor&		V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%f,%f,%f,%f", V.r, V.g, V.b, V.a);
 	w_string	(S,L,temp,comment);
 }
 
-void	CInifile::w_color		( const char* S, const char* L, u32				V, const char* comment )
+void	CInifile::w_color		( LPCSTR S, LPCSTR L, u32				V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d,%d,%d,%d", color_get_R(V), color_get_G(V), color_get_B(V), color_get_A(V));
 	w_string	(S,L,temp,comment);
 }
 
-void	CInifile::w_ivector2	( const char* S, const char* L, const Ivector2&	V, const char* comment )
+void	CInifile::w_ivector2	( LPCSTR S, LPCSTR L, const Ivector2&	V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d,%d", V.x, V.y);
 	w_string	(S,L,temp,comment);
 }
 
-void	CInifile::w_ivector3	( const char* S, const char* L, const Ivector3&	V, const char* comment )
+void	CInifile::w_ivector3	( LPCSTR S, LPCSTR L, const Ivector3&	V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d,%d,%d", V.x, V.y, V.z);
 	w_string	(S,L,temp,comment);
 }
 
-void	CInifile::w_ivector4	( const char* S, const char* L, const Ivector4&	V, const char* comment )
+void	CInifile::w_ivector4	( LPCSTR S, LPCSTR L, const Ivector4&	V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%d,%d,%d,%d", V.x, V.y, V.z, V.w);
 	w_string	(S,L,temp,comment);
 }
-void	CInifile::w_fvector2	( const char* S, const char* L, const Fvector2&	V, const char* comment )
+void	CInifile::w_fvector2	( LPCSTR S, LPCSTR L, const Fvector2&	V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%f,%f", V.x, V.y);
 	w_string	(S,L,temp,comment);
 }
 
-void	CInifile::w_fvector3	( const char* S, const char* L, const Fvector3&	V, const char* comment )
+void	CInifile::w_fvector3	( LPCSTR S, LPCSTR L, const Fvector3&	V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%f,%f,%f", V.x, V.y, V.z);
 	w_string	(S,L,temp,comment);
 }
 
-void	CInifile::w_fvector4	( const char* S, const char* L, const Fvector4&	V, const char* comment )
+void	CInifile::w_fvector4	( LPCSTR S, LPCSTR L, const Fvector4&	V, LPCSTR comment )
 {
 	string128 temp; xr_sprintf		(temp,sizeof(temp),"%f,%f,%f,%f", V.x, V.y, V.z, V.w);
 	w_string	(S,L,temp,comment);
 }
 
-void	CInifile::w_bool		( const char* S, const char* L, bool				V, const char* comment )
+void	CInifile::w_bool		( LPCSTR S, LPCSTR L, BOOL				V, LPCSTR comment )
 {
 	w_string	(S,L,V?"on":"off",comment);
 }
 
-void	CInifile::remove_line	( const char* S, const char* L )
+void	CInifile::remove_line	( LPCSTR S, LPCSTR L )
 {
 	R_ASSERT	(!m_flags.test(eReadOnly));
 
@@ -976,142 +968,36 @@ void	CInifile::remove_line	( const char* S, const char* L )
 	}
 }
 
-template<>
-XRCORE_API u8 CInifile::read(const char* section, const char* line) const
-{
-    return r_u8(section, line);
-}
-
-template<>
-XRCORE_API u16 CInifile::read(const char* section, const char* line) const
-{
-    return r_u16(section, line);
-}
-
-template<>
-XRCORE_API u32 CInifile::read(const char* section, const char* line) const
-{
-    return r_u32(section, line);
-}
-
-template<>
-XRCORE_API s8 CInifile::read(const char* section, const char* line) const
-{
-    return r_s8(section, line);
-}
-
-template<>
-XRCORE_API s16 CInifile::read(const char* section, const char* line) const
-{
-    return r_s16(section, line);
-}
-
-template<>
-XRCORE_API s32 CInifile::read(const char* section, const char* line) const
-{
-    return r_s32(section, line);
-}
-
-template<>
-XRCORE_API s64 CInifile::read(const char* section, const char* line) const
-{
-    return r_s64(section, line);
-}
-
-template<>
-XRCORE_API float CInifile::read(const char* section, const char* line) const
-{
-    return r_float(section, line);
-}
-
-template<>
-XRCORE_API Fcolor CInifile::read(const char* section, const char* line) const
-{
-    return r_fcolor(section, line);
-}
-
-template<>
-XRCORE_API Ivector2 CInifile::read(const char* section, const char* line) const
-{
-    return r_ivector2(section, line);
-}
-
-template<>
-XRCORE_API Ivector3 CInifile::read(const char* section, const char* line) const
-{
-    return r_ivector3(section, line);
-}
-
-template<>
-XRCORE_API Ivector4 CInifile::read(const char* section, const char* line) const
-{
-    return r_ivector4(section, line);
-}
-
-template<>
-XRCORE_API bool CInifile::try_read(Ivector4& outValue, const char* section, const char* line) const
-{
-	const char* C = r_string(section, line);
-	return 4 == sscanf(C, "%d,%d,%d,%d", &outValue.x, &outValue.y, &outValue.z, &outValue.w);
-}
-
-template<>
-XRCORE_API Fvector2 CInifile::read(const char* section, const char* line) const
-{
-    return r_fvector2(section, line);
-}
-
-template<>
-XRCORE_API Fvector3 CInifile::read(const char* section, const char* line) const
-{
-    return r_fvector3(section, line);
-}
-
-template<>
-XRCORE_API Fvector4 CInifile::read(const char* section, const char* line) const
-{
-    return r_fvector4(section, line);
-}
-
-template<>
-XRCORE_API bool CInifile::read(const char* section, const char* line) const
-{
-    return r_bool(section, line);
-}
-
-void CInifile::Load(IReader* F, const char* path, allow_include_func_t allow_include_func)
+void CInifile::Load(IReader* F, LPCSTR path, allow_include_func_t allow_include_func)
 {
 	AllowIncludeFunc = allow_include_func;
 	R_ASSERT(F);
-	DATA.reserve(16);
-	OverrideModifyListData.reserve(16);
-	FinalData.reserve(16);
-	BaseData.reserve(16);
-	OverrideData.reserve(16);
-	BaseParentDataMap.reserve(16);
-	OverrideParentDataMap.reserve(16);
-	OverrideToFilename.reserve(16);
+
 	// Read contents of root file
-	xr_strcpy(DLTXCurrentFileName, sizeof(DLTXCurrentFileName), m_file_name[0] ? m_file_name : "<memory>");
-	LTXLoad(F, path, OverrideData, OverrideParentDataMap, true, true, m_file_name[0] ? m_file_name : "<memory>");
+	LTXLoad(F, path, OverrideData, OverrideParentDataMap, true, true);
 
 	F->seek(0);
-	LTXLoad(F, path, BaseData, BaseParentDataMap, false, true, m_file_name[0] ? m_file_name : "<memory>");
+	LTXLoad(F, path, BaseData, BaseParentDataMap, false, true);
 
 	// Merge base and override data together
-	thread_local xr_vector<xr_string> PreviousEvaluations;
-	PreviousEvaluations.clear();
-	PreviousEvaluations.reserve(64);
+	xr_vector<xr_string> PreviousEvaluations;
 
 	for (auto& [Name, Section] : BaseData)
+	{
 		EvaluateSection(Name, PreviousEvaluations);
+	}
 
 	// Insert all finalized sections into final container
 	for (auto &[Name, Section] : FinalData)
 	{
+		Sect* NewSect = new Sect(Section);
+
 		RootIt I = std::lower_bound(DATA.begin(), DATA.end(), Name.c_str(), sect_pred);
-		DATA.insert(I, Sect{ Section });
+		DATA.insert(I, NewSect);
 	}
+
+	// Clean modifiers of parameters' lists
+	OverrideModifyListData.clear();
 
 	// throw errors if there are overrides that never got used
 	if (OverrideData.size())
@@ -1131,18 +1017,9 @@ void CInifile::Load(IReader* F, const char* path, allow_include_func_t allow_inc
 			}
 		}
 	}
-
-	// Release all temporary parsing containers to free bucket arrays and nodes
-	FinalData = {};
-	BaseData = {};
-	OverrideData = {};
-	BaseParentDataMap = {};
-	OverrideParentDataMap = {};
-	OverrideToFilename = {};
-	OverrideModifyListData = {};
 }
 
-void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Sect>& OutputData, xr_string_map<xr_string, xr_vector<xr_string>>& ParentDataMap, bool bOverridesOnly, bool bIsRootFile, const char* SourceFileName)
+void CInifile::LTXLoad(IReader* F, LPCSTR path, xr_string_map<xr_string, Sect>& OutputData, xr_string_map<xr_string, xr_vector<xr_string>>& ParentDataMap, bool bOverridesOnly, bool bIsRootFile)
 {
 	string4096 LTXHelpStr1;
 	string4096 LTXHelpStr2;
@@ -1163,7 +1040,7 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 			ParentSet.push_back(LTXHelpStr2);
 		}
 
-		return ParentSet;
+		return std::move(ParentSet);
 	};
 
 	const auto loadFile = [&](const char* _fn, const char* inc_path, const char* name)
@@ -1173,12 +1050,8 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 			IReader* I = FS.r_open(_fn);
 			R_ASSERT3(I, "Can't find include file:", name);
 
-			// Sections after the include belong to the including file again
-			string_path PrevFileName;
-			xr_strcpy(PrevFileName, sizeof(PrevFileName), DLTXCurrentFileName);
-			xr_strcpy(DLTXCurrentFileName, sizeof(DLTXCurrentFileName), name);
-			LTXLoad(I, inc_path, OutputData, ParentDataMap, bOverridesOnly, false, _fn);
-			xr_strcpy(DLTXCurrentFileName, sizeof(DLTXCurrentFileName), PrevFileName);
+			strcpy(DLTXCurrentFileName, name);
+			LTXLoad(I, inc_path, OutputData, ParentDataMap, bOverridesOnly, false);
 
 			FS.r_close(I);
 		}
@@ -1222,100 +1095,18 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 		Current = nullptr;
 	};
 
-	auto LoadOverrides = [&](const xr_string& FilePath, const xr_string& FileName)
-	{
-		// Collect all files that could potentially be confused as a root file by our mod files
-		FS_FileSet AmbiguousFiles;
-		FS.file_list(AmbiguousFiles, FilePath.c_str(), FS_ListFiles, (FileName + "_*.ltx").c_str());
-
-		// Collect all matching mod files
-		FS_FileSet ModFiles;
-		xr_string NormalizedFileName = FileName;
-		xr_strlwr(NormalizedFileName.data());
-		FS.file_list(ModFiles, FilePath.c_str(), FS_ListFiles, ("mod_" + NormalizedFileName + "_*.ltx").c_str());
-
-		auto GetRegexMatch = [](const xr_string& InputString, const xr_string& PatternString)->xr_string
-		{
-			std::regex Pattern = std::regex(PatternString);
-			std::smatch MatchResult;
-
-			std::string searcher = InputString.c_str();
-			std::regex_search(searcher, MatchResult, Pattern);
-
-			if (MatchResult.begin() == MatchResult.end())
-			{
-				return "";
-			}
-
-			return MatchResult.begin()->str().c_str();
-		};
-
-		for (const FS_File& ModFile : ModFiles)
-		{
-			// Determine if we should load this mod file, or if it's meant for a different root file
-			bool bIsModfileMeantForMe = true;
-
-			for (const FS_File& AmbiguousFile : AmbiguousFiles)
-			{
-				xr_string AmbiguousFileName = GetRegexMatch(AmbiguousFile.name, "^.+(?=.ltx$)");
-				xr_string AmbiguousFileMatchPattern = xr_string("mod_") + AmbiguousFileName + "_.+.ltx";
-
-				auto IsFullRegexMatch = [](const xr_string& InputString, const xr_string& PatternString)
-				{
-					return std::regex_match(InputString, std::regex(PatternString));
-				};
-
-				if (IsFullRegexMatch(ModFile.name, AmbiguousFileMatchPattern))
-				{
-					bIsModfileMeantForMe = false;
-					break;
-				}
-			}
-
-			if (!bIsModfileMeantForMe)
-			{
-				continue;
-			}
-
-			loadFile((FilePath + ModFile.name).c_str(), FilePath.c_str(), ModFile.name.c_str());
-		}
-	};
-
-	u32 LineNumber = 1;
-	xr_string RawLine;
-	auto ReadLineLambda = [&]()
-	{
-		const char* Begin = static_cast<const char*>(F->pointer());
-		F->r_string(RawLine);
-		const char* End = static_cast<const char*>(F->pointer());
-		for (const char* Cursor = Begin; Cursor < End; ++Cursor)
-		{
-			if (*Cursor == '\n' || (*Cursor == '\r' && (Cursor + 1 == End || Cursor[1] != '\n')))
-			{
-				++LineNumber;
-			}
-		}
-	};
-
 	bool bHasLoadedModFiles = false;
 	while (!F->eof() || (bIsRootFile && !bHasLoadedModFiles))
 	{
-		const u32 ValueLineNumber = LineNumber;
 		if (!F->eof())
 		{
-			ReadLineLambda();
-			if (RawLine.size() >= sizeof(LTXHelpStr1) - 1)
-			{
-				Debug.fatal(DEBUG_INFO, "! LTX line too long: %s:%u", SourceFileName, ValueLineNumber);
-				return;
-			}
-			xr_strcpy(LTXHelpStr1, sizeof(LTXHelpStr1), RawLine.c_str());
+			F->r_string(LTXHelpStr1, sizeof(LTXHelpStr1));
 			_Trim(LTXHelpStr1);
 		}
 		else if (!bHasLoadedModFiles && bIsRootFile)
 		{
 			StashCurrentSection();
-			bHasLoadedModFiles = true;
+			bHasLoadedModFiles = TRUE;
 
 			if (!m_file_name[0])
 			{
@@ -1337,8 +1128,60 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 				FilePath = xr_string(split_drive) + xr_string(split_dir);
 				FileName = split_name;
 			}
+				
+			// Collect all files that could potentially be confused as a root file by our mod files
+			FS_FileSet AmbiguousFiles;
+			FS.file_list(AmbiguousFiles, FilePath.c_str(), FS_ListFiles, (FileName + "_*.ltx").c_str());
 
-			LoadOverrides(FilePath, FileName);
+			// Collect all matching mod files
+			FS_FileSet ModFiles;
+			FS.file_list(ModFiles, FilePath.c_str(), FS_ListFiles, ("mod_" + FileName + "_*.ltx").c_str());
+
+			auto GetRegexMatch = [](const xr_string& InputString, const xr_string& PatternString)->xr_string
+			{
+				std::regex Pattern = std::regex(PatternString);
+				std::smatch MatchResult;
+
+                                std::string searcher = InputString.c_str();
+				std::regex_search(searcher, MatchResult, Pattern);
+
+				if (MatchResult.begin() == MatchResult.end())
+				{
+					return "";
+				}
+
+				return MatchResult.begin()->str().c_str();
+			};
+
+			for (const FS_File& ModFile : ModFiles)
+			{
+				// Determine if we should load this mod file, or if it's meant for a different root file
+				bool bIsModfileMeantForMe = true;
+
+				for (const FS_File& AmbiguousFile : AmbiguousFiles)
+				{
+					xr_string AmbiguousFileName = GetRegexMatch(AmbiguousFile.name, "^.+(?=.ltx$)");
+					xr_string AmbiguousFileMatchPattern = xr_string("mod_") + AmbiguousFileName + "_.+.ltx";
+
+					auto IsFullRegexMatch = [](const xr_string& InputString, const xr_string& PatternString)
+					{
+						return std::regex_match(InputString, std::regex(PatternString));
+					};
+
+					if (IsFullRegexMatch(ModFile.name, AmbiguousFileMatchPattern))
+					{
+						bIsModfileMeantForMe = false;
+						break;
+					}
+				}
+
+				if (!bIsModfileMeantForMe)
+				{
+					continue;
+				}
+
+				loadFile((FilePath + ModFile.name).c_str(), FilePath.c_str(), ModFile.name.c_str());
+			}
 
 			continue;
 		}
@@ -1356,10 +1199,10 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 			char quot = '"';
 			bool in_quot = false;
 
-			const char* q1 = strchr(LTXHelpStr1, quot);
+			LPCSTR q1 = strchr(LTXHelpStr1, quot);
 			if (q1 && q1 < comm)
 			{
-				const char* q2 = strchr(++q1, quot);
+				LPCSTR q2 = strchr(++q1, quot);
 				if (q2 && q2 > comm)
 					in_quot = true;
 			}
@@ -1380,7 +1223,7 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 			{
 				string_path fn, inc_path, folder;
 				xr_strconcat(fn, path, inc_name);
-				_splitpath(fn, inc_path, folder, nullptr, nullptr);
+				_splitpath(fn, inc_path, folder, 0, 0);
 				xr_strcat(inc_path, sizeof(inc_path), folder);
 
 				if (strstr(inc_name, "*"))
@@ -1396,22 +1239,14 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 					
 					for (FS_FileSet::iterator it = fset.begin(); it != fset.end(); it++)
 					{
-						const char* _name = it->name.c_str();
+						LPCSTR _name = it->name.c_str();
 						string_path _fn;
 						xr_strconcat(_fn, inc_path, _name);
 						loadFile(_fn, inc_path, _name);
-						string_path inc_file_name;
-						_splitpath(_name,nullptr,nullptr,inc_file_name,nullptr);
-						LoadOverrides(inc_path, inc_file_name);
 					}
 				}
 				else
-				{
 					loadFile(fn, inc_path, inc_name);
-					string_path inc_file_name;
-					_splitpath(inc_name,nullptr,nullptr,inc_file_name,nullptr);
-					LoadOverrides(inc_path, inc_file_name);
-				}
 			}
 
 			continue;
@@ -1463,8 +1298,8 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 
 			if (bIsCurrentSectionOverride == bOverridesOnly)
 			{
-				const char* inherited_names = strstr(LTXHelpStr1, "]:");
-				if (nullptr != inherited_names)
+				LPCSTR inherited_names = strstr(LTXHelpStr1, "]:");
+				if (0 != inherited_names)
 				{
 					VERIFY2(m_flags.test(eReadOnly), "Allow for readonly mode only.");
 					inherited_names += 2;
@@ -1496,47 +1331,22 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 					xr_string value_raw = t;
 					bool bInsideSTR = _parse(LTXHelpStr2, value_raw.data());
 
+					// multiline str value
 					if (bInsideSTR)
 					{
-						const auto ValueEnd = F->tell();
-						const u32 NextLineNumber = LineNumber;
-						const auto InitialValueSize = value_raw.size();
-						auto FixQuoteLambda = [&]()
-						{
-							string1024 QuoteError;
-							xr_sprintf(QuoteError, sizeof(QuoteError), "Unclosed LTX quote: %s:%u", SourceFileName, ValueLineNumber);
-							R_ASSERT2(!bInsideSTR, QuoteError);
-
-							F->seek(ValueEnd);
-							LineNumber = NextLineNumber;
-							value_raw.resize(InitialValueSize);
-							value_raw += '"';
-							_parse(LTXHelpStr2, value_raw.c_str());
-							Msg("! LTX quote fixed: %s:%u", SourceFileName, ValueLineNumber);
-						};
-
 						while (bInsideSTR)
 						{
-							if (F->eof())
-							{
-								FixQuoteLambda();
-								break;
-							}
-
-							ReadLineLambda();
-
 							value_raw += "\r\n";
-							value_raw += RawLine;
-							if (value_raw.size() >= sizeof(LTXHelpStr2))
-							{
-								FixQuoteLambda();
-								break;
-							}
+							string4096 str_add_raw;
+							F->r_string(str_add_raw, 4096);
+							value_raw += str_add_raw;
 
 							bInsideSTR = _parse(LTXHelpStr2, value_raw.data());
-							if (bInsideSTR && F->tell() >= 4 && is_empty_line_now(F))
+
+							if (bInsideSTR)
 							{
-								value_raw += "\r\n";
+								if (is_empty_line_now(F))
+									value_raw += "\r\n";
 							}
 						}
 					}
@@ -1563,10 +1373,3 @@ void CInifile::LTXLoad(IReader* F, const char* path, xr_string_map<xr_string, Se
 
 	StashCurrentSection();
 };
-
-template<>
-XRCORE_API bool CInifile::try_read(Fvector2& outValue, const char* section, const char* line) const
-{
-	const char* C = r_string(section, line);
-	return 2 == sscanf(C, "%f,%f", &outValue.x, &outValue.y);
-}

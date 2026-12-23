@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "debug_output.h"
 #ifdef DEBUG_DRAW
 
@@ -74,7 +74,7 @@ static class DebugOutputEmptyImpl :
 
 	}
 
-	virtual	void _cdecl DBG_OutText(const char* s, ...)
+	virtual	void _cdecl DBG_OutText(LPCSTR s, ...)
 	{
 
 	}
@@ -92,7 +92,7 @@ static class DebugOutputEmptyImpl :
 
 	}
 
-	virtual	const char* PH_DBG_ObjectTrackName()
+	virtual	LPCSTR PH_DBG_ObjectTrackName()
 	{
 		return "none";
 	}

@@ -1,60 +1,46 @@
 #pragma once
-#include "../../xrUI/Widgets/UIStatic.h"
+#include "../../xrUI/Widgets/uistatic.h"
 #include "HudSound.h"
 
 class CObject;
 
-enum
-{
-	flVisObjNotValid = (1 << 0),
-	flTargetLocked = (1 << 1),
+
+enum{
+	flVisObjNotValid		=(1<<0),
+	flTargetLocked			=(1<<1),
+};
+struct SBinocVisibleObj{
+							SBinocVisibleObj		()					{};
+	CObject*				m_object;
+	CUIStatic				m_lt;
+	CUIStatic				m_lb;
+	CUIStatic				m_rt;
+	CUIStatic				m_rb;
+	Frect					cur_rect;
+
+	float					m_upd_speed;
+	Flags8					m_flags;
+	void					create_default			(u32 color);
+	void					Draw					();
+	void					Update					();
+	bool					operator <				(const SBinocVisibleObj& other) const{ return  m_flags.test(flVisObjNotValid) < other.m_flags.test(flVisObjNotValid);} //move non-actual to tail
 };
 
-struct SBinocVisibleObj
+class CBinocularsVision
 {
-	SBinocVisibleObj() = default;
-	CObject* m_object;
-	CUIStatic m_lt;
-	CUIStatic m_lb;
-	CUIStatic m_rt;
-	CUIStatic m_rb;
-	Frect cur_rect;
-
-	float m_upd_speed;
-	Flags8 m_flags;
-	void create_default(u32 color);
-	void Draw();
-	void Update();
-	bool operator<(const SBinocVisibleObj& other) const { return m_flags.test(flVisObjNotValid) < other.m_flags.test(flVisObjNotValid); } //move non-actual to tail
-};
-
-struct TBinocularsVision final
-{
-	using VIS_OBJECTS = xr_vector<SBinocVisibleObj*>;
-	using VIS_OBJECTS_IT = VIS_OBJECTS::iterator;
-	VIS_OBJECTS	m_active_objects {};
-
-	Fcolor m_frame_color;
-	float m_rotating_speed = 0.0f;
-	HUD_SOUND_COLLECTION m_sounds;
-	shared_str m_section;
-
+	typedef xr_vector<SBinocVisibleObj*>	VIS_OBJECTS;
+	typedef VIS_OBJECTS::iterator			VIS_OBJECTS_IT;
+	VIS_OBJECTS								m_active_objects;
 public:
-	void EndComponent();
+	CBinocularsVision			(const shared_str& sect);
+	~CBinocularsVision			();
+	void	Update				();
+	void	Draw				();
+	void	remove_links		(CObject *object);
 
-	void Load(const shared_str& section);
-	void Update(bool UpdateProjection = true);
-	void Draw();
-	void DrawScopeUI();
-	void remove_links(CObject* object);
-
-private:
-	void UpdateTargetFrames();
-
-	ui_shader ScopeShader;
-	u32 ScopeUIFrame = u32(-1);
-
-	ECS_COMPONENT(TBinocularsVision)
-		ECS_STRING(m_section.c_str(), "Vision Section");
-	ECS_END
+protected :
+	Fcolor						m_frame_color;
+	float						m_rotating_speed;
+	void	Load				(const shared_str& section);
+	HUD_SOUND_COLLECTION		m_sounds;
 };

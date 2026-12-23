@@ -16,10 +16,9 @@
 #include "xrServer.h"
 #include "ai_space.h"
 #include "level_graph.h"
-#include "../xrScripts/script_engine.h"
 
 #ifdef DEBUG
-#	include "Level.h"
+#	include "level.h"
 #endif // DEBUG
 
 using namespace ALife;
@@ -37,7 +36,7 @@ struct remove_non_savable_predicate {
 	{
 		CSE_Abstract	*object = m_server->game->get_entity_from_eid(id);
 		VERIFY			(object);
-		CSE_ALifeObject	*alife_object = object->cast_alife_object();
+		CSE_ALifeObject	*alife_object = smart_cast<CSE_ALifeObject*>(object);
 		VERIFY			(alife_object);
 		return			(!alife_object->can_save());
 	}
@@ -60,7 +59,7 @@ void CALifeSwitchManager::add_online(CSE_ALifeDynamicObject *object, bool update
 	object->s_flags.bor				(M_SPAWN_UPDATE);
 	ClientID						clientID;
 	clientID.set					(server().GetServerClient() ? server().GetServerClient()->ID.value() : 0);
-	server().Process_spawn			(tNetPacket,clientID,false,l_tpAbstract);
+	server().Process_spawn			(tNetPacket,clientID,FALSE,l_tpAbstract);
 	object->s_flags.band				(u16(-1) ^ M_SPAWN_UPDATE);
 	//R_ASSERT3						(!object->used_ai_locations() || ai().level_graph().valid_vertex_id(object->m_tNodeID),"Invalid vertex for object ",object->name_replace());
 
@@ -78,7 +77,7 @@ void CALifeSwitchManager::remove_online(CSE_ALifeDynamicObject *object, bool upd
 	object->m_bOnline			= false;
 	
 	m_saved_chidren				= object->children;
-	CSE_ALifeTraderAbstract		*inventory_owner = object->cast_trader_abstract();
+	CSE_ALifeTraderAbstract		*inventory_owner = smart_cast<CSE_ALifeTraderAbstract*>(object);
 	if (inventory_owner) {
 		m_saved_chidren.erase	(
 			std::remove_if(
@@ -90,7 +89,7 @@ void CALifeSwitchManager::remove_online(CSE_ALifeDynamicObject *object, bool upd
 		);
 	}
 
-	server().Perform_destroy	(object,net_flags(true,true));
+	server().Perform_destroy	(object,net_flags(TRUE,TRUE));
 	VERIFY						(object->children.empty());
 
 	_OBJECT_ID					object_id = object->ID;
@@ -119,12 +118,6 @@ void CALifeSwitchManager::switch_offline(CSE_ALifeDynamicObject *object)
 #ifdef DEBUG
 		Msg("[LSS][%d] Going offline [%d][%s][%d] ([%f][%f][%f] : [%f][%f][%f]), on '%s'",Device.dwFrame,Device.dwTimeGlobal,object->name_replace(), object->ID,VPUSH(graph().actor()->o_Position),VPUSH(object->o_Position), "*SERVER*");
 #endif
-	CSE_ALifeMonsterAbstract* monster = smart_cast<CSE_ALifeMonsterAbstract*>(object);
-	if (monster && monster->m_group_id != ALife::INVALID_OBJECT_ID)
-	{
-		g_pScriptEngine->print_stack();
-		VERIFY2(false, make_string<const char*>("[%s][%u] switches offline separately from group [%u]", object->name_replace(), object->ID, monster->m_group_id));
-	}
 	object->switch_offline			();
 }
 

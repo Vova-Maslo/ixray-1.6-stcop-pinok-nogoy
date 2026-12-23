@@ -18,7 +18,10 @@ dcTriListCollider::dcTriListCollider(dxGeom* Geometry)
 
 }
 
-dcTriListCollider::~dcTriListCollider() = default;
+dcTriListCollider::~dcTriListCollider()
+{
+
+}
 
 int dCollideBP (const dxGeom* o1, const dxGeom* o2, int flags, dContactGeom *contact, int skip);	// ODE internal function
 

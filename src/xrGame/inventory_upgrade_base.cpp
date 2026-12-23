@@ -13,7 +13,6 @@
 #include "inventory_upgrade_manager.h"
 #include "inventory_upgrade_group.h"
 #include "inventory_upgrade.h"
-#include "Level.h"
 
 extern int g_upgrades_log;
 
@@ -26,7 +25,7 @@ void UpgradeBase::construct(const shared_str& upgrade_id, Manager& manager_r)
 	VERIFY2(pSettings->section_exist(m_id), make_string<const char*>("Section of upgrade [%s] not exist!", m_id.c_str()));
 }
 
-void UpgradeBase::add_dependent_groups(const char* groups_str, Manager& manager_r)
+void UpgradeBase::add_dependent_groups(LPCSTR groups_str, Manager& manager_r)
 {
 	string512 temp = {};
 
@@ -43,7 +42,7 @@ void UpgradeBase::add_dependent_groups(const char* groups_str, Manager& manager_
 }
 
 #ifdef DEBUG
-void UpgradeBase::log_hierarchy(const char* nest)
+void UpgradeBase::log_hierarchy(LPCSTR nest)
 {
 	for (const auto& depended_group : m_depended_groups)
 	{
@@ -78,7 +77,7 @@ void UpgradeBase::fill_root_container(Root* root)
 
 UpgradeStateResult UpgradeBase::can_install(CInventoryItem& item, bool loading)
 {
-	if (!m_known && !loading && !(g_pGameLevel && Level().m_upgrade_manager && Level().m_upgrade_manager->IsSelfMechanicItem(item)))
+	if (!m_known && !loading)
 	{
 		if (g_upgrades_log == 1)
 		{

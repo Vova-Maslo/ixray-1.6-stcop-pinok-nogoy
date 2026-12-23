@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "UIListNavigation.h"
 #include "ReferenceReplacer.h"
 
 UIReferenceReplacer::UIReferenceReplacer()
@@ -21,26 +20,28 @@ void UIReferenceReplacer::Draw()
 		ImGui::SetNextItemWidth(340);
 		if (ImGui::BeginListBox("##Scene References"))
 		{
-			UIListNavigation::Rows<const xr_string*> Navigation;
-			Navigation.Begin();
+			bool HasChars = xr_strlen(InputFile);
+
 			for (const xr_string& Ref : SceneReferences)
 			{
-				if (!ReferenceFilter.empty() && !Ref.Contains(ReferenceFilter))
+				if (HasChars)
 				{
-					continue;
-				}
+					if (!Ref.Contains(InputFile))
+						continue;
 
-				const bool Active = xr_stricmp(Ref.c_str(), InputFile) == 0;
-				HasItemInScene |= Active;
-				if (ImGui::Selectable(Ref.c_str(), Active))
+					if (Ref.EqualWithCaseInsensitive(InputFile))
+					{
+						HasItemInScene = true;
+					}
+				}
+				
+				static bool SelectState = false;
+				if (ImGui::Selectable(Ref.c_str(), &SelectState))
 				{
 					xr_strcpy(InputFile, Ref.c_str());
 				}
-				Navigation.Add(&Ref, Active);
-			}
-			if (auto* Target = Navigation.Finish())
-			{
-				xr_strcpy(InputFile, Target->c_str());
+
+				SelectState = false;
 			}
 
 			ImGui::EndListBox();
@@ -49,10 +50,7 @@ void UIReferenceReplacer::Draw()
 		ImGui::Text("Old: ");
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(302);
-		if (ImGui::InputText("##inputRP", InputFile, sizeof(InputFile)))
-		{
-			ReferenceFilter = InputFile;
-		}
+		ImGui::InputText("##inputRP", InputFile, sizeof(InputFile));
 
 		ImGui::Text("New: ");
 		ImGui::SameLine();

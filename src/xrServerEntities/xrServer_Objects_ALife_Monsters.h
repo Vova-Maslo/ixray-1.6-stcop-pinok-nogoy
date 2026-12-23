@@ -11,7 +11,8 @@
 
 #include "xrServer_Objects_ALife.h"
 #include "xrServer_Objects_ALife_Items.h"
-#include "../xrCore/Containers/associative_vector.h"
+#include "character_info_defs.h"
+#include "../xrCore/associative_vector.h"
 #include "alife_movement_manager_holder.h"
 #include "../xrPhysics/net_physics_state.h"
 #include "../xrGame/ai/stalker/ai_stalker_state_net.h"
@@ -20,7 +21,7 @@ class CALifeMonsterBrain;
 class CALifeHumanBrain;
 class CALifeOnlineOfflineGroupBrain;
 
-xr_string TranslateName(const char* nameStr);
+xr_string TranslateName(LPCSTR nameStr);
 
 #pragma warning(push)
 #pragma warning(disable:4005)
@@ -45,9 +46,9 @@ SERVER_ENTITY_DECLARE_BEGIN0(CSE_ALifeTraderAbstract)
 	void							set_specific_character	(shared_str);
 #endif
 
-	s32		m_community_index;
-	s32		m_reputation;
-	s32			m_rank;
+	CHARACTER_COMMUNITY_INDEX		m_community_index;
+	CHARACTER_REPUTATION_VALUE		m_reputation;
+	CHARACTER_RANK_VALUE			m_rank;
 	xr_string						m_character_name;
 	shared_str						m_icon_name;
 	xr_string						m_character_name_raw;
@@ -58,11 +59,11 @@ SERVER_ENTITY_DECLARE_BEGIN0(CSE_ALifeTraderAbstract)
 #ifdef XRGAME_EXPORTS
 	//для работы с relation system
 	u16								object_id				() const;
-	s32		Community				() const;
-	const char*							CommunityName			() const;
-	s32			Rank					();
-	s32		Reputation				();
-	void							SetRank					(s32 val);
+	CHARACTER_COMMUNITY_INDEX		Community				() const;
+	LPCSTR							CommunityName			() const;
+	CHARACTER_RANK_VALUE			Rank					();
+	CHARACTER_REPUTATION_VALUE		Reputation				();
+	void							SetRank					(CHARACTER_RANK_VALUE val);
 
 #endif
 
@@ -74,11 +75,11 @@ SERVER_ENTITY_DECLARE_BEGIN0(CSE_ALifeTraderAbstract)
 	xr_vector<shared_str> m_DefaultCharacters;
 
 public:	
-									CSE_ALifeTraderAbstract		(const char* caSection);
+									CSE_ALifeTraderAbstract		(LPCSTR caSection);
 	virtual							~CSE_ALifeTraderAbstract	();
 	// we need this to prevent virtual inheritance :-(
-	virtual CSE_Abstract			*base						() { return nullptr; }
-	virtual const CSE_Abstract		*base						() const { return nullptr; }
+	virtual CSE_Abstract			*base						() = 0;
+	virtual const CSE_Abstract		*base						() const = 0;
 	virtual CSE_Abstract			*init						();
 	virtual CSE_Abstract			*cast_abstract				() {return 0;};
 	virtual CSE_ALifeTraderAbstract	*cast_trader_abstract		() {return this;};
@@ -97,7 +98,7 @@ public:
 SERVER_ENTITY_DECLARE_END
 
 SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeTrader,CSE_ALifeDynamicObjectVisual,CSE_ALifeTraderAbstract)
-									CSE_ALifeTrader			(const char* caSection);
+									CSE_ALifeTrader			(LPCSTR caSection);
 	virtual							~CSE_ALifeTrader		();
 	virtual	bool					interactive				() const;
 	virtual CSE_Abstract			*init					();
@@ -120,25 +121,25 @@ SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeTrader,CSE_ALifeDynamicObjectVisual,CSE_AL
 	virtual CSE_ALifeTrader			*cast_trader			() {return this;};
 SERVER_ENTITY_DECLARE_END
 
-SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeAnomalyZone,CSE_ALifeSpaceRestrictor)
-	f32								m_maxPower;
+SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeCustomZone,CSE_ALifeSpaceRestrictor)
+//.	f32								m_maxPower;
 	ALife::EHitType					m_tHitType;
 	u32								m_owner_id;
 	u32								m_enabled_time;
 	u32								m_disabled_time;
 	u32								m_start_time_shift;
 
-									CSE_ALifeAnomalyZone		(const char* caSection);
-	virtual							~CSE_ALifeAnomalyZone	();
+									CSE_ALifeCustomZone		(LPCSTR caSection);
+	virtual							~CSE_ALifeCustomZone	();
 SERVER_ENTITY_DECLARE_END
 
-SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeAnomalousZone,CSE_ALifeAnomalyZone)
+SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeAnomalousZone,CSE_ALifeCustomZone)
 	CSE_ALifeItemWeapon				*m_tpCurrentBestWeapon;
 	float							m_offline_interactive_radius;
 	u32								m_artefact_position_offset;
 	u16								m_artefact_spawn_count;
 
-									CSE_ALifeAnomalousZone	(const char* caSection);
+									CSE_ALifeAnomalousZone	(LPCSTR caSection);
 	virtual							~CSE_ALifeAnomalousZone	();
 	virtual CSE_Abstract			*init					();
 	virtual CSE_Abstract			*base					();
@@ -149,7 +150,7 @@ SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeAnomalousZone,CSE_ALifeAnomalyZone)
 	virtual u32						ef_weapon_type			() const;
 	virtual u32						ef_creature_type		() const;
 #ifdef XRGAME_EXPORTS
-			void					spawn_artefacts			();
+//			void					spawn_artefacts			();
 	virtual void					on_spawn				();
 	virtual	CSE_ALifeItemWeapon		*tpfGetBestWeapon		(ALife::EHitType		&tHitType,				float &fHitPower);
 	virtual	ALife::EMeetActionType	tfGetActionType			(CSE_ALifeSchedulable	*tpALifeSchedulable,	int iGroupIndex, bool bMutualDetection);
@@ -159,15 +160,15 @@ SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeAnomalousZone,CSE_ALifeAnomalyZone)
 #endif
 SERVER_ENTITY_DECLARE_END
 
-SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeTorridZone,CSE_ALifeAnomalyZone,CSE_Motion)
-									CSE_ALifeTorridZone		(const char* caSection);
+SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeTorridZone,CSE_ALifeCustomZone,CSE_Motion)
+									CSE_ALifeTorridZone		(LPCSTR caSection);
 	virtual							~CSE_ALifeTorridZone	();
 	virtual CSE_Motion*		motion					();
 SERVER_ENTITY_DECLARE_END
 
 SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeZoneVisual,CSE_ALifeAnomalousZone,CSE_Visual)
 shared_str attack_animation;
-CSE_ALifeZoneVisual	(const char* caSection);
+CSE_ALifeZoneVisual	(LPCSTR caSection);
 virtual							~CSE_ALifeZoneVisual	();
 virtual CSE_Visual* 	visual					();
 SERVER_ENTITY_DECLARE_END
@@ -204,7 +205,7 @@ public:
 
 	ALife::_TIME_ID					m_game_death_time;
 									
-									CSE_ALifeCreatureAbstract(const char* caSection);
+									CSE_ALifeCreatureAbstract(LPCSTR caSection);
 	virtual							~CSE_ALifeCreatureAbstract();
 	virtual u8						g_team					();
 	virtual u8						g_squad					();
@@ -242,7 +243,7 @@ SERVER_ENTITY_DECLARE_BEGIN3(CSE_ALifeMonsterAbstract,CSE_ALifeCreatureAbstract,
 	ALife::EHitType						m_tHitType;
 	shared_str							m_out_space_restrictors;
 	shared_str							m_in_space_restrictors;
-	FixedVector<float,ALife::eHitTypeMax>	m_fpImmunityFactors;
+	svector<float,ALife::eHitTypeMax>	m_fpImmunityFactors;
 
 	ALife::_OBJECT_ID					m_smart_terrain_id;
 	
@@ -259,7 +260,7 @@ public:
 	ALife::_OBJECT_ID				m_group_id;
 
 public:
-									CSE_ALifeMonsterAbstract(const char*					caSection);
+									CSE_ALifeMonsterAbstract(LPCSTR					caSection);
 	virtual							~CSE_ALifeMonsterAbstract();
 	IC		float					g_MaxHealth				()	const									{ return m_fMaxHealthValue;	}
 	virtual CSE_Abstract			*init					();
@@ -334,7 +335,7 @@ SERVER_ENTITY_DECLARE_BEGIN3(CSE_ALifeCreatureActor,CSE_ALifeCreatureAbstract,CS
 	u8								m_BoneDataSize;
 	char							m_DeadBodyData[1024];
 	///////////////////////////////////////////
-									CSE_ALifeCreatureActor	(const char* caSection);
+									CSE_ALifeCreatureActor	(LPCSTR caSection);
 	virtual							~CSE_ALifeCreatureActor	();
 	virtual CSE_Abstract			*base					();
 	virtual const CSE_Abstract		*base					() const;
@@ -354,19 +355,19 @@ SERVER_ENTITY_DECLARE_BEGIN3(CSE_ALifeCreatureActor,CSE_ALifeCreatureAbstract,CS
 	virtual CSE_Abstract			*cast_abstract			() {return this;};
 	virtual CSE_ALifeTraderAbstract	*cast_trader_abstract	() {return this;};
 public:
-	virtual bool					Net_Relevant			();
+	virtual BOOL					Net_Relevant			();
 	virtual void SyncRead(NET_Packet& Packet);
 	virtual void SyncWrite(NET_Packet& Packet);
 SERVER_ENTITY_DECLARE_END
 
 SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeCreatureCrow,CSE_ALifeCreatureAbstract)
-									CSE_ALifeCreatureCrow	(const char* caSection);
+									CSE_ALifeCreatureCrow	(LPCSTR caSection);
 	virtual							~CSE_ALifeCreatureCrow	();
 	virtual bool					used_ai_locations		() const;
 SERVER_ENTITY_DECLARE_END
 
 SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeCreaturePhantom,CSE_ALifeCreatureAbstract)
-									CSE_ALifeCreaturePhantom	(const char* caSection);
+									CSE_ALifeCreaturePhantom	(LPCSTR caSection);
 	virtual							~CSE_ALifeCreaturePhantom	();
 	virtual bool					used_ai_locations			() const;
 SERVER_ENTITY_DECLARE_END
@@ -396,7 +397,7 @@ SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeMonsterRat,CSE_ALifeMonsterAbstract,CSE_AL
 	float							fAttackAngle;
 	float							fAttackSuccessProbability;
 
-									CSE_ALifeMonsterRat	(const char* caSection);				// constructor for variable initialization
+									CSE_ALifeMonsterRat	(LPCSTR caSection);				// constructor for variable initialization
 	virtual							~CSE_ALifeMonsterRat();
 	virtual bool					bfUseful();
 	virtual CSE_Abstract			*init				();
@@ -422,7 +423,7 @@ SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifeMonsterZombie,CSE_ALifeMonsterAbstract)
 	float							fAttackDistance;
 	float							fAttackAngle;
 
-									CSE_ALifeMonsterZombie	(const char* caSection);				// constructor for variable initialization
+									CSE_ALifeMonsterZombie	(LPCSTR caSection);				// constructor for variable initialization
 	virtual							~CSE_ALifeMonsterZombie	();
 SERVER_ENTITY_DECLARE_END
 
@@ -454,11 +455,11 @@ SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeMonsterBase,CSE_ALifeMonsterAbstract,CSE_P
 	u32 m_snd_sync_sound_delay = 0;
 	u8 m_snd_sync_sound = 0;
 
-									CSE_ALifeMonsterBase	(const char* caSection);				// constructor for variable initialization
+									CSE_ALifeMonsterBase	(LPCSTR caSection);				// constructor for variable initialization
 	virtual							~CSE_ALifeMonsterBase	();
 	virtual	void					load					(NET_Packet &tNetPacket);
 	virtual CSE_Abstract			*cast_abstract			() {return this;}
-	virtual void					spawn_supplies			(const char*){}
+	virtual void					spawn_supplies			(LPCSTR){}
 	virtual void					spawn_supplies			(){}
 
 	virtual void SyncRead(NET_Packet& Packet) override;
@@ -469,11 +470,11 @@ SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeMonsterBase,CSE_ALifeMonsterAbstract,CSE_P
 	virtual	void					add_online				(const bool &update_registries);
 	virtual	void					add_offline				(const xr_vector<ALife::_OBJECT_ID> &saved_children, const bool &update_registries);
 #endif // XRGAME_EXPORTS
-	virtual bool Net_Relevant();
+	virtual BOOL Net_Relevant();
 SERVER_ENTITY_DECLARE_END
 
 SERVER_ENTITY_DECLARE_BEGIN(CSE_ALifePsyDogPhantom,CSE_ALifeMonsterBase)
-									CSE_ALifePsyDogPhantom	(const char* caSection);				// constructor for variable initialization
+									CSE_ALifePsyDogPhantom	(LPCSTR caSection);				// constructor for variable initialization
 	virtual							~CSE_ALifePsyDogPhantom	();
 	virtual CSE_Abstract			*cast_abstract			() {return this;}
 	virtual bool					bfActive				() {return false;}
@@ -484,7 +485,7 @@ SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeHumanAbstract,CSE_ALifeTraderAbstract,CSE_
 
 
 public:
-									CSE_ALifeHumanAbstract	(const char* caSection);
+									CSE_ALifeHumanAbstract	(LPCSTR caSection);
 	virtual							~CSE_ALifeHumanAbstract	();
 	virtual CSE_Abstract			*init					();
 	virtual CSE_Abstract			*base					();
@@ -524,10 +525,10 @@ SERVER_ENTITY_DECLARE_BEGIN2(CSE_ALifeHumanStalker,CSE_ALifeHumanAbstract,CSE_PH
 #ifdef XRGAME_EXPORTS
 	aistalker_state_net				m_state_mngr;
 #endif
-									CSE_ALifeHumanStalker	(const char* caSection);
+									CSE_ALifeHumanStalker	(LPCSTR caSection);
 	virtual							~CSE_ALifeHumanStalker	();
 	virtual	void					load					(NET_Packet &tNetPacket);
-	virtual bool					Net_Relevant() override;
+	virtual BOOL					Net_Relevant() override;
 	virtual CSE_Abstract			*cast_abstract			() {return this;}
 
 	virtual void SyncRead(NET_Packet& Packet);
@@ -536,7 +537,7 @@ SERVER_ENTITY_DECLARE_END
 
 SERVER_ENTITY_DECLARE_BEGIN3(CSE_ALifeOnlineOfflineGroup,CSE_ALifeDynamicObject,CSE_ALifeSchedulable,CMovementManagerHolder)
 public:
-									CSE_ALifeOnlineOfflineGroup	(const char* caSection);
+									CSE_ALifeOnlineOfflineGroup	(LPCSTR caSection);
 	virtual							~CSE_ALifeOnlineOfflineGroup();
 	virtual CSE_Abstract			*base						();
 	virtual const CSE_Abstract		*base						() const;
@@ -587,11 +588,9 @@ public:
 	virtual	CSE_ALifeDynamicObject&			get_object		()			{ return *this; }
 			ALife::_OBJECT_ID		commander_id			();	
 			MEMBERS const&			squad_members			() const;
-			int						get_squad_memberId(int index) const { return m_members.get_key_at(index); }
-			MEMBER*					get_squad_member(int index) const { return m_members.get_value_at(index); }
 			u32						npc_count				() const;
 			void					clear_location_types	();
-			void					add_location_type		(const char* mask);	
+			void					add_location_type		(LPCSTR mask);	
 			void					force_change_position	(Fvector position);
 	virtual void					on_failed_switch_online	();	
 #else

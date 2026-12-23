@@ -1,8 +1,8 @@
+#ifndef fmeshH
+#define fmeshH
 #pragma once
 
-#include "ExportDefines.h"
-
-//bool ValidateIndices		(u32 vCount, u32 iCount, u16* pIndices);
+//BOOL ValidateIndices		(u32 vCount, u32 iCount, u16* pIndices);
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
 // MESH as it is represented in file
@@ -21,12 +21,6 @@ enum MT {
 	MT_TREE_PM				=11,
 
 	MT_3DFLUIDVOLUME		=12,
-	MT_LOD1					=14,
-	MT_LOD2					=15,
-	MT_LOD3					=16,
-	MT_LOD4					=17,
-	MT_LOD0					=19,
-	MT_MESH_LODS			=20
 };
 
 enum OGF_Chuncks {
@@ -155,3 +149,5 @@ struct ENGINE_API	FSlideWindowItem	{
 // xform : matrix4x4
 // scale : vec4
 // bias  : vec4
+
+#endif // fmeshH

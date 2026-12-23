@@ -1,41 +1,38 @@
 #include "stdafx.h"
 #include "UICursor.h"
-#include "../xrEngine/xr_input.h"
+
 #include "Widgets/UIStatic.h"
-#include "Widgets/UI3dStatic.h"
 #include "Widgets/UIBtnHint.h"
 #include "UIXmlInit.h"
 #include <UIHelper.h>
-#include "../xrEngine/Render.h"
-#include "../Include/xrRender/KinematicsAnimated.h"
 
-ENGINE_API extern bool ui_3d_cursor;
+
+constexpr auto C_DEFAULT = color_xrgb(0xff, 0xff, 0xff);
+extern ENGINE_API float	psMouseSens;
+extern ENGINE_API float	psMouseUISens;
 
 CUICursor::CUICursor()
-    : m_static(nullptr),
-    m_3dstatic(nullptr)
+	: m_static(nullptr)
 {    
 	bVisible				= false;
 	vPrevPos.set			(0.0f, 0.0f);
 	vPos.set				(0.f,0.f);
 	InitInternal			();
-	Device.seqRender.Add	(this, UI_CURSOR);
+	Device.seqRender.Add	(this,-1023/*2*/);
 	Device.seqResolutionChanged.Add(this);
-}
+}	
 //--------------------------------------------------------------------
 CUICursor::~CUICursor	()
 {
-    xr_delete(m_static);
-    xr_delete(m_3dstatic);
-    Device.seqRender.Remove(this);
-    Device.seqResolutionChanged.Remove(this);
+	xr_delete				(m_static);
+	Device.seqRender.Remove	(this);
+	Device.seqResolutionChanged.Remove(this);
 }
 
 void CUICursor::OnScreenResolutionChanged()
 {
-    xr_delete(m_static);
-    xr_delete(m_3dstatic);
-    InitInternal();
+	xr_delete					(m_static);
+	InitInternal				();
 }
 
 void CUICursor::Show()
@@ -43,29 +40,13 @@ void CUICursor::Show()
 	if (bVisible)
 		return;
 
-	// The UI cursor stands in for the system pointer, so relative motion has to be
-	// reported in system pointer pixels (Windows pointer speed and acceleration
-	// curve) instead of raw device counts. The camera keeps raw counts - the hint is
-	// turned off again in Hide().
-	SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1");
-
 	u32 screenWidth = psCurrentVidMode[0];
 	u32 screenHeight = psCurrentVidMode[1];
 
 	SetUICursorPosition(Fvector2().set(512.0f, 384.0f));
-	if (!Core.ParamsData.test(ECoreParams::autotest))
-	{
-		SDL_WarpMouseInWindow(g_AppInfo.Window, screenWidth / 2, screenHeight / 2);
-	}
+	SDL_WarpMouseInWindow(g_AppInfo.Window, screenWidth / 2, screenHeight / 2);
 
 	bVisible = true;
-}
-
-void CUICursor::Hide()
-{
-	// Mouse look is back in charge of the raw deltas.
-	SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
-	bVisible = false;
 }
 
 void CUICursor::InitInternal()
@@ -80,59 +61,21 @@ void CUICursor::InitInternal()
 		m_static->SetWidth(m_static->GetWidth() * UI().get_current_kx());
 		m_static->SetHeight(m_static->GetHeight() * UI().get_current_kx());
 	}
-	m_width_initial = m_static->GetWidth(); 
-	m_static->SetWidth(m_width_initial * UI().get_current_kx());
 
-	m_static_text = new CUIStatic();
-	m_static_text->SetWndSize(Fvector2().set(80.f, 10.f));
-	m_static_text->SetWndPos(Fvector2().set(m_static->GetWidth(), m_static->GetHeight()));
-	m_static_text->TextItemControl()->SetTextComplexMode(true);
-	m_static->AttachChild(m_static_text);
-
-	if (xml_doc.NavigateToNode("cursor_3d", 0))
-	{
-		m_3dstatic = UIHelper::Create3dStatic(xml_doc, "cursor_3d", nullptr);
-		bool bUseModel = xml_doc.ReadAttribBool("cursor_3d", 0, "use_model", true);
-		if (bUseModel)
-		{
-			XML_NODE* pNode = xml_doc.NavigateToNode("cursor_3d");
-			xml_doc.SetLocalRoot(pNode);
-			const char* model = xml_doc.Read("visual", 0, nullptr);
-			float scale = xml_doc.ReadAttribFlt(pNode, "visual", 0, "scale", 1.f);
-			m_3dstatic->SetVisual(model);
-			m_3dstatic->SetScaleFactor(scale);
-		}
-		bool native_scale_3d = xml_doc.ReadAttribBool("cursor_3d", 0, "native_scale", false);
-		if (native_scale_3d)
-		{
-			m_3dstatic->SetWidth(m_3dstatic->GetWidth() * UI().get_current_kx());
-			m_3dstatic->SetHeight(m_3dstatic->GetHeight() * UI().get_current_kx());
-		}
-		m_3dstatic->SetWidth(m_3dstatic->GetWidth() * UI().get_current_kx());
-	}
+	m_static->SetWidth(m_static->GetWidth() * UI().get_current_kx());
 }
 
 //--------------------------------------------------------------------
 u32 last_render_frame = 0;
 void CUICursor::OnRender	()
 {
-	if (pInput->GetControllerMode())
-	{
-		return;
-	}
-
-	if (last_render_frame == Device.dwFrame)
-	{
-		return;
-	}
-
-	last_render_frame = Device.dwFrame;
-
 	g_btnHint->OnRender();
 	g_statHint->OnRender();
 
 	if( !IsVisible() ) return;
 #ifdef DEBUG
+	VERIFY(last_render_frame != Device.dwFrame);
+	last_render_frame = Device.dwFrame;
 
 	if(bDebug)
 	{
@@ -146,18 +89,9 @@ void CUICursor::OnRender	()
 	}
 #endif
 
-    if (ui_3d_cursor && m_3dstatic != nullptr)
-    {
-        m_3dstatic->SetWndPos(vPos);
-        m_3dstatic->Update();
-        m_3dstatic->Draw();
-    }
-    else
-    {
-        m_static->SetWndPos(vPos);
-        m_static->Update();
-        m_static->Draw();
-    }
+	m_static->SetWndPos	(vPos);
+	m_static->Update	();
+	m_static->Draw		();
 }
 
 Fvector2 CUICursor::GetCursorPosition()
@@ -176,10 +110,11 @@ void CUICursor::UpdateCursorPosition(int _dx, int _dy)
 	{
 		vPrevPos = vPos;
 
-		if (SDL_GetWindowRelativeMouseMode(g_AppInfo.Window))
+		if (psDeviceFlags.test(rsFullscreen))
 		{
-			vPos.x += _dx * (UI_BASE_WIDTH / (float)Device.TargetWidth);
-			vPos.y += _dy * (UI_BASE_HEIGHT / (float)Device.TargetHeight);
+			float sens = psMouseUISens;
+			vPos.x += _dx * sens;
+			vPos.y += _dy * sens;
 		}
 		else
 		{

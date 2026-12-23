@@ -30,18 +30,18 @@ public:
 private:
 	DANGERS				m_objects;
 	IGNORED				m_ignored;
-	ptrdiff_t			m_selected_index;
+	const CDangerObject	*m_selected;
 	u32					m_time_line;
 
 private:
-	CCreature		*m_object;
+	CCustomMonster		*m_object;
 
 public:
-	IC					CDangerManager		(CCreature *object);
+	IC					CDangerManager		(CCustomMonster *object);
 	virtual				~CDangerManager		();
-	virtual void		Load				(const char* section);
+	virtual void		Load				(LPCSTR section);
 	virtual void		reinit				();
-	virtual void		reload				(const char* section);
+	virtual void		reload				(LPCSTR section);
 	virtual void		update				();
 	virtual bool		useful				(const CDangerObject &object) const;
 	virtual bool		is_useful			(const CDangerObject &object) const;

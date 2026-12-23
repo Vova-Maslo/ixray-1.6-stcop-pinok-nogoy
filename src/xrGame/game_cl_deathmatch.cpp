@@ -17,7 +17,6 @@
 #include "map_location.h"
 #include "clsid_game.h"
 #include "ui/UIActorMenu.h"
-#include "ui/UIInventoryWnd.h"
 #include "Weapon.h"
 #include "../xrEngine/string_table.h"
 
@@ -29,7 +28,6 @@
 
 
 #include "ActorCondition.h"
-#include "ParticlesObject.h"
 
 #ifdef _new_buy_wnd
 	#include	"ui/UIMpTradeWnd.h"
@@ -50,9 +48,9 @@ game_cl_Deathmatch::game_cl_Deathmatch()
 
 	pCurSkinMenu	= nullptr;
 
-	m_bBuyEnabled	= true;
+	m_bBuyEnabled	= TRUE;
 
-	m_bSkinSelected	= false;	
+	m_bSkinSelected	= FALSE;	
 
 	m_game_ui		= nullptr;
 
@@ -61,8 +59,8 @@ game_cl_Deathmatch::game_cl_Deathmatch()
 
 	LoadSndMessages();
 	m_cl_dwWarmUp_Time = 0;
-	m_bMenuCalledFromReady = false;
-	m_bFirstRun = true;
+	m_bMenuCalledFromReady = FALSE;
+	m_bFirstRun = TRUE;
 }
 
 void game_cl_Deathmatch::Init ()
@@ -200,7 +198,7 @@ void game_cl_Deathmatch::OnSkinMenu_Ok			()
 {
 	CObject *l_pObj = Level().CurrentEntity();
 
-	CGameObject *l_pPlayer = l_pObj != nullptr ? l_pObj->cast_game_object() : nullptr;
+	CGameObject *l_pPlayer = smart_cast<CGameObject*>(l_pObj);
 	if(!l_pPlayer) return;
 
 	NET_Packet		P;
@@ -213,7 +211,7 @@ void game_cl_Deathmatch::OnSkinMenu_Ok			()
     P.w_s8	((u8)pCurSkinMenu->GetActiveIndex());
 	l_pPlayer->u_EventSend		(P);
 	//-----------------------------------------------------------------
-	m_bSkinSelected = true;
+	m_bSkinSelected = TRUE;
 
 };
 
@@ -227,68 +225,74 @@ void game_cl_Deathmatch::OnSkinMenu_Cancel		()
 			return;
 		}
 	}
-	m_bMenuCalledFromReady = false;
+	m_bMenuCalledFromReady = FALSE;
 };
 
-bool game_cl_Deathmatch::CanCallBuyMenu			()
+BOOL game_cl_Deathmatch::CanCallBuyMenu			()
 {
 	if (Phase()!=GAME_PHASE_INPROGRESS) return false;
 
 	if (!is_buy_menu_ready())
-		return false;
+		return FALSE;
 
-	if (Level().CurrentEntity() != nullptr && Level().CurrentEntity()->cast_spectator() == nullptr)
+	if (Level().CurrentEntity() && !smart_cast<CSpectator*>(Level().CurrentEntity()))
 	{
-		return false;
+		return FALSE;
 	};
-	if (!m_bSkinSelected || m_bSpectatorSelected) return false;
+	if (!m_bSkinSelected || m_bSpectatorSelected) return FALSE;
 	if (pCurSkinMenu && pCurSkinMenu->IsShown())
 	{
-		return false;
+		return FALSE;
 	};
-	if ( m_game_ui )
+	if ( m_game_ui && m_game_ui->ActorMenu().IsShown() )
 	{
-		if (m_game_ui->GetActiveInventoryWindow())
-		return false;
+		return FALSE;
 	}
+	/*if (m_game_ui->m_pInventoryMenu && m_game_ui->m_pInventoryMenu->IsShown())
+	{
+		return FALSE;
+	};*/
 	return m_bBuyEnabled;
 };
 
-bool game_cl_Deathmatch::CanCallSkinMenu			()
+BOOL game_cl_Deathmatch::CanCallSkinMenu			()
 {
 	if (Phase()!=GAME_PHASE_INPROGRESS) return false;
-	if ( m_game_ui )
+	if ( m_game_ui && m_game_ui->ActorMenu().IsShown() )
 	{
-		if (m_game_ui->GetActiveInventoryWindow())
-			return false;
+		return FALSE;
 	}
+	/*if (m_game_ui->m_pInventoryMenu && m_game_ui->m_pInventoryMenu->IsShown())
+	{
+		return FALSE;
+	};*/
 	if (pCurBuyMenu && pCurBuyMenu->IsShown())
 	{
-		return false;
+		return FALSE;
 	};
 	SetCurrentSkinMenu();
-	if(!pCurSkinMenu)	return false;
+	if(!pCurSkinMenu)	return FALSE;
 	if (!pCurSkinMenu->IsShown())
 		pCurSkinMenu->SetCurSkin(local_player->skin);
-	return true;
+	return TRUE;
 };
 
-bool game_cl_Deathmatch::CanCallInventoryMenu			()
+BOOL game_cl_Deathmatch::CanCallInventoryMenu			()
 {
 	if (Phase()!=GAME_PHASE_INPROGRESS) return false;
-	if (Level().CurrentEntity() != nullptr && Level().CurrentEntity()->cast_actor() == nullptr)
+	if (Level().CurrentEntity() && !smart_cast<CActor*>(Level().CurrentEntity()))
 	{
-		return false;
+		return FALSE;
 	}
 	if (pCurSkinMenu && pCurSkinMenu->IsShown())
 	{
-		return false;
+		return FALSE;
 	};
 	if (local_player->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD))
 	{
-		return false;
+		return FALSE;
 	}
-	return true;
+	return TRUE;
 };
 
 
@@ -320,7 +324,7 @@ bool game_cl_Deathmatch::CanBeReady()
 {
 	if (!local_player) return false;
 
-	m_bMenuCalledFromReady = true;
+	m_bMenuCalledFromReady = TRUE;
 
 	SetCurrentSkinMenu();
 
@@ -334,7 +338,7 @@ bool game_cl_Deathmatch::CanBeReady()
 
 	if (!m_bSkinSelected)
 	{
-		m_bMenuCalledFromReady = false;
+		m_bMenuCalledFromReady = FALSE;
 		if (CanCallSkinMenu())
 			pCurSkinMenu->ShowDialog(true);
 
@@ -355,7 +359,7 @@ bool game_cl_Deathmatch::CanBeReady()
 			}
 			return false;
 		}
-		m_bMenuCalledFromReady = false;
+		m_bMenuCalledFromReady = FALSE;
 		OnBuyMenu_Ok();
 		return true;
 	};
@@ -381,8 +385,8 @@ bool game_cl_Deathmatch::NeedToSendReady_Spectator(int key, game_PlayerState* ps
 
 void	game_cl_Deathmatch::OnSpectatorSelect		()
 {
-	m_bMenuCalledFromReady = false;
-	m_bSkinSelected = false;
+	m_bMenuCalledFromReady = FALSE;
+	m_bSkinSelected = FALSE;
 	inherited::OnSpectatorSelect();
 };
 
@@ -499,7 +503,7 @@ void game_cl_Deathmatch::shedule_Update			(u32 dt)
 			{
 				if (m_bFirstRun)
 				{
-					m_bFirstRun = false;
+					m_bFirstRun = FALSE;
 					if (m_game_ui->m_pMapDesc && !Level().IsDemoPlayStarted())
 						m_game_ui->m_pMapDesc->ShowDialog(true);
 
@@ -546,7 +550,7 @@ void game_cl_Deathmatch::shedule_Update			(u32 dt)
 					m_game_ui->SetWarmUpCaption(tmpStr);
 				}
 
-				if (Level().CurrentEntity() && Level().CurrentEntity()->cast_spectator() != nullptr)
+				if (Level().CurrentEntity() && smart_cast<CSpectator*>(Level().CurrentEntity()))
 				{
 					if (!(pCurBuyMenu && pCurBuyMenu->IsShown()) && 
 						!(pCurSkinMenu && pCurSkinMenu->IsShown()) &&
@@ -564,9 +568,13 @@ void game_cl_Deathmatch::shedule_Update			(u32 dt)
 					};
 				};
 
-				if (Level().CurrentControlEntity() && (CurrentGameUI()->GameIndicatorsShown()))
+				if (Level().CurrentControlEntity() && 
+					smart_cast<CSpectator*>(Level().CurrentControlEntity()) &&
+					(CurrentGameUI()->GameIndicatorsShown())
+					)
 				{
-					CSpectator* pSpectator = Level().CurrentControlEntity()->cast_spectator();
+					
+					CSpectator* pSpectator = smart_cast<CSpectator*>(Level().CurrentControlEntity());
 					if (pSpectator)
 					{
 						string1024 SpectatorStr = "";
@@ -655,10 +663,9 @@ void game_cl_Deathmatch::shedule_Update			(u32 dt)
 	//-----------------------------------------------
 	//if (m_game_ui->m_pInventoryMenu && m_game_ui->m_pInventoryMenu->IsShown() && !CanCallInventoryMenu())
 	//	StartStopMenu(m_game_ui->m_pInventoryMenu,true);
-	if ( m_game_ui )
+	if ( m_game_ui && m_game_ui->ActorMenu().IsShown() && !CanCallInventoryMenu() )
 	{
-		if (m_game_ui->GetActiveInventoryWindow() && !CanCallInventoryMenu())
-			m_game_ui->HideActorMenu();
+		m_game_ui->HideActorMenu();
 	}
 		
 	//-----------------------------------------
@@ -702,8 +709,8 @@ bool	game_cl_Deathmatch::OnKeyboardPress			(int key)
 		CObject* curr = Level().CurrentControlEntity();
 		if (!curr) return(false);
 
-		bool is_actor = curr->cast_actor() != nullptr;
-		bool is_spectator = curr->cast_spectator() != nullptr;
+		bool is_actor = !!smart_cast<CActor*>(curr);
+		bool is_spectator = !!smart_cast<CSpectator*>(curr);
 
 		game_PlayerState* ps = local_player;
 
@@ -717,7 +724,7 @@ bool	game_cl_Deathmatch::OnKeyboardPress			(int key)
 		};
 		if (b_need_to_send_ready)
 		{
-			CGameObject* GO = curr->cast_game_object();
+			CGameObject* GO = smart_cast<CGameObject*>(curr);
 			NET_Packet			P;
 			GO->u_EventGen(P, GE_GAME_EVENT, GO->ID());
 			P.w_u16(GAME_EVENT_PLAYER_READY);
@@ -739,11 +746,11 @@ bool	game_cl_Deathmatch::OnKeyboardPress			(int key)
 
 	if (kINVENTORY == key )
 	{
-		if (Level().CurrentControlEntity() != nullptr && Level().CurrentControlEntity()->cast_actor() != nullptr)
+		if (Level().CurrentControlEntity() && smart_cast<CActor*>(Level().CurrentControlEntity()))
 		{
 			if (m_game_ui)
 			{
-				if (m_game_ui->GetActiveInventoryWindow())
+				if ( m_game_ui->ActorMenu().IsShown() )
 				{
 					m_game_ui->HideActorMenu();
 				}
@@ -849,7 +856,7 @@ void game_cl_Deathmatch::OnVoteStart(NET_Packet& P)
 		string4096 CmdName = "";
 		string1024 NewCmd; xr_strcpy(NewCmd, Command);
 		string1024 CmdParams[MAX_VOTE_PARAMS] = {"", "", "", "", ""};
-		sscanf	(Command,"%4095s %1023s %1023s %1023s %1023s %1023s", CmdName, CmdParams[0], CmdParams[1], CmdParams[2], CmdParams[3], CmdParams[4]);
+		sscanf	(Command,"%s %s %s %s %s %s", CmdName, CmdParams[0], CmdParams[1], CmdParams[2], CmdParams[3], CmdParams[4]);
 
 		if (!xr_strcmp(CmdName, "restart"))
 		{
@@ -943,7 +950,28 @@ void game_cl_Deathmatch::OnVoteEnd				(NET_Packet& P)
 };
 
 void game_cl_Deathmatch::GetMapEntities(xr_vector<SZoneMapEntityData>& dst)
-{}
+{
+	/*
+	SZoneMapEntityData D;
+	u32 color_self_team		=		0xff00ff00;
+	D.color					=		color_self_team;
+
+	PLAYERS_MAP_IT it = players.begin();
+	for(;it!=players.end();++it)
+	{
+		game_PlayerState* ps = it->second;
+		u16 id = ps->GameID;
+		if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD)) continue;
+		CObject* pObject = Level().Objects.net_Find(id);
+		if (!pObject) continue;
+		if (!pObject || !smart_cast<CActor*>(pObject)) continue;
+
+		VERIFY(pObject);
+		D.pos = pObject->Position();
+		dg_pStringTable->push_back(D);
+	}
+	*/
+}
 
 bool		game_cl_Deathmatch::IsEnemy					(game_PlayerState* ps)
 {
@@ -968,13 +996,14 @@ void		game_cl_Deathmatch::OnRender				()
 			if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD)) continue;
 			if (!ps->testFlag(GAME_PLAYER_FLAG_INVINCIBLE)) continue;
 			CObject* pObject = Level().Objects.net_Find(id);
-			if (pObject == nullptr || pObject->cast_actor() == nullptr) continue;
+			if (!pObject) continue;
+			if (!pObject || !smart_cast<CActor*>(pObject)) continue;
 			if (ps == local_player) continue;
 			if (!IsEnemy(ps)) continue;
 			cl_TeamStruct *pTS = &TeamList[ModifyTeam(ps->team)]; 
 
 			VERIFY(pObject);
-			CActor* pActor = pObject->cast_actor();
+			CActor* pActor = smart_cast<CActor*>(pObject);
 			VERIFY(pActor);
 			pActor->RenderIndicator(pTS->IndicatorPos, pTS->Indicator_r1, pTS->Indicator_r2, pTS->InvincibleShader);
 		}
@@ -992,7 +1021,7 @@ IC bool	DM_Compare_Players(game_PlayerState* p1, game_PlayerState* p2)
 	return p1->frags() > p2->frags();
 };
 
-void game_cl_Deathmatch::PlayParticleEffect(const char* EffName, Fvector& pos)
+void game_cl_Deathmatch::PlayParticleEffect(LPCSTR EffName, Fvector& pos)
 {
 	if (!EffName) return;
 	// вычислить позицию и направленность партикла
@@ -1002,7 +1031,7 @@ void game_cl_Deathmatch::PlayParticleEffect(const char* EffName, Fvector& pos)
 //	CParticlesPlayer::MakeXFORM(pObj,0,Fvector().set(0.f,1.f,0.f),Fvector().set(0.f,0.f,0.f),pos);
 
 	// установить particles
-	xr_shared_ptr<CParticlesObject> ps = Particles::Details::Create(EffName,true);
+	xr_shared_ptr<CParticlesObject> ps = Particles::Details::Create(EffName,TRUE);
 
 	ps->UpdateParent(M,Fvector().set(0.f,0.f,0.f));
 	GamePersistent().ps_needtoplay.push_back(ps);
@@ -1012,13 +1041,13 @@ void game_cl_Deathmatch::OnSpawn(CObject* pObj)
 {
 	inherited::OnSpawn(pObj);
 	if (!pObj) return;
-	CActor* pActor = pObj->cast_actor();
+	CActor* pActor = smart_cast<CActor*>(pObj);
 	if (pActor)
 	{
 		if (xr_strlen(Actor_Spawn_Effect))
 			PlayParticleEffect(Actor_Spawn_Effect.c_str(), pObj->Position());
 	};
-	if (pObj->cast_weapon() != nullptr)
+	if (smart_cast<CWeapon*>(pObj))
 	{
 		if (pObj->H_Parent())
 		{
@@ -1108,12 +1137,9 @@ void				game_cl_Deathmatch::OnGameRoundStarted				()
 	}
 	if (pCurBuyMenu) pCurBuyMenu->ClearPreset(_preset_idx_last);
 	//-----------------------------------------------------------------
-	if (!g_dedicated_server)
+	if ( m_game_ui && m_game_ui->ActorMenu().IsShown() )
 	{
-		if (m_game_ui->GetActiveInventoryWindow())
-		{
-			m_game_ui->HideActorMenu();
-		}
+		m_game_ui->HideActorMenu();
 	}
 }
 
@@ -1171,7 +1197,7 @@ void game_cl_Deathmatch::OnGameMenuRespond_ChangeSkin(NET_Packet& P)
 	SetCurrentSkinMenu				();
 	if (pCurSkinMenu)				pCurSkinMenu->SetCurSkin(local_player->skin);
 	SetCurrentBuyMenu				();
-	m_bSpectatorSelected			= false;
+	m_bSpectatorSelected			= FALSE;
 	
 	if (m_bMenuCalledFromReady)
 	{
@@ -1188,10 +1214,9 @@ void game_cl_Deathmatch::OnPlayerFlagsChanged(game_PlayerState* ps)
 
 	if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD))
 	{
-		if ( ps == local_player && m_game_ui)
+		if ( ps == local_player && m_game_ui && m_game_ui->ActorMenu().IsShown() )
 		{
-			if (m_game_ui->GetActiveInventoryWindow())
-				m_game_ui->HideActorMenu();
+			m_game_ui->HideActorMenu();
 		}
 		return;
 	}
@@ -1199,7 +1224,9 @@ void game_cl_Deathmatch::OnPlayerFlagsChanged(game_PlayerState* ps)
 	CObject* pObject				= Level().Objects.net_Find(ps->GameID);
 	if (!pObject)					return;
 
-	CActor* pActor					= pObject->cast_actor();
+	if (!smart_cast<CActor*>(pObject)) return;
+
+	CActor* pActor					= smart_cast<CActor*>(pObject);
 	if (!pActor)					return;
 
 	pActor->conditions().SetCanBeHarmedState(!ps->testFlag(GAME_PLAYER_FLAG_INVINCIBLE));
@@ -1268,7 +1295,7 @@ bool game_cl_Deathmatch::IsPlayerInTeam			(game_PlayerState* ps, ETeam team)
 	return false;
 }
 
-const char* game_cl_Deathmatch::GetGameScore(string32&	score_dest)
+LPCSTR game_cl_Deathmatch::GetGameScore(string32&	score_dest)
 {
 	s32 frags = local_player ? local_player->frags() : 0;
 	xr_sprintf(score_dest, "[%d/%d]", frags, m_s32FragLimit);

@@ -19,8 +19,7 @@ IC	const CEntity &vision_client::object		() const
 
 vision_client::vision_client					(CEntity *object, const u32 &update_interval) :
 	Feel::Vision				(object),
-	m_object					(object),
-	m_time_stamp			(Device.dwTimeGlobal)
+	m_object					(object)
 {
 	VERIFY						(m_object);
 
@@ -122,7 +121,7 @@ void vision_client::reinit						()
 	visual().reinit				();
 }
 
-void vision_client::reload						(const char* section)
+void vision_client::reload						(LPCSTR section)
 {
 	visual().reload				(section);
 }

@@ -11,7 +11,7 @@
 #include "object_manager.h"
 #include "GameObject.h"
 
-class CCreature;
+class CCustomMonster;
 
 class CItemManager : public CObjectManager<const CGameObject > {
 public:
@@ -19,11 +19,11 @@ public:
 	typedef OBJECTS								ITEMS;
 
 private:
-	CCreature		*m_object;
+	CCustomMonster		*m_object;
 	CAI_Stalker			*m_stalker;
 
 public:
-						CItemManager	(CCreature *object);
+						CItemManager	(CCustomMonster *object);
 	virtual bool		useful			(const CGameObject *object) const;
 	virtual bool		is_useful		(const CGameObject *object) const;
 	virtual	float		evaluate		(const CGameObject *object) const;

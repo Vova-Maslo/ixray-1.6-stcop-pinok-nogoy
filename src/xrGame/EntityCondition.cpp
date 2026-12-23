@@ -1,6 +1,5 @@
 #include "StdAfx.h"
 #include "EntityCondition.h"
-#include "LegacyHitBalance.h"
 #include "InventoryOwner.h"
 #include "CustomOutfit.h"
 #include "Inventory.h"
@@ -12,7 +11,6 @@
 #include "../Include/xrRender/Kinematics.h"
 #include "object_broker.h"
 #include "ActorHelmet.h"
-#include "Hit.h"
 
 #define MAX_HEALTH 1.0f
 #define MIN_HEALTH -0.01f
@@ -22,9 +20,6 @@
 #define MAX_RADIATION 1.0f
 #define MAX_PSY_HEALTH 1.0f
 
-static constexpr int BurnWoundMask = 1 << ALife::eHitTypeBurn;
-static constexpr int ThermalWoundMask = BurnWoundMask | (1 << ALife::eHitTypeLightBurn);
-
 CEntityConditionSimple::CEntityConditionSimple()
 {
 	max_health()		= MAX_HEALTH;
@@ -33,9 +28,6 @@ CEntityConditionSimple::CEntityConditionSimple()
 
 CEntityConditionSimple::~CEntityConditionSimple()
 {}
-
-HitImmunity::HitTypeSVec CEntityCondition::m_GlobalWoundsFactorsForHitTypes = {};
-HitImmunity::HitTypeSVec CEntityCondition::m_GlobalBleedingsFactorsForHitTypes = {};
 
 CEntityCondition::CEntityCondition(CEntityAlive *object)
 :CEntityConditionSimple()
@@ -98,27 +90,6 @@ CEntityCondition::CEntityCondition(CEntityAlive *object)
 
 	m_bIsBleeding			= false;
 	m_bCanBeHarmed			= true;
-
-	static bool wound_params_initialized = false;
-
-	if (!wound_params_initialized)
-	{
-		m_GlobalWoundsFactorsForHitTypes.resize(ALife::eHitTypeMax);
-
-		for (int i = 0; i < ALife::eHitTypeMax; i++)
-		{
-			m_GlobalWoundsFactorsForHitTypes[i] = READ_IF_EXISTS(pSettings, r_float, "gunslinger_wound_factors", shared_str().printf("wound_factor_for_hit_type_%u", i).c_str(), 1.0f);
-		}
-
-		m_GlobalBleedingsFactorsForHitTypes.resize(ALife::eHitTypeMax);
-
-		for (int i = 0; i < ALife::eHitTypeMax; i++)
-		{
-			m_GlobalBleedingsFactorsForHitTypes[i] = READ_IF_EXISTS(pSettings, r_float, "gunslinger_wound_factors", shared_str().printf("bleeding_factor_for_hit_type_%u", i).c_str(), 1.0f);
-		}
-	}
-
-	wound_params_initialized = true;
 }
 
 CEntityCondition::~CEntityCondition(void)
@@ -135,9 +106,9 @@ void CEntityCondition::ClearWounds()
 	m_bIsBleeding = false;
 }
 
-void CEntityCondition::LoadCondition(const char* entity_section)
+void CEntityCondition::LoadCondition(LPCSTR entity_section)
 {
-	const char*				section = READ_IF_EXISTS(pSettings,r_string,entity_section,"condition_sect",entity_section);
+	LPCSTR				section = READ_IF_EXISTS(pSettings,r_string,entity_section,"condition_sect",entity_section);
 
 	m_change_v.load		(section,"");
 
@@ -145,29 +116,15 @@ void CEntityCondition::LoadCondition(const char* entity_section)
 	m_fHealthHitPart		= pSettings->r_float(section,"health_hit_part");
 	m_fPowerHitPart			= pSettings->r_float(section,"power_hit_part");
 
-	m_use_limping_state		= !!(READ_IF_EXISTS(pSettings,r_bool,section,"use_limping_state",false));
+	m_use_limping_state		= !!(READ_IF_EXISTS(pSettings,r_bool,section,"use_limping_state",FALSE));
 	m_limping_threshold		= READ_IF_EXISTS(pSettings,r_float,section,"limping_threshold",.5f);
 
 	m_fKillHitTreshold		= READ_IF_EXISTS(pSettings,r_float,section,"killing_hit_treshold",0.0f);
 	m_fLastChanceHealth		= READ_IF_EXISTS(pSettings,r_float,section,"last_chance_health",0.0f);
 	m_fInvulnerableTimeDelta= READ_IF_EXISTS(pSettings,r_float,section,"invulnerable_time",0.0f)/1000.f;
-
-	m_WoundsFactorsForHitTypes.resize(ALife::eHitTypeMax);
-
-	for (int i = 0; i < ALife::eHitTypeMax; i++)
-	{
-		m_WoundsFactorsForHitTypes[i] = READ_IF_EXISTS(pSettings, r_float, section, shared_str().printf("wound_factor_for_hit_type_%u", i).c_str(), 1.0f);
-	}
-
-	m_BleedingsFactorsForHitTypes.resize(ALife::eHitTypeMax);
-
-	for (int i = 0; i < ALife::eHitTypeMax; i++)
-	{
-		m_BleedingsFactorsForHitTypes[i] = READ_IF_EXISTS(pSettings, r_float, section, shared_str().printf("bleeding_factor_for_hit_type_%u", i).c_str(), 1.0f);
-	}
 }
 
-void CEntityCondition::LoadTwoHitsDeathParams(const char* section)
+void CEntityCondition::LoadTwoHitsDeathParams(LPCSTR section)
 {
 	m_fKillHitTreshold		= READ_IF_EXISTS(pSettings,r_float,section,"killing_hit_treshold",0.0f);
 	m_fLastChanceHealth		= READ_IF_EXISTS(pSettings,r_float,section,"last_chance_health",0.0f);
@@ -237,30 +194,15 @@ void CEntityCondition::ChangeEntityMorale(const float value)
 	m_fDeltaEntityMorale += value;
 }
 
+
 void CEntityCondition::ChangeBleeding(const float percent)
 {
-	if (m_object->cast_actor() != nullptr)
-	{
-		ChangeBleedingCustom(percent, ~BurnWoundMask);
-	}
-	else
-	{
-		ChangeBleedingCustom(percent);
-	}
-}
-
-void CEntityCondition::ChangeWoundsByType(const float percent, ALife::EHitType type)
-{
 	//затянуть раны
-	for (WOUND_VECTOR_IT it = m_WoundVector.begin(); m_WoundVector.end() != it; ++it)
+	for(WOUND_VECTOR_IT it = m_WoundVector.begin(); m_WoundVector.end() != it; ++it)
 	{
-		CWound* wound = *it;
-		if (fis_zero(wound->TypeSize(type)))
-			continue;
-
-		(*it)->Incarnation(percent, m_fMinWoundSize);
-		if (0 == (*it)->TotalSize())
-			(*it)->SetDestroy(true);
+		(*it)->Incarnation			(percent, m_fMinWoundSize);
+		if(0 == (*it)->TotalSize	())
+			(*it)->SetDestroy		(true);
 	}
 }
 
@@ -318,36 +260,53 @@ void CEntityCondition::UpdateConditionTime()
 //вычисление параметров с ходом игрового времени
 void CEntityCondition::UpdateCondition()
 {
-	const float PreviousHealth = GetHealth();
-	if (PreviousHealth <= 0.0f)
+	if(GetHealth()<=0)			return;
+	//-----------------------------------------
+	bool CriticalHealth			= false;
+
+	if (m_fDeltaHealth+GetHealth() <= 0)
 	{
-		return;
+		CriticalHealth			= true;
+		m_object->OnCriticalHitHealthLoss();
 	}
-
-	const float HealthAfterHit = PreviousHealth + m_fDeltaHealth;
-	UpdateHealth();
-	const float HealthAfterBleeding = PreviousHealth + m_fDeltaHealth;
-
-	UpdatePower();
-	UpdateRadiation();
-	UpdatePsyHealth();
-	UpdateEntityMorale();
-
-	if (Device.fTimeGlobal > m_fInvulnerableTime)
+	else
 	{
-		const float NewHealth = PreviousHealth + m_fDeltaHealth;
-		if (PreviousHealth > m_fKillHitTreshold && NewHealth < 0.0f)
+		if (m_fDeltaHealth<0) m_object->OnHitHealthLoss(GetHealth()+m_fDeltaHealth);
+	}
+	//-----------------------------------------
+	UpdateHealth				();
+	//-----------------------------------------
+	if (!CriticalHealth && m_fDeltaHealth+GetHealth() <= 0)
+	{
+		CriticalHealth			= true;
+		m_object->OnCriticalWoundHealthLoss();
+	};
+	//-----------------------------------------
+	UpdatePower					();
+	UpdateRadiation				();
+	//-----------------------------------------
+	if (!CriticalHealth && m_fDeltaHealth+GetHealth() <= 0)
+	{
+		CriticalHealth = true;
+		m_object->OnCriticalRadiationHealthLoss();
+	};
+	//-----------------------------------------
+	UpdatePsyHealth				();
+
+	UpdateEntityMorale			();
+
+	if(Device.fTimeGlobal>m_fInvulnerableTime)
+	{
+		float curr_health			= GetHealth();
+		if(curr_health>m_fKillHitTreshold && curr_health+m_fDeltaHealth<0)
 		{
-			SetHealth(std::min(PreviousHealth, m_fLastChanceHealth));
+			SetHealth(m_fLastChanceHealth);
 			m_fInvulnerableTime = Device.fTimeGlobal + m_fInvulnerableTimeDelta;
 		}
 		else
-		{
-			SetHealth(NewHealth);
-		}
+			SetHealth				( curr_health + m_fDeltaHealth );
 	}
 
-	const float AppliedHealth = GetHealth();
 	m_fPower					+= m_fDeltaPower;
 	m_fPsyHealth				+= m_fDeltaPsyHealth;
 	m_fEntityMorale				+= m_fDeltaEntityMorale;
@@ -366,28 +325,9 @@ void CEntityCondition::UpdateCondition()
 	clamp						(m_fRadiation,		0.0f,		m_fRadiationMax);
 	clamp						(m_fEntityMorale,	0.0f,		m_fEntityMoraleMax);
 	clamp						(m_fPsyHealth,		0.0f,		m_fPsyHealthMax);
-	if (AppliedHealth <= 0.0f)
-	{
-		if (HealthAfterHit <= 0.0f)
-		{
-			m_object->OnCriticalHitHealthLoss();
-		}
-		else if (HealthAfterBleeding <= 0.0f)
-		{
-			m_object->OnCriticalWoundHealthLoss();
-		}
-		else
-		{
-			m_object->OnCriticalRadiationHealthLoss();
-		}
-	}
-	else if (HealthAfterHit < PreviousHealth && AppliedHealth < PreviousHealth)
-	{
-		m_object->OnHitHealthLoss(std::max(HealthAfterHit, AppliedHealth));
-	}
 }
 
-float CEntityCondition::HitOutfitEffect(float hit_power, ALife::EHitType hit_type, u16 element, float ap, bool& add_wound, bool ApplyCondition)
+float CEntityCondition::HitOutfitEffect(float hit_power, ALife::EHitType hit_type, s16 element, float ap, bool& add_wound)
 {
 	CInventoryOwner* pInvOwner = m_object->cast_inventory_owner();
 	if (pInvOwner == nullptr)
@@ -405,12 +345,12 @@ float CEntityCondition::HitOutfitEffect(float hit_power, ALife::EHitType hit_typ
 	float new_hit_power = hit_power;
 	if (pOutfit)
 	{
-		new_hit_power = pOutfit->HitThroughArmor(hit_power, element, ap, add_wound, hit_type, ApplyCondition);
+		new_hit_power = pOutfit->HitThroughArmor(hit_power, element, ap, add_wound, hit_type);
 	}
 
 	if (pHelmet)
 	{
-		new_hit_power = pHelmet->HitThroughArmor(new_hit_power, element, ap, add_wound, hit_type, ApplyCondition);
+		new_hit_power = pHelmet->HitThroughArmor(new_hit_power, element, ap, add_wound, hit_type);
 	}
 
 	if (bDebug)
@@ -432,10 +372,10 @@ float CEntityCondition::HitPowerEffect(float power_loss)
 	CCustomOutfit* pOutfit = pInvOwner->GetOutfit();
 	if (pOutfit == nullptr)
 	{
-		return EngineExternal().GetEffectiveBalanceMode() == EEngineExternalBalance::CallOfPripyat ? power_loss * 0.5f : power_loss;
+		return power_loss * 0.5f;
 	}
 
-    float new_power_loss = power_loss * pOutfit->GetPowerLoss();
+	float new_power_loss = power_loss * pOutfit->m_fPowerLoss;
 
 	return new_power_loss;
 }
@@ -443,136 +383,34 @@ float CEntityCondition::HitPowerEffect(float power_loss)
 CWound* CEntityCondition::AddWound(float hit_power, ALife::EHitType hit_type, u16 element)
 {
 	//максимальное число косточек 64
-	VERIFY(element < 64 || BI_NONE == element);
+	VERIFY(element  < 64 || BI_NONE == element);
 
 	//запомнить кость по которой ударили и силу удара
 	WOUND_VECTOR_IT it = m_WoundVector.begin();
-	for (; it != m_WoundVector.end(); it++)
+	for(;it != m_WoundVector.end(); it++)
 	{
-		if ((*it)->GetBoneNum() == element)
-		{
+		if((*it)->GetBoneNum() == element)
 			break;
-		}
 	}
-
-	CWound* pWound = nullptr;
 	
-	hit_power *= m_GlobalWoundsFactorsForHitTypes[hit_type] * m_WoundsFactorsForHitTypes[hit_type];
+	CWound* pWound = nullptr;
 
 	//новая рана
 	if (it == m_WoundVector.end())
 	{
 		pWound = new CWound(element);
-		pWound->AddHit(hit_power * ::Random.randF(0.5f, 1.5f), hit_type);
+		pWound->AddHit(hit_power*::Random.randF(0.5f,1.5f), hit_type);
 		m_WoundVector.push_back(pWound);
 	}
 	//старая 
 	else
 	{
 		pWound = *it;
-		pWound->AddHit(hit_power * ::Random.randF(0.5f, 1.5f), hit_type);
+		pWound->AddHit(hit_power*::Random.randF(0.5f,1.5f), hit_type);
 	}
 
 	VERIFY(pWound);
 	return pWound;
-}
-
-float CEntityCondition::CorrectBleedingForHitType(ALife::EHitType hit_type, float bleeding)
-{
-	return bleeding * m_GlobalBleedingsFactorsForHitTypes[hit_type] * m_BleedingsFactorsForHitTypes[hit_type];
-}
-
-float CEntityCondition::GetWoundComponentByHitType(CWound* wound, ALife::EHitType hit_type)
-{
-	if (hit_type >= ALife::EHitType::eHitTypeMax)
-	{
-		return 0.0f;
-	}
-
-	return wound->TypeSize(hit_type);
-}
-
-void CEntityCondition::SetWoundComponentByHitType(CWound* wound, float value, ALife::EHitType hit_type)
-{
-	wound->SetHit(value, hit_type);
-}
-
-float CEntityCondition::CalcModifiedWoundTotalSize(CWound* wound, int hit_type_mask)
-{
-	float result = 0.0f;
-
-	for (int i = 0; i < ALife::EHitType::eHitTypeMax; ++i)
-	{
-		if (((1 << i) & hit_type_mask) == 0)
-		{
-			continue;
-		}
-
-		float bleeding = GetWoundComponentByHitType(wound, (ALife::EHitType)i);
-
-		if (bleeding > 0.0f)
-		{
-			result += CorrectBleedingForHitType((ALife::EHitType)i, bleeding);
-		}
-	}
-
-	return result;
-}
-
-bool CEntityCondition::ChangeBleedingForWound(CWound* wound, float percent, float min_wound_size, int hit_type_mask)
-{
-	for (int i = 0; i < ALife::EHitType::eHitTypeMax; ++i)
-	{
-		if (((1 << i) & hit_type_mask) == 0)
-		{
-			continue;
-		}
-
-		float wound_size = GetWoundComponentByHitType(wound, (ALife::EHitType)i);
-		if (wound_size <= 0.0f)
-		{
-			continue;
-		}
-
-		wound_size -= percent;
-		if (wound_size < min_wound_size)
-		{
-			wound_size = 0.0f;
-		}
-
-		SetWoundComponentByHitType(wound, wound_size, (ALife::EHitType)i);
-	}
-
-	bool result = true;
-	for (int i = 0; i < ALife::EHitType::eHitTypeMax; ++i)
-	{
-		if (GetWoundComponentByHitType(wound, (ALife::EHitType)i) > EPS_S)
-		{
-			result = false;
-			break;
-		}
-	}
-
-	if (result)
-	{
-		for (int i = 0; i < ALife::EHitType::eHitTypeMax; ++i)
-		{
-			SetWoundComponentByHitType(wound, 0.0f, (ALife::EHitType)i);
-		}
-	}
-
-	return result;
-}
-
-void CEntityCondition::ChangeBleedingCustom(float percent, int hit_type_mask)
-{
-	for (auto& wound : wounds())
-	{
-		if (ChangeBleedingForWound(wound, percent, m_fMinWoundSize, hit_type_mask))
-		{
-			wound->SetDestroy(true);
-		}
-	}
 }
 
 CWound* CEntityCondition::ConditionHit(SHit* pHDS)
@@ -583,10 +421,7 @@ CWound* CEntityCondition::ConditionHit(SHit* pHDS)
 
 	bool const is_special_hit_2_self		=	(pHDS->who == m_object) && (pHDS->boneID == BI_NONE);
 
-	const EEngineExternalBalance Balance = EngineExternal().GetEffectiveBalanceMode();
-	const bool IsShadowOfChernobylBalance = Balance == EEngineExternalBalance::ShadowOfChernobyl;
-	const bool IsLegacyBalance = Balance != EEngineExternalBalance::CallOfPripyat;
-	bool bAddWound = IsShadowOfChernobylBalance || pHDS->add_wound;
+	bool bAddWound = pHDS->add_wound;
 	
 	float hit_power_org = pHDS->damage();
 	float hit_power = hit_power_org;
@@ -595,18 +430,10 @@ CWound* CEntityCondition::ConditionHit(SHit* pHDS)
 	switch(pHDS->hit_type)
 	{
 	case ALife::eHitTypeTelepatic:
-		if (IsShadowOfChernobylBalance)
-		{
-			hit_power = LegacyHitBalance::ShadowPsyDamage(hit_power, GetHitImmunity(pHDS->hit_type));
-			ChangePsyHealth(-hit_power);
-			m_fHealthLost = 0.0f;
-			bAddWound = false;
-			break;
-		}
 		hit_power -= m_fBoostTelepaticProtection;
 		if(hit_power < 0.f)
 			hit_power = 0.f;
-		hit_power *= std::max(0.0f, GetHitImmunity(pHDS->hit_type)-m_fBoostTelepaticImmunity);
+		hit_power *= GetHitImmunity(pHDS->hit_type)-m_fBoostTelepaticImmunity;
 		ChangePsyHealth(-hit_power);
 		m_fHealthLost = hit_power*m_fHealthHitPart;
 		m_fDeltaHealth -= CanBeHarmed() ? m_fHealthLost : 0;
@@ -615,78 +442,61 @@ CWound* CEntityCondition::ConditionHit(SHit* pHDS)
 		break;
 	case ALife::eHitTypeLightBurn:
 	case ALife::eHitTypeBurn:
-		hit_power *= std::max(0.0f, GetHitImmunity(ALife::eHitTypeBurn)-m_fBoostBurnImmunity);
+		hit_power *= GetHitImmunity(ALife::eHitTypeBurn)-m_fBoostBurnImmunity;
 		m_fHealthLost = hit_power*m_fHealthHitPart*m_fHitBoneScale;
 		m_fDeltaHealth -= CanBeHarmed() ? m_fHealthLost : 0;
 		m_fDeltaPower -= hit_power*m_fPowerHitPart;
-		bAddWound = pHDS->hit_type == ALife::eHitTypeBurn && CanCatchFire();
+//		bAddWound		=  is_special_hit_2_self;
+		bAddWound		=  false;
 		break;
 	case ALife::eHitTypeChemicalBurn:
-		if (IsShadowOfChernobylBalance)
-		{
-			hit_power *= GetHitImmunity(pHDS->hit_type);
-			m_fHealthLost = 0.0f;
-			break;
-		}
 		hit_power -= m_fBoostChemicalBurnProtection;
 		if(hit_power < 0.f)
 			hit_power = 0.f;
-		hit_power *= std::max(0.0f, GetHitImmunity(pHDS->hit_type)-m_fBoostChemicalBurnImmunity);
+		hit_power *= GetHitImmunity(pHDS->hit_type)-m_fBoostChemicalBurnImmunity;
 		m_fHealthLost = hit_power*m_fHealthHitPart;
 		m_fDeltaHealth -= CanBeHarmed() ? m_fHealthLost : 0;
 		m_fDeltaPower -= hit_power*m_fPowerHitPart;
-		if (!IsLegacyBalance)
-		{
-			bAddWound = false;
-		}
+		bAddWound		=  false;
 		break;
 	case ALife::eHitTypeShock:
-		hit_power		*= std::max(0.0f, GetHitImmunity(pHDS->hit_type)-m_fBoostShockImmunity);
+		hit_power		*= GetHitImmunity(pHDS->hit_type)-m_fBoostShockImmunity;
 		m_fHealthLost	=  hit_power*m_fHealthHitPart;
 		m_fDeltaHealth -= CanBeHarmed() ? m_fHealthLost : 0;
 		m_fDeltaPower	-= hit_power*m_fPowerHitPart;
 		bAddWound		=  false;
 		break;
 	case ALife::eHitTypeRadiation:
-		if (IsLegacyBalance)
-		{
-			m_fDeltaRadiation += hit_power;
-			m_fHealthLost = 0.0f;
-			return nullptr;
-		}
 		hit_power			-= m_fBoostRadiationProtection;
 		if(hit_power < 0.f)
 			hit_power = 0.f;
-		hit_power			*= std::max(0.0f, GetHitImmunity(pHDS->hit_type)-m_fBoostRadiationImmunity);
+		hit_power			*= GetHitImmunity(pHDS->hit_type)-m_fBoostRadiationImmunity;
 		m_fDeltaRadiation	+= hit_power;
 		bAddWound			=  false;
 		return nullptr;
 		break;
 	case ALife::eHitTypeExplosion:
-		hit_power *= std::max(0.0f, GetHitImmunity(pHDS->hit_type)-m_fBoostExplImmunity);
+		hit_power *= GetHitImmunity(pHDS->hit_type)-m_fBoostExplImmunity;
 		m_fHealthLost = hit_power*m_fHealthHitPart;
 		m_fDeltaHealth -= CanBeHarmed() ? m_fHealthLost : 0;
 		m_fDeltaPower -= hit_power*m_fPowerHitPart;
 		break;
 	case ALife::eHitTypeStrike:
-	case ALife::eHitTypePhysicStrike:
-		hit_power *= std::max(0.0f, GetHitImmunity(pHDS->hit_type)-m_fBoostStrikeImmunity);
+//	case ALife::eHitTypePhysicStrike:
+		hit_power *= GetHitImmunity(pHDS->hit_type)-m_fBoostStrikeImmunity;
 		m_fHealthLost = hit_power*m_fHealthHitPart;
 		m_fDeltaHealth -= CanBeHarmed() ? m_fHealthLost : 0;
 		m_fDeltaPower -= hit_power*m_fPowerHitPart;
-		if (!IsLegacyBalance)
-		{
-			bAddWound = false;
-		}
+		bAddWound		=  false;
 		break;
 	case ALife::eHitTypeFireWound:
-		hit_power *= std::max(0.0f, GetHitImmunity(pHDS->hit_type)-m_fBoostFireWoundImmunity);
+		hit_power *= GetHitImmunity(pHDS->hit_type)-m_fBoostFireWoundImmunity;
 		m_fHealthLost = hit_power*m_fHealthHitPart*m_fHitBoneScale;
 		m_fDeltaHealth -= CanBeHarmed() ? m_fHealthLost : 0;
 		m_fDeltaPower -= hit_power*m_fPowerHitPart;
 		break;
 	case ALife::eHitTypeWound:
-		hit_power *= std::max(0.0f, GetHitImmunity(pHDS->hit_type)-m_fBoostWoundImmunity);
+		hit_power *= GetHitImmunity(pHDS->hit_type)-m_fBoostWoundImmunity;
 		m_fHealthLost = hit_power*m_fHealthHitPart*m_fHitBoneScale;
 		m_fDeltaHealth -= CanBeHarmed() ? m_fHealthLost : 0;
 		m_fDeltaPower -= hit_power*m_fPowerHitPart;
@@ -711,38 +521,25 @@ CWound* CEntityCondition::ConditionHit(SHit* pHDS)
 }
 
 
-float CEntityCondition::BleedingSpeed(int hit_type_mask)
+float CEntityCondition::BleedingSpeed()
 {
-	if (hit_type_mask == -1 && m_object->cast_actor() != nullptr)
-	{
-		hit_type_mask = ~ThermalWoundMask;
-	}
+	float bleeding_speed		=0;
 
-	float result = 0.0f;
-
-	for (auto& wound : wounds())
-	{
-		result += CalcModifiedWoundTotalSize(wound, hit_type_mask);
-	}
-
-	return result;
-}
-
-float CEntityCondition::BurningSpeed()
-{
-	return BleedingSpeed(BurnWoundMask);
+	for(WOUND_VECTOR_IT it = m_WoundVector.begin(); m_WoundVector.end() != it; ++it)
+		bleeding_speed			+= (*it)->TotalSize();
+	
+	
+	return (m_WoundVector.empty() ? 0.f : bleeding_speed / m_WoundVector.size());
 }
 
 void CEntityCondition::UpdateHealth()
 {
-	const float WoundDamageScale = m_fDeltaTime * m_change_v.m_fV_Bleeding;
-	const float BleedingDamage = BleedingSpeed() * WoundDamageScale * GetBleedingDamageFactor();
-	const float BurningDamage = m_object->cast_actor() != nullptr ? BurningSpeed() * WoundDamageScale : 0.0f;
-	m_bIsBleeding = !fis_zero(BleedingDamage);
-	m_fDeltaHealth -= CanBeHarmed() ? BleedingDamage + BurningDamage : 0.0f;
+	float bleeding_speed = BleedingSpeed() * m_fDeltaTime * (m_change_v.m_fV_Bleeding + m_fBoostBleedingRestore);
+	m_bIsBleeding				= fis_zero(bleeding_speed)?false:true;
+	m_fDeltaHealth				-= CanBeHarmed() ? bleeding_speed : 0;
 	m_fDeltaHealth += m_fDeltaTime * (m_change_v.m_fV_HealthRestore + m_fBoostHpRestore);
-
-	VERIFY(_valid(m_fDeltaHealth));
+	
+	VERIFY						(_valid(m_fDeltaHealth));
 	ChangeBleeding((m_change_v.m_fV_WoundIncarnation + m_fBoostBleedingRestore) * m_fDeltaTime);
 }
 
@@ -751,24 +548,24 @@ void CEntityCondition::UpdatePower()
 
 void CEntityCondition::UpdatePsyHealth()
 {
-	m_fDeltaPsyHealth += m_change_v.m_fV_PsyHealth * m_fDeltaTime;
+	m_fDeltaPsyHealth += m_change_v.m_fV_PsyHealth*m_fDeltaTime;
 }
 
 void CEntityCondition::UpdateRadiation()
 {
-	if (m_fRadiation > 0)
+	if(m_fRadiation>0)
 	{
 		m_fDeltaRadiation -= (m_change_v.m_fV_Radiation + m_fBoostRadiationRestore) * m_fDeltaTime;
 
-		m_fDeltaHealth -= CanBeHarmed() ? m_change_v.m_fV_RadiationHealth * m_fRadiation * m_fDeltaTime : 0.0f;
+		m_fDeltaHealth -= CanBeHarmed() ? m_change_v.m_fV_RadiationHealth*m_fRadiation*m_fDeltaTime : 0.0f;
 	}
 }
 
 void CEntityCondition::UpdateEntityMorale()
 {
-	if (m_fEntityMorale < m_fEntityMoraleMax)
+	if(m_fEntityMorale<m_fEntityMoraleMax)
 	{
-		m_fDeltaEntityMorale += m_change_v.m_fV_EntityMorale * m_fDeltaTime;
+		m_fDeltaEntityMorale += m_change_v.m_fV_EntityMorale*m_fDeltaTime;
 	}
 }
 
@@ -824,7 +621,7 @@ void CEntityCondition::load	(IReader &input_packet)
 	}
 }
 
-void CEntityCondition::SConditionChangeV::load(const char* sect, const char* prefix)
+void CEntityCondition::SConditionChangeV::load(LPCSTR sect, LPCSTR prefix)
 {
 	string256				str;
 	m_fV_Circumspection		= 0.01f;
@@ -864,7 +661,6 @@ bool CEntityCondition::ApplyInfluence(const SMedicineInfluenceValues& V, const s
 	ChangeBleeding	(V.fWoundsHeal);
 	SetMaxPower		(GetMaxPower()+V.fMaxPowerUp);
 	ChangeAlcohol	(V.fAlcohol);
-	ChangeIntoxication(V.fIntoxication);
 	return true;
 }
 
@@ -885,14 +681,12 @@ void SMedicineInfluenceValues::Load(const shared_str& sect)
 	clamp			(fWoundsHeal, 0.f, 1.f);
 	fMaxPowerUp		= READ_IF_EXISTS	(pSettings,r_float,sect.c_str(),	"eat_max_power",0.0f);
 	fAlcohol		= READ_IF_EXISTS	(pSettings, r_float, sect.c_str(),	"eat_alcohol", 0.0f);
-	fIntoxication	= READ_IF_EXISTS	(pSettings, r_float, sect.c_str(),	"eat_intoxication", 0.0f);
 	fTimeTotal		= READ_IF_EXISTS	(pSettings, r_float, sect.c_str(),	"apply_time_sec", -1.0f);
 }
 
 void SBooster::Load(const shared_str& sect, EBoostParams type)
 {
 	fBoostTime = pSettings->r_float(sect.c_str(), "boost_time");
-	fBoostMaxTime = fBoostTime;
 	m_type = type;
 	switch(type)
 	{

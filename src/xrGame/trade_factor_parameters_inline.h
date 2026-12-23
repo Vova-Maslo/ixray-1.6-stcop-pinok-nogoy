@@ -8,7 +8,9 @@
 
 #pragma once
 
-IC	CTradeFactorParameters::CTradeFactorParameters			() = default;
+IC	CTradeFactorParameters::CTradeFactorParameters			()
+{
+}
 
 IC	void CTradeFactorParameters::clear						()
 {

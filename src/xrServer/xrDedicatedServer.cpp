@@ -8,7 +8,6 @@ ENGINE_API void EngineLoadStage2();
 ENGINE_API void EngineLoadStage3();
 ENGINE_API void EngineLoadStage4();
 ENGINE_API void EngineLoadStage5();
-ENGINE_API void EngineLoopAndDestroy();
 
 void CreateGameWindow()
 {
@@ -61,7 +60,6 @@ int APIENTRY WinMain
 	Console->Execute("vid_restart");
 
 	EngineLoadStage5();
-	EngineLoopAndDestroy();
 
 	Core._destroy();
 

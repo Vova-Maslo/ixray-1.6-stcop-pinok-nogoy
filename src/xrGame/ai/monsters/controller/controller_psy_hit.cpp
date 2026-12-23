@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "controller_psy_hit.h"
 #include "../basemonster/base_monster.h"
 #include "controller.h"
@@ -13,226 +13,85 @@
 #include "../../../level_debug.h"
 #include "../../../ActorCondition.h"
 #include "../../../HUDManager.h"
-#include "../../../Inventory.h"
-#include "../../../Weapon.h"
-#include "../../../WeaponKnife.h"
-#include "../../../ui/UIGameCustom.h"
-#include "../../../visual_memory_manager.h"
-#include "../../../memory_manager.h"
 
-bool CControllerPsyHit::IsAutomaticSuicideEnabled()
+
+
+void CControllerPsyHit::load(LPCSTR section)
 {
-	static const bool Enabled = EngineExternal()[EEngineExternalGame::EnableSuicideByController];
-	const CActor* Target = IsGameTypeSingle() ? Actor() : nullptr;
-	return Enabled && (!Target || Target->IsControllerSuicideAllowed());
-}
-
-void CControllerPsyHit::load(const char* section)
-{
-	m_min_tube_dist = READ_IF_EXISTS(pSettings, r_float, section, "tube_condition_min_distance", 10.0f);
-
-	FeelParams.MinDist = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_min_feel_dist", 10.0f);
-	FeelParams.MaxDist = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_max_feel_dist", 30.0f);
-	ControllerPsyBlockedTime = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_psyblocked_time", 5.0f);
-	ControllerTime = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_time", 3.0f);
-	ControllerQueueStopProb = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_queue_stop_prob", 0.95f);
-
-	PsiUnBlockParams.MinDist = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_psi_unblock_mindist", 7.0f);
-	PsiUnBlockParams.MaxDist = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_psi_unblock_maxdist", 60.0f);
-	PsiUnBlockParams.MinDistProb = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_psi_unblock_mindist_prob", 0.95f);
-	PsiUnBlockParams.MaxDistProb = READ_IF_EXISTS(pSettings, r_float, "gunslinger_base", "controller_psi_unblock_maxdist_prob", 0.1f);
+	m_min_tube_dist = pSettings->r_float(section,"tube_condition_min_distance");
 }
 
 void CControllerPsyHit::reinit()
 {
 	inherited::reinit();
-	SuicideAttack = false;
 
-	IKinematicsAnimated* skel = m_object->Visual()->dcast_PKinematicsAnimated();
-	m_stage[0] = skel->ID_Cycle_Safe("psy_attack_0");
-	VERIFY(m_stage[0]);
-	m_stage[1] = skel->ID_Cycle_Safe("psy_attack_1");
-	VERIFY(m_stage[1]);
-	m_stage[2] = skel->ID_Cycle_Safe("psy_attack_2");
-	VERIFY(m_stage[2]);
-	m_stage[3] = skel->ID_Cycle_Safe("psy_attack_3");
-	VERIFY(m_stage[3]);
-	m_current_index = 0;
+	IKinematicsAnimated	*skel = smart_cast<IKinematicsAnimated *>(m_object->Visual());
+	m_stage[0] = skel->ID_Cycle_Safe("psy_attack_0"); VERIFY(m_stage[0]);
+	m_stage[1] = skel->ID_Cycle_Safe("psy_attack_1"); VERIFY(m_stage[1]);
+	m_stage[2] = skel->ID_Cycle_Safe("psy_attack_2"); VERIFY(m_stage[2]);
+	m_stage[3] = skel->ID_Cycle_Safe("psy_attack_3"); VERIFY(m_stage[3]);
+	m_current_index		= 0;
 
-	m_time_last_tube = 0;
-	m_sound_state = eNone;
+	m_time_last_tube	= 0;
+	m_sound_state		= eNone;
 }
 
 
-bool CControllerPsyHit::tube_ready() const
+bool CControllerPsyHit::tube_ready () const
 {
-	u32 tube_condition_min_delay = 5000;
-	if (CController* controller = smart_cast<CController*>(m_object))
-	{
-		tube_condition_min_delay = controller->m_tube_condition_min_delay;
-	}
+	u32 tube_condition_min_delay	=	5000;
+	if ( CController* controller = smart_cast<CController*>(m_object) )
+		tube_condition_min_delay	=	controller->m_tube_condition_min_delay;
 
 	return m_time_last_tube + tube_condition_min_delay < time();
 }
 
-bool CControllerPsyHit::IsNeedPsiHitOverride()
+bool CControllerPsyHit::check_start_conditions()
 {
-	CActor* pActor = Level().CurrentControlEntity() ? Level().CurrentControlEntity()->cast_actor() : nullptr;
-	return pActor && pActor->inventory().ActiveItem();
-}
+	CActor* pActor = Actor();
+	if (is_active())
+		return false;
 
-void CControllerPsyHit::UpdatePsiBlockFailedState(CController* monster_controller, CActor* Actor)
-{
-	float dist = Actor->DistToSelectedContr(monster_controller);
+	if (m_man->is_captured_pure())
+		return false;
 
-	float prob = 0.0f;
-
-	if (dist <= PsiUnBlockParams.MinDist)
+	if (IsGameTypeSingle())
 	{
-		prob = PsiUnBlockParams.MinDistProb;
-	}
-	else if (dist >= PsiUnBlockParams.MaxDist)
-	{
-		prob = PsiUnBlockParams.MaxDistProb;
+		if (pActor->Cameras().GetCamEffector(eCEControllerPsyHit))
+			return						false;
+
+		if (!see_enemy(pActor))
+			return						false;
+
+		if (!tube_ready())
+			return						false;
+
+		if (m_object->Position().distance_to(pActor->Position()) < m_min_tube_dist)
+			return						false;
 	}
 	else
 	{
-		prob = 1.0f - (dist - PsiUnBlockParams.MinDist) / (PsiUnBlockParams.MaxDist - PsiUnBlockParams.MinDist);
-		prob = prob * (PsiUnBlockParams.MaxDistProb - PsiUnBlockParams.MaxDistProb) + PsiUnBlockParams.MaxDistProb;
-	}
-
-	Actor->PsiBlockFailed = Random.randF(0.0f, 1.0f) < prob;
-}
-
-void CControllerPsyHit::OnPsyHitActivate(CController* monster_controller)
-{
-	CActor* Actor = Level().CurrentControlEntity() ? Level().CurrentControlEntity()->cast_actor() : nullptr;
-	if (!Actor)
-	{
-		return;
-	}
-
-	if (Actor->ControlledTimeRemains == 0)
-	{
-		UpdatePsiBlockFailedState(monster_controller, Actor);
-		Actor->ChangeInputRotateAngle();
-	}
-
-	Actor->ControllerPreparingStartTime = Device.dwTimeGlobal;
-
-	if (Actor->m_bIsControllerPsiAttackPrepare)
-	{
-		luabind::functor<void> funct;
-		if (ai().script_engine().functor(Actor->m_sControllerPsiAttackPrepare, funct))
-		{
-			funct("", monster_controller->ID());
-		}
-	}
-
-	if (Actor->IsControllerSuicideAllowed() && (!Actor->IsPsiBlocked() || Actor->PsiBlockFailed) && Actor->ControlledTimeRemains > 0)
-	{
-		Actor->ControlledTimeRemains = Actor->ControllerPrepareTime;
-	}
-}
-
-bool CControllerPsyHit::TryFeelActor(CActor* Actor)
-{
-	if (!Actor || !Actor->g_Alive())
-	{
-		return false;
-	}
-
-	float Dist = m_object->Position().distance_to(Actor->Position());
-
-	if (Dist <= FeelParams.MinDist)
-	{
-		return true;
-	}
-	else if (Dist >= FeelParams.MaxDist)
-	{
-		return false;
-	}
-	
-	return ((Dist - FeelParams.MinDist) / (FeelParams.MaxDist - FeelParams.MinDist)) > Random.randF(0.0f, 1.0f);
-}
-
-bool CControllerPsyHit::StartSuicideAttack()
-{
-	if (!IsGameTypeSingle() || !is_inited() || !m_object->g_Alive() || m_object->getDestroy())
-	{
-		return false;
-	}
-
-	CActor* Target = Actor();
-	if (!Target || !Target->IsControllerSuicideAllowed() || !Target->g_Alive() || Level().CurrentControlEntity() != Target ||
-		!m_object->EnemyMan.is_enemy(Target) || !CheckStartConditions(true))
-	{
-		return false;
-	}
-
-	SuicideAttack = true;
-	m_time_last_tube = time();
-	m_man->activate(ControlCom::eComCustom1);
-	return true;
-}
-
-bool CControllerPsyHit::check_start_conditions()
-{
-	return CheckStartConditions(IsAutomaticSuicideEnabled());
-}
-
-bool CControllerPsyHit::CheckStartConditions(bool UseSuicideAttack)
-{
-	CActor* pActor = Actor();
-
-	if (!IsGameTypeSingle())
-	{
-		CEntityAlive* cast_entity_alive = const_cast<CEntityAlive*>(m_object->EnemyMan.get_enemy());
-		pActor = cast_entity_alive != nullptr ? cast_entity_alive->cast_actor() : nullptr;
-
-		if (!pActor)
+		CActor* pA = const_cast<CActor*>(smart_cast<const CActor*>(m_object->EnemyMan.get_enemy()));
+		if (pA) 
 		{
 			m_curent_actor_id = u16(-1);
-			return false;
+
+			if (pA->Cameras().GetCamEffector(eCEControllerPsyHit))
+				return						false;
+
+			if (!see_enemy(pA))
+				return						false;
+
+			if (!tube_ready())
+				return						false;
+
+			if (m_object->Position().distance_to(pA->Position()) < m_min_tube_dist)
+				return						false;
+
+			m_curent_actor_id = pA->ID();
 		}
-	}
-
-	if (!pActor || is_active())
-	{
-		return false;
-	}
-
-	if (m_man->is_captured_pure())
-	{
-		return false;
-	}
-
-	if (pActor->Cameras().GetCamEffector(eCEControllerPsyHit))
-	{
-		return false;
-	}
-
-	if (!see_enemy(pActor))
-	{
-		return false;
-	}
-
-	if (!tube_ready())
-	{
-		return false;
-	}
-
-	if (m_object->Position().distance_to(pActor->Position()) < m_min_tube_dist)
-	{
-		if (!UseSuicideAttack || !IsNeedPsiHitOverride())
-		{
+		else
 			return false;
-		}
-	}
-
-	if (!IsGameTypeSingle())
-	{
-		m_curent_actor_id = pActor->ID();
 	}
 
 	return true;
@@ -243,68 +102,58 @@ void CControllerPsyHit::activate()
 	CActor* pActor = Actor();
 	if (!IsGameTypeSingle())
 	{
-		CObject* object = Level().Objects.net_Find(m_curent_actor_id);
-		pActor = object != nullptr ? object->cast_actor() : nullptr;
+		pActor = smart_cast<CActor*>(Level().Objects.net_Find(m_curent_actor_id));
 		if (!pActor)
 		{
 			return;
 		}
 	}
 
-	m_man->capture_pure(this);
-	m_man->subscribe(this, ControlCom::eventAnimationEnd);
+	m_man->capture_pure				(this);
+	m_man->subscribe				(this, ControlCom::eventAnimationEnd);
 
-	m_man->path_stop(this);
-	m_man->move_stop(this);
+	m_man->path_stop				(this);
+	m_man->move_stop				(this);
 
 	//////////////////////////////////////////////////////////////////////////
 	// set direction
-	SControlDirectionData* ctrl_dir = (SControlDirectionData*)m_man->data(this, ControlCom::eControlDir);
-	VERIFY(ctrl_dir);
+	SControlDirectionData			*ctrl_dir = (SControlDirectionData*)m_man->data(this, ControlCom::eControlDir); 
+	VERIFY							(ctrl_dir);
 	if (ctrl_dir == nullptr)
 	{
 		return;
 	}
 
-	ctrl_dir->heading.target_speed = 3.f;
-	ctrl_dir->heading.target_angle = m_man->direction().angle_to_target(pActor->Position());
+	ctrl_dir->heading.target_speed	= 3.f;
+	ctrl_dir->heading.target_angle	= m_man->direction().angle_to_target(pActor->Position());
 
 	//////////////////////////////////////////////////////////////////////////
-	m_current_index = 0;
-	play_anim();
+	m_current_index					= 0;
+	play_anim						();
 
-	m_blocked = false;
+	m_blocked						= false;
 
-	if (!IsGameTypeSingle())
-	{
-		NET_Packet tmp_packet;
+	if (!IsGameTypeSingle()) {
+		NET_Packet	tmp_packet;
 		CGameObject::u_EventGen(tmp_packet, GE_CONTROLLER_PSY_FIRE, m_object->ID());
 		tmp_packet.w_u16(pActor->ID());
 		tmp_packet.w_u8(0);
-		Level().Server->SendBroadcast(BroadcastCID, tmp_packet, net_flags(true, true));
+		Level().Server->SendBroadcast(BroadcastCID, tmp_packet, net_flags(TRUE, TRUE));
 	}
 
-	SuicideAttack = SuicideAttack || IsAutomaticSuicideEnabled();
-	if (SuicideAttack)
-	{
-		OnPsyHitActivate(static_cast<CController*>(m_object));
-	}
-
-	set_sound_state(ePrepare);
+	set_sound_state					(ePrepare);
 }
 
 void CControllerPsyHit::deactivate()
 {
 	CActor* pActor = Actor();
-	m_man->release_pure(this);
-	m_man->unsubscribe(this, ControlCom::eventAnimationEnd);
+	m_man->release_pure				(this);
+	m_man->unsubscribe				(this, ControlCom::eventAnimationEnd);
 
-	if (m_blocked)
-	{
-		NET_Packet P;
+	if (m_blocked) {
+		NET_Packet			P;
 
-		if (IsGameTypeSingle())
-		{
+		if (IsGameTypeSingle()) {
 			pActor->u_EventGen(P, GEG_PLAYER_WEAPON_HIDE_STATE, pActor->ID());
 			P.w_u16(INV_STATE_BLOCK_ALL);
 			P.w_u8(u8(false));
@@ -312,8 +161,7 @@ void CControllerPsyHit::deactivate()
 		}
 		else
 		{
-			CObject* object = Level().Objects.net_Find(m_curent_actor_id);
-			pActor = object != nullptr ? object->cast_actor() : nullptr;
+			CActor* pActor = smart_cast<CActor*>(Level().Objects.net_Find(m_curent_actor_id));
 			if (pActor)
 			{
 				pActor->u_EventGen(P, GEG_PLAYER_WEAPON_HIDE_STATE, pActor->ID());
@@ -324,35 +172,24 @@ void CControllerPsyHit::deactivate()
 		}
 	}
 
-	SuicideAttack = false;
+
 	set_sound_state(eNone);
 }
 
-void CControllerPsyHit::on_event(ControlCom::EEventType type, ControlCom::IEventData* data)
+void CControllerPsyHit::on_event(ControlCom::EEventType type, ControlCom::IEventData *data)
 {
-	if (type == ControlCom::eventAnimationEnd)
-	{
-		if (m_current_index < 3)
-		{
+	if (type == ControlCom::eventAnimationEnd) {
+		if (m_current_index < 3) {
 			m_current_index++;
-			play_anim();
-
-			switch (m_current_index)
-			{
-				case 1:
-					death_glide_start();
-					break;
-				case 2:
-					hit();
-					break;
-				case 3:
-					death_glide_end();
-					break;
+			play_anim			();
+			
+			switch (m_current_index) {
+				case 1: death_glide_start();	break;
+				case 2: hit();					break;
+				case 3: death_glide_end();		break;
 			}
-		}
-		else
-		{
-			m_man->deactivate(this);
+		} else {
+			m_man->deactivate	(this);
 			return;
 		}
 	}
@@ -360,20 +197,22 @@ void CControllerPsyHit::on_event(ControlCom::EEventType type, ControlCom::IEvent
 
 void CControllerPsyHit::play_anim()
 {
-	SControlAnimationData* ctrl_anim = (SControlAnimationData*)m_man->data(this, ControlCom::eControlAnimation);
-	VERIFY(ctrl_anim);
+	SControlAnimationData		*ctrl_anim = (SControlAnimationData*)m_man->data(this, ControlCom::eControlAnimation); 
+	VERIFY						(ctrl_anim);
 	if (ctrl_anim == nullptr)
 	{
 		return;
 	}
-	ctrl_anim->global.set_motion(m_stage[m_current_index]);
-	ctrl_anim->global.actual = false;
+	ctrl_anim->global.set_motion ( m_stage[m_current_index] );
+	ctrl_anim->global.actual	= false;
 }
 
 namespace detail
 {
 
-bool check_actor_visibility(const Fvector trace_from, const Fvector trace_to, CObject* object)
+bool check_actor_visibility (const Fvector trace_from, 
+							 const Fvector trace_to,
+							 CObject* object)
 {
 	CActor* pActor = Actor();
 	const float dist = trace_from.distance_to(trace_to);
@@ -383,7 +222,12 @@ bool check_actor_visibility(const Fvector trace_from, const Fvector trace_to, CO
 
 	collide::rq_result l_rq;
 	l_rq.O = nullptr;
-	Level().ObjectSpace.RayPick(trace_from, trace_dir, dist, collide::rqtBoth, l_rq, object);
+	Level().ObjectSpace.RayPick(trace_from,
+								trace_dir, 
+								dist, 
+								collide::rqtBoth, 
+								l_rq, 
+								object);
 
 	return l_rq.O == pActor || (l_rq.range >= dist - 0.1f);
 }
@@ -392,251 +236,75 @@ bool check_actor_visibility(const Fvector trace_from, const Fvector trace_to, CO
 
 extern CActor* g_actor;
 
+
+/*
+bool CControllerPsyHit::see_enemy ()
+{
+	CActor* pActor = smart_cast<CActor*>(Level().CurrentControlEntity());
+	return	m_object->EnemyMan.see_enemy_now(pActor);
+}
+
+*/
+
 bool CControllerPsyHit::see_enemy(CActor* pA)
 {
-	return m_object->memory().visual().visible_now(pA);
+	return	m_object->EnemyMan.see_enemy_now(pA);
 }
 
-bool CControllerPsyHit::check_conditions_final()
-{
-	if (!m_object->g_Alive())
-	{
-		return false;
-	}
-
+bool CControllerPsyHit::check_conditions_final() {
 	CActor* pActor = Actor();
-
-	if (!IsGameTypeSingle())
-	{
-		CObject* object = Level().Objects.net_Find(m_curent_actor_id);
-		pActor = object != nullptr ? object->cast_actor() : nullptr;
-
-		if (!pActor)
-		{
-			return false;
-		}
-	}
-
-	if (!pActor || !m_object->EnemyMan.is_enemy(pActor))
-	{
+	if (!m_object->g_Alive())
 		return false;
-	}
-	
-	if (!pActor->g_Alive())
-	{
-		return false;
-	}
-	
-	if (m_object->Position().distance_to_xz(pActor->Position()) < m_min_tube_dist - 2)
-	{
-		if (!SuicideAttack || !IsNeedPsiHitOverride())
-		{
+	// 	if (m_object->EnemyMan.get_enemy() != pActor	
+	// 		return false;
+
+	if (IsGameTypeSingle()) {
+		if (!g_actor)
 			return false;
-		}
-	}
 
-	return see_enemy(pActor);
-}
-
-bool CControllerPsyHit::PsiEffects(CController* monster_controller, CActor* Actor)
-{
-	bool PsiBlocked = Actor->IsPsiBlocked() && !Actor->PsiBlockFailed;
-	bool NotSeen = !see_enemy(Actor) && !TryFeelActor(Actor);
-
-	if ((PsiBlocked || NotSeen) && !Actor->SuicideNow && !Actor->IsSuicideInreversible())
-	{
-		Actor->PlanningSuicide = false;
-		Actor->SuicideNow = false;
-		Actor->SetHandsJitterTime(floor(ControllerPsyBlockedTime * 1000.0f));
-		return NotSeen;
-	}
-
-	Actor->ControlledTimeRemains = floor(ControllerTime * 1000.0f);
-
-	CHudItem* SuicideItem = Actor->inventory().ActiveItem() ? Actor->inventory().ActiveItem()->cast_hud_item() : nullptr;
-
-	if (Actor->GetDevice() || SuicideItem && !Actor->CanUseItemForSuicide(SuicideItem))
-	{
-		Actor->PlanningSuicide = Actor->CanUseItemForSuicide(SuicideItem);
-		Actor->SuicideNow = false;
-		return !SuicideItem || (!(SuicideItem->GetState() == CHUDState::eHidden || SuicideItem->GetState() == CHUDState::eHiding));
-	}
-
-	if (!SuicideItem)
-	{
-		if (Actor->CanUseItemForSuicide(Actor->inventory().ItemFromSlot(KNIFE_SLOT) ? Actor->inventory().ItemFromSlot(KNIFE_SLOT)->cast_hud_item() : nullptr))
-		{
-			Actor->PlanningSuicide = true;
-			return true;
-		}
-		else
-		{
-			Actor->PlanningSuicide = false;
+		if (!m_object->EnemyMan.is_enemy(pActor))
 			return false;
-		}
-	}
 
-	CWeaponKnife* SuicideKnife = SuicideItem ? SuicideItem->cast_weapon_knife() : nullptr;
+		if (!pActor->g_Alive())
+			return false;
 
-	if (SuicideKnife)
-	{
-		Actor->ControlledTimeRemains = floor((SuicideKnife->ControllerTime > 0.0f ? SuicideKnife->ControllerTime : (Actor->ControlledTimeRemains / 1000.0f)) * 1000.0f);
-		Actor->PlanningSuicide = true;
-
-		if (!Actor->SuicideNow && SuicideKnife->GetNextState() != CWeapon::eSuicide && SuicideKnife->GetNextState() != CWeapon::eFire && SuicideKnife->GetNextState() != CWeapon::eFire2)
-		{
-			SuicideKnife->SwitchState(CWeapon::eSuicide);
-			Actor->SuicideNow = true;
-		}
-
-		return true;
-	}
-
-	CWeapon* SuicideWeapon = SuicideItem->cast_weapon();
-
-	if (SuicideWeapon && SuicideWeapon->IsGrenadeMode())
-	{
-		bool CanSwitchGL = SuicideWeapon->ControllerCanSwitchGL;
-		bool CanShootGL = SuicideWeapon->ControllerCanShootGL;
-		if (CanShootGL && SuicideWeapon->GetCurrentElapsed(true) > 0 && SuicideWeapon->ControllerShootGLMinDist < m_object->Position().distance_to(Actor->Position()))
-		{
-		}
-		else if (CanSwitchGL && SuicideWeapon->GetAmmoElapsed() + SuicideWeapon->GetAmmoChamberElapsed() > 0 && !SuicideWeapon->IsMisfire())
-		{
-			SuicideWeapon->SwitchState(CWeapon::eSwitch);
-			Actor->PlanningSuicide = true;
-			Actor->SuicideNow = false;
-			return true;
-		}
-		else
-		{
-			Actor->g_PerformDrop();
-			return true;
-		}
-	}
-	else if (SuicideWeapon && (SuicideWeapon->cast_weapon_rg6() || SuicideWeapon->cast_weapon_rpg7()))
-	{
-		if (SuicideWeapon->ControllerShootExplMinDist > m_object->Position().distance_to(Actor->Position()))
-		{
-			Actor->g_PerformDrop();
-			return true;
-		}
-	}
-
-	Actor->PlanningSuicide = false;
-	Actor->SuicideNow = false;
-
-	if (SuicideWeapon)
-	{
-		if (SuicideWeapon->SuicideByAnimation)
-		{
-			Actor->SuicideNow = SuicideWeapon->GetNextState() == CWeapon::eSuicide || (Actor->LastShotDoneTime > 0);
-			if (!Actor->SuicideNow)
-			{
-				SuicideWeapon->SwitchState(CWeapon::eSuicide);
-				Actor->SuicideNow = true;
-			}
-
-			if (Actor->SuicideNow)
-			{
-				Actor->ControlledTimeRemains = floor((SuicideWeapon->ControllerTime > 0.0f ? SuicideWeapon->ControllerTime : (Actor->ControlledTimeRemains / 1000.0f)) * 1000.0f);
-			}
-
-			Actor->PlanningSuicide = true;
-		}
-		else
-		{
-			if (SuicideWeapon->CanStartAction(Actor))
-			{
-				Actor->SuicideNow = true;
-				Actor->ControlledTimeRemains = floor((SuicideWeapon->ControllerTime > 0.0f ? SuicideWeapon->ControllerTime : (Actor->ControlledTimeRemains / 1000.0f)) * 1000.0f);
-			}
-			Actor->PlanningSuicide = true;
-		}
-
-		if (SuicideWeapon->IsWorking())
-		{
-			if (ControllerQueueStopProb >= ::Random.randF(0.0f, 1.0f))
-			{
-				SuicideWeapon->StopShooting();
-			}
-		}
-	}
-
-	return true;
-}
-
-bool CControllerPsyHit::PsiStart(CController* monster_controller)
-{
-	CActor* Actor = Level().CurrentControlEntity() ? Level().CurrentControlEntity()->cast_actor() : nullptr;
-	if (!Actor)
-	{
-		return false;
-	}
-
-	bool result = PsiEffects(monster_controller, Actor);
-
-	Actor->BlockInputForController();
-
-	if (result)
-	{
-		bool Found = false;
-		for (const auto& Contr : Actor->ActiveControllers)
-		{
-			if (Contr == monster_controller)
-			{
-				Found = true;
-				break;
-			}
-		}
-
-		if (!Found)
-		{
-			Actor->AddActiveController(monster_controller);
-		}
-
-		if ((Actor->PlanningSuicide || Actor->SuicideNow) && Actor->m_bIsControllerSuicideAttack)
-		{
-			luabind::functor<void> funct;
-			if (ai().script_engine().functor(Actor->m_sControllerSuicideAttack, funct))
-			{
-				funct("", monster_controller->ID());
-			}
-		}
+		if (m_object->Position().distance_to_xz(pActor->Position()) < m_min_tube_dist - 2)
+			return false;
 	}
 	else
 	{
-		if (Actor->m_bIsControllerStdAttack)
-		{
-			luabind::functor<void> funct;
-			if (ai().script_engine().functor(Actor->m_sControllerStdAttack, funct))
-			{
-				funct("", monster_controller->ID());
-			}
-		}
+		pActor = smart_cast<CActor*>(Level().Objects.net_Find(m_curent_actor_id));
+
+		if (!pActor)
+			return false;
+
+		if (!m_object->EnemyMan.is_enemy(pActor))
+			return false;
+
+		if (!pActor->g_Alive())
+			return false;
+
+		if (m_object->Position().distance_to_xz(pActor->Position()) < m_min_tube_dist - 2)
+			return false;
 	}
 
-	return result;
+	if (IsGameTypeSingle())
+		return see_enemy(pActor);
+	else
+		return see_enemy(pActor);
 }
 
 void CControllerPsyHit::death_glide_start()
 {
 	CActor* pActor = Actor();
-	if (IsGameTypeSingle() && pActor && !pActor->IsControllerSuicideAllowed())
-	{
-		SuicideAttack = false;
-	}
-
-	if (!check_conditions_final() || (SuicideAttack && PsiStart(static_cast<CController*>(m_object))))
-	{
-		m_man->deactivate(this);
+	if (!check_conditions_final()) {
+		m_man->deactivate	(this);
 		return;
 	}
-
+	
 	if (!IsGameTypeSingle())
 	{
-		CObject* object = Level().Objects.net_Find(m_curent_actor_id);
-		pActor = object != nullptr ? object->cast_actor() : nullptr;
+		pActor = smart_cast<CActor*>(Level().Objects.net_Find(m_curent_actor_id));
 		if (!pActor)
 		{
 			return;
@@ -645,11 +313,12 @@ void CControllerPsyHit::death_glide_start()
 
 	if (IsGameTypeSingle())
 	{
+
 		HUD().SetRenderable(false);
 
-		if (CController* controller = smart_cast<CController*>(m_object))
+	if ( CController* controller = smart_cast<CController*>(m_object) )
 		{
-			controller->CControlledActor::install();
+			controller->CControlledActor::install	();
 			controller->CControlledActor::dont_need_turn();
 		}
 
@@ -657,75 +326,76 @@ void CControllerPsyHit::death_glide_start()
 		CEffectorCam* ce = pActor->Cameras().GetCamEffector(eCEControllerPsyHit);
 		VERIFY(!ce);
 
-		Fvector src_pos = pActor->cam_Active()->vPosition;
-		Fvector target_pos = m_object->Position();
-		target_pos.y += 1.2f;
+	Fvector src_pos		= pActor->cam_Active()->vPosition;
+	Fvector target_pos	= m_object->Position();
+	target_pos.y		+= 1.2f;
 
-		Fvector dir;
-		dir.sub(target_pos, src_pos);
+		Fvector				dir;
+	dir.sub				(target_pos,src_pos);
 
-		float dist = dir.magnitude();
+	float dist			= dir.magnitude();
+	dir.normalize		();
+
+
+	float const actor_psy_immunity	= pActor->conditions().GetHitImmunity(ALife::eHitTypeTelepatic);
+
+	target_pos.mad		(src_pos,dir, 0.01f + actor_psy_immunity*(dist-4.8f) );
+
+
+	float const base_fov	=	g_fov;
+	float const dest_fov	=	g_fov - (g_fov-10.f)*actor_psy_immunity;
+
+	pActor->Cameras().AddCamEffector(new CControllerPsyHitCamEffector(eCEControllerPsyHit, src_pos,target_pos,
+			m_man->animation().motion_time(m_stage[1], m_object->Visual()),
+			base_fov, dest_fov));
+
+	smart_cast<CController *>(m_object)->draw_fire_particles();
+
+	dir.sub(src_pos,target_pos);
 		dir.normalize();
+	float h,p;
+	dir.getHP(h,p);
+	dir.setHP(h,p+PI_DIV_3);
+		pActor->character_physics_support()->movement()->ApplyImpulse(dir, pActor->GetMass() * 530.f);
 
+	set_sound_state					(eStart);
 
-		float const actor_psy_immunity = pActor->conditions().GetHitImmunity(ALife::eHitTypeTelepatic);
-
-		target_pos.mad(src_pos, dir, 0.01f + actor_psy_immunity * (dist - 4.8f));
-
-
-		float const base_fov = g_fov;
-		float const dest_fov = g_fov - (g_fov - 10.f) * actor_psy_immunity;
-
-		pActor->Cameras().AddCamEffector(new CControllerPsyHitCamEffector(eCEControllerPsyHit, src_pos, target_pos, m_man->animation().motion_time(m_stage[1], m_object->Visual()), base_fov, dest_fov));
-
-		smart_cast<CController*>(m_object)->draw_fire_particles();
-
-		dir.sub(src_pos, target_pos);
-		dir.normalize();
-		float h, p;
-		dir.getHP(h, p);
-		dir.setHP(h, p + PI_DIV_3);
-		pActor->character_physics_support()->movement()->ApplyImpulse(dir, pActor->GetMass() * 530.f * (EngineExternal().ShadowOfChernobylMode() ? actor_psy_immunity : 1.f));
-
-		set_sound_state(eStart);
 	}
-	else
-	{
-		NET_Packet tmp_packet;
+	else {
+		NET_Packet	tmp_packet;
 		CGameObject::u_EventGen(tmp_packet, GE_CONTROLLER_PSY_FIRE, m_object->ID());
 		tmp_packet.w_u16(pActor->ID());
 		tmp_packet.w_u8(1);
-		Level().Server->SendBroadcast(BroadcastCID, tmp_packet, net_flags(true, true));
+		Level().Server->SendBroadcast(BroadcastCID, tmp_packet, net_flags(TRUE, TRUE));
 	}
 
 	if (IsGameTypeSingle())
 	{
-		NET_Packet P;
+		NET_Packet			P;
+	pActor->u_EventGen	(P, GEG_PLAYER_WEAPON_HIDE_STATE, pActor->ID());
+	P.w_u16				(INV_STATE_BLOCK_ALL);
+	P.w_u8				(u8(true));
+		pActor->u_EventSend(P);
+	}
+	else {
+		NET_Packet			P;
 		pActor->u_EventGen(P, GEG_PLAYER_WEAPON_HIDE_STATE, pActor->ID());
 		P.w_u16(INV_STATE_BLOCK_ALL);
 		P.w_u8(u8(true));
 		pActor->u_EventSend(P);
 	}
-	else
-	{
-		NET_Packet P;
-		pActor->u_EventGen(P, GEG_PLAYER_WEAPON_HIDE_STATE, pActor->ID());
-		P.w_u16(INV_STATE_BLOCK_ALL);
-		P.w_u8(u8(true));
-		pActor->u_EventSend(P);
-	}
-	m_blocked = true;
+	m_blocked			= true;
 
 	//////////////////////////////////////////////////////////////////////////
 	// set direction
-	SControlDirectionData* ctrl_dir = (SControlDirectionData*)m_man->data(this, ControlCom::eControlDir);
-	VERIFY(ctrl_dir);
+	SControlDirectionData			*ctrl_dir = (SControlDirectionData*)m_man->data(this, ControlCom::eControlDir); 
+	VERIFY							(ctrl_dir);
 	if (ctrl_dir == nullptr)
 	{
 		return;
 	}
-	ctrl_dir->heading.target_speed = 3.f;
-	ctrl_dir->heading.target_angle = m_man->direction().angle_to_target(pActor->Position());
+	ctrl_dir->heading.target_speed	= 3.f;
+	ctrl_dir->heading.target_angle	= m_man->direction().angle_to_target(pActor->Position());
 
 	//////////////////////////////////////////////////////////////////////////
 }
@@ -733,29 +403,27 @@ void CControllerPsyHit::death_glide_start()
 void CControllerPsyHit::death_glide_end()
 {
 	CActor* pActor = Actor();
-	if (IsGameTypeSingle())
-	{
-		CController* monster = smart_cast<CController*>(m_object);
-		monster->draw_fire_particles();
+	if (IsGameTypeSingle()) {
+	CController *monster = smart_cast<CController *>(m_object);
+	monster->draw_fire_particles();
 
-		monster->m_sound_tube_hit_left.play_at_pos(pActor, Fvector().set(-1.f, 0.f, 1.f), sm_2D);
-		monster->m_sound_tube_hit_right.play_at_pos(pActor, Fvector().set(1.f, 0.f, 1.f), sm_2D);
+	monster->m_sound_tube_hit_left.play_at_pos(pActor, Fvector().set(-1.f, 0.f, 1.f), sm_2D);
+	monster->m_sound_tube_hit_right.play_at_pos(pActor, Fvector().set(1.f, 0.f, 1.f), sm_2D);
 
-		m_object->Hit_Psy(pActor, monster->m_tube_damage);
-	}
+	m_object->Hit_Psy		(pActor, monster->m_tube_damage);
+	}	
 	else
 	{
 		CController* monster = smart_cast<CController*>(m_object);
-		CObject* object = Level().Objects.net_Find(m_curent_actor_id);
-		pActor = object != nullptr ? object->cast_actor() : nullptr;
+		CActor* pActor = smart_cast<CActor*>(Level().Objects.net_Find(m_curent_actor_id));
 		if (pActor)
 		{
 			m_object->Hit_Psy(pActor, monster->m_tube_damage);
 		}
 	}
 
-	m_time_last_tube = Device.dwTimeGlobal;
-	stop();
+	m_time_last_tube	=	Device.dwTimeGlobal;
+	stop					();
 }
 
 void CControllerPsyHit::update_frame()
@@ -765,115 +433,84 @@ void CControllerPsyHit::update_frame()
 void CControllerPsyHit::set_sound_state(ESoundState state)
 {
 	CActor* pActor = Actor();
-	CController* monster = smart_cast<CController*>(m_object);
-	if (state == ePrepare)
-	{
+	CController *monster = smart_cast<CController *>(m_object);
+	if (state == ePrepare) {
 		monster->m_sound_tube_prepare.play_at_pos(pActor, Fvector().set(0.f, 0.f, 0.f), sm_2D);
-	}
-	else if (state == eStart)
-	{
-		if (monster->m_sound_tube_prepare.is_playing())
-		{
-			monster->m_sound_tube_prepare.stop();
-		}
+	} else 
+	if (state == eStart) {
+		if (monster->m_sound_tube_prepare._feedback())	monster->m_sound_tube_prepare.stop();
 
 		monster->m_sound_tube_start.play_at_pos(pActor, Fvector().set(0.f, 0.f, 0.f), sm_2D);
 		monster->m_sound_tube_pull.play_at_pos(pActor, Fvector().set(0.f, 0.f, 0.f), sm_2D);
-	}
-	else if (state == eHit)
-	{
-		if (monster->m_sound_tube_start.is_playing())
-		{
-			monster->m_sound_tube_start.stop();
-		}
-		if (monster->m_sound_tube_pull.is_playing())
-		{
-			monster->m_sound_tube_pull.stop();
-		}
-	}
-	else if (state == eNone)
-	{
-		if (monster->m_sound_tube_start.is_playing())
-		{
-			monster->m_sound_tube_start.stop();
-		}
-		if (monster->m_sound_tube_pull.is_playing())
-		{
-			monster->m_sound_tube_pull.stop();
-		}
-		if (monster->m_sound_tube_prepare.is_playing())
-		{
-			monster->m_sound_tube_prepare.stop();
-		}
+	} else 
+	if (state == eHit) {
+		if (monster->m_sound_tube_start._feedback())	monster->m_sound_tube_start.stop();
+		if (monster->m_sound_tube_pull._feedback())		monster->m_sound_tube_pull.stop();
+	} else 
+	if (state == eNone) {
+		if (monster->m_sound_tube_start._feedback())	monster->m_sound_tube_start.stop();
+		if (monster->m_sound_tube_pull._feedback())		monster->m_sound_tube_pull.stop();
+		if (monster->m_sound_tube_prepare._feedback())	monster->m_sound_tube_prepare.stop();
 	}
 
 	m_sound_state = state;
 }
 
 void CControllerPsyHit::hit()
-{
+{	
 	if (!IsGameTypeSingle())
 	{
-		CObject* object = Level().Objects.net_Find(m_curent_actor_id);
-		CActor* pActor = object != nullptr ? object->cast_actor() : nullptr;
+		CActor* pActor = smart_cast<CActor*>(Level().Objects.net_Find(m_curent_actor_id));
 		if (pActor)
 		{
-			NET_Packet tmp_packet;
+			NET_Packet	tmp_packet;
 			CGameObject::u_EventGen(tmp_packet, GE_CONTROLLER_PSY_FIRE, m_object->ID());
 			tmp_packet.w_u16(pActor->ID());
 			tmp_packet.w_u8(3);
-			Level().Server->SendBroadcast(BroadcastCID, tmp_packet, net_flags(true, true));
+			Level().Server->SendBroadcast(BroadcastCID, tmp_packet, net_flags(TRUE, TRUE));
 		}
 	}
 
-	set_sound_state(eHit);
+	set_sound_state			(eHit);
 }
 
-void CControllerPsyHit::stop()
+void CControllerPsyHit::stop ()
 {
 	CActor* pActor = Actor();
 	if (IsGameTypeSingle())
 	{
-		HUD().SetRenderable(true);
+	HUD().SetRenderable(true);
 
-		if (CController* controller = smart_cast<CController*>(m_object))
-		{
-			if (controller->CControlledActor::is_controlling())
-			{
-				controller->CControlledActor::release();
-			}
-		}
+	if ( CController* controller = smart_cast<CController*>(m_object) )
+		if ( controller->CControlledActor::is_controlling() )
+			controller->CControlledActor::release();
 
-		// Stop camera effector
-		CEffectorCam* ce = pActor->Cameras().GetCamEffector(eCEControllerPsyHit);
-		if (ce)
-		{
-			pActor->Cameras().RemoveCamEffector(eCEControllerPsyHit);
-		}
+	// Stop camera effector
+	CEffectorCam* ce = pActor->Cameras().GetCamEffector(eCEControllerPsyHit);
+	if (ce)
+		pActor->Cameras().RemoveCamEffector(eCEControllerPsyHit);
 	}
 	else
 	{
-		CObject* object = Level().Objects.net_Find(m_curent_actor_id);
-		pActor = object != nullptr ? object->cast_actor() : nullptr;
+		CActor* pActor = smart_cast<CActor*>(Level().Objects.net_Find(m_curent_actor_id));
 		if (pActor)
 		{
-			NET_Packet tmp_packet;
+			NET_Packet	tmp_packet;
 			CGameObject::u_EventGen(tmp_packet, GE_CONTROLLER_PSY_FIRE, m_object->ID());
 			tmp_packet.w_u16(pActor->ID());
 			tmp_packet.w_u8(2);
-			Level().Server->SendBroadcast(BroadcastCID, tmp_packet, net_flags(true, true));
+			Level().Server->SendBroadcast(BroadcastCID, tmp_packet, net_flags(TRUE, TRUE));
 		}
 	}
+
 }
 
 void CControllerPsyHit::on_death()
 {
-	if (!is_active())
-	{
+	if (!is_active()) 
 		return;
-	}
 
-	stop();
+	stop ();
 
-	m_man->deactivate(this);
+	m_man->deactivate		(this);
 }

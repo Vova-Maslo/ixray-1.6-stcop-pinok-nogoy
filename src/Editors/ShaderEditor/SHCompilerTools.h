@@ -10,22 +10,22 @@ class PropValue;
 
 class CSHCompilerTools: public ISHTools
 {
-	void  			ItemExist			(const char* name, bool& res){res = !!FindItem(name);}
-	Shader_xrLC*			FindItem			(const char* name);
+	void  			ItemExist			(LPCSTR name, bool& res){res = !!FindItem(name);}
+	Shader_xrLC*			FindItem			(LPCSTR name);
     Shader_xrLC_LIB			m_Library;
 
     ListItem*				m_Selected;
 public:
     Shader_xrLC*			m_Shader;
-    virtual void            OnRemoveItem		(UIItemListForm::Node& node); 
-	virtual void            OnRenameItem		(UIItemListForm::Node& node, const char* old_full_name, const char* new_full_name, EItemType type);
-    virtual void			AppendItem			(const char* path, const char* parent=0);
+    virtual void            OnRemoveItem		(LPCSTR name, EItemType type); 
+	virtual void            OnRenameItem		(LPCSTR old_full_name, LPCSTR new_full_name, EItemType type);
+    virtual void			AppendItem			(LPCSTR path, LPCSTR parent=0);
 	virtual void			FillItemList		();
 public:
 							CSHCompilerTools 	(const ISHInit& init);
     virtual 				~CSHCompilerTools	();
 
-    virtual const char*			ToolsName			(){return "Compiler Shader";}
+    virtual LPCSTR			ToolsName			(){return "Compiler Shader";}
 
 	virtual void			Reload				();
 	virtual void			Load				();
@@ -39,7 +39,7 @@ public:
 
     // misc
     virtual void			ResetCurrentItem	();
-    virtual void			SetCurrentItem		(const char* name, bool bView);
+    virtual void			SetCurrentItem		(LPCSTR name, bool bView);
     virtual void			ApplyChanges		(bool bForced=false);
 
 	virtual void 			RealUpdateProperties();

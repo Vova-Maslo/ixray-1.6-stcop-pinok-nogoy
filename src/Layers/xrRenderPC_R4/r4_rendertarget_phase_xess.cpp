@@ -1,6 +1,8 @@
 #include "stdafx.h"
 
-#include "OverlayAPI/XESSWrapper.h"
+#include "OverlayAPI\XESSWrapper.h"
+
+extern Fvector3 ps_r_taa_jitter_full;
 
 void CRenderTarget::init_xess()
 {
@@ -9,14 +11,14 @@ void CRenderTarget::init_xess()
 
     XeSSWrapper::ContextParameters initParams = {};
 
-    // РЈСЃС‚Р°РЅР°РІР»РёРІР°РµРј РІС‹С…РѕРґРЅРѕРµ СЂР°Р·СЂРµС€РµРЅРёРµ (С†РµР»РµРІРѕРµ СЂР°Р·СЂРµС€РµРЅРёРµ СЌРєСЂР°РЅР°)
+    // Устанавливаем выходное разрешение (целевое разрешение экрана)
     initParams.outputWidth = (u32)RCache.get_target_width();
     initParams.outputHeight = (u32)RCache.get_target_height();
 
-    // РЈСЃС‚Р°РЅР°РІР»РёРІР°РµРј РєР°С‡РµСЃС‚РІРѕ (РјРѕР¶РЅРѕ РёР·РјРµРЅРёС‚СЊ РЅР° XESS_QUALITY_SETTING_BALANCED Рё С‚.Рґ.)
+    // Устанавливаем качество (можно изменить на XESS_QUALITY_SETTING_BALANCED и т.д.)
     initParams.qualitySetting = XESS_QUALITY_SETTING_QUALITY;
 
-    // Р¤Р»Р°РіРё РёРЅРёС†РёР°Р»РёР·Р°С†РёРё (РјРѕР¶РЅРѕ РґРѕР±Р°РІРёС‚СЊ XESS_INIT_FLAG_HIGH_RES_MV Рё РґСЂСѓРіРёРµ РїСЂРё РЅРµРѕР±С…РѕРґРёРјРѕСЃС‚Рё)
+    // Флаги инициализации (можно добавить XESS_INIT_FLAG_HIGH_RES_MV и другие при необходимости)
     initParams.initFlags = XESS_INIT_FLAG_NONE;
 
     initParams.device = RDevice;
@@ -33,35 +35,35 @@ bool CRenderTarget::phase_xess()
     XeSSWrapper::DrawParameters xessParams = {};
     xessParams.deviceContext = RContext;
 
-    // РЈСЃС‚Р°РЅР°РІР»РёРІР°РµРј РІС…РѕРґРЅС‹Рµ СЂРµСЃСѓСЂСЃС‹
-    xessParams.pColorTexture = (ID3D11Resource*)rt_Generic_0->pSurface->GetRawTexture();
-    xessParams.pVelocityTexture = (ID3D11Resource*)rt_Velocity->pSurface->GetRawTexture();
-    xessParams.pDepthTexture = (ID3D11Resource*)rt_Position->pSurface->GetRawTexture();
+    // Устанавливаем входные ресурсы
+    xessParams.pColorTexture = rt_Generic_0->pSurface;
+    xessParams.pVelocityTexture = rt_Velocity->pSurface;
+    xessParams.pDepthTexture = rt_Position->pSurface;
 
-    // РћРїС†РёРѕРЅР°Р»СЊРЅС‹Рµ СЂРµСЃСѓСЂСЃС‹ (РјРѕР¶РЅРѕ РѕСЃС‚Р°РІРёС‚СЊ nullptr)
+    // Опциональные ресурсы (можно оставить nullptr)
     xessParams.pExposureScaleTexture = nullptr;
     xessParams.pResponsivePixelMaskTexture = nullptr;
 
-    // Р’С‹С…РѕРґРЅРѕР№ СЂРµСЃСѓСЂСЃ
-    xessParams.pOutputTexture = (ID3D11Resource*)rt_Generic->pSurface->GetRawTexture();
+    // Выходной ресурс
+    xessParams.pOutputTexture = rt_Generic->pSurface;
 
-    // Р Р°Р·СЂРµС€РµРЅРёРµ РёСЃС…РѕРґРЅРѕРіРѕ СЂРµРЅРґРµСЂР°
+    // Разрешение исходного рендера
     xessParams.inputWidth = (u32)RCache.get_width();
     xessParams.inputHeight = (u32)RCache.get_height();
 
-    // Jitter РєР°РјРµСЂС‹
+    // Jitter камеры
     xessParams.jitterOffsetX = ps_r_taa_jitter_full.x;
     xessParams.jitterOffsetY = ps_r_taa_jitter_full.y;
 
-    // РџР°СЂР°РјРµС‚СЂС‹ РєР°РјРµСЂС‹
+    // Параметры камеры
     xessParams.nearPlane = Device.fViewportNear;
     xessParams.farPlane = g_pGamePersistent->Environment().CurrentEnv->far_plane;
-    xessParams.fovH = deg2rad(Device.fFOV); // XeSS РёСЃРїРѕР»СЊР·СѓРµС‚ РіРѕСЂРёР·РѕРЅС‚Р°Р»СЊРЅС‹Р№ FOV РІ СЂР°РґРёР°РЅР°С…
+    xessParams.fovH = deg2rad(Device.fFOV); // XeSS использует горизонтальный FOV в радианах
 
-    // РЎР±СЂРѕСЃ РёСЃС‚РѕСЂРёРё (РїСЂРё РЅРµРѕР±С…РѕРґРёРјРѕСЃС‚Рё)
+    // Сброс истории (при необходимости)
     xessParams.resetHistory = 0;
 
-    // РњР°СЃС€С‚Р°Р± СЌРєСЃРїРѕР·РёС†РёРё (РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ 1.0)
+    // Масштаб экспозиции (по умолчанию 1.0)
     xessParams.exposureScale = 1.0f;
 
     return g_XESSWrapper.Draw(xessParams);

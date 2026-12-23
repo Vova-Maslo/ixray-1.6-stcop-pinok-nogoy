@@ -48,8 +48,8 @@ public:
 //	float	GetDecay() { return m_fDecay; }
 	float	GetImpulseSize() const { return m_fImpulseSize; }
 
-	static const char**	GetEngineTextureNames() { return m_pEngineTextureNames; }
-	static const char**	GetShaderTextureNames() { return m_pShaderTextureNames; }
+	static LPCSTR*	GetEngineTextureNames() { return m_pEngineTextureNames; }
+	static LPCSTR*	GetShaderTextureNames() { return m_pShaderTextureNames; }
 
 	//	Allow real-time config reload
 #ifdef	DEBUG_DRAW
@@ -84,7 +84,7 @@ private:
 	void	DestroyShaders();
 
 	void	PrepareTexture( int rtIndex );
-	void	CreateRTTextureAndViews( int rtIndex, const RHITextureDesc& TexDesc );
+	void	CreateRTTextureAndViews( int rtIndex, D3D_TEXTURE3D_DESC TexDesc );
 	void	DestroyRTTextureAndViews( int rtIndex );
 
 	void	Reset();
@@ -107,11 +107,11 @@ private:
 private:
 	bool	m_bInited;
 
-	ERHI_FORMAT				RenderTargetFormats[ NUM_RENDER_TARGETS ];
-	IRHIRenderTargetView*	pRenderTargetViews[ NUM_RENDER_TARGETS ];
+	DXGI_FORMAT				RenderTargetFormats[ NUM_RENDER_TARGETS ];
+	ID3DRenderTargetView	*pRenderTargetViews[ NUM_RENDER_TARGETS ];
 	ref_texture				pRTTextures[ NUM_RENDER_TARGETS ];
-	static const char*			m_pEngineTextureNames[ NUM_RENDER_TARGETS ];
-	static const char*			m_pShaderTextureNames[ NUM_RENDER_TARGETS ];
+	static LPCSTR			m_pEngineTextureNames[ NUM_RENDER_TARGETS ];
+	static LPCSTR			m_pShaderTextureNames[ NUM_RENDER_TARGETS ];
 	
 	ref_selement			m_SimulationTechnique[ SS_NumShaders ];
 

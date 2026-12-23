@@ -4,7 +4,7 @@
 // author:		Serge Vynnychenko
 //
 
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "UISpinNum.h"
 #include "UILines.h"
 

@@ -1,16 +1,19 @@
 #include "stdafx.h"
+
+
 #include "FS_internal.h"
+#include "lzhuf.h"
 
 //////////////////////////////////////////////////////////////////////
 // Tools
 //////////////////////////////////////////////////////////////////////
 //---------------------------------------------------
-void VerifyPath(const char* path)
+void VerifyPath(LPCSTR path)
 {
 	string1024 tmp;
 	for (int i = 0; path[i]; i++) 
 	{
-		if (path[i] != Platform::kPreferredSeparator[0] || i == 0)
+		if (path[i] != '\\' || i == 0)
 			continue;
 		CopyMemory(tmp, path, i);
 		tmp[i] = 0;
@@ -18,7 +21,7 @@ void VerifyPath(const char* path)
 	}
 }
 
-static errno_t open_internal(const char* fn, int& handle)
+static errno_t open_internal(LPCSTR fn, int& handle)
 {
 	const char* FileName = Platform::ValidPath(fn);
 	return _wsopen_s
@@ -29,7 +32,7 @@ static errno_t open_internal(const char* fn, int& handle)
 			);
 }
 
-bool file_handle_internal(const char* file_name, intptr_t& size, int& file_handle)
+bool file_handle_internal(LPCSTR file_name, intptr_t& size, int& file_handle)
 {
 	if (open_internal(file_name, file_handle))
 	{
@@ -38,12 +41,15 @@ bool file_handle_internal(const char* file_name, intptr_t& size, int& file_handl
 			return (false);
 	}
 
+#ifdef IXR_WINDOWS
 	size = _filelengthi64(file_handle);
-	
+#else
+	size = _filelength(file_handle);
+#endif
 	return (true);
 }
 
-void *FileDownload(const char* file_name, const int &file_handle, intptr_t&file_size)
+void *FileDownload(LPCSTR file_name, const int &file_handle, intptr_t&file_size)
 {
 	void *buffer = Memory.mem_alloc(file_size);
 
@@ -54,7 +60,7 @@ void *FileDownload(const char* file_name, const int &file_handle, intptr_t&file_
 	return (buffer);
 }
 
-void* FileDownload(const char* file_name, intptr_t& buffer_size)
+void* FileDownload(LPCSTR file_name, intptr_t& buffer_size)
 {
 	int file_handle;
 	bool HandleComplete = file_handle_internal(file_name, buffer_size, file_handle);
@@ -99,7 +105,7 @@ void* FileDecompress(const char* fn, const char* sign, intptr_t& size)
 	}
 	R_ASSERT(strncmp(M, F, 8) == 0);
 
-	void* ptr = nullptr;
+	void* ptr = 0;
 	intptr_t SZ;
 	SZ = _readLZ(H, ptr, _filelength(H) - 8);
 	_close(H);
@@ -127,7 +133,7 @@ void CMemoryWriter::w(const void* ptr, u32 count)
 			mem_size *= 2;
 		}
 
-		if (nullptr == data)
+		if (0 == data)
 		{
 			data = (u8*)Memory.mem_alloc(mem_size);
 		}
@@ -147,7 +153,7 @@ void CMemoryWriter::w(const void* ptr, u32 count)
 }
 
 //static const u32 mb_sz = 0x1000000;
-bool CMemoryWriter::save_to(const char* fn)
+bool CMemoryWriter::save_to(LPCSTR fn)
 {
 	IWriter* F = FS.w_open(fn);
 	if (F)
@@ -157,13 +163,6 @@ bool CMemoryWriter::save_to(const char* fn)
 		return 		true;
 	}
 	return false;
-}
-
-void CBufferMemoryWriter::w(const void* ptr, u32 count)
-{
-	R_ASSERT(position+count <= GetBuffer().size());
-	CopyMemory(GetBuffer().data()+position, ptr, count);
-	position += count;
 }
 
 void IWriter::open_chunk	(u32 type)
@@ -195,7 +194,7 @@ u32	IWriter::chunk_size	()					// returns size of currently opened chunk, 0 othe
 
 void IWriter::w_compressed(void* ptr, u32 count)
 {
-	u8*		dest	= nullptr;
+	u8*		dest	= 0;
 	unsigned	dest_sz	= 0;
 	_compressLZ	(&dest,&dest_sz,ptr,count);
 	
@@ -248,7 +247,7 @@ void IWriter::w_printf(const char* format, ...)
 // base stream
 IReader* IReader::open_chunk(u32 ID)
 {
-	bool bCompressed;
+	BOOL bCompressed;
 
 	size_t	dwSize = find_chunk(ID, &bCompressed);
 	if (dwSize != 0)
@@ -266,7 +265,7 @@ IReader* IReader::open_chunk(u32 ID)
 		}
 	}
 	
-	return nullptr;
+	return 0;
 }
 
 void IReader::close()
@@ -277,14 +276,14 @@ void IReader::close()
 
 #include "FS_impl.h"
 
-intptr_t IReader::find_chunk(u32 ID, bool* bCompressed)
+intptr_t IReader::find_chunk(u32 ID, BOOL* bCompressed)
 {
 	return inherited::find_chunk(ID, bCompressed);
 }
 
 IReader* IReader::open_chunk_iterator(u32& ID, IReader* _prev)
 {
-	if (nullptr == _prev)
+	if (0 == _prev)
 	{
 		// first
 		rewind();
@@ -324,16 +323,16 @@ void IReader::r	(void *p, intptr_t cnt)
 	CopyMemory		(p,pointer(),cnt);
 	advance			(cnt);
 #ifdef DEBUG
-	bool	bShow		= false		;
-	if (cast_file_reader())			bShow = true;
-	if (cast_virtual_file_reader())	bShow = true;
+	BOOL	bShow		= FALSE		;
+	if (cast_file_reader())			bShow = TRUE;
+	if (cast_virtual_file_reader())	bShow = TRUE;
 	if (bShow)			{
   		FS.dwOpenCounter	++		;
 	}
 #endif
 };
 
-IC bool is_term(char a)
+IC BOOL is_term(char a)
 { 
 	return (a==13)||(a==10);
 }
@@ -465,53 +464,6 @@ CVirtualFileRW::~CVirtualFileRW()
 	CloseHandle(hSrcMap);
 #endif
 	Platform::CloseFile(hSrcFile);
-}
-
-void CMultiReader::AppendReader(IReader& reader)
-{
-	readers.emplace_back(FullSize, &reader);
-	FullSize += reader.length();
-}
-
-void CMultiReader::advance(intptr_t cnt)
-{
-	seek(Pos + cnt);
-}
-
-void CMultiReader::r(void* p, intptr_t cnt)
-{
-	R_ASSERT(cnt > 0);
-	R_ASSERT(cnt <= elapsed());
-
-	auto Remaining = cnt;
-	auto Destination = static_cast<u8*>(p);
-	while (Remaining > 0)
-	{
-		// A previous read may have left another part at an arbitrary offset.
-		seek(Pos);
-		auto& Reader = *readers[reader_index].second;
-		const auto Count = std::min(Remaining, Reader.elapsed());
-		R_ASSERT(Count > 0);
-		Reader.r(Destination, Count);
-		Destination += Count;
-		Remaining -= Count;
-		Pos += Count;
-	}
-}
-
-void CMultiReader::seek(intptr_t ptr)
-{
-	R_ASSERT(ptr >= 0);
-	R_ASSERT(ptr <= FullSize);
-	R_ASSERT(!readers.empty());
-
-	Pos = ptr;
-	reader_index = 0;
-	while (reader_index + 1 < readers.size() && readers[reader_index + 1].first <= Pos)
-	{
-		++reader_index;
-	}
-	readers[reader_index].second->seek(Pos - readers[reader_index].first);
 }
 
 CVirtualFileReader::CVirtualFileReader(const char* cFileName)

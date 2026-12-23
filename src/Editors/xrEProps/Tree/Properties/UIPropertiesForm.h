@@ -8,7 +8,6 @@ public:
 	UIPropertiesForm();
 	virtual ~UIPropertiesForm();
 
-
 	virtual void Draw() override;
 	virtual void ResetEnd() override;
 
@@ -42,22 +41,14 @@ public:
 
 	IC bool IsReadOnly()const { return m_Flags.is(plReadOnly); }
 
-	float StartDrawPos = 0.f;
-	xr_atomic_bool DrawComplete = true;
-
 private:
 	bool IsSearchActive = false;
-	xr_task_group TreeTasks;
-	xr_atomic_bool TreeReady = true;
-
-	void SetItems(PropItemVec Items);
-	void BuildTree();
+	xr_atomic_bool bAsyncUpdated = true;
 
 	PropItemVec m_Items;
 	PropItem* m_EditChooseValue;
 	PropItem* m_EditTextureValue;
 	PropItem* m_EditShortcutValue;
-	
 	TOnModifiedEvent OnModifiedEvent;
 	UIPropertiesItem m_Root;
 	UIPropertiesItem SearchRoot;
@@ -72,7 +63,6 @@ private:
 	bool IsSearchDisabled = false;
 	xr_string m_SearchText;
 
-	void UpdateCallbacks();
 	void DrawEditText();
 	void DrawEditGameType();
 	void DrawFilteredProperties();

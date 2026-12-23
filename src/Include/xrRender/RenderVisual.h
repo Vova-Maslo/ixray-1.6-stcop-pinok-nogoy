@@ -10,13 +10,13 @@ struct vis_data;
 class IRenderVisual
 {
 public:
-	IRenderVisual() = default;
+	IRenderVisual() { _ignore_optimization = false; }
 	virtual ~IRenderVisual() {;}
 
 	virtual vis_data&	_BCL	getVisData() = 0;
 	virtual u32					getType() = 0;
 
-	bool IsIgnoreOptimize = false;
+	bool _ignore_optimization;
 
 
 	virtual shared_str	getDebugName() = 0;

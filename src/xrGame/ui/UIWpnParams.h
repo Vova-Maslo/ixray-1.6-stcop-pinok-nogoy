@@ -4,19 +4,18 @@
 #include "../../xrUI/Widgets/UIDoubleProgressBar.h"
 
 class CUIXml;
-class CUI3dStatic;
 class CInventoryItem;
 
 #include "../../xrScripts/script_export_space.h"
 
 struct SLuaWpnParams;
 
-class CUIWpnParams final : 
+class CUIWpnParams : 
 	public CUIWindow 
 {
 public:
-	CUIWpnParams();
-	virtual ~CUIWpnParams() = default;
+							CUIWpnParams		();
+	virtual					~CUIWpnParams		();
 
 	void 					InitFromXml			(CUIXml& xml_doc);
 	void					SetInfo				(CInventoryItem* slot_wpn, CInventoryItem& cur_wpn);
@@ -36,17 +35,16 @@ protected:
 	CUIStatic*				m_icon_rpm;
 
 	CUIStatic*				m_stAmmo;
-	CUIStatic				m_textAccuracy;
-	CUIStatic				m_textHandling;
-	CUIStatic				m_textDamage;
-	CUIStatic				m_textRPM;
-	CUIStatic*				m_textAmmoTypes;
-	CUIStatic*				m_textAmmoUsedType;
-	CUIStatic*				m_textAmmoCount;
-	CUIStatic*				m_textAmmoCount2;
-	CUI3dStatic*			m_stAmmoType1;
-	CUI3dStatic*			m_stAmmoType2;
-	CUI3dStatic*			m_stAmmoType3;
+	CUITextWnd				m_textAccuracy;
+	CUITextWnd				m_textHandling;
+	CUITextWnd				m_textDamage;
+	CUITextWnd				m_textRPM;
+	CUITextWnd*				m_textAmmoTypes;
+	CUITextWnd*				m_textAmmoUsedType;
+	CUITextWnd*				m_textAmmoCount;
+	CUITextWnd*				m_textAmmoCount2;
+	CUIStatic*				m_stAmmoType1;
+	CUIStatic*				m_stAmmoType2;
 	CUIStatic*				m_Prop_line;
 };
 

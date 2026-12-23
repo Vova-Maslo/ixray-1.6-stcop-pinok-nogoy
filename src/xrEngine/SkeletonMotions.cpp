@@ -21,7 +21,7 @@ u16 CPartition::part_id(const shared_str& name) const
 	return u16(-1);
 }
 
-void CPartition::load(IKinematics* V, const char* model_name)
+void CPartition::load(IKinematics* V, LPCSTR model_name)
 {
 	string_path fn = {}, fn_full = {};
 	xr_strcpy(fn, sizeof(fn), model_name);
@@ -32,9 +32,9 @@ void CPartition::load(IKinematics* V, const char* model_name)
 
 	xr_strcat(fn, sizeof(fn), ".ltx");
 
-	FS.update_path(fn_full, _game_meshes_, fn);
+	FS.update_path(fn_full, "$game_meshes$", fn);
 
-	CInifile ini(fn_full, true, true, false);
+	CInifile ini(fn_full, TRUE, TRUE, FALSE);
 
 	if (ini.sections().empty())
 	{
@@ -79,7 +79,7 @@ u16 find_bone_id(vecBones* bones, shared_str nm)
 }
 
 //-----------------------------------------------------------------------
-bool motions_value::load(const char* N, IReader* data, vecBones* bones)
+BOOL motions_value::load(LPCSTR N, IReader* data, vecBones* bones)
 {
 	m_id = N;
 
@@ -127,14 +127,7 @@ bool motions_value::load(const char* N, IReader* data, vecBones* bones)
 				}
 				else
 				{
-					if (*b_it == BI_NONE)
-					{
-						Debug.fatal(DEBUG_INFO, "Motion file '%s': bone '%s' is missing from the model skeleton.", N, buf);
-					}
-					if (m_idx >= rm_bones.size())
-					{
-						Debug.fatal(DEBUG_INFO, "Motion file '%s': bone '%s' has an invalid index %u (model has %zu bones).", N, buf, m_idx, bones->size());
-					}
+					R_ASSERT3(*b_it!=BI_NONE, "Can't find bone:", buf);
 				}
 
 				if (bRes) 
@@ -218,10 +211,7 @@ bool motions_value::load(const char* N, IReader* data, vecBones* bones)
 		for (u32 i = 0; i < bones->size(); i++)
 		{
 			u16 bone_id = rm_bones[i];
-			if (bone_id >= bones->size())
-			{
-				Debug.fatal(DEBUG_INFO, "Motion file '%s': no valid model bone mapping for motion bone index %u (model has %zu bones).", N, i, bones->size());
-			}
+			VERIFY2(bone_id!=BI_NONE, "Invalid remap index.");
 			CMotion& M = m_motions[bones->at(bone_id)->name][m_idx];
 			M.set_count(dwLen);
 			M.set_flags(MS->r_u8());
@@ -336,7 +326,9 @@ MotionVec* motions_value::bone_motions(shared_str bone_name)
 }
 
 //-----------------------------------
-motions_container::motions_container() = default;
+motions_container::motions_container()
+{
+}
 
 //extern shared_str s_bones_array_const;
 motions_container::~motions_container()
@@ -365,7 +357,7 @@ motions_value* motions_container::dock(shared_str key, IReader* data, vecBones* 
 		VERIFY(data);
 		result = new motions_value();
 		result->m_dwReference = 0;
-		bool bres = result->load(key.c_str(), data, bones);
+		BOOL bres = result->load(key.c_str(), data, bones);
 		if (bres)
 			container.insert(std::make_pair(key, result));
 		else
@@ -419,7 +411,7 @@ void motions_container::dump()
 		sz += it->second->mem_usage();
 		Msg("#%3d: [%3d/%5d Kb] - %s", k, it->second->m_dwReference, it->second->mem_usage() / 1024, it->first.c_str());
 	}
-	Msg("--- items: %zu, mem usage: %d Kb ", container.size(), sz / 1024);
+	Msg("--- items: %d, mem usage: %d Kb ", container.size(), sz / 1024);
 	Log("--- motion container --- end.");
 }
 

@@ -26,15 +26,9 @@ static void	_BCL callback_rotation		(CBoneInstance* bone)
 
 	CAI_Stalker const*				object = parameter->m_object;
 	if (!object->sight().enabled())
-	{
-		if (parameter->IsHead)
-		{
-			parameter->m_object->LookAtActor(bone);
-		}
 		return;
-	}
 
-	Fvector position = bone->mTransform.c;
+	Fvector	position				= bone->mTransform.c;
 
 	if (_valid(*parameter->m_rotation))
 	{
@@ -47,12 +41,8 @@ static void	_BCL callback_rotation		(CBoneInstance* bone)
 
 	CWeaponShotEffector&			effector = object->weapon_shot_effector();
 	if (!effector.IsActive()) {
-		bone->mTransform.c = position;
-		if (parameter->IsHead)
-		{
-			parameter->m_object->LookAtActor(bone);
-		}
-		R_ASSERT(_valid(bone->mTransform));
+		bone->mTransform.c			= position;
+		R_ASSERT					( _valid( bone->mTransform ) );
 		return;
 	}
 
@@ -72,10 +62,6 @@ static void	_BCL callback_rotation		(CBoneInstance* bone)
 	R_ASSERT						( _valid( effector_transform ) );
 	bone->mTransform.mulA_43		(effector_transform);
 	bone->mTransform.c				= position;
-	if (parameter->IsHead)
-	{
-		parameter->m_object->LookAtActor(bone);
-	}
 	R_ASSERT						( _valid( bone->mTransform ) );
 }
 
@@ -124,16 +110,12 @@ static void	_BCL callback_rotation_blend	(CBoneInstance* const bone)
 	R_ASSERT						( _valid( rotation ) );
 	bone->mTransform.mulA_43		(rotation);
 	bone->mTransform.c				= position;
-	if (parameter->IsHead)
-	{
-		parameter->m_object->LookAtActor(bone, multiplier);
-	}
 	R_ASSERT						( _valid( bone->mTransform ) );
 }
 
 void CStalkerAnimationManager::assign_bone_callbacks	()
 {
-	IKinematics						*kinematics = PKinematics(m_visual);
+	IKinematics						*kinematics = smart_cast<IKinematics*>(m_visual);
 	VERIFY							(kinematics);
 
 #ifdef DEBUG
@@ -142,13 +124,12 @@ void CStalkerAnimationManager::assign_bone_callbacks	()
 	m_spine_params.invalidate		();
 #endif // #ifdef DEBUG
 
-	const char*							section = *object().cNameSect();
+	LPCSTR							section = *object().cNameSect();
 
 	m_head_params.m_rotation		= &object().sight().current_head_rotation();
 	m_head_params.m_object			= &object();
 	m_head_params.m_blend			= 0;
 	m_head_params.m_forward			= true;
-	m_head_params.IsHead = true;
 
 	int								head_bone = kinematics->LL_BoneID(pSettings->r_string(section,"bone_head"));
 	kinematics->LL_GetBoneInstance	( u16(head_bone)).set_callback( bctCustom, &callback_rotation, &m_head_params);
@@ -174,7 +155,7 @@ void CStalkerAnimationManager::assign_bone_callbacks	()
 
 void CStalkerAnimationManager::assign_bone_blend_callbacks	(bool const& forward_direction)
 {
-	IKinematics						*kinematics = PKinematics(m_visual);
+	IKinematics						*kinematics = smart_cast<IKinematics*>(m_visual);
 	VERIFY							(kinematics);
 
 #ifdef DEBUG
@@ -183,13 +164,12 @@ void CStalkerAnimationManager::assign_bone_blend_callbacks	(bool const& forward_
 	m_spine_params.invalidate		();
 #endif // #ifdef DEBUG
 
-	const char*							section = *object().cNameSect();
+	LPCSTR							section = *object().cNameSect();
 
 	m_head_params.m_rotation		= &object().sight().current_head_rotation();
 	m_head_params.m_object			= &object();
 	m_head_params.m_blend			= &global().blend();
 	m_head_params.m_forward			= forward_direction;
-	m_head_params.IsHead = true;
 
 	int								head_bone = kinematics->LL_BoneID(pSettings->r_string(section,"bone_head"));
 	kinematics->LL_GetBoneInstance	( u16(head_bone)).set_callback( bctCustom, &callback_rotation_blend, &m_head_params);
@@ -215,7 +195,7 @@ void CStalkerAnimationManager::assign_bone_blend_callbacks	(bool const& forward_
 
 void CStalkerAnimationManager::remove_bone_callbacks	()
 {
-	IKinematics						*kinematics = PKinematics(m_visual);
+	IKinematics						*kinematics = smart_cast<IKinematics*>(m_visual);
 	VERIFY							(kinematics);
 
 #ifdef DEBUG
@@ -224,7 +204,7 @@ void CStalkerAnimationManager::remove_bone_callbacks	()
 	m_spine_params.invalidate		();
 #endif // #ifdef DEBUG
 
-	const char*							section = *object().cNameSect();
+	LPCSTR							section = *object().cNameSect();
 	
 	int								head_bone = kinematics->LL_BoneID(pSettings->r_string(section,"bone_head"));
 	kinematics->LL_GetBoneInstance	(u16(head_bone)).set_callback(bctCustom,0,0);

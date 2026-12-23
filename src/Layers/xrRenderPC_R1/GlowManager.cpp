@@ -19,13 +19,13 @@
 //////////////////////////////////////////////////////////////////////
 CGlow::CGlow()// : ISpatial(g_SpatialSpace)
 {
-	ISpatialOwner::spatial_create(g_SpatialSpace, this, ESPATIAL_TYPE::RENDERABLE);
+	ISpatialOwner::spatial_create(g_SpatialSpace, this, STYPE_RENDERABLE);
 	flags.bActive = false;
 	position.set(0, 0, 0);
 	direction.set(0, 0, 0);
 	radius = 0.1f;
 	color.set(1, 1, 1, 1);
-	bTestResult = false;
+	bTestResult = FALSE;
 	fade = 1.f;
 	dwFrame = 0;
 }
@@ -78,7 +78,7 @@ void	CGlow::set_color		(float r, float g, float b)	{
 
 void CGlow::spatial_move()
 {
-	SpatialComponent->sphere.set(position, radius);
+	SpatialComponent->spatial.sphere.set(position, radius);
 	ISpatialOwner::spatial_move();
 }
 //////////////////////////////////////////////////////////////////////
@@ -108,7 +108,7 @@ void CGlowManager::Load		(IReader* fs)
 		CGlow* G			= new CGlow();
 		fs->r				(&G->position,	3*sizeof(float));
 		fs->r				(&G->radius,	1*sizeof(float));
-		G->SpatialComponent->sphere.set(G->position, G->radius);
+		G->SpatialComponent->spatial.sphere.set(G->position, G->radius);
 		G->direction.set	( 0,0,0 );
 
 		u16 S				= fs->r_u16();
@@ -116,9 +116,9 @@ void CGlowManager::Load		(IReader* fs)
 
 		G->fade				= 255.f;
 		G->dwFrame			= 0x0;
-		G->bTestResult		= true;
+		G->bTestResult		= TRUE;
 
-		G->SpatialComponent->type		= ESPATIAL_TYPE::RENDERABLE;
+		G->SpatialComponent->spatial.type		= STYPE_RENDERABLE;
 
 		G->set_active		(true);
 
@@ -309,7 +309,7 @@ void CGlowManager::render_selected()
 		if (vCount) {
 			RCache.set_Shader		(T);
 			RCache.set_Geometry		(hGeom);
-			RCache.Render			(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,vOffset,0,vCount,0,vCount/2);
+			RCache.Render			(D3DPT_TRIANGLELIST,vOffset,0,vCount,0,vCount/2);
 		}
 	}
 	Selected.resize(0);

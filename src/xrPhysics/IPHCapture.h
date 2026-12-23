@@ -7,7 +7,7 @@ public:
 	virtual void				RemoveConnection( IPhysicsShellHolder* O ) = 0;
 	virtual void				Release		()	=0;
 protected:
-	virtual						~IPHCapture() {}
+	virtual						~IPHCapture() =0 {}
 };
 class	CPHCharacter;
 struct	NearestToPointCallback;

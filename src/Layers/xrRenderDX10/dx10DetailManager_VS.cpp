@@ -1,297 +1,192 @@
 #include "stdafx.h"
 #include "../xrRender/DetailManager.h"
-#include "../../xrEngine/xr_ioc_cmd.h"
-#include <span>
-void CDetailManager::hw_Load()
+
+#include "../../xrEngine/IGame_Persistent.h"
+#include "../../xrEngine/Environment.h"
+
+#include "dx10BufferUtils.h"
+
+const int quant	= 16384;
+
+struct InstanceData
 {
+	Fvector hpb;
+	float scale;
+	Fvector pos;
+	float hemi;
+};
+
+const u32 bufferSizes[8] = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
+
+void CDetailManager::hw_Load_Shaders()
+{
+	// Create shader to access constant storage
+	ref_shader		S;	S.create("details\\set");
+	R_constant_table&	T0	= *(S->E[0]->passes[0]->constants);
+	R_constant_table&	T1	= *(S->E[1]->passes[0]->constants);
+	hwc_consts			= T0.get("consts");
+	hwc_wave			= T0.get("wave");
+	hwc_wind			= T0.get("dir2D");
+	hwc_array			= T0.get("array");
+	hwc_s_consts		= T1.get("consts");
+	hwc_s_xform			= T1.get("xform");
+	hwc_s_array			= T1.get("array");
+
 	//Prepare descs
-	RHIBufferDesc bufferDesc{};
-	bufferDesc.Usage = ERHI_USAGE::USAGE_DYNAMIC;
-	bufferDesc.Type = ERHI_BUFFER_TYPE::STRUCTURED;
-	bufferDesc.CPUAccessFlags = ERHI_CPU_ACCESS_FLAG::ERHI_CPU_ACCESS_FLAG_WRITE;
-	bufferDesc.StructureByteStride = sizeof(CDetail::SlotItem);
+	D3D11_BUFFER_DESC bufferDesc = {};
+	bufferDesc.Usage = D3D11_USAGE_DYNAMIC;
+	bufferDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	bufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+	bufferDesc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	bufferDesc.StructureByteStride = sizeof(InstanceData);
 
-	RHIShaderResourceViewDesc srvDesc{};
-	srvDesc.Format = ERHI_FORMAT::UNKNOWN;
+	D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
+	srvDesc.Format = DXGI_FORMAT_UNKNOWN;
+	srvDesc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
 
-	const u32 bufferSizes[] = { 64, 128, 256, 512, 1024, 2048, 4096, 8192/*, 16384, 32768, 65536*/ };
 	//Create the buffers & SRV
-	for (int i = 0; i < std::size(bufferSizes); ++i)
-	{
-		u32 buff_size = bufferSizes[i];
+    for (int i = 0; i < 8; ++i)
+    {
 		//Buffer
-		bufferDesc.Size = buff_size * sizeof(CDetail::SlotItem);
-		IRHIBuffer* buffer = GRHI->CreateBuffer(bufferDesc, nullptr);
-		if (!buffer)
-		{
-			continue;
-		}
+		bufferDesc.ByteWidth = bufferSizes[i] * sizeof(InstanceData);
+
+		ID3D11Buffer* buffer = NULL;
+        R_CHK(RDevice->CreateBuffer(&bufferDesc, NULL, &buffer));
+
+		if(buffer)
+			detailBuffer_map.insert({bufferSizes[i], buffer});
 
 		//SRV
-		srvDesc.ElementWidth = buff_size;
-		IRHIShaderResourceView* srv = GRHI->CreateShaderResourceView(buffer, &srvDesc);
-		if (!srv)
-		{
-			buffer->Release();
-			continue;
-		}
-		DetailInstanceBuffers[buff_size] = std::make_pair(buffer, srv);
+        srvDesc.Buffer.ElementWidth = bufferSizes[i];
+
+		ID3D11ShaderResourceView* srv = NULL;
+        R_CHK(RDevice->CreateShaderResourceView(buffer, &srvDesc, &srv));
+
+		if(srv)
+			detailSRV_map.insert({bufferSizes[i], srv});
 	}
 }
 
-void CDetailManager::hw_Unload()
+void CDetailManager::hw_Render(light*L)
 {
-	for (auto& [_, it] : DetailInstanceBuffers)
+	PROF_EVENT("CDetailManager::hw_Render")
+
+	RCache.set_CullMode		(CULL_NONE);
+	RCache.set_xform_world	(Fidentity);
+
+	float scale = 1.f / float(quant);
+	Fvector4 wave, wave_old, consts;
+
+	auto LodHQ = RImplementation.phase == RImplementation.PHASE_NORMAL ? SE_R2_NORMAL_HQ : SE_R2_DETAIL_SHADOW_HQ;
+	auto LodLQ = RImplementation.phase == RImplementation.PHASE_NORMAL ? SE_R2_NORMAL_LQ : SE_R2_DETAIL_SHADOW_LQ;
+
+	// Wave0
 	{
-		_RELEASE(it.first);
-		_RELEASE(it.second);
+		PROF_EVENT("Wave0")
+		wave.set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_time_pos);
+		wave_old.set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_time_pos_old);
+
+		consts.set(scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient);
+		hw_Render_dump(consts, wave.div(PI_MUL_2), wave_dir1, wave_old.div(PI_MUL_2), wave_dir1_old, 1, LodHQ, L);
 	}
+
+	// Wave1
+	{
+		PROF_EVENT("Wave1")
+		wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos);
+		wave_old.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos_old);
+
+		hw_Render_dump(consts, wave.div(PI_MUL_2), wave_dir2, wave_old.div(PI_MUL_2), wave_dir2_old, 2, LodHQ, L);
+	}
+
+	// Still
+	{
+		PROF_EVENT("Still")
+		consts.set(scale, scale, scale, 1.f);
+		hw_Render_dump(consts, wave.div(PI_MUL_2), wave_dir2, wave_old.div(PI_MUL_2), wave_dir2_old, 0, LodLQ, L);
+	}
+ 
+	RCache.set_CullMode		(CULL_CCW);
 }
 
-void CDetailManager::hw_Render(light* Light, const CFrustum* ShadowView)
+void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave, const Fvector4& wind, const Fvector4& wave_old, const Fvector4& wind_old, u32 var_id, u32 lod_id, light* L)
 {
-	PROF_EVENT("CDetailManager::hw_Render");
-	const bool Outdoor = RImplementation.SectorsCount() <= 1 ||
-		(RImplementation.pOutdoorSector && PortalTraverser.i_marker == RImplementation.pOutdoorSector->r_marker);
-	if (!Outdoor)
-	{
-		return;
-	}
+    if (RImplementation.phase == CRender::PHASE_SMAP && var_id == 0)
+        return;
 
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::NONE);
-	RCache.set_xform_world(Fidentity);
+	//Render state, shaders & so on [only 1st pass]
+	RCache.set_Element(objects[0].shader->E[lod_id], 0);
 
-	const bool ShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
-	const auto LodHQ = ShadowPass ? SE_R2_DETAIL_SHADOW_HQ : SE_R2_NORMAL_HQ;
-	Fvector4 Wave, PreviousWave;
-	{
-		PROF_EVENT("Wave0");
-		Wave.set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_time_pos);
-		PreviousWave.set(1.f / 5.f, 1.f / 7.f, 1.f / 3.f, m_time_pos_old);
-		hw_Render_dump(Wave.div(PI_MUL_2), wave_dir1, PreviousWave.div(PI_MUL_2), wave_dir1_old, 1, LodHQ, Light, ShadowView);
-	}
-	{
-		PROF_EVENT("Wave1");
-		Wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos);
-		PreviousWave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos_old);
-		hw_Render_dump(Wave.div(PI_MUL_2), wave_dir2, PreviousWave.div(PI_MUL_2), wave_dir2_old, 2, LodHQ, Light, ShadowView);
-	}
-	if (!ShadowPass)
-	{
-		PROF_EVENT("Still");
-		hw_Render_dump(Wave, wave_dir2, PreviousWave, wave_dir2_old, 0, SE_R2_NORMAL_LQ, nullptr, nullptr);
-	}
+	//Bind CBuffers
+	RImplementation.apply_lmaterial(); //Material ID
+	RCache.set_c("consts", consts);
 
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-}
+	RCache.set_c("wave", wave);
+	RCache.set_c("dir2D", wind);
 
-void CDetailManager::hw_Render_dump(const Fvector4& Wave, const Fvector4& Wind, const Fvector4& PreviousWave,
-	const Fvector4& PreviousWind, u32 Variant, u32 Lod, light* Light, const CFrustum* ShadowView)
-{
-	const bool ShadowPass = RImplementation.phase == CRender::PHASE_SMAP;
-	const bool FilterLight = ShadowPass && Light;
-	const bool Prepared = !FilterLight && ps_r2_ls_flags.test(R2FLAG_FAST_DETAILS_UPDATE)
-#if RENDER == R_R4 && !defined(_EDITOR)
-		&& HasPreparedBuffers()
-#endif
-		;
-	const SPass* BoundPass = nullptr;
-#if RENDER == R_R4 && !defined(_EDITOR) && defined(IXRAY_PROFILER)
-	u32 Candidates = 0;
-	u32 Submitted = 0;
-#endif
+	RCache.set_c("wave_old", wave_old);
+	RCache.set_c("dir2D_old", wind_old);
 
-	for (auto& Model : objects)
+	for (CDetail& Object : objects)
 	{
-		const auto& Items = Model.m_items[render_key][Variant];
-		const u32 Count = u32(Items.size());
-		if (!Count)
+		auto it = detailBuffer_map.lower_bound(Object.m_items[var_id][render_key].size());
+
+		//Use largest buffer possible [should keep HUGE buffer around in those cases]
+		if(it == detailBuffer_map.end())
+			it = detailBuffer_map.find(8192);
+
+		//Current buffer size and resources
+		u32 currentSize = it->first;
+		ID3D11Buffer* currentBuffer = it->second;
+		ID3D11ShaderResourceView* currentSRV = detailSRV_map.find(currentSize)->second;
+
+		//Bind (current) buffer SRV
+		SRVSManager.SetVSResource(0, currentSRV);
+
+		//Set IB, VB and decls
+		RCache.set_Geometry(Object.hw_Geom);
+
+		u32 instanceCount = 0;
+		static InstanceData* c_storage = NULL;
+
+		for (auto& S : Object.m_items[var_id][render_key])
 		{
-			continue;
-		}
-		auto* Element = Model.shader ? Model.shader->E[Lod]._get() : nullptr;
-		if (!Element || Element->passes.empty() || !Element->passes[0])
-		{
-			continue;
-		}
+			CDetail::SlotItem& Instance = *S.get();
 
-		bool Partial = false;
-#if RENDER == R_R4 && !defined(_EDITOR)
-#if defined(IXRAY_PROFILER)
-		if (ShadowView)
-		{
-			Candidates += Count;
-		}
-#endif
-		if (!FilterLight && ShadowView)
-		{
-			const auto& Batches = Model.InstanceBatches[render_key][Variant];
-			VisibleBatches.clear();
-			for (u32 Index = 0; Index < Batches.size(); ++Index)
-			{
-				const auto& Batch = Batches[Index];
-				Fbox Bounds = Batch.Box;
-				// The wind term in deffer_detail moves positions only along world X and Z.
-				Bounds.grow(Fvector{EPS_L + std::abs(Wind.x) * Batch.WindScale, EPS_L,
-					EPS_L + std::abs(Wind.z) * Batch.WindScale});
-				u32 Planes = FRUSTUM_P_LRTB;
-				if (ShadowView->testAABB(Bounds.data(), Planes) != fcvNone)
-				{
-					VisibleBatches.push_back(Index);
-				}
-			}
-			if (VisibleBatches.empty())
-			{
+			if (RImplementation.pOutdoorSector && PortalTraverser.i_marker != RImplementation.pOutdoorSector->r_marker)
 				continue;
-			}
-			Partial = VisibleBatches.size() != Batches.size();
-		}
-#endif
 
-		if (BoundPass != Element->passes[0]._get())
-		{
-			RCache.set_Element(Element);
-			if (!ShadowPass)
+			if (RImplementation.phase == CRender::PHASE_SMAP && L)
 			{
-				RImplementation.apply_lmaterial();
-			}
-			if (Variant != 0)
-			{
-				RCache.set_c("wave", Wave);
-				RCache.set_c("dir2D", Wind);
-				RCache.set_c("wave_old", PreviousWave);
-				RCache.set_c("dir2D_old", PreviousWind);
-			}
-			RCache.FlushConstants();
-			BoundPass = Element->passes[0]._get();
-		}
-		RCache.set_Geometry(Model.hw_Geom);
-
-		const auto Draw = [&](u32 Instances)
-		{
-			RCache.RenderInstancedIndexed(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, 0, Model.number_vertices,
-				0, Model.number_indices / 3, Instances, 0, false);
-#if RENDER == R_R4 && !defined(_EDITOR) && defined(IXRAY_PROFILER)
-			if (ShadowView)
-			{
-				Submitted += Instances;
-			}
-#endif
-		};
-		if (Prepared && !Partial)
-		{
-			GRHI->ShaderResourceCache->SetVSResource(0, Model.DetailGPUBoundBuffers[render_key][Variant].second);
-			Draw(Count);
-			continue;
-		}
-
-		const auto FindBuffer = [&](u32 Required)
-		{
-			const auto Entry = DetailInstanceBuffers.lower_bound(Required);
-			return Entry == DetailInstanceBuffers.end() ? std::prev(Entry) : Entry;
-		};
-		const auto DrawPooled = [&](std::span<const CDetail::SlotItem> Instances)
-		{
-			if (DetailInstanceBuffers.empty())
-			{
-				return;
-			}
-			const auto& [Capacity, BufferAndView] = *FindBuffer(u32(Instances.size()));
-			const auto& [Buffer, View] = BufferAndView;
-			GRHI->ShaderResourceCache->SetVSResource(0, View);
-			while (!Instances.empty())
-			{
-				const auto Chunk = Instances.first(std::min(size_t(Capacity), Instances.size()));
-				RHIMappedSubresource Mapped{};
-				if (!Buffer->Map(ERHI_BUFFER_MAP::WRITE_DISCARD, 0, &Mapped))
-				{
-					break;
-				}
-				std::memcpy(Mapped.pData, Chunk.data(), Chunk.size_bytes());
-				Buffer->Unmap();
-				Draw(u32(Chunk.size()));
-				Instances = Instances.subspan(Chunk.size());
-			}
-		};
-		const auto DrawFiltered = [&](std::span<const CDetail::SlotItem> ItemsToTest, const auto& Accept)
-		{
-			if (DetailInstanceBuffers.empty())
-			{
-				return;
-			}
-			const auto& [Capacity, BufferAndView] = *FindBuffer(u32(ItemsToTest.size()));
-			const auto& [Buffer, View] = BufferAndView;
-			GRHI->ShaderResourceCache->SetVSResource(0, View);
-			u32 Instances = 0;
-			RHIMappedSubresource Mapped{};
-			for (const auto& Item : ItemsToTest)
-			{
-				if (!Accept(Item.pos))
-				{
+				if(L->position.distance_to_sqr(Instance.pos) >= _sqr(L->range))
 					continue;
-				}
-				if (Instances == 0 && !Buffer->Map(ERHI_BUFFER_MAP::WRITE_DISCARD, 0, &Mapped))
-				{
-					break;
-				}
-				std::memcpy(static_cast<u8*>(Mapped.pData) + Instances * sizeof(Item), &Item, sizeof(Item));
-				if (++Instances == Capacity)
-				{
-					Buffer->Unmap();
-					Draw(Instances);
-					Instances = 0;
-				}
 			}
-			if (Instances != 0)
-			{
-				Buffer->Unmap();
-				Draw(Instances);
-			}
-		};
 
-#if RENDER == R_R4 && !defined(_EDITOR)
-		if (Partial)
-		{
-			const auto& Views = Model.InstanceBatchViews[render_key][Variant];
-			for (u32 Index : VisibleBatches)
+			//LVutner: Update the instance buffer
+			if(instanceCount == 0)
 			{
-				const u32 Start = Index * CDetail::InstanceBatchSize;
-				const u32 BatchCount = std::min(CDetail::InstanceBatchSize, Count - Start);
-				const auto Batch = std::span(Items).subspan(Start, BatchCount);
-				if (Prepared && Index < Views.size())
-				{
-					GRHI->ShaderResourceCache->SetVSResource(0, Views[Index].get());
-					Draw(BatchCount);
-				}
-				else
-				{
-					DrawPooled(Batch);
-				}
+				D3D11_MAPPED_SUBRESOURCE pSubRes;
+				RContext->Map(currentBuffer, 0, D3D_MAP_WRITE_DISCARD, 0, &pSubRes);
+				c_storage = reinterpret_cast<InstanceData*>(pSubRes.pData);
 			}
-			continue;
-		}
-#endif
+			c_storage[instanceCount] = {Instance.hpb, Instance.scale_calculated, Instance.pos, Instance.c_hemi};
 
-		if (!FilterLight)
-		{
-			DrawPooled(Items);
-			continue;
+			//Increment
+			instanceCount++;
+
+			if (instanceCount >= currentSize)
+			{ 
+				RContext->Unmap(currentBuffer, 0);
+				RCache.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
+				instanceCount = 0; //Reset
+			}
 		}
 
-		const auto& Sphere = Light->SpatialComponent->sphere;
-		const float RangeSquared = _sqr(Sphere.R);
-		DrawFiltered(Items, [&](const Fvector& Position)
+		//Render remaining instances
+		if (instanceCount > 0 && instanceCount < currentSize)
 		{
-			return Sphere.P.distance_to_sqr(Position) < RangeSquared;
-		});
+			RContext->Unmap(currentBuffer, 0);
+			RCache.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices, 0, Object.number_indices / 3, instanceCount, 0);
+		}
 	}
-
-#if RENDER == R_R4 && !defined(_EDITOR) && defined(IXRAY_PROFILER)
-	if (ShadowView)
-	{
-		OPTICK_TAG("Grass candidate instances", Candidates);
-		OPTICK_TAG("Grass shadow instances", Submitted);
-	}
-#endif
 }
-

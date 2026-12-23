@@ -1,6 +1,6 @@
 #include "stdafx.h"
 
-#include "../xrCore/EngineExternal.h"
+
 #include "SoundRender_Emitter.h"
 #include "SoundRender_Core.h"
 #include "SoundRender_Source.h"
@@ -32,7 +32,7 @@ void CSoundRender_Emitter::update(float dt)
 
 	if (bRewind){
 		if (target)		SoundRender->i_rewind	(this);
-		bRewind			= false;
+		bRewind			= FALSE;
 	}
 
 	switch (m_current_state)	
@@ -52,20 +52,7 @@ void CSoundRender_Emitter::update(float dt)
 		fTimeToPropagade					= fTime;
 		fade_volume							= 1.f;
 		occluder_volume						= SoundRender->get_occlusion	(p_source.position,.2f,occluder);
-		smooth_volume = p_source.base_volume * p_source.volume;
-		switch (owner_data->s_type)
-		{
-			case st_Effect:
-				smooth_volume *= psSoundVEffects * psSoundVFactor;
-				break;
-			case st_Music:
-				smooth_volume *= psSoundVMusic;
-				break;
-			case st_Shooting:
-				smooth_volume *= psSoundVShooting * psSoundVEffects * psSoundVFactor;
-				break;
-		}
-		smooth_volume *= (b2D ? 1.f : occluder_volume);
+		smooth_volume						= p_source.base_volume*p_source.volume*(owner_data->s_type==st_Effect?psSoundVEffects*psSoundVFactor:psSoundVMusic)*(b2D?1.f:occluder_volume);
 		if (update_culling(dt))	
 		{
 			m_current_state					= stPlaying;
@@ -88,20 +75,7 @@ void CSoundRender_Emitter::update(float dt)
 		fTimeToPropagade					= fTime;
 		fade_volume							= 1.f;
 		occluder_volume						= SoundRender->get_occlusion	(p_source.position,.2f,occluder);
-		smooth_volume = p_source.base_volume * p_source.volume;
-		switch (owner_data->s_type)
-		{
-			case st_Effect:
-				smooth_volume *= psSoundVEffects * psSoundVFactor;
-				break;
-			case st_Music:
-				smooth_volume *= psSoundVMusic;
-				break;
-			case st_Shooting:
-				smooth_volume *= psSoundVShooting * psSoundVEffects * psSoundVFactor;
-				break;
-		}
-		smooth_volume *= (b2D ? 1.f : occluder_volume);
+		smooth_volume						= p_source.base_volume*p_source.volume*(owner_data->s_type==st_Effect?psSoundVEffects*psSoundVFactor:psSoundVMusic)*(b2D?1.f:occluder_volume);
 		if (update_culling(dt))
 		{
 			m_current_state		  			= stPlayingLooped;
@@ -221,7 +195,7 @@ void CSoundRender_Emitter::update(float dt)
 	VERIFY2(owner_data?*(int*)(owner_data->feedback):1,"owner");
 
 	// footer
-	bMoved									= false;
+	bMoved									= FALSE;
 	if (m_current_state != stStopped)
 	{
 		if (fTime	>=	fTimeToPropagade)		
@@ -235,48 +209,19 @@ void CSoundRender_Emitter::update(float dt)
 	}
 }
 
-IC float linear_attenuation(const CSound_params& Params, float Dist)
-{
-	float MinMax = Params.max_distance - Params.min_distance;
-	if (MinMax <= EPS_L)
-	{
-		return (Dist <= Params.max_distance) ? 1.f : 0.f;
-	}
-	return (Params.max_distance - Dist) / MinMax;
-}
-
 IC void	volume_lerp(float& c, float t, float s, float dt)
 {
 	float diff		= t - c;
-	float diff_a	= std::abs(diff);
+	float diff_a	= _abs(diff);
 	if (diff_a<EPS_S) return;
 	float mot		= s*dt;
 	if (mot>diff_a) mot=diff_a;
 	c				+= (diff/diff_a)*mot;
 }
 
-bool CSoundRender_Emitter::update_culling(float dt)
+BOOL CSoundRender_Emitter::update_culling(float dt)
 {
 	float volume_att = 1.f;
-
-	//LostAlphaRus in
-	float volume_factor = 0.0f;
-	switch (owner_data->s_type)
-	{
-		case st_Effect:
-			volume_factor = psSoundVEffects * psSoundVFactor;
-			break;
-		case st_Music:
-			volume_factor = psSoundVMusic;
-			break;
-		case st_Shooting:
-			volume_factor = psSoundVShooting * psSoundVEffects * psSoundVFactor;
-			break;
-	}
-	//LostAlphaRus out
-
-	// User volume sliders only scale the gain. Culling them against psSoundCull silenced quiet sounds at low slider values
-	const bool Muted = fis_zero(volume_factor);
 
 	if (b2D)
 	{
@@ -288,14 +233,15 @@ bool CSoundRender_Emitter::update_culling(float dt)
 	{
 		// Check range
 		float	dist = SoundRender->listener_position().distance_to(p_source.position);
-		if (dist > p_source.max_distance) { smooth_volume = 0; return false; }
+		if (dist > p_source.max_distance) { smooth_volume = 0; return FALSE; }
 
 		// Calc attenuated volume
 		//LostAlphaRus in
-		volume_att = linear_attenuation(p_source, dist);
+		float min_max = p_source.max_distance - p_source.min_distance;
+		volume_att = (p_source.max_distance - dist) / min_max;
 		clamp(volume_att, 0.f, p_source.volume);
 
-		float fade_scale = bStopping || Muted || (p_source.base_volume * p_source.volume < psSoundCull) ? -1.f : 1.f;
+		float fade_scale = bStopping || (p_source.base_volume * p_source.volume * (owner_data->s_type == st_Effect ? psSoundVEffects * psSoundVFactor : psSoundVMusic) < psSoundCull) ? -1.f : 1.f;
 		fade_volume += dt * 10.f * fade_scale;
 		//LostAlphaRus out
 
@@ -305,22 +251,24 @@ bool CSoundRender_Emitter::update_culling(float dt)
 		//v2v3v4 out
 
 		// Update occlusion
-		float occ = (owner_data->g_type == SOUND_TYPE_WORLD_AMBIENT && !EngineExternal()[EEngineExternalSound::EnableWorldAmbientOcclusion]) ? 1.0f : SoundRender->get_occlusion(p_source.position, .2f, occluder);
+		float occ = (owner_data->g_type == SOUND_TYPE_WORLD_AMBIENT) ? 1.0f : SoundRender->get_occlusion(p_source.position, .2f, occluder);
 		volume_lerp(occluder_volume, occ, 1.f, dt);
 		clamp(occluder_volume, 0.f, 1.f);
 	}
 	clamp(fade_volume, 0.f, 1.f);
 	// Update smoothing
-	const float AudibleVolume = p_source.base_volume * volume_att * occluder_volume * fade_volume;
-	smooth_volume = AudibleVolume * volume_factor;
+	// 
+	//LostAlphaRus in
+	smooth_volume = (p_source.base_volume * volume_att * (owner_data->s_type == st_Effect ? psSoundVEffects * psSoundVFactor : psSoundVMusic) * occluder_volume * fade_volume);
+	//LostAlphaRus out
 
-	if (Muted || AudibleVolume < psSoundCull)
-		return false;	// allow volume to go up
+	if (smooth_volume < psSoundCull)
+		return FALSE;	// allow volume to go up
 	// Here we has enought "PRIORITY" to be soundable
 	// If we are playing already, return OK
 	// --- else check availability of resources
 	if (target)
-		return true;
+		return TRUE;
 
 	return	SoundRender->i_allow_play(this);
 }
@@ -329,16 +277,17 @@ float CSoundRender_Emitter::priority()
 {
 	float volume_att = 1.f;
 
+	float dist = SoundRender->listener_position().distance_to(p_source.position);
+
 	if (b2D)
 	{
-		float dist = p_source.position.magnitude();
-		volume_att = (dist > EPS_L) ? p_source.min_distance / (psSoundRolloff * dist) : 1.f;
+		volume_att = p_source.min_distance / (psSoundRolloff * dist);
 		clamp(volume_att, 0.f, 1.f);
 	}
 	else
 	{
-		float dist = SoundRender->listener_position().distance_to(p_source.position);
-		volume_att = linear_attenuation(p_source, dist);
+		float min_max = p_source.max_distance - p_source.min_distance;
+		volume_att = (p_source.max_distance - dist) / min_max;
 		clamp(volume_att, 0.f, p_source.volume);
 	}
 

@@ -20,10 +20,12 @@
 
 SRelation::SRelation()
 {
-	m_iGoodwill = 0;
+	m_iGoodwill = NEUTRAL_GOODWILL;
 }
 
-SRelation::~SRelation() = default;
+SRelation::~SRelation()
+{
+}
 
 //////////////////////////////////////////////////////////////////////////
 
@@ -124,7 +126,7 @@ void RELATION_REGISTRY::ClearRelations	(u16 person_id)
 
 
 //////////////////////////////////////////////////////////////////////////
-s32	 RELATION_REGISTRY::GetGoodwill			(u16 from, u16 to) const 
+CHARACTER_GOODWILL	 RELATION_REGISTRY::GetGoodwill			(u16 from, u16 to) const 
 {
 	const RELATION_DATA* relation_data = relation_registry().registry().objects_ptr(from);
 
@@ -138,10 +140,10 @@ s32	 RELATION_REGISTRY::GetGoodwill			(u16 from, u16 to) const
 		}
 	}
 	//если отношение еще не задано, то возвращаем нейтральное
-	return 0;
+	return NEUTRAL_GOODWILL;
 }
 
-void RELATION_REGISTRY::SetGoodwill 	(u16 from, u16 to, s32 goodwill)
+void RELATION_REGISTRY::SetGoodwill 	(u16 from, u16 to, CHARACTER_GOODWILL goodwill)
 {
 	RELATION_DATA& relation_data = relation_registry().registry().objects(from);
 
@@ -151,7 +153,7 @@ void RELATION_REGISTRY::SetGoodwill 	(u16 from, u16 to, s32 goodwill)
 	relation_data.personal[to].SetGoodwill(goodwill);
 }
 
-void RELATION_REGISTRY::ForceSetGoodwill 	(u16 from, u16 to, s32 goodwill)
+void RELATION_REGISTRY::ForceSetGoodwill 	(u16 from, u16 to, CHARACTER_GOODWILL goodwill)
 {
 	RELATION_DATA& relation_data = relation_registry().registry().objects(from);
 
@@ -162,21 +164,21 @@ void RELATION_REGISTRY::ForceSetGoodwill 	(u16 from, u16 to, s32 goodwill)
 		ai().script_engine().script_log		(ScriptStorage::eLuaMessageTypeError,"RELATION_REGISTRY::ForceSetGoodwill  : cannot convert obj to CSE_ALifeTraderAbstract!");
 		return;
 	}	
-	s32 community_to_obj_goodwill		= GetCommunityGoodwill	(from_obj->Community(), to					);
-	s32 community_to_community_goodwill	= GetCommunityRelation	(from_obj->Community(), to_obj->Community()	);
+	CHARACTER_GOODWILL community_to_obj_goodwill		= GetCommunityGoodwill	(from_obj->Community(), to					);
+	CHARACTER_GOODWILL community_to_community_goodwill	= GetCommunityRelation	(from_obj->Community(), to_obj->Community()	);
 	
 	relation_data.personal[to].SetGoodwill(goodwill - community_to_obj_goodwill - community_to_community_goodwill);
 }
 
 
-void RELATION_REGISTRY::ChangeGoodwill 	(u16 from, u16 to, s32 delta_goodwill)
+void RELATION_REGISTRY::ChangeGoodwill 	(u16 from, u16 to, CHARACTER_GOODWILL delta_goodwill)
 {
-	s32 new_goodwill		= GetGoodwill(from, to)+ delta_goodwill;
+	CHARACTER_GOODWILL new_goodwill		= GetGoodwill(from, to)+ delta_goodwill;
 	SetGoodwill							(from, to, new_goodwill);
 }
 
 //////////////////////////////////////////////////////////////////////////
-s32	 RELATION_REGISTRY::GetCommunityGoodwill (s32 from_community, u16 to_character) const 
+CHARACTER_GOODWILL	 RELATION_REGISTRY::GetCommunityGoodwill (CHARACTER_COMMUNITY_INDEX from_community, u16 to_character) const 
 {
 	const RELATION_DATA* relation_data = relation_registry().registry().objects_ptr(to_character);
 
@@ -190,10 +192,10 @@ s32	 RELATION_REGISTRY::GetCommunityGoodwill (s32 from_community, u16 to_charact
 		}
 	}
 	//если отношение еще не задано, то возвращаем нейтральное
-	return 0;
+	return NEUTRAL_GOODWILL;
 }
 
-void RELATION_REGISTRY::SetCommunityGoodwill 	(s32 from_community, u16 to_character, s32 goodwill)
+void RELATION_REGISTRY::SetCommunityGoodwill 	(CHARACTER_COMMUNITY_INDEX from_community, u16 to_character, CHARACTER_GOODWILL goodwill)
 {
 	static Ivector2 gw_limits		= pSettings->r_ivector2(ACTIONS_POINTS_SECT, "community_goodwill_limits");
 	clamp							(goodwill, gw_limits.x, gw_limits.y);
@@ -202,19 +204,19 @@ void RELATION_REGISTRY::SetCommunityGoodwill 	(s32 from_community, u16 to_charac
 	relation_data.communities[from_community].SetGoodwill(goodwill);
 }
 
-void RELATION_REGISTRY::ChangeCommunityGoodwill (s32 from_community, u16 to_character, s32 delta_goodwill)
+void RELATION_REGISTRY::ChangeCommunityGoodwill (CHARACTER_COMMUNITY_INDEX from_community, u16 to_character, CHARACTER_GOODWILL delta_goodwill)
 {
-	s32 gw = GetCommunityGoodwill(from_community, to_character)+ delta_goodwill;
+	CHARACTER_GOODWILL gw = GetCommunityGoodwill(from_community, to_character)+ delta_goodwill;
 	SetCommunityGoodwill	(from_community, to_character, gw);
 }
 //////////////////////////////////////////////////////////////////////////
 
-s32	 RELATION_REGISTRY::GetCommunityRelation		(s32 index1, s32 index2) const
+CHARACTER_GOODWILL	 RELATION_REGISTRY::GetCommunityRelation		(CHARACTER_COMMUNITY_INDEX index1, CHARACTER_COMMUNITY_INDEX index2) const
 {
 	return CHARACTER_COMMUNITY::relation(index1, index2);
 }
 
-s32	 RELATION_REGISTRY::GetRankRelation				(s32 rank1, s32 rank2) const
+CHARACTER_GOODWILL	 RELATION_REGISTRY::GetRankRelation				(CHARACTER_RANK_VALUE rank1, CHARACTER_RANK_VALUE rank2) const
 {
 	CHARACTER_RANK rank_from, rank_to;
 	rank_from.set(rank1);
@@ -222,7 +224,7 @@ s32	 RELATION_REGISTRY::GetRankRelation				(s32 rank1, s32 rank2) const
 	return CHARACTER_RANK::relation(rank_from.index(), rank_to.index());
 }
 
-s32	 RELATION_REGISTRY::GetReputationRelation		(s32 rep1, s32 rep2) const
+CHARACTER_GOODWILL	 RELATION_REGISTRY::GetReputationRelation		(CHARACTER_REPUTATION_VALUE rep1, CHARACTER_REPUTATION_VALUE rep2) const
 {
 	CHARACTER_REPUTATION rep_from, rep_to;
 	rep_from.set(rep1);
@@ -232,7 +234,7 @@ s32	 RELATION_REGISTRY::GetReputationRelation		(s32 rep1, s32 rep2) const
 
 //////////////////////////////////////////////////////////////////////////
 
-void RELATION_REGISTRY::SetCommunityRelation( s32 index1, s32 index2, s32 goodwill )
+void RELATION_REGISTRY::SetCommunityRelation( CHARACTER_COMMUNITY_INDEX index1, CHARACTER_COMMUNITY_INDEX index2, CHARACTER_GOODWILL goodwill )
 {
 	CHARACTER_COMMUNITY::set_relation( index1, index2, goodwill );
 }

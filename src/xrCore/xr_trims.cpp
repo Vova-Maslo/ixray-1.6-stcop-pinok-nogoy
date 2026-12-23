@@ -28,11 +28,11 @@ LPSTR _Trim( LPSTR str )
 	return str;
 }
 
-const char* _SetPos (const char* src, u32 pos, char separator )
+LPCSTR _SetPos (LPCSTR src, u32 pos, char separator )
 {
-	const char*	res			= src;
+	LPCSTR	res			= src;
 	u32		p			= 0;
-	while( (p<pos) && (nullptr!=(res=strchr(res,separator))) )
+	while( (p<pos) && (0!=(res=strchr(res,separator))) )
 	{
 		res		++;
 		p		++;
@@ -40,9 +40,9 @@ const char* _SetPos (const char* src, u32 pos, char separator )
 	return		res;
 }
 
-const char* _CopyVal ( const char* src, LPSTR dst, char separator )
+LPCSTR _CopyVal ( LPCSTR src, LPSTR dst, char separator )
 {
-	const char*	p;
+	LPCSTR	p;
 	size_t	n;
 	p			= strchr	( src, separator );
 	n			= (p != nullptr) ? (p-src) : xr_strlen(src);
@@ -51,13 +51,13 @@ const char* _CopyVal ( const char* src, LPSTR dst, char separator )
 	return		dst;
 }
 
-int	_GetItemCount ( const char* src, char separator )
+int	_GetItemCount ( LPCSTR src, char separator )
 {
 	u32		cnt			= 0;
 	if (src&&src[0]){
-		const char*	res			= src;
-		const char*	last_res	= res;
-		while( nullptr!=(res=strchr(res,separator)) )
+		LPCSTR	res			= src;
+		LPCSTR	last_res	= res;
+		while( 0!=(res=strchr(res,separator)) )
 		{
 			res		++;
 			last_res=res;
@@ -69,9 +69,9 @@ int	_GetItemCount ( const char* src, char separator )
 	return		cnt;
 }
 
-LPSTR _GetItem ( const char* src, int index, LPSTR dst, u32 const dst_size, char separator, const char* def, bool trim )
+LPSTR _GetItem ( LPCSTR src, int index, LPSTR dst, u32 const dst_size, char separator, LPCSTR def, bool trim )
 {
-	const char*	ptr;
+	LPCSTR	ptr;
 	ptr			= _SetPos	( src, index, separator );
 	if( ptr )	_CopyVal	( ptr, dst, separator );
 		else	xr_strcpy	( dst, dst_size, def );
@@ -79,11 +79,11 @@ LPSTR _GetItem ( const char* src, int index, LPSTR dst, u32 const dst_size, char
 	return		dst;
 }
 
-LPSTR _GetItems ( const char* src, int idx_start, int idx_end, LPSTR dst, char separator )
+LPSTR _GetItems ( LPCSTR src, int idx_start, int idx_end, LPSTR dst, char separator )
 {
 	LPSTR n = dst;
     int level = 0;
- 	for (const char* p=src; *p!=0; p++){
+ 	for (LPCSTR p=src; *p!=0; p++){
     	if ((level>=idx_start)&&(level<idx_end))
 			*n++ = *p;
     	if (*p==separator) level++;
@@ -93,7 +93,7 @@ LPSTR _GetItems ( const char* src, int idx_start, int idx_end, LPSTR dst, char s
 	return dst;
 }
 
-u32 _ParseItem ( const char* src, xr_token* token_list )
+u32 _ParseItem ( LPCSTR src, xr_token* token_list )
 {
 	for( int i=0; token_list[i].name; i++ )
 		if( !_stricmp(src,token_list[i].name) )
@@ -108,14 +108,14 @@ u32 _ParseItem ( LPSTR src, int ind, xr_token* token_list )
 	return _ParseItem(dst, token_list);
 }
 
-LPSTR _ReplaceItems( const char* src, int idx_start, int idx_end, const char* new_items, LPSTR dst, char separator ){
+LPSTR _ReplaceItems( LPCSTR src, int idx_start, int idx_end, LPCSTR new_items, LPSTR dst, char separator ){
 	LPSTR n = dst;
     int level = 0;
     bool bCopy = true;
-	for (const char* p=src; *p!=0; p++){
+	for (LPCSTR p=src; *p!=0; p++){
     	if ((level>=idx_start)&&(level<idx_end)){
         	if (bCopy){
-            	for (const char* itm = new_items; *itm!=0;) *n++ = *itm++;
+            	for (LPCSTR itm = new_items; *itm!=0;) *n++ = *itm++;
                 bCopy=false;
             }
 	    	if (*p==separator) *n++ = separator;
@@ -128,14 +128,14 @@ LPSTR _ReplaceItems( const char* src, int idx_start, int idx_end, const char* ne
 	return dst;
 }
 
-LPSTR _ReplaceItem ( const char* src, int index, const char* new_item, LPSTR dst, char separator ){
+LPSTR _ReplaceItem ( LPCSTR src, int index, LPCSTR new_item, LPSTR dst, char separator ){
 	LPSTR n = dst;
     int level = 0;
     bool bCopy = true;
-	for (const char* p=src; *p!=0; p++){
+	for (LPCSTR p=src; *p!=0; p++){
     	if (level==index){
         	if (bCopy){
-            	for (const char* itm = new_item; *itm!=0;) *n++ = *itm++;
+            	for (LPCSTR itm = new_item; *itm!=0;) *n++ = *itm++;
                 bCopy=false;
             }
 	    	if (*p==separator) *n++ = separator;
@@ -165,37 +165,37 @@ xr_string& _ChangeSymbol	( xr_string& name, char src, char dest )
     return  name;
 }
 
-void _SequenceToList(LPSTRVec& lst, const char* in, char separator)
+void _SequenceToList(LPSTRVec& lst, LPCSTR in, char separator)
 {
 	int t_cnt=_GetItemCount(in,separator);
 	string1024 T;
 	for (int i=0; i<t_cnt; i++){
-		_GetItem(in,i,T,separator,nullptr);
+		_GetItem(in,i,T,separator,0);
         _Trim(T);
         if (xr_strlen(T)) lst.push_back(xr_strdup(T));
 	}
 }
 
-void _SequenceToList(RStringVec& lst, const char* in, char separator)
+void _SequenceToList(RStringVec& lst, LPCSTR in, char separator)
 {
 	lst.clear	();
 	int t_cnt	= _GetItemCount(in,separator);
 	xr_string	T;
 	for (int i=0; i<t_cnt; i++){
-		_GetItem(in,i,T,separator,nullptr);
+		_GetItem(in,i,T,separator,0);
         _Trim	(T);
         if (T.size()) lst.push_back(T.c_str());
 	}
 }
 
-void _SequenceToList(SStringVec& lst, const char* in, char separator)
+void _SequenceToList(SStringVec& lst, LPCSTR in, char separator)
 {
 	lst.clear	();
 	int t_cnt	= _GetItemCount(in,separator);
 	xr_string	T;
 
 	for (int i = 0; i < t_cnt; i++) {
-		_GetItem(in, i, T, separator, nullptr);
+		_GetItem(in, i, T, separator, 0);
 		_Trim(T);
 		if (T.size()) lst.push_back(T);
 	}
@@ -215,8 +215,8 @@ xr_string	_ListToSequence(const SStringVec& lst)
 
 xr_string& _TrimLeft( xr_string& str )
 {
-	const char* b		= str.c_str();
-	const char* p 		= str.c_str();
+	LPCSTR b		= str.c_str();
+	LPCSTR p 		= str.c_str();
 	while( *p && (u8(*p)<=u8(' ')) ) p++;
     if (p!=b)
     	str.erase	(0,p-b);
@@ -225,10 +225,10 @@ xr_string& _TrimLeft( xr_string& str )
 
 xr_string& _TrimRight( xr_string& str )
 {
-	const char* b		= str.c_str();
+	LPCSTR b		= str.c_str();
     size_t l		= str.length();
     if (l){
-        const char* p 		= str.c_str()+l-1;
+        LPCSTR p 		= str.c_str()+l-1;
         while( (p!=b) && (u8(*p)<=u8(' ')) ) p--;
         if (p!=(str+b))	str.erase	(p-b+1,l-(p-b));
     }
@@ -242,9 +242,9 @@ xr_string& _Trim( xr_string& str )
 	return str;
 }
 
-const char* _CopyVal ( const char* src, xr_string& dst, char separator )
+LPCSTR _CopyVal ( LPCSTR src, xr_string& dst, char separator )
 {
-	const char*		p;
+	LPCSTR		p;
 	ptrdiff_t	n;
 	p			= strchr	( src, separator );
 	n			= (p != nullptr) ? (p-src) : xr_strlen(src);
@@ -253,9 +253,9 @@ const char* _CopyVal ( const char* src, xr_string& dst, char separator )
 	return		dst.c_str();
 }
 
-const char* _GetItem ( const char* src, int index, xr_string& dst, char separator, const char* def, bool trim )
+LPCSTR _GetItem ( LPCSTR src, int index, xr_string& dst, char separator, LPCSTR def, bool trim )
 {
-	const char*	ptr;
+	LPCSTR	ptr;
 	ptr			= _SetPos	( src, index, separator );
 	if( ptr )	_CopyVal	( ptr, dst, separator );
 	else	dst = def;

@@ -26,10 +26,10 @@ CObjectPropertyEvaluatorState::CObjectPropertyEvaluatorState	(CWeapon *item, CAI
 {
 }
 
-bool CObjectPropertyEvaluatorState::evaluate	()
+CObjectPropertyEvaluatorState::_value_type CObjectPropertyEvaluatorState::evaluate	()
 {
 	VERIFY			(m_item);
-	return			(bool((m_item->GetState() == m_state) == m_equality));
+	return			(_value_type((m_item->GetState() == m_state) == m_equality));
 }
 
 CObjectPropertyEvaluatorWeaponHidden::CObjectPropertyEvaluatorWeaponHidden(CWeapon *item, CAI_Stalker *owner):
@@ -37,11 +37,11 @@ CObjectPropertyEvaluatorWeaponHidden::CObjectPropertyEvaluatorWeaponHidden(CWeap
 {
 }
 
-bool CObjectPropertyEvaluatorWeaponHidden::evaluate()
+CObjectPropertyEvaluatorWeaponHidden::_value_type CObjectPropertyEvaluatorWeaponHidden::evaluate()
 {
-	VERIFY(m_item);
+	VERIFY			(m_item);
 
-	return ((m_item !=  m_item->m_pInventory->ActiveItem()) || (m_item->GetState() == CWeapon::eShowing));
+	return			((m_item !=  m_item->m_pInventory->ActiveItem()) || (m_item->GetState() == CWeapon::eShowing));
 }
 //////////////////////////////////////////////////////////////////////////
 // CObjectPropertyEvaluatorAmmo
@@ -53,12 +53,12 @@ CObjectPropertyEvaluatorAmmo::CObjectPropertyEvaluatorAmmo	(CWeapon *item, CAI_S
 {
 }
 
-bool CObjectPropertyEvaluatorAmmo::evaluate	()
+CObjectPropertyEvaluatorAmmo::_value_type CObjectPropertyEvaluatorAmmo::evaluate	()
 {
 	if (!m_ammo_type)
-		return !!m_item->GetSuitableAmmoTotal();
-
-	return false;
+		return		(_value_type(!!m_item->GetSuitableAmmoTotal()));
+	else
+		return		(_value_type(false));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -71,12 +71,12 @@ CObjectPropertyEvaluatorEmpty::CObjectPropertyEvaluatorEmpty(CWeapon *item, CAI_
 {
 }
 
-bool CObjectPropertyEvaluatorEmpty::evaluate()
+CObjectPropertyEvaluatorEmpty::_value_type CObjectPropertyEvaluatorEmpty::evaluate	()
 {
 	if (!m_ammo_type)
-		return !m_item->GetAmmoElapsed();
-
-	return false;
+		return		(_value_type(!m_item->GetAmmoElapsed()));
+	else
+		return		(_value_type(false));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -89,12 +89,12 @@ CObjectPropertyEvaluatorFull::CObjectPropertyEvaluatorFull	(CWeapon *item, CAI_S
 {
 }
 
-bool CObjectPropertyEvaluatorFull::evaluate	()
+CObjectPropertyEvaluatorFull::_value_type CObjectPropertyEvaluatorFull::evaluate	()
 {
 	if (!m_ammo_type)
-		return		(bool(m_item->GetAmmoElapsed() == m_item->GetAmmoMagSize()));
+		return		(_value_type(m_item->GetAmmoElapsed() == m_item->GetAmmoMagSize()));
 	else
-		return false;
+		return		(_value_type(false));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -107,12 +107,13 @@ CObjectPropertyEvaluatorReady::CObjectPropertyEvaluatorReady(CWeapon *item, CAI_
 {
 }
 
-bool CObjectPropertyEvaluatorReady::evaluate	()
+CObjectPropertyEvaluatorReady::_value_type CObjectPropertyEvaluatorReady::evaluate	()
 {
 	if (!m_ammo_type)
-		return (bool(!m_item->IsMisfire() && (m_item->GetAmmoElapsed() && (m_item->GetState() != CWeapon::eReload))));
-
-	return false;
+//		return		(_value_type(!m_item->IsMisfire() && m_item->GetAmmoElapsed()));
+		return		(_value_type(!m_item->IsMisfire() && (m_item->GetAmmoElapsed() && (m_item->GetState() != CWeapon::eReload))));
+	else
+		return		(_value_type(false));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -123,10 +124,10 @@ CObjectPropertyEvaluatorQueue::CObjectPropertyEvaluatorQueue(CWeapon *item, CAI_
 	inherited		(item,owner),
 	m_type			(type)
 {
-	m_magazined		= item->cast_weapon_magazined();
+	m_magazined		= smart_cast<CWeaponMagazined*>(item);
 }
 
-bool CObjectPropertyEvaluatorQueue::evaluate	()
+CObjectPropertyEvaluatorQueue::_value_type CObjectPropertyEvaluatorQueue::evaluate	()
 {
 	return			(!m_magazined ? true : !m_magazined->StopedAfterQueueFired());
 }
@@ -140,7 +141,7 @@ CObjectPropertyEvaluatorNoItems::CObjectPropertyEvaluatorNoItems(CAI_Stalker *ow
 	m_object		= owner;
 }
 
-bool CObjectPropertyEvaluatorNoItems::evaluate	()
+CObjectPropertyEvaluatorNoItems::_value_type CObjectPropertyEvaluatorNoItems::evaluate	()
 {
 	PIItem I = object().inventory().ActiveItem();
 	if (!I)
@@ -166,10 +167,10 @@ CObjectPropertyEvaluatorMissile::CObjectPropertyEvaluatorMissile	(CMissile *item
 {
 }
 
-bool CObjectPropertyEvaluatorMissile::evaluate	()
+CObjectPropertyEvaluatorMissile::_value_type CObjectPropertyEvaluatorMissile::evaluate	()
 {
 	VERIFY			(m_item);
-	return ((m_item->GetState() == m_state) == m_equality);
+	return			(_value_type((m_item->GetState() == m_state) == m_equality));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -181,7 +182,7 @@ CObjectPropertyEvaluatorMissileStarted::CObjectPropertyEvaluatorMissileStarted	(
 {
 }
 
-bool CObjectPropertyEvaluatorMissileStarted::evaluate	()
+CObjectPropertyEvaluatorMissileStarted::_value_type CObjectPropertyEvaluatorMissileStarted::evaluate	()
 {
 	VERIFY			(m_item);
 	if (m_item->GetState() != CMissile::eThrow)
@@ -199,7 +200,7 @@ CObjectPropertyEvaluatorMissileHidden::CObjectPropertyEvaluatorMissileHidden	(CM
 {
 }
 
-bool CObjectPropertyEvaluatorMissileHidden::evaluate	()
+CObjectPropertyEvaluatorMissileHidden::_value_type CObjectPropertyEvaluatorMissileHidden::evaluate	()
 {
 	VERIFY			(m_item);
 

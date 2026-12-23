@@ -5,12 +5,12 @@
 //	Author		: Dmitriy Iassenev
 //	Description : Space restriction base
 ////////////////////////////////////////////////////////////////////////////
+
 #pragma once
+
 #include "space_restriction_abstract.h"
 
-class CSpaceRestrictionBase :
-	public CSpaceRestrictionAbstract
-{
+class CSpaceRestrictionBase : public CSpaceRestrictionAbstract {
 private:
 	typedef CSpaceRestrictionAbstract		inherited;
 
@@ -21,9 +21,6 @@ public:
 #endif
 
 protected:
-#ifdef DEBUG
-	bool IsInteriorConnected(u32 Start) const;
-#endif
 			void		process_borders		();
 
 public:
@@ -36,9 +33,8 @@ public:
 
 public:
 #ifdef DEBUG
-	IC bool correct() const
-	{
-		return	(m_correct);
-	}
+	IC		bool		correct				() const;
 #endif
 };
+
+#include "space_restriction_base_inline.h"

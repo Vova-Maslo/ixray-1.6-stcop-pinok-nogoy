@@ -32,6 +32,15 @@ void	CSoundRender_Core::i_start		(CSoundRender_Emitter* E)
 	E->target			= T;
 	E->target->start	(E);
 	T->priority			= Ptest;
+
+	//v2v3v4 in
+	if (E->target->get_emitter())
+	{
+		float	dist = SoundRender->listener_position().distance_to(E->target->get_emitter()->p_source.position);
+		if (dist > E->target->get_emitter()->p_source.max_distance && !E->target->get_emitter()->b2D)
+			E->target->get_emitter()->cancel();
+	}
+	//v2v3v4 out
 }
 
 void	CSoundRender_Core::i_stop		(CSoundRender_Emitter* E)
@@ -51,14 +60,14 @@ void	CSoundRender_Core::i_rewind		(CSoundRender_Emitter* E)
 	E->target->rewind	();
 }
 
-bool	CSoundRender_Core::i_allow_play	(CSoundRender_Emitter* E)
+BOOL	CSoundRender_Core::i_allow_play	(CSoundRender_Emitter* E)
 {
 	// Search available target
 	float	Ptest	= E->priority	();
 	for (u32 it=0; it<s_targets.size(); it++)
 	{
 		CSoundRender_Target*	T		= s_targets	[it];
-		if (T->priority<Ptest)			return true;
+		if (T->priority<Ptest)			return TRUE;
 	}
-	return false;
+	return FALSE;
 }

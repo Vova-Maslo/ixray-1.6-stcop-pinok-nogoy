@@ -14,7 +14,6 @@
 using namespace luabind;
 
 #pragma optimize("s",on)
-template<>
 void CActionBase<CScriptGameObject>::script_register(lua_State *L)
 {
 	module(L)
@@ -24,11 +23,11 @@ void CActionBase<CScriptGameObject>::script_register(lua_State *L)
 			.def_readonly("storage",			&CScriptActionBase::m_storage)
 			.def(								constructor<>())
 			.def(								constructor<CScriptGameObject*>())
-			.def(								constructor<CScriptGameObject*,const char*>())
+			.def(								constructor<CScriptGameObject*,LPCSTR>())
 			.def("add_precondition",			(void (CScriptActionBase::*)(const CScriptActionBase::COperatorCondition &))(&CScriptActionBase::add_condition))
 			.def("add_effect",					(void (CScriptActionBase::*)(const CScriptActionBase::COperatorCondition &))(&CScriptActionBase::add_effect))
-			.def("remove_precondition",			(void (CScriptActionBase::*)(const u32 &))(&CScriptActionBase::remove_condition))
-			.def("remove_effect",				(void (CScriptActionBase::*)(const u32 &))(&CScriptActionBase::remove_effect))
+			.def("remove_precondition",			(void (CScriptActionBase::*)(const CScriptActionBase::COperatorCondition::_condition_type &))(&CScriptActionBase::remove_condition))
+			.def("remove_effect",				(void (CScriptActionBase::*)(const CScriptActionBase::COperatorCondition::_condition_type &))(&CScriptActionBase::remove_effect))
 			.def("setup",						&CScriptActionBase::setup,		&CScriptActionWrapper::setup_static)
 			.def("initialize",					&CScriptActionBase::initialize, &CScriptActionWrapper::initialize_static)
 			.def("execute",						&CScriptActionBase::execute,	&CScriptActionWrapper::execute_static)

@@ -39,6 +39,7 @@ void	Vision::o_new(CObject* O)
 	I.Cache.verts[2].set(0, 0, 0);
 	I.fuzzy = -EPS_S;
 	I.cp_LP = O->get_new_local_point_on_mesh(I.bone_id);
+	I.cp_LAST = O->get_last_local_point_on_mesh(I.cp_LP, I.bone_id);
 }
 void	Vision::o_delete(CObject* O)
 {
@@ -80,13 +81,12 @@ void Vision::feel_vision_query(Fmatrix& mFull)
 	(
 		r_spatial,
 		0,
-		ESPATIAL_TYPE::VISIBLEFORAI,
+		STYPE_VISIBLEFORAI,
 		Frustum
 	);
 
 	// Determine visibility for dynamic part of scene
-	seen.clear();
-
+	clear_and_reserve(seen);
 	for (u32 o_it = 0; o_it < r_spatial.size(); o_it++)
 	{
 		ISpatial* spatial = r_spatial[o_it].get();
@@ -111,7 +111,7 @@ void	Vision::feel_vision_update(Fvector& P, float dt, float vis_threshold)
 		seen.resize(E - seen.begin());
 
 		{
-			diff.resize(std::max(seen.size(), query.size()));
+			diff.resize(_max(seen.size(), query.size()));
 			xr_vector<CObject*>::iterator	E_ = std::set_difference(
 				seen.begin(), seen.end(),
 				query.begin(), query.end(),
@@ -125,7 +125,7 @@ void	Vision::feel_vision_update(Fvector& P, float dt, float vis_threshold)
 	// A-B = objects, that are invisible
 	if (!query.empty())
 	{
-		diff.resize(std::max(seen.size(), query.size()));
+		diff.resize(_max(seen.size(), query.size()));
 		xr_vector<CObject*>::iterator	E = std::set_difference(
 			query.begin(), query.end(),
 			seen.begin(), seen.end(),
@@ -143,12 +143,7 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold) {
 	RQR.r_clear();
 	xr_vector<feel_visible_Item>::iterator I = feel_visible.begin(), E = feel_visible.end();
 	for (; I != E; I++) {
-		// Objects flagged VISIBLEFORAI can have no collision form.
-		if (!I->O->CFORM())
-		{
-			I->fuzzy = -1;
-			continue;
-		}
+		if (0 == I->O->CFORM()) { I->fuzzy = -1; continue; }
 
 		// verify relation
 //			if (positive(I->fuzzy) && I->O->Position().similar(I->cp_LR_dst,lr_granularity) && P.similar(I->cp_LR_src,lr_granularity))
@@ -189,36 +184,36 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold) {
 					// cache outdated. real query.
 					VERIFY(!fis_zero(RD.dir.magnitude()));
 
-					if (g_pGameLevel->ObjectSpace.RayQuery(RQR, RD, [](collide::rq_result & result, LPVOID params) -> bool
+					if (g_pGameLevel->ObjectSpace.RayQuery(RQR, RD, [](collide::rq_result & result, LPVOID params) -> BOOL
 					{
 						SFeelParam* fp = (SFeelParam*)params;
 						float vis = fp->parent->feel_vision_mtl_transp(result.O, result.element);
 						fp->vis *= vis;
 						if (nullptr == result.O && fis_zero(vis))
 						{
-							auto& Tidxs = g_pGameLevel->ObjectSpace.GetStaticTris()[result.element].verts;
-							xr_vector<Fvector>& V = g_pGameLevel->ObjectSpace.GetStaticVerts();
-							fp->item->Cache.verts[0] = V[Tidxs[0]];
-							fp->item->Cache.verts[1] = V[Tidxs[1]];
-							fp->item->Cache.verts[2] = V[Tidxs[2]];
+							CDB::TRI* T = g_pGameLevel->ObjectSpace.GetStaticTris() + result.element;
+							Fvector* V = g_pGameLevel->ObjectSpace.GetStaticVerts();
+							fp->item->Cache.verts[0].set(V[T->verts[0]]);
+							fp->item->Cache.verts[1].set(V[T->verts[1]]);
+							fp->item->Cache.verts[2].set(V[T->verts[2]]);
 						}
-						return bool(fp->vis > fp->vis_threshold);
+						return BOOL(fp->vis > fp->vis_threshold);
 					}, &feel_params, nullptr, m_owner))
 
 					{
 						I->Cache_vis = feel_params.vis;
-						I->Cache.set(P, D, f, true);
+						I->Cache.set(P, D, f, TRUE);
 					}
 					else {
 						//							feel_params.vis	= 0.f;
 						//							I->Cache_vis	= feel_params.vis	;
-						I->Cache.set(P, D, f, false);
+						I->Cache.set(P, D, f, FALSE);
 					}
 					//						Log("query");
 				}
 			}
 			//				Log("Vis",feel_params.vis);
-			g_SpatialSpace->q_ray(r_spatial, 0, ESPATIAL_TYPE::VISIBLEFORAI, P, D, f);
+			g_SpatialSpace->q_ray(r_spatial, 0, STYPE_VISIBLEFORAI, P, D, f);
 
 			RD.flags = CDB::OPT_ONLYFIRST;
 
@@ -264,4 +259,3 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold) {
 		}
 	}
 }
-

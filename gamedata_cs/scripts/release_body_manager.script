@@ -5,6 +5,7 @@
 --' 11.02.08 ----------------------------------------------------------------------------
 ---------------------------------------------------------------------------------------------
 local function add_to_release_table(release_tbl, object_id)
+	printf("add to release_objects_table ["..object_id.."]")
 	local obj_params = {}
 	obj_params.id = object_id
 	obj_params.death_time = time_global()
@@ -17,9 +18,15 @@ local function find_nearest_obj_to_release(release_tbl)
 	local actor = db.actor
 	local actor_pos = actor:position()
 	for k,v in pairs(release_tbl) do
+		printf("release_objects_table["..k.."] = "..v.id)
 		local object = alife():object(v.id)
 		if object then
+			printf("object_id = "..object.id)
+			printf("object_position x = "..object.position.x)
+			printf("object_position y = "..object.position.y)
+			printf("object_position z = "..object.position.z)
 			local distance_to_body = actor_pos:distance_to_sqr(object.position)
+			printf("distanse = "..distance_to_body)
 			if distance_to_body > max_distanse and time_global() > v.death_time + 6000 then
 				max_distanse = distance_to_body
 				pos_in_table = k
@@ -52,8 +59,14 @@ function Crelease_body:__init()
 end
 
 function Crelease_body:moving_dead_body(obj)
+	printf("current body name ["..obj:name().."]")
+	printf("-------table-------")
+	print_table(self.release_objects_table)
+	printf("-----end table-----")
+
 	local object_id = obj:id()
 	if self:inspection_result(obj) then
+		printf("inspection_result return  ->  true")
 		if #self.release_objects_table <= self.body_max_count then
 			add_to_release_table(self.release_objects_table, object_id)
 			return
@@ -136,10 +149,10 @@ function Crelease_body:save(packet)
 	local count = #self.release_objects_table
 	packet:w_u16(count)
 	for k,v in pairs(self.release_objects_table) do
-		packet:w_object_id(v.id)
+		packet:w_u16(v.id)
 		packet:w_u16(v.death_time)
 	end
-	local level_id = gg_vertex_level_id(alife():object(0).m_game_vertex_id)
+	local level_id = game_graph():vertex(alife():object(0).m_game_vertex_id):level_id()
 	packet:w_u16(level_id)
 	set_save_marker(packet, "save", true, "Crelease_body")
 end
@@ -149,14 +162,14 @@ function Crelease_body:load(reader)
 	local count = reader:r_u16()
 	self.release_objects_table = {}
 	for i = 1, count do
-		local vid = reader:r_object_id()
+		local vid = reader:r_u16()
 		local dt = reader:r_u16()
 		self.release_objects_table[i] = {}
 		self.release_objects_table[i].id = vid
 		self.release_objects_table[i].death_time = dt
 	end
 	local level_id = reader:r_u16()
-	if level_id ~= gg_vertex_level_id(alife():object(0).m_game_vertex_id) then
+	if level_id ~= game_graph():vertex(alife():object(0).m_game_vertex_id):level_id() then
 		self.release_objects_table = {}
 	end
 	set_save_marker(reader, "load", true, "Crelease_body")

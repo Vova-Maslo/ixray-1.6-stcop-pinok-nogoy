@@ -6,7 +6,7 @@
 class CRenderTarget		: public IRender_Target
 {
 private:
-	bool				bAvailable;
+	BOOL				bAvailable;
 	u32					rtWidth;
 	u32					rtHeight;
 
@@ -17,16 +17,11 @@ private:
 	ref_rt				RTTemp;
 	ref_rt				RT_color_map;
 	ref_rt				RT_distort;
-	ref_rt				RT_ui_pda;
-	ref_rt ScopeSceneTarget;
-
-	ref_shader ScopeDepthResetShader;
-	ref_geom ScopeDepthResetGeom;
 
 	//FXAA
 	ref_shader s_fxaa;
 	ref_geom g_fxaa;
-	IRHIDepthStencilView* ZB;
+	IDirect3DSurface9*	ZB;
 	IBlender* b_fxaa;
 
 	//	Can't implement in a single pass of a shader since
@@ -59,17 +54,17 @@ private:
 	u32					frame_distort;
 public:
 
-	IRHIDepthStencilView* pTempZB;
+	IDirect3DSurface9*	pTempZB;
 
 	//	Igor: for async screenshots
 	IDirect3DSurface9*			pFB;				//32bit		(r,g,b,a) is situated in the system memory
 
 private:
-	bool				Create				()	;
+	BOOL				Create				()	;
 	bool				NeedColorMapping	()	;
-	bool				NeedPostProcess		()	;
-	bool				Available			()	{ return bAvailable; }
-	bool				Perform				()	;
+	BOOL				NeedPostProcess		()	;
+	BOOL				Available			()	{ return bAvailable; }
+	BOOL				Perform				()	;
 
 	void				calc_tc_noise		(Fvector2& p0, Fvector2& p1);
 	void				calc_tc_duality_ss	(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
@@ -80,24 +75,20 @@ public:
 
 	void				Begin				();
 	void				End					();
-	void RenderScopeDepthReset();
-	void CopyScopeScene();
 
 	void				DoAsyncScreenshot	();
 
 	virtual void		set_blur			(float	f)		{ param_blur=f;												}
 	virtual void		set_gray			(float	f)		{ param_gray=f;												}
-	virtual void		set_duality_h		(float	f)		{ param_duality_h=std::abs(f);									}
-	virtual void		set_duality_v		(float	f)		{ param_duality_v=std::abs(f);									}
+	virtual void		set_duality_h		(float	f)		{ param_duality_h=_abs(f);									}
+	virtual void		set_duality_v		(float	f)		{ param_duality_v=_abs(f);									}
 	virtual void		set_noise			(float	f)		{ param_noise=f;											}
 	virtual void		set_noise_scale		(float	f)		{ param_noise_scale=f;										}
-	virtual void		set_noise_fps		(float	f)		{ param_noise_fps= std::abs(f)+EPS_S;							}
+	virtual void		set_noise_fps		(float	f)		{ param_noise_fps=_abs(f)+EPS_S;							}
 
 	virtual void		set_color_base		(u32	f)		{ param_color_base=f;										}
 	virtual void		set_color_gray		(u32	f)		{ param_color_gray=f;										}
 	virtual void		set_color_add		(const Fvector &f)		{ param_color_add=f;								}
-	void				u_setrt				(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3, IRHIDepthStencilView* zb);
-	void				u_setrt				(u32 W, u32 H, IRHIRenderTargetView* _1, IRHIRenderTargetView* _2, IRHIRenderTargetView* _3, IRHIDepthStencilView* zb);
 
 	virtual void		set_cm_imfluence	(float	f)		{ param_color_map_influence = f;							}
 	virtual void		set_cm_interpolate	(float	f)		{ param_color_map_interpolate = f;							}
@@ -116,6 +107,4 @@ public:
 			u32			get_rtheight		()				{ return rtHeight;											}
 
 			void		phase_fxaa(u32 pass);
-			void		set_default_target();
-			void		set_ui_target();
 };

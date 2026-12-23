@@ -27,22 +27,7 @@ function reach_target:update(under_simulation)
 		squad:clear_assigned_target()
 		return true
 	end
-	if under_simulation and not squad.online and sim_squad_scripted.is_squad_monster[squad.player_id]
-		and squad_target:clsid() == clsid.smart_terrain
-		and simulation_objects.is_in_base_zone(squad)
-		and not simulation_objects.is_protected_monster_target(squad_target) then
-		if self.base_escape_target_id ~= squad_target.id then
-			-- The way out can cross vertices excluded by the destination smart's masks.
-			squad:set_location_types_section("squad_terrain")
-			self.base_escape_target_id = squad_target.id
-		end
-		return false
-	end
-
 	if squad_target:am_i_reached(squad) then
-		if self.base_escape_target_id == squad_target.id then
-			squad:set_location_types(squad_target:name())
-		end
 		squad_target:on_after_reach(squad)
 		return true
 	end
@@ -59,13 +44,12 @@ function reach_target:make(under_simulation)
 		squad_target:on_reach_target(squad)
 	end
 	
-	--' Пересчитываем Team, Squad, Group  --Добавил Руслан, чтобы отряды, уходящие с базы обнуляли свой TSG и не агрили базу, если игрок решит их атаковать.
-	local npcCountLast = squad:npc_count() - 1
-	for i = 0, npcCountLast, 1 do
-		local obj = squad:getSquadMember(i)
-		if obj ~= nil then
+		--' Пересчитываем Team, Squad, Group  --Добавил Руслан, чтобы отряды, уходящие с базы обнуляли свой TSG и не агрили базу, если игрок решит их атаковать.
+	for k in squad:squad_members() do
+		--log("Squad "..self.squad_id.."     id "..tostring(k.id))
+		if k.object ~= nil then
 --			log(k.object:name() .." ".. k.object.id.." ".. tostring(alife():object(k.object.id) ~= nil))
-			self.board:setup_squad_and_group(obj)
+			self.board:setup_squad_and_group(k.object)
 		end
 	end
 end

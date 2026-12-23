@@ -47,7 +47,7 @@ public:
 		u32& v	= muvertex(ix,iz); v++;
 		if (v>max_muvert) max_muvert=v;
 	}
-	bool flush(const char* fn)
+	bool flush(LPCSTR fn)
 	{
 		// flush image
 		u32 sx=bb_sx, sz=bb_sz;
@@ -425,59 +425,6 @@ void SceneBuilder::SaveBuild()
 	}
 }
 
-int SceneBuilder::CalculateWallmarkSector(const xr_vector<FVF::LIT>& Vertices)
-{
-	// A decal's bounds can cross a portal or include empty space. Probe the
-	// largest clipped triangle so the sample lies on the receiving surface.
-	float LargestAreaSq = 0.f;
-	Fvector Center, Normal;
-	for (size_t Index = 0; Index + 2 < Vertices.size(); Index += 3)
-	{
-		const Fvector& A = Vertices[Index].p;
-		const Fvector& B = Vertices[Index + 1].p;
-		const Fvector& C = Vertices[Index + 2].p;
-		Fvector Cross;
-		Cross.mknormal_non_normalized(A, B, C);
-		const float AreaSq = Cross.square_magnitude();
-		if (AreaSq > LargestAreaSq)
-		{
-			LargestAreaSq = AreaSq;
-			Normal = Cross;
-			Center.add(A, B).add(C).div(3.f);
-		}
-	}
-
-	if (LargestAreaSq == 0.f)
-	{
-		return m_iDefaultSectorNum;
-	}
-
-	constexpr float Tolerance = 0.005f;
-	Normal.normalize_safe();
-	Fvector Start, Direction;
-	Start.mad(Center, Normal, Tolerance);
-	Direction.invert(Normal);
-	float Distance = 2.f * Tolerance;
-	int Result = m_iDefaultSectorNum;
-	for (auto It = Scene->FirstObj(OBJCLASS_SECTOR); It != Scene->LastObj(OBJCLASS_SECTOR); ++It)
-	{
-		auto* Sector = static_cast<CSector*>(*It);
-		if (Sector->IsDefault())
-		{
-			continue;
-		}
-
-		Fbox Bounds;
-		Sector->GetBox(Bounds);
-		Bounds.grow(Tolerance);
-		if (Bounds.contains(Center) && Sector->RayPick(Distance, Start, Direction))
-		{
-			Result = Sector->m_sector_num;
-		}
-	}
-	return Result;
-}
-
 int SceneBuilder::CalculateSector(const Fvector& P, float R)
 {
 	ObjectIt _F = Scene->FirstObj(OBJCLASS_SECTOR);
@@ -529,25 +476,22 @@ void SceneBuilder::Clear ()
 
 // CEditObject build functions
 
-namespace
+float CalcArea(const Fvector& v0, const Fvector& v1, const Fvector& v2)
 {
-	float CalcArea(const Fvector& A, const Fvector& B, const Fvector& C)
-	{
-		// Heron's formula loses the height of thin triangles in single precision.
-		Dvector Origin, AB, AC, Cross;
-		Origin.set(A);
-		AB.set(B).sub(Origin);
-		AC.set(C).sub(Origin);
-		return static_cast<float>(0.5 * Cross.crossproduct(AB, AC).magnitude());
-	}
+	float	e1 = v0.distance_to(v1);
+	float	e2 = v0.distance_to(v2);
+	float	e3 = v1.distance_to(v2);
+
+	float	p  = (e1+e2+e3)/2.f;
+	return	_sqrt( p*(p-e1)*(p-e2)*(p-e3) );
 }
 
-bool GetStaticCformData(const Fmatrix& parent, CEditableMesh* mesh, CEditableObject* object, Fvector* verts, int& vert_cnt, int& vert_it, CDB::TRI* faces, int& face_cnt, int& face_it, CSceneObject* obj)
+BOOL GetStaticCformData(const Fmatrix& parent, CEditableMesh* mesh, CEditableObject* object, Fvector* verts, int& vert_cnt, int& vert_it, CDB::TRI* faces, int& face_cnt, int& face_it, CSceneObject* obj)
 {
 	if (object->IsDynamic())
-		return false;
+		return FALSE;
 
-	bool bResult = true;
+	BOOL bResult = TRUE;
 	int point_offs = vert_it;
 
 	// fill vertices
@@ -622,7 +566,7 @@ bool GetStaticCformData(const Fmatrix& parent, CEditableMesh* mesh, CEditableObj
 	return bResult;
 }
 
-bool SceneBuilder::BuildMesh(	const Fmatrix& parent,
+BOOL SceneBuilder::BuildMesh(	const Fmatrix& parent,
 								CEditableObject* object,
 								CEditableMesh* mesh,
 								int sect_num,
@@ -636,7 +580,7 @@ bool SceneBuilder::BuildMesh(	const Fmatrix& parent,
 								const Fmatrix& real_transform,
 								CSceneObject* obj)
 {
-	bool bResult = true;
+	BOOL bResult = TRUE;
 	int point_offs;
 	point_offs = vert_it;  // save offset
 
@@ -668,22 +612,17 @@ bool SceneBuilder::BuildMesh(	const Fmatrix& parent,
 		mesh->UnloadFNormals();
 	}
 	// fill faces
-	for (auto &[MeshSurf, face_lst] : mesh->m_SurfFaces)
+	for (SurfFacesPairIt sp_it=mesh->m_SurfFaces.begin(); sp_it!=mesh->m_SurfFaces.end(); sp_it++)
 	{
+		IntVec& face_lst = sp_it->second;
 		CSurface* surf = nullptr;
-
-		for (CSurface* SceneSurf : obj->m_Surfaces)
+		for (size_t i = 0; i < mesh->Parent()->SurfaceCount(); i++)
 		{
-			if (SceneSurf->m_Name == MeshSurf->m_Name && SceneSurf->m_id == MeshSurf->m_id)
+			if (mesh->Parent()->Surfaces()[i] == sp_it->first)
 			{
-				surf = SceneSurf;
+				surf = obj ? obj->m_Surfaces[i] : sp_it->first;
 				break;
 			}
-		}
-
-		if (surf == nullptr)
-		{
-			surf = MeshSurf;
 		}
 		VERIFY(surf);
 
@@ -693,20 +632,20 @@ bool SceneBuilder::BuildMesh(	const Fmatrix& parent,
 		int m_id			= BuildMaterial(surf,sect_num,!object->IsMUStatic());
 		int gm_id			= surf->_GameMtl();
 		if (m_id<0)			{
-			bResult = false;
+			bResult = FALSE;
 			break;
 		}
 		if (gm_id<0)
 		{
 			ELog.DlgMsg		(mtError,"Surface: '%s' contains bad game material.",surf->_Name());
-			bResult 		= false;
+			bResult 		= FALSE;
 			break;
 		}
 		SGameMtl* M = GameMaterialLibraryEditors->GetMaterialByID(gm_id);
 		if (0==M)
 		{
 			ELog.DlgMsg		(mtError,"Surface: '%s' contains undefined game material.",surf->_Name());
-			bResult 		= false;
+			bResult 		= FALSE;
 			break;
 		}
 		if (M->Flags.is(SGameMtl::flBreakable))
@@ -722,29 +661,28 @@ bool SceneBuilder::BuildMesh(	const Fmatrix& parent,
 		if (M->Flags.is(SGameMtl::flDynamic))
 		{
 			ELog.DlgMsg		(mtError,"Surface: '%s' contains non-static game material.",surf->_Name());
-			bResult 		= false;
+			bResult 		= FALSE;
 			break;
 		}
 		u32 dwTexCnt 		= ((surf->_FVF()&D3DFVF_TEXCOUNT_MASK)>>D3DFVF_TEXCOUNT_SHIFT);
 		if (dwTexCnt!=1)
 		{
 			ELog.DlgMsg		(mtError,"Surface: '%s' contains more than 1 texture refs.",surf->_Name());
-			bResult 		= false; 
+			bResult 		= FALSE; 
 			break; 
 		}
 		u32 dwInvalidFaces 	= 0;
 		for (IntIt f_it=face_lst.begin(); f_it!=face_lst.end(); ++f_it)
 		{
 			st_Face& face = mesh->m_Faces[*f_it];
-			// Validate the stored coordinates. Shared MU geometry must be independent of placement order.
-			const Fvector* Points = verts + point_offs;
-			const float Area = CalcArea(Points[face.pv[0].pindex], Points[face.pv[1].pindex], Points[face.pv[2].pindex]);
-			if (!_valid(Area) || Area < EPS_S)
+			Fvector p0, p1, p2;
+			real_transform.transform_tiny(p0, mesh->m_Vertices[face.pv[0].pindex]);
+			real_transform.transform_tiny(p1, mesh->m_Vertices[face.pv[1].pindex]);
+			real_transform.transform_tiny(p2, mesh->m_Vertices[face.pv[2].pindex]);
+
+			float _a = CalcArea(p0, p1, p2);
+			if (!_valid(_a) || (_a<EPS_S))
 			{
-				Fvector p0, p1, p2;
-				real_transform.transform_tiny(p0, mesh->m_Vertices[face.pv[0].pindex]);
-				real_transform.transform_tiny(p1, mesh->m_Vertices[face.pv[1].pindex]);
-				real_transform.transform_tiny(p2, mesh->m_Vertices[face.pv[2].pindex]);
 				LTools->m_DebugDraw.AppendWireFace(p0,p1,p2);
 
 				dwInvalidFaces++;
@@ -823,7 +761,7 @@ bool SceneBuilder::BuildMesh(	const Fmatrix& parent,
 	return bResult;
 }
 
-bool SceneBuilder::BuildObject(CSceneObject* obj)
+BOOL SceneBuilder::BuildObject(CSceneObject* obj)
 {
 	CEditableObject *O = obj->GetReference();
 	return BuildEditableObject(O, obj->_Transform(), obj);
@@ -876,7 +814,7 @@ bool SceneBuilder::BuildEditableObject(CEditableObject* obj, Fmatrix Transform, 
 	return true;
 }
 
-int	GetModelIdx( const char* model_name )
+int	GetModelIdx( LPCSTR model_name )
 {
 	int model_idx		= -1;
 
@@ -890,7 +828,7 @@ int	GetModelIdx( const char* model_name )
 	return   model_idx;
 }
 
-//bool GetMuStaticCformData( CSceneObject* obj,mesh_build_data &data, bool b_selected_only )
+//BOOL GetMuStaticCformData( CSceneObject* obj,mesh_build_data &data, bool b_selected_only )
 //{
 //   CEditableObject *O = obj->GetReference();
 //   int model_idx		= GetModelIdx(O->GetName());
@@ -901,7 +839,7 @@ int	GetModelIdx( const char* model_name )
 
 
 
-bool SceneBuilder::BuildMUObject(CSceneObject* obj)
+BOOL SceneBuilder::BuildMUObject(CSceneObject* obj)
 {
 	CEditableObject *O = obj->GetReference();
 	xr_string temp = "Building object: ";
@@ -920,7 +858,7 @@ bool SceneBuilder::BuildMUObject(CSceneObject* obj)
 	{
 		// build LOD
 		int	lod_id 		= BuildObjectLOD(Fidentity,O,sect_num);
-		if (lod_id==-2) return false;
+		if (lod_id==-2) return FALSE;
 		// build model
 		model_idx		= l_mu_models.size();
 		l_mu_models.push_back(b_mu_model());
@@ -956,7 +894,7 @@ bool SceneBuilder::BuildMUObject(CSceneObject* obj)
 
 		for(EditMeshIt MESH=O->FirstMesh();MESH!=O->LastMesh();++MESH)
 			if (!BuildMesh(T, O, *MESH, sect_num, M.m_pVertices, M.m_iVertexCount, vert_it, M.m_pFaces, M.m_iFaceCount, face_it, M.m_smgroups, obj->_Transform(), obj))
-				return false;
+				return FALSE;
 
 		M.m_iFaceCount			= face_it;
 		M.m_iVertexCount		= vert_it;
@@ -975,13 +913,13 @@ bool SceneBuilder::BuildMUObject(CSceneObject* obj)
 	for (u32 mu_vi=0; mu_vi<(u32)M.m_iVertexCount; ++mu_vi)
 		l_scene_stat->add_muvert(obj->_Transform(),M.m_pVertices[mu_vi]);
 	
-	return true;
+	return TRUE;
 }
 
 
 // light build functions
 
-int	SceneBuilder::BuildLightControl(const char* name)
+int	SceneBuilder::BuildLightControl(LPCSTR name)
 {
 	for (u32 k=0; k<l_light_control.size(); k++){
 		sb_light_control& b = l_light_control[k];
@@ -1005,7 +943,7 @@ void  	hemi_callback(float x, float y, float z, float E, LPVOID P)
 	H->T.light.direction.set(x,y,z);
 	H->dest->push_back  (H->T);
 }
-void SceneBuilder::BuildHemiLights(u8 quality, const char* lcontrol)
+void SceneBuilder::BuildHemiLights(u8 quality, LPCSTR lcontrol)
 {
 	BLVec 				dest;
 	Flight				RL;
@@ -1035,7 +973,7 @@ void SceneBuilder::BuildHemiLights(u8 quality, const char* lcontrol)
 		sl.data.direction.set	(0.f,-1.f,0.f);
 	}
 }
-bool SceneBuilder::BuildSun(u8 quality, Fvector2 dir)
+BOOL SceneBuilder::BuildSun(u8 quality, Fvector2 dir)
 {
 	int controller_ID		= BuildLightControl(LCONTROL_SUN);
 	// static
@@ -1082,10 +1020,10 @@ bool SceneBuilder::BuildSun(u8 quality, Fvector2 dir)
 		dl.data.direction.setHP(dir.y,dir.x);
 	}
 
-	return true;
+	return TRUE;
 }
 
-bool SceneBuilder::BuildPointLight(b_light* b, const Flags32& usage, FixedVector<WORD,16>* sectors, FvectorVec* soft_points, const Fmatrix* soft_transform)
+BOOL SceneBuilder::BuildPointLight(b_light* b, const Flags32& usage, svector<WORD,16>* sectors, FvectorVec* soft_points, const Fmatrix* soft_transform)
 {
 	if (usage.is(ELight::flAffectStatic)){
 		if (soft_points&&!soft_points->empty()){
@@ -1121,17 +1059,17 @@ bool SceneBuilder::BuildPointLight(b_light* b, const Flags32& usage, FixedVector
 		dl.sectors			= *sectors;
 	}
 
-	return true;
+	return TRUE;
 }
 
-bool SceneBuilder::BuildLight(CLight* e)
+BOOL SceneBuilder::BuildLight(CLight* e)
 {
 	if (!e->m_Flags.is_any(ELight::flAffectStatic|ELight::flAffectDynamic))
-		return false;
+		return FALSE;
 
 	if (!e->GetLControlName()){
 		ELog.Msg(mtError,"Invalid light control name: light '%s'.",e->GetName());
-		return false;
+		return FALSE;
 	}
 		
 	b_light	L;
@@ -1148,9 +1086,9 @@ bool SceneBuilder::BuildLight(CLight* e)
 	
 	L.controller_ID	= BuildLightControl(e->GetLControlName()); //BuildLightControl(LCONTROL_STATIC); 
 
-	FixedVector<u16, 16>* lpSectors = nullptr;
+	svector<u16, 16>* lpSectors = nullptr;
 	if (e->m_Flags.is(ELight::flAffectDynamic)){
-		FixedVector<u16,16> sectors;
+		svector<u16,16> sectors;
 		lpSectors		= &sectors;
 		Fvector pos 	= e->GetPosition();
 		float& range 	= e->m_Range;
@@ -1174,7 +1112,7 @@ bool SceneBuilder::BuildLight(CLight* e)
 				if (vis==fvPartialOutside)
 					sectors.push_back((u16)_S->m_sector_num);
 			}
-			if (sectors.empty()) return false;
+			if (sectors.empty()) return FALSE;
 		}else{
 			sectors.push_back((u16)m_iDefaultSectorNum);
 		}
@@ -1185,7 +1123,7 @@ bool SceneBuilder::BuildLight(CLight* e)
 	case ELight::ltPoint:		return BuildPointLight	(&L,e->m_Flags,lpSectors,e->m_FuzzyData?&e->m_FuzzyData->m_Positions:0,&e->_Transform());
 	default:
 		THROW2("Invalid light type.");
-		return false;
+		return FALSE;
 	}
 }
 
@@ -1193,7 +1131,7 @@ bool SceneBuilder::BuildLight(CLight* e)
 
 // Glow build functions
 
-bool SceneBuilder::BuildGlow(CGlow* e)
+BOOL SceneBuilder::BuildGlow(CGlow* e)
 {
 	l_glows.push_back(b_glow());
 	b_glow& b 		= l_glows.back();
@@ -1205,7 +1143,7 @@ bool SceneBuilder::BuildGlow(CGlow* e)
 	mtl.shader      = (u16)BuildShader		(*e->m_ShaderName);
 	mtl.sector		= (u16)CalculateSector	(e->GetPosition(),e->m_fRadius);
 	mtl.shader_xrlc	= -1;
-	if ((u16(-1)==mtl.surfidx)||(u16(-1)==mtl.shader)) return false;
+	if ((u16(-1)==mtl.surfidx)||(u16(-1)==mtl.shader)) return FALSE;
 
 	mtl_idx 		= FindInMaterials(&mtl);
 	if (mtl_idx<0){
@@ -1218,7 +1156,7 @@ bool SceneBuilder::BuildGlow(CGlow* e)
 	b.size        	= e->m_fRadius;
 	b.dwMaterial   	= mtl_idx;
 	b.flags			= e->m_Flags.is(CGlow::gfFixedSize)?0x01:0x00;	// 0x01 - non scalable
-	return true;
+	return TRUE;
 }
 
 
@@ -1332,7 +1270,7 @@ int SceneBuilder::BuildMaterial(CSurface* surf, int sector_num, bool allow_draft
 {
 	return BuildMaterial(surf->_ShaderName(),surf->_ShaderXRLCName(),surf->_Texture(),((surf->_FVF()&D3DFVF_TEXCOUNT_MASK)>>D3DFVF_TEXCOUNT_SHIFT),sector_num,allow_draft);
 }
-int SceneBuilder::BuildMaterial(const char* esh_name, const char* csh_name, const char* tx_name, u32 tx_cnt, int sector_num, bool allow_draft)
+int SceneBuilder::BuildMaterial(LPCSTR esh_name, LPCSTR csh_name, LPCSTR tx_name, u32 tx_cnt, int sector_num, bool allow_draft)
 {
 	b_material mtl; ZeroMemory(&mtl,sizeof(mtl));
 	VERIFY(sector_num>=0);
@@ -1365,9 +1303,9 @@ int SceneBuilder::BuildMaterial(const char* esh_name, const char* csh_name, cons
 }
 
 
-bool SceneBuilder::ParseStaticObjects(ObjectList& lst, const char* prefix, bool b_selected_only)
+BOOL SceneBuilder::ParseStaticObjects(ObjectList& lst, LPCSTR prefix, bool b_selected_only)
 {
-	bool bResult = true;
+	BOOL bResult = TRUE;
 	SPBItem* pb	= UI->ProgressStart(lst.size(),"Parse static objects...");
 	for (ObjectIt _F = lst.begin(); _F != lst.end(); _F++)
 	{
@@ -1424,21 +1362,34 @@ bool SceneBuilder::ParseStaticObjects(ObjectList& lst, const char* prefix, bool 
 	return bResult;
 }
 
-bool SceneBuilder::CompileStatic(bool b_selected_only)
+BOOL SceneBuilder::CompileStatic(bool b_selected_only)
 {
 	ObjClassID cls = LTools->CurrentClassID();
-	if(cls==OBJCLASS_DUMMY)	return false;
+	if(cls==OBJCLASS_DUMMY)	return FALSE;
 	ESceneToolBase* pCurrentTool 	= Scene->GetOTool(cls);
 
-	bool bResult	= true;
+	BOOL bResult	= TRUE;
 
 	Clear			();
 
 	SceneToolsMapPairIt t_it 	= Scene->FirstTool();
 	SceneToolsMapPairIt t_end 	= Scene->LastTool();
 
+	if(b_selected_only)
+	{
+		if(pCurrentTool)
+			pCurrentTool->CompileStaticStart();
+	}else
+	{
+		for (; t_it!=t_end; ++t_it)
+		{
+			ESceneToolBase* mt 		= t_it->second;
+			if (mt)
+				mt->CompileStaticStart();
+		}
+	}
 	int objcount = Scene->ObjCount();
-	if( objcount <= 0 )	return false;
+	if( objcount <= 0 )	return FALSE;
 
 // compute vertex/face count
 	l_vert_cnt	= 0;
@@ -1470,7 +1421,7 @@ bool SceneBuilder::CompileStatic(bool b_selected_only)
 
 // make hemisphere
 	ESceneLightTool* lt = smart_cast<ESceneLightTool*>(Scene->GetOTool(OBJCLASS_LIGHT));
-	const char* h_control	= *lt->FindLightControl(lt->m_HemiControl)->name;
+	LPCSTR h_control	= *lt->FindLightControl(lt->m_HemiControl)->name;
 	BuildHemiLights		(Scene->m_LevelOp.m_LightHemiQuality,h_control);
 	if (0!=strcmp(LCONTROL_HEMI,h_control))
 		BuildHemiLights	(Scene->m_LevelOp.m_LightHemiQuality,LCONTROL_HEMI);
@@ -1483,7 +1434,7 @@ bool SceneBuilder::CompileStatic(bool b_selected_only)
 	{
 		if(pCurrentTool)
 			if (!pCurrentTool->ExportStatic(this,b_selected_only))
-				{bResult = false;}
+				{bResult = FALSE;}
 	}else
 	{
 		t_it 				= Scene->FirstTool();
@@ -1493,7 +1444,7 @@ bool SceneBuilder::CompileStatic(bool b_selected_only)
 			ESceneToolBase* mt = t_it->second;
 			if (mt)
 				if (!mt->ExportStatic(this,b_selected_only))
-					{bResult = false; break;}
+					{bResult = FALSE; break;}
 		}
 	}
 	UI->ProgressEnd(pb);
@@ -1558,10 +1509,25 @@ bool SceneBuilder::CompileStatic(bool b_selected_only)
 			SaveBuild			();
 	}
 
+	if(b_selected_only)
+	{
+		if(pCurrentTool)
+			pCurrentTool->CompileStaticEnd();
+	}else
+	{
+		t_it 				= Scene->FirstTool();
+		t_end 				= Scene->LastTool();
+		for (; t_it!=t_end; ++t_it)
+		{
+			ESceneToolBase* mt 		= t_it->second;
+			if (mt)
+				mt->CompileStaticEnd();
+		}
+	}
 	return bResult;
 }
 
-bool SceneBuilder::BuildSceneStat()
+BOOL SceneBuilder::BuildSceneStat()
 {
 	xr_string dest_name = MakeLevelPath(LEVEL_DI_TEX_NAME);
 	return l_scene_stat->flush(dest_name.c_str());

@@ -9,7 +9,7 @@ constexpr u32 color_rgba(u32 r, u32 g, u32 b, u32 a) {
     return color_argb(a, r, g, b);
 }
 
-ICF u32 color_argb_f(float a, float r, float g, float b) {
+IC u32 color_argb_f(float a, float r, float g, float b) {
     s32	 _r = clampr(iFloor(r * 255.f), 0, 255);
     s32	 _g = clampr(iFloor(g * 255.f), 0, 255);
     s32	 _b = clampr(iFloor(b * 255.f), 0, 255);
@@ -17,7 +17,7 @@ ICF u32 color_argb_f(float a, float r, float g, float b) {
     return color_argb(_a, _r, _g, _b);
 }
 
-ICF u32 color_rgba_f(float r, float g, float b, float a) {
+IC u32 color_rgba_f(float r, float g, float b, float a) {
     return color_argb_f(a, r, g, b);
 }
 
@@ -59,11 +59,11 @@ public:
     float r = 0;
     float g = 0;
     float b = 0;
-    float a = 1.0f;
+    float a = 255.0f;
 
     constexpr _color() = default;
 
-    constexpr _color(float red, float green, float blue, float alpha = 1.0f)
+    constexpr _color(float red, float green, float blue, float alpha = 255.0f)
         : r(red), g(green), b(blue), a(alpha)
         {}
 
@@ -76,9 +76,9 @@ public:
         b = f * float((rgba_val >> 0) & 0xff);
     }
 
-    ICF _color& operator=(u32 dw) noexcept { return set(dw); }
+    _color& operator=(u32 dw) noexcept { return set(dw); }
 
-    ICF _color& operator=(const _color& other)
+    _color& operator=(const _color& other) 
     {
         a = other.a;
         r = other.r;
@@ -87,8 +87,7 @@ public:
         return *this;
     }
 
-    ICF _color& set(u32 dw)
-    {
+    constexpr _color& set(u32 dw) {
         constexpr float f = 1.0f / 255.0f;
         a = f * float((dw >> 24) & 0xff);
         r = f * float((dw >> 16) & 0xff);
@@ -97,7 +96,7 @@ public:
         return *this;
     };
 
-    ICF _color& set(float _r, float _g, float _b, float _a)
+    constexpr _color& set(float _r, float _g, float _b, float _a) 
     {
         r = _r;
         g = _g;
@@ -106,7 +105,7 @@ public:
         return *this;
     };
 
-    ICF _color& set(const _color& dw)
+    constexpr _color& set(const _color& dw) 
     {
         r = dw.r;
         g = dw.g;
@@ -115,12 +114,12 @@ public:
         return *this;
     };
 
-    ICF u32 get() const
+    inline u32 get() const 
     {
         return color_rgba_f(r, g, b, a);
     }
 
-    ICF u32 get_windows() const
+    IC u32 get_windows() const 
     {
         BYTE _a, _r, _g, _b;
         _a = (BYTE)(a * 255.0f);
@@ -130,7 +129,7 @@ public:
         return ((u32)(_a << 24) | (_b << 16) | (_g << 8) | (_r));
     };
 
-    ICF _color& set_windows(u32 dw)
+    constexpr _color& set_windows(u32 dw) 
     {
         constexpr float f = 1.0f / 255.0f;
         a = f * (float)(BYTE)(dw >> 24);
@@ -140,7 +139,7 @@ public:
         return *this;
     };
 
-    ICF _color& adjust_contrast(float f)
+    constexpr _color& adjust_contrast(float f) 
     { 
         // >1 - contrast will be increased
         r = 0.5f + f * (r - 0.5f);
@@ -149,7 +148,7 @@ public:
         return *this;
     };
 
-    ICF _color& adjust_contrast(const _color& in, float f)
+    constexpr _color& adjust_contrast(const _color& in, float f)
     {
          // >1 - contrast will be increased
         r = 0.5f + f * (in.r - 0.5f);
@@ -158,7 +157,7 @@ public:
         return *this;
     };
 
-    ICF _color& adjust_saturation(float s)
+    constexpr _color& adjust_saturation(float s)
     {
         // Approximate values for each component's contribution to luminance.
         // Based upon the NTSC standard described in ITU-R Recommendation BT.709.
@@ -169,7 +168,7 @@ public:
         return *this;
     };
 
-    ICF _color& adjust_saturation(const _color& in, float s)
+    constexpr _color& adjust_saturation(const _color& in, float s)
     {
         // Approximate values for each component's contribution to luminance.
         // Based upon the NTSC standard described in ITU-R Recommendation BT.709.
@@ -180,7 +179,7 @@ public:
         return *this;
     };
 
-    ICF _color& modulate(_color& in)
+    constexpr _color& modulate(_color& in)
     {
         r *= in.r;
         g *= in.g;
@@ -189,7 +188,7 @@ public:
         return *this;
     };
 
-    ICF _color& modulate(const _color& in1, const _color& in2)
+    constexpr _color& modulate(const _color& in1, const _color& in2)
     {
         r = in1.r * in2.r;
         g = in1.g * in2.g;
@@ -198,7 +197,7 @@ public:
         return *this;
     };
 
-    ICF _color& negative(const _color& in)
+    constexpr _color& negative(const _color& in)
     {
         r = 1.0f - in.r;
         g = 1.0f - in.g;
@@ -207,7 +206,7 @@ public:
         return *this;
     };
 
-    ICF _color& negative()
+    constexpr _color& negative()
     {
         r = 1.0f - r;
         g = 1.0f - g;
@@ -216,7 +215,7 @@ public:
         return *this;
     };
 
-    ICF _color& sub_rgb(float s)
+    constexpr _color& sub_rgb(float s)
     {
         r -= s;
         g -= s;
@@ -225,7 +224,7 @@ public:
         return *this;
     };
 
-    ICF _color& add_rgb(float s)
+    constexpr _color& add_rgb(float s)
     {
         r += s;
         g += s;
@@ -233,7 +232,7 @@ public:
         return *this;
     };
 
-    ICF _color& add_rgba(float s)
+    constexpr _color& add_rgba(float s)
     {
         r += s;
         g += s;
@@ -242,7 +241,7 @@ public:
         return *this;
     };
 
-    ICF _color& mul_rgba(float s)
+    constexpr _color& mul_rgba(float s) 
     {
         r *= s;
         g *= s;
@@ -251,7 +250,7 @@ public:
         return *this;
     };
 
-    ICF _color& mul_rgb(float s)
+    constexpr _color& mul_rgb(float s) 
     {
         r *= s;
         g *= s;
@@ -259,7 +258,7 @@ public:
         return *this;
     };
 
-    ICF _color& mul_rgba(const _color& c, float s)
+    constexpr _color& mul_rgba(const _color& c, float s) 
     {
         r = c.r * s;
         g = c.g * s;
@@ -268,7 +267,7 @@ public:
         return *this;
     };
 
-    ICF _color& mul_rgb(const _color& c, float s)
+    constexpr _color& mul_rgb(const _color& c, float s) 
     {
         r = c.r * s;
         g = c.g * s;
@@ -277,36 +276,36 @@ public:
     };
 
     // SQ magnitude
-    ICF float magnitude_sqr_rgb() const
+    constexpr float magnitude_sqr_rgb() const 
     {
         return r * r + g * g + b * b;
     }
 
     // magnitude
-    ICF float magnitude_rgb() const
+    inline float magnitude_rgb() const 
     {
         return _sqrt(magnitude_sqr_rgb());
     }
 
-    ICF float intensity() const
+    constexpr float intensity() const 
     {
         return (r + g + b) / 3.0f;
     }
 
     // Normalize
-    ICF _color& normalize_rgb()
+    inline _color& normalize_rgb()
      {
         VERIFY(magnitude_sqr_rgb() > EPS_S);
         return mul_rgb(1.0f / magnitude_rgb());
     }
 
-    ICF _color& normalize_rgb(const _color& c)
+    inline _color& normalize_rgb(const _color& c) 
     {
         VERIFY(c.magnitude_sqr_rgb() > EPS_S);
         return mul_rgb(c, 1.0f / c.magnitude_rgb());
     }
 
-    ICF _color& lerp(const _color& c1, const _color& c2, float t)
+    constexpr _color& lerp(const _color& c1, const _color& c2, float t) 
     {
         float invt = 1.0f - t;
         r = c1.r * invt + c2.r * t;
@@ -316,7 +315,7 @@ public:
         return *this;
     }
 
-    ICF _color& lerp(const _color& c1, const _color& c2, const _color& c3, float t)
+    constexpr _color& lerp(const _color& c1, const _color& c2, const _color& c3, float t) 
     {
         if (t > 0.5f)
          {
@@ -327,18 +326,18 @@ public:
         }
     }
 
-    ICF bool similar_rgba(const _color& v, float E = EPS_L) const {
-        return std::abs(r - v.r) < E && std::abs(g - v.g) < E && std::abs(b - v.b) < E && std::abs(a - v.a) < E;
+    inline bool similar_rgba(const _color& v, float E = EPS_L) const {
+        return _abs(r - v.r) < E && _abs(g - v.g) < E && _abs(b - v.b) < E && _abs(a - v.a) < E;
     };
 
-    ICF bool similar_rgb(const _color& v, float E = EPS_L) const {
-        return std::abs(r - v.r) < E && std::abs(g - v.g) < E && std::abs(b - v.b) < E;
+    inline bool similar_rgb(const _color& v, float E = EPS_L) const {
+        return _abs(r - v.r) < E && _abs(g - v.g) < E && _abs(b - v.b) < E;
     };
 };
 
 using Fcolor = _color;
 
-ICF bool _valid(const Fcolor& c)
+inline BOOL _valid(const Fcolor& c) 
 {
     return _valid(c.r) && _valid(c.g) && _valid(c.b) && _valid(c.a);
 }

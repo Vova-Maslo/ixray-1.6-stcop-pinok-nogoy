@@ -9,7 +9,7 @@
 #include "StdAfx.h"
 #include "physic_item.h"
 #include "../xrPhysics/PhysicsShell.h"
-#include "xrServer_Objects.h"
+#include "xrserver_objects.h"
 #include "../Include/xrRender/RenderVisual.h"
 #include "../Include/xrRender/KinematicsAnimated.h"
 #include "../Include/xrRender/Kinematics.h"
@@ -42,12 +42,12 @@ void CPhysicItem::reinit	()
 	m_ready_to_destroy		= false;
 }
 
-void CPhysicItem::Load		(const char* section)
+void CPhysicItem::Load		(LPCSTR section)
 {
 	inherited::Load			(section);
 }
 
-void CPhysicItem::reload	(const char* section)
+void CPhysicItem::reload	(LPCSTR section)
 {
 	inherited::reload		(section);
 }
@@ -59,8 +59,8 @@ void CPhysicItem::OnH_B_Independent	(bool just_before_destroy)
 	if (m_ready_to_destroy)
 		return;
 
-	setVisible					(true);
-	setEnabled					(true);
+	setVisible					(TRUE);
+	setEnabled					(TRUE);
 
 	if (!just_before_destroy)
 		activate_physic_shell	();
@@ -70,67 +70,19 @@ void CPhysicItem::OnH_B_Chield		()
 {
 	inherited::OnH_B_Chield		();
 
-	setVisible					(false);
-	setEnabled					(false);
+	setVisible					(FALSE);
+	setEnabled					(FALSE);
 
 	inherited::deactivate_physics_shell();
 }
 
-void CPhysicItem::CreatePhysicsShell()
-{
-	CPhysicsShellHolder* owner = smart_cast<CPhysicsShellHolder*>(this);
-	VERIFY(owner);
-	if (!owner->Visual())
-	{
-		return;
-	}
-
-	IKinematics* pKinematics = smart_cast<IKinematics*>(owner->Visual());
-	VERIFY(pKinematics);
-
-	if (owner->PPhysicsShell())
-	{
-		return;
-	}
-
-	if (has_physics_collision_shapes(*pKinematics))
-	{
-		phys_shell_verify_object_model(*owner);
-		owner->PPhysicsShell() = P_create_Shell();
-#ifdef DEBUG
-		owner->PPhysicsShell()->dbg_obj = owner;
-#endif
-		owner->PPhysicsShell()->build_FromKinematics(pKinematics, nullptr);
-	}
-
-	if (!owner->PPhysicsShell() || owner->PPhysicsShell()->get_ElementsNumber() == 0)
-	{
-		Msg("! World item visual [%s] produced no physics elements, using its bounding box",
-			pKinematics->getDebugName().c_str());
-		xr_delete(owner->PPhysicsShell());
-		create_box_physic_shell();
-#ifdef DEBUG
-		owner->PPhysicsShell()->dbg_obj = owner;
-#endif
-	}
-	else if (!owner->PPhysicsShell()->get_ElementByStoreOrder(0)->has_geoms())
-	{
-		Msg(" ! Error: world item visual [%s] has no shape!", pKinematics->getDebugName().c_str());
-	}
-
-	owner->PPhysicsShell()->set_PhysicsRefObject(owner);
-	// m_pPhysicsShell->SmoothElementsInertia(0.3f);
-	owner->PPhysicsShell()->mXFORM.set(owner->XFORM());
-	owner->PPhysicsShell()->SetAirResistance(0.001f, 0.02f);
-}
-
-bool CPhysicItem::net_Spawn			(CSE_Abstract* DC)
+BOOL CPhysicItem::net_Spawn			(CSE_Abstract* DC)
 {
 	if (!inherited::net_Spawn(DC))
-		return (false);
-	IKinematics* pK = PKinematics(Visual());
+		return (FALSE);
+	IKinematics* pK = smart_cast<IKinematics*>(Visual());
 	pK->CalculateBones_Invalidate();
-	pK->CalculateBones(true);
+	pK->CalculateBones(TRUE);
 	CSE_Abstract *abstract = (CSE_Abstract*)DC;
 	if (0xffff == abstract->ID_Parent)
 	{
@@ -138,10 +90,10 @@ bool CPhysicItem::net_Spawn			(CSE_Abstract* DC)
 		//else processing_deactivate();//.
 	}
 
-	setVisible				(true);
-	setEnabled				(true);
+	setVisible				(TRUE);
+	setEnabled				(TRUE);
 
-	return					(true);
+	return					(TRUE);
 }
 
 void CPhysicItem::net_Destroy		()
@@ -165,15 +117,15 @@ void CPhysicItem::UpdateCL()
 
 void CPhysicItem::activate_physic_shell()
 {
-	CObject						*object = H_Parent();
+	CObject						*object = smart_cast<CObject*>(H_Parent());
 	R_ASSERT					(object);
 	XFORM().set					(object->XFORM());
 	inherited::activate_physic_shell();
-	IKinematics* K= PKinematics(Visual());
+	IKinematics* K=smart_cast<IKinematics*>(Visual());
 	if(K)
 	{
 		K->CalculateBones_Invalidate();
-		K->CalculateBones(true);
+		K->CalculateBones(TRUE);
 	}
 	///m_pPhysicsShell->Update		();	
 }
@@ -181,11 +133,11 @@ void CPhysicItem::activate_physic_shell()
 void CPhysicItem::setup_physic_shell	()
 {
 	inherited::setup_physic_shell();
-	IKinematics* K= PKinematics(Visual());
+	IKinematics* K=smart_cast<IKinematics*>(Visual());
 	if(K)
 	{
 		K->CalculateBones_Invalidate();
-		K->CalculateBones(true);
+		K->CalculateBones(TRUE);
 	}
 
 	//m_pPhysicsShell->Update		();
@@ -195,7 +147,7 @@ void CPhysicItem::create_box_physic_shell	()
 {
 	// Physics (Box)
 	Fobb obb; 
-	Visual()->getVisData().box.get_CD(obb.m_translate, obb.m_halfsize);
+	Visual()->getVisData().box.get_CD(obb.m_translate,obb.m_halfsize); 
 	obb.m_rotate.identity();
 	
 	// Physics (Elements)
@@ -225,9 +177,9 @@ void CPhysicItem::create_box2sphere_physic_shell()
 	Fvector								ax;
 	float								radius;
 	CHOOSE_MAX(
-		obb.m_halfsize.x,ax.set(obb.m_rotate.i) ; ax.mul(obb.m_halfsize.x); radius=std::min(obb.m_halfsize.y,obb.m_halfsize.z) ;obb.m_halfsize.y/=2.f;obb.m_halfsize.z/=2.f,
-		obb.m_halfsize.y,ax.set(obb.m_rotate.j) ; ax.mul(obb.m_halfsize.y); radius=std::min(obb.m_halfsize.x,obb.m_halfsize.z) ;obb.m_halfsize.x/=2.f;obb.m_halfsize.z/=2.f,
-		obb.m_halfsize.z,ax.set(obb.m_rotate.k) ; ax.mul(obb.m_halfsize.z); radius=std::min(obb.m_halfsize.y,obb.m_halfsize.x) ;obb.m_halfsize.y/=2.f;obb.m_halfsize.x/=2.f
+		obb.m_halfsize.x,ax.set(obb.m_rotate.i) ; ax.mul(obb.m_halfsize.x); radius=_min(obb.m_halfsize.y,obb.m_halfsize.z) ;obb.m_halfsize.y/=2.f;obb.m_halfsize.z/=2.f,
+		obb.m_halfsize.y,ax.set(obb.m_rotate.j) ; ax.mul(obb.m_halfsize.y); radius=_min(obb.m_halfsize.x,obb.m_halfsize.z) ;obb.m_halfsize.x/=2.f;obb.m_halfsize.z/=2.f,
+		obb.m_halfsize.z,ax.set(obb.m_rotate.k) ; ax.mul(obb.m_halfsize.z); radius=_min(obb.m_halfsize.y,obb.m_halfsize.x) ;obb.m_halfsize.y/=2.f;obb.m_halfsize.x/=2.f
 	)
 		//radius*=1.4142f;
 	Fsphere								sphere1,sphere2;

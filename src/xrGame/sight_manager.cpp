@@ -14,8 +14,6 @@
 #include "aimers_bone.h"
 #include "stalker_animation_manager.h"
 #include "Weapon.h"
-#include "memory_manager.h"
-#include "enemy_manager.h"
 
 using MonsterSpace::SBoneRotation;
 
@@ -34,14 +32,13 @@ CSightManager::CSightManager		(CAI_Stalker *object) :
 {
 }
 
-void CSightManager::Load			(const char* section)
+void CSightManager::Load			(LPCSTR section)
 {
 }
 
 void CSightManager::reinit			()
 {
 	inherited::reinit			();
-	Scan = {};
 	m_enabled					= true;
 	m_turning_in_place			= false;
 
@@ -51,7 +48,7 @@ void CSightManager::reinit			()
 	m_current.m_spine.m_factor		= s_free_factors.z;
 }
 
-void CSightManager::reload			(const char* section)
+void CSightManager::reload			(LPCSTR section)
 {
 	m_max_left_angle			= deg2rad(READ_IF_EXISTS(pSettings,r_float,section,"max_left_torso_angle",90.f));
 	m_max_right_angle			= deg2rad(READ_IF_EXISTS(pSettings,r_float,section,"max_right_torso_angle",60.f));
@@ -64,20 +61,20 @@ void CSightManager::vfValidateAngleDependency(float x1, float &x2, float x3)
 	if (_x2*_x3 >= 0.f)
 		return;
 	
-	if (std::abs(_x2) + std::abs(_x3) <= PI )
+	if ( _abs(_x2) + _abs(_x3) <= PI )
 		return;
 
 	x2							= x3;
 }
 
 #ifdef DEBUG
-bool g_ai_dbg_sight = 0;
+BOOL g_ai_dbg_sight = 0;
 #endif // #ifdef DEBUG
 
 float g_ai_aim_min_speed = 31;
 float g_ai_aim_min_angle = 0;
 float g_ai_aim_max_angle = 31;
-bool  g_ai_aim_use_smooth_aim = 1;
+BOOL  g_ai_aim_use_smooth_aim = 1;
 
 static inline float	select_speed(float const distance, float const speed, float const min_speed, float const min_distance, float const max_distance)
 {
@@ -103,51 +100,6 @@ static inline float	select_speed(float const distance, float const speed, float 
 		factor = 1.f;
 	}
 	return min_speed + factor * (speed - min_speed);
-}
-
-SRotation CSightManager::ScanTarget(const SBoneRotation& Head)
-{
-	if (!object().sniper_update_rate() || !enabled() || current_action().sight_type() != SightManager::eSightTypeDirection ||
-		!current_action().use_torso_look() || !fis_zero(object().movement().speed()) ||
-		object().animation_movement_controlled() || object().memory().enemy().selected())
-	{
-		if (Scan.SampleTime != u32(-1))
-		{
-			Scan = {};
-		}
-		return Head.target;
-	}
-
-	// xr_camper sends discrete directions. Use the last sample interval for the next sweep.
-	const u32 Now = Device.dwTimeGlobal;
-	if (Scan.SampleTime == u32(-1) || !fsimilar(Head.target.yaw, Scan.Target.yaw) || !fsimilar(Head.target.pitch, Scan.Target.pitch))
-	{
-		// Resume normal turning after a pause or a large change of direction.
-		constexpr u32 MaxIntervalMs = 500;
-		const float MaxStep = PI_DIV_8;
-		const u32 Elapsed = Now - Scan.SampleTime;
-		const bool ContinueScan = Scan.SampleTime != u32(-1) && Elapsed <= MaxIntervalMs &&
-			angle_difference(Head.target.yaw, Head.current.yaw) < MaxStep &&
-			angle_difference(Head.target.pitch, Head.current.pitch) < MaxStep;
-
-		Scan.Start = Head.current;
-		Scan.Target = Head.target;
-		Scan.Duration = ContinueScan ? Elapsed : 0;
-		Scan.SampleTime = Now;
-	}
-
-	const u32 Progress = Now - Scan.SampleTime;
-	if (Progress >= Scan.Duration)
-	{
-		Scan.Duration = 0;
-		return Head.target;
-	}
-
-	const float Factor = float(Progress) / float(Scan.Duration);
-	return SRotation(
-		angle_normalize_signed(angle_lerp(Scan.Start.yaw, Scan.Target.yaw, Factor)),
-		angle_normalize_signed(angle_lerp(Scan.Start.pitch, Scan.Target.pitch, Factor)),
-		Head.target.roll);
 }
 
 void CSightManager::Exec_Look(float time_delta)
@@ -192,9 +144,8 @@ void CSightManager::Exec_Look(float time_delta)
 	m_object->angle_lerp_bounds(body.current.yaw, body.target.yaw, select_speed(angle_difference(body.current.yaw, body.target.yaw), body_speed, g_ai_aim_min_speed, g_ai_aim_min_angle, g_ai_aim_max_angle), time_delta);
 	m_object->angle_lerp_bounds(body.current.pitch, body.target.pitch, select_speed(angle_difference(body.current.pitch, body.target.pitch), body_speed, g_ai_aim_min_speed, g_ai_aim_min_angle, g_ai_aim_max_angle), time_delta);
 
-	const SRotation HeadTarget = ScanTarget(head);
-	m_object->angle_lerp_bounds(head.current.yaw, HeadTarget.yaw, select_speed(angle_difference(head.current.yaw, HeadTarget.yaw), head_speed, g_ai_aim_min_speed, g_ai_aim_min_angle, g_ai_aim_max_angle), time_delta);
-	m_object->angle_lerp_bounds(head.current.pitch, HeadTarget.pitch, select_speed(angle_difference(head.current.pitch, HeadTarget.pitch), head_speed, g_ai_aim_min_speed, g_ai_aim_min_angle, g_ai_aim_max_angle), time_delta);
+	m_object->angle_lerp_bounds(head.current.yaw, head.target.yaw, select_speed(angle_difference(head.current.yaw, head.target.yaw), head_speed, g_ai_aim_min_speed, g_ai_aim_min_angle, g_ai_aim_max_angle), time_delta);
+	m_object->angle_lerp_bounds(head.current.pitch, head.target.pitch, select_speed(angle_difference(head.current.pitch, head.target.pitch), head_speed, g_ai_aim_min_speed, g_ai_aim_min_angle, g_ai_aim_max_angle), time_delta);
 	
 
 	if (enabled())
@@ -208,7 +159,7 @@ void CSightManager::Exec_Look(float time_delta)
 
 	Fmatrix& m = m_object->XFORM();
 	float h = -body.current.yaw;
-	float _sh = std::sin(h), _ch = std::cos(h);
+	float _sh = _sin(h), _ch = _cos(h);
 	m.i.set(_ch, 0.f, _sh); m._14_ = 0.f;
 	m.j.set(0.f, 1.f, 0.f); m._24_ = 0.f;
 	m.k.set(-_sh, 0.f, _ch); m._34_ = 0.f;
@@ -279,15 +230,12 @@ Fvector CSightManager::object_position				() const
 	Fvector				look_pos;
 
 	if (const_cast<CGameObject*>(object)->cast_actor())
-		object->Visual()->dcast_PKinematics()->CalculateBBox(false);
+		object->Visual()->dcast_PKinematics()->CalculateBBox(FALSE);
 
 	object->Center		(look_pos);
 
-	CGameObject* cast_game_object = const_cast<CGameObject*>(object);
-
-	const CEntityAlive	*entity_alive = cast_game_object->cast_entity_alive();
-	if (!entity_alive || entity_alive->g_Alive())
-	{
+	const CEntityAlive	*entity_alive = smart_cast<const CEntityAlive*>(object);
+	if (!entity_alive || entity_alive->g_Alive()) {
 		look_pos.x		= object->Position().x;
 		look_pos.z		= object->Position().z;
 	}
@@ -309,7 +257,7 @@ Fvector	CSightManager::aiming_position				() const
 
 #if 0
 	Fmatrix								player_head;
-	IKinematics* actor_kinematics		= PKinematics(Actor()->Visual());
+	IKinematics* actor_kinematics		= smart_cast<IKinematics*>(Actor()->Visual());
 	actor_kinematics->Bone_GetAnimPos	(player_head, actor_kinematics->LL_BoneID("bip01_head"), 1, false);
 	player_head.mulA_43					(Actor()->XFORM());
 	return								( player_head.c );
@@ -382,15 +330,17 @@ Fvector	CSightManager::aiming_position				() const
 		}
 		case eSightTypeDirection : {
 			VERIFY			( _valid(current_action().vector3d()) );
-			const auto& Head = object().movement().m_head.current;
-			const Fvector Direction = Scan.Duration ? Fvector().setHP(-Head.yaw, -Head.pitch) : current_action().vector3d();
-			result.mad(object().Position(), Direction, fake_distance);
+			result.mad			(
+				object().Position(),
+				current_action().vector3d(),
+				fake_distance
+			);
 			VERIFY2			(
 				result.magnitude() < 100000.f,
 				make_string<const char*>(
 					"[%f][%f][%f] [%f][%f][%f] [%f]",
 					VPUSH(object().Position()),
-					VPUSH(Direction),
+					VPUSH(current_action().vector3d()),
 					fake_distance
 				)
 			);
@@ -600,14 +550,12 @@ void CSightManager::process_action					( float const time_delta )
 	VERIFY							(_valid(time_delta));
 	VERIFY							(_valid(s_factor_lerp_speed));
 
-	// The cover animation already turns the body. Do not add the previous look direction.
-	if (current_action().sight_type() == SightManager::eSightTypeAnimationDirection && object().movement().current_params().cover())
-	{
-		m_current.m_spine.m_rotation = Fidentity;
-		m_current.m_shoulder.m_rotation = Fidentity;
-		m_current.m_head.m_rotation = Fidentity;
-		return;
-	}
+//	if ( current_action().sight_type() == SightManager::eSightTypeAnimationDirection ) {
+//		m_current.m_spine.m_rotation			= Fidentity;
+//		m_current.m_shoulder.m_rotation			= Fidentity;
+//		m_current.m_head.m_rotation				= Fidentity;
+//		return;
+//	}
 
 	SBoneRotation const& head		= object().movement().m_head;
 	SBoneRotation const& body		= object().movement().m_body;
@@ -676,8 +624,7 @@ void CSightManager::compute_aiming					(float const time_delta, float const angu
 			bool backward_blend_callbacks	= object().animation().backward_blend_callbacks();
 			object().animation().remove_bone_callbacks();
 			VERIFY				(object().best_weapon());
-			PIItem best_weapon = object().best_weapon();
-			VERIFY				(best_weapon->cast_weapon());
+			VERIFY				(smart_cast<CWeapon const*>(object().best_weapon()));
 			VERIFY			( _valid(aiming_position()) );
 			aimers::weapon		aimer(
 				&object(),
@@ -688,7 +635,7 @@ void CSightManager::compute_aiming					(float const time_delta, float const angu
 				pSettings->r_string(object().cNameSect().c_str(),"bone_shoulder"),
 				pSettings->r_string(object().cNameSect().c_str(),"weapon_bone0"),
 				pSettings->r_string(object().cNameSect().c_str(),"weapon_bone2"),
-				*best_weapon->cast_weapon()
+				*smart_cast<CWeapon const*>(object().best_weapon())
 			);
 			if (forward_blend_callbacks)
 				object().animation().assign_bone_blend_callbacks(true);
@@ -729,7 +676,7 @@ void CSightManager::compute_aiming					(float const time_delta, float const angu
 
 			VERIFY				(m_animation_id.size());
 			VERIFY				(m_animation_frame != animation_frame_none);
-			const char*	bones[]		=
+			LPCSTR	bones[]		=
 			{
 				pSettings->r_string(object().cNameSect().c_str(),"bone_spin"),
 				pSettings->r_string(object().cNameSect().c_str(),"bone_shoulder"),
@@ -808,7 +755,7 @@ static void slerp_rotations							(float const time_delta, float const angular_s
 		return;
 	}
 
-	float const test_angle		= clampr(std::abs(angle), EPS_L, PI);
+	float const test_angle		= clampr(_abs(angle), EPS_L, PI);
 	float speed					= angular_speed;
 	float const test_speed		= PI/36.f;
 	float const min_speed		= PI/180.f;

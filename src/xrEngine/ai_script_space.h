@@ -14,11 +14,15 @@
 #pragma warning(disable:4530)
 #pragma warning(disable:4267)
 
-extern "C"
-{
-	#include "../3rd-party/lua/lua.h"
-	#include "../3rd-party/lua/lualib.h"
-	#include "../3rd-party/lua/lauxlib.h"
+//#define LUABIND_NO_EXCEPTIONS
+
+extern "C" {
+	//#define BOOST_NO_TEMPLATE_PARTIAL_SPECIALIZATION
+
+	#include <lua/lua.h>
+	#include <lua/lualib.h>
+	#include <lua/lauxlib.h>
+//	#include <lua/luajit.h>
 }
 
 // Lua-bind

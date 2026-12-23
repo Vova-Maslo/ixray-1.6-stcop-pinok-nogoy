@@ -91,10 +91,7 @@ function faction_brain_human:calculate_expansion_targets()
 	end
 
 	-- Сперва определяем нужно ли нам больше силы
-	local required_power = faction.expansion_level[faction.current_expansion_level].precondition_power
-	-- Advancement requires a strict advantage. Preserve the endpoint rules for 0 and 1.
-	local tied = relative_power == required_power and required_power > 0 and required_power < 1
-	self:get_sim_targets_power(relative_power < required_power or tied)
+	self:get_sim_targets_power(relative_power < faction.expansion_level[faction.current_expansion_level].precondition_power)
 	
 	-- Потом определяем ключевые точки.
 	for i = 1,faction.current_expansion_level do
@@ -138,24 +135,16 @@ function faction_brain_human:get_sim_targets_power(need_power_targets)
 end
 -- Проверяем, все ли у нас захвачено из важных точек. Автоматом добавляет их в список задач (НО НЕ КВЕСТОВ)
 function faction_brain_human:check_sim_targets_advance(expansion)
-	--' Точку, которую держит невраждебная группировка, отбить нельзя, и без этого этап экспансии не
-	--' выполнялся бы никогда (Долг и сталкеры на Свалке). Считаем ее своей, как это уже сделано для
-	--' precondition_target_eliminate: мешают только враги.
-	local function is_held(smart_obj)
-		return smart_obj.player_name == self.faction.player_name or
-			   sim_board.is_neutral_owner(self.faction.player_name, smart_obj.player_name)
-	end
-
 	for k,v in pairs(expansion.precondition_target) do
 		local smart_obj = self.faction.board.smarts_by_names[v]
-		if not is_held(smart_obj) then
+		if smart_obj.player_name ~= self.faction.player_name then
 			return false
 		end
 	end
 
 	for k,v in pairs(expansion.precondition_target_optional) do
 		local smart_obj = self.faction.board.smarts_by_names[v]
-		if not is_held(smart_obj) then
+		if smart_obj.player_name ~= self.faction.player_name then
 			return false
 		end
 	end
@@ -202,15 +191,6 @@ end
 
 -- Регистрит таргет смарт. При этом может изменить его капасити
 function faction_brain_human:register_target_point(smart_obj, advance_point, eliminate, no_task)
-	if not self.faction:in_war_cluster(smart_obj) then
-		return
-	end
-	--' Точку невраждебной группировки атаковать нельзя: отряды с такой целью встают перед ней навсегда,
-	--' а задание игроку на ее захват невыполнимо. Когда точка опустеет, она снова станет целью.
-	if sim_board.is_neutral_owner(self.faction.player_name, smart_obj.player_name) then
-		return
-	end
-
 	local point_capacity = smart_obj.squad_capacity
 	--printf("faction [%s] register_target_point [%s]", self.faction.player_name, smart_obj:name())
 	--printf("  name %s == %s", smart_obj.player_name, self.faction.player_name)
@@ -257,58 +237,95 @@ function faction_brain_human:reset_actor_tasks()
 	local tm = task_manager.get_task_manager()
 	local faction = self.faction
 
-	-- An attack can keep an existing clearance task relevant without making the point a new task candidate.
 	self.interfirience_points = {}
 	-- Теперь определяем точки, которые мешают пройти нашим отрядам.
-	for _, squad in pairs(faction.squads) do
-		local action = squad.current_action
-		if action ~= nil then
-			local point_id = action.dest_smrt_id
-			if action.name == "stay_point" then
-				point_id = action.next_point_id
-			end
+	for k,squad in pairs(faction.squads) do
+		-- бежим по отрядам
+		-- Выбираем которые stay_point
+		local current_action = squad.current_action
+		if current_action ~= nil then 
+			if current_action.name == "stay_point" then
+				--printf("CHECK interfirience squad %s next_point_id %s", squad.squad_id, tostring(current_action.next_point_id))
+				if current_action.next_point_id ~= nil then				
+					-- Берем у них next_point_id
+					local point = faction.board.smarts[current_action.next_point_id].smrt
 
-			local point = faction.board.smarts[point_id]
-			if point ~= nil then
-				local target = faction.target_smart_value[point_id]
-				if target ~= nil then
-					target.allies_exist = true
-				elseif game_relations.is_factions_enemies(squad.player_id, point.smrt.player_name) and
-					(faction.random_tasks[point_id] ~= nil or not point.smrt.combat_manager:point_under_attack())
-				then
-					self.interfirience_points[point_id] = point.smrt
+					if faction.target_smart_value[current_action.next_point_id] ~= nil then
+						--printf("found allies [%s] for [%s]", squad.squad_id, point:name())
+						faction.target_smart_value[current_action.next_point_id].allies_exist = true
+					else
+						-- Из next_point убираем точки, которые под атакой.
+						--printf("CHECK interfirience %s under_attack %s", point:name(), tostring(point.combat_manager:point_under_attack()))
+						if not point.combat_manager:point_under_attack() and
+						   game_relations.is_factions_enemies(squad.player_id, point.player_name)
+						then
+							-- Добавляем в список помех.
+							--printf("ADD interfirience point %s", point:name())						
+							self.interfirience_points[point.id] = point							
+						end
+					end
 				end
+			else
+				-- На случай атаки более сильного противника.
+				local point = faction.board.smarts[current_action.dest_smrt_id].smrt
+
+				if faction.target_smart_value[current_action.dest_smrt_id] ~= nil then
+					--printf("found allies [%s] for [%s]", squad.squad_id, point:name())
+					faction.target_smart_value[current_action.dest_smrt_id].allies_exist = true
+				else
+					--printf("CHECK attack interfirience %s", point:name())
+					if not point.combat_manager:point_under_attack() and
+					   game_relations.is_factions_enemies(squad.player_id, point.player_name)
+					then
+						-- Добавляем в список помех.
+						--printf("ADD attack interfirience point %s", point:name())
+						self.interfirience_points[point.id] = point
+					end
+				end				
 			end
 		end
 	end
 
-	for point_id, entity_id in pairs(faction.random_tasks) do
-		local task = tm:get_task_by_entity_id(entity_id)
-		if task == nil or task.status ~= "selected" then
-			faction.random_tasks[point_id] = nil
-		elseif task.last_check_task == nil and faction.target_smart_value[point_id] == nil and
-			self.interfirience_points[point_id] == nil
-		then
-			-- Let the task check the outcome when the point has just been cleared or captured.
-			local point = faction.board.smarts[point_id]
-			local owner = point and point.smrt.player_name
-			if owner ~= faction.player_name and (owner ~= "none" or task.type ~= "eliminate_smart") then
-				printf("Reverting task %s", task.id)
-				task.last_check_task = "reversed"
-			end
+
+	-- Проходим по всем квестам
+	for k,v in pairs(faction.random_tasks) do
+		if faction.target_smart_value[k] == nil and self.interfirience_points[k] == nil then
+			-- Фейлим неактуальные квесты, то есть те, которых нет в target_smart_value
+			local task = tm:get_task_by_entity_id(v)
+			printf("Reverting task %s", task.id)
+			task.last_check_task = "reversed"
 		end
 	end
 
-	for _, target in pairs(faction.target_smart_value) do
-		self:init_player_task(target)
+	-- Итерируемся по текущим целям и инитим квесты на них
+	for k,v in pairs(faction.target_smart_value) do
+		-- Инитим только в том случае, если нет уже проиниченного таска
+		self:init_player_task(v)
 	end
 
-	for point_id, point in pairs(self.interfirience_points) do
-		if faction.random_tasks[point_id] == nil and not point.combat_manager:point_under_attack() and
-			utils.graph_distance(db.actor:game_vertex_id(), point.m_game_vertex_id) <= 300
+	-- выдаем квест "расчистим дорогу"
+	for k,v in pairs(self.interfirience_points) do
+		if faction.random_tasks[k] == nil and 
+		   utils.graph_distance(db.actor:game_vertex_id(), v.m_game_vertex_id) <= 300
 		then
-			self:give_player_task("eliminate_smart", point)
-		end
+			-- Инитим только в том случае, если нет других квестов на эту точку.
+			local exist = false
+			local ktask = task_manager.get_task_manager():get_tasks_by_smart(k)
+			if ktask ~= nil then
+				if ktask.target == k then
+					exist = true					
+				end
+			end	
+			
+			if not exist then
+		    	local task = tm:select_task("eliminate_smart", v, faction.player_name)
+		    	task.faction = faction
+		    	self.faction.random_tasks[v.id] = task.entity_id
+		    	if task.status ~= "selected" then
+		        	task:give_task(faction.player_name)
+		    	end
+		    end
+	    end
 	end
 end
 
@@ -325,20 +342,24 @@ function faction_brain_human:init_player_task(target_data)
 	local eliminate_point	= target_data.eliminate
 	local allies_exist 		= target_data.allies_exist == true
 	local smart 			= target_data.smart
-	if self.faction.random_tasks[smart.id] ~= nil or smart.player_name == self.faction.player_name or sim_board.is_neutral_owner(self.faction.player_name, smart.player_name) then
+	if smart.player_name == self.faction.player_name then
+		--printf("  my smart")
 		return
 	end
 
-	if not self.faction:in_war_cluster(smart) then
+	if sim_board.faction_cluster[self.faction.player_name] ~= sim_board.sim_level_cluster[smart.smart_level] then
 		--printf("  cluster")
 		return
 	end
 
+	local obj_gv = game_graph():vertex(db.actor:game_vertex_id())
+	local job_gv = game_graph():vertex(smart.m_game_vertex_id )
+	
 	local empty_point 		= smart.player_name == "none" 
 	local enemy_point		= game_relations.is_factions_enemies(self.faction.player_name, smart.player_name)
 	
 	local actor_in_radius 	= db.actor:position():distance_to_sqr(smart.position) <= TASK_DISTANCE
-	local actor_in_level 	= gg_vertex_level_id(db.actor:game_vertex_id()) == gg_vertex_level_id(smart.m_game_vertex_id)
+	local actor_in_level 	= obj_gv:level_id() == job_gv:level_id()
 
 	-- Определяем какой тип таска,  мы должны щас выдать	
 	local task_type = nil
@@ -361,31 +382,29 @@ function faction_brain_human:init_player_task(target_data)
 			end
 		end
 	end
-	if task_type ~= nil then
-		self:give_player_task(task_type, smart)
-	end
-end
-
-function faction_brain_human:give_player_task(task_type, smart)
-	local faction = self.faction
-	local tm = task_manager.get_task_manager()
-
-	-- Keep the issued task if the preferred type changes. Older saves can be missing its faction entry.
-	local active_task = tm:get_tasks_by_smart(smart.id)
-	if active_task ~= nil then
-		if active_task.faction ~= nil and active_task.community == faction.player_name then
-			active_task.faction = faction
-			faction.random_tasks[smart.id] = active_task.entity_id
-		end
+	if task_type == nil then
+		--printf("  no type")
 		return
 	end
 
-	local task = tm:select_task(task_type, smart, faction.player_name)
-	if task ~= nil then
-		task.faction = faction
-		faction.random_tasks[smart.id] = task.entity_id
-		if task.status ~= "selected" then
-			task:give_task(faction.player_name)
+	local tm 				= task_manager.get_task_manager()
+	local faction 			= self.faction
+	
+	-- Сравниваем с текущим. Если они разные, то дизаблим текущий таск и выдаем новый.
+	local current_faction_task = faction.random_tasks[smart.id]
+	if current_faction_task ~= nil then
+		local current_task = tm:get_task_by_entity_id(current_faction_task)
+		if current_task.type == task_type then
+			return
 		end
+		task.last_check_task = "reversed"
+		return
 	end
+
+    local task = tm:select_task(task_type, smart, self.faction.player_name)
+    task.faction = self.faction
+    self.faction.random_tasks[smart.id] = task.entity_id
+    if task.status ~= "selected" then
+        task:give_task(self.faction.player_name)
+    end
 end

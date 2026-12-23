@@ -14,7 +14,7 @@
 
 
 // pool
-//.static	poolSS<RHIShaderConstant,512>			g_constant_allocator;
+//.static	poolSS<R_constant,512>			g_constant_allocator;
 
 //R_constant_table::~R_constant_table	()	{	dxRenderDeviceRender::Instance().Resources->_DeleteConstantTable(this);	}
 
@@ -26,7 +26,7 @@ R_constant_table::~R_constant_table()
 }
 
 
-void	R_constant_table::fatal(const char* S)
+void	R_constant_table::fatal(LPCSTR S)
 {
 	//FATAL(S);
 }
@@ -36,20 +36,11 @@ void R_constant_table::_copy(const R_constant_table& Other)
 	table = Other.table;
 #ifdef USE_DX11
 	m_CBTable = Other.m_CBTable;
-
-	Handlers.clear();
-	for (const ref_constant& Constant : table)
-	{
-		if (Constant->handler)
-		{
-			Handlers.push_back(Constant._get());
-		}
-	}
 #endif
 }
 
 // predicates
-IC bool	p_search(const ref_constant& C, const char* S)
+IC bool	p_search(ref_constant C, LPCSTR S)
 {
 	return xr_strcmp(*C->name, S) < 0;
 }
@@ -58,12 +49,12 @@ IC bool	p_sort_constants(ref_constant C1, ref_constant C2)
 	return xr_strcmp(C1->name, C2->name) < 0;
 }
 
-ref_constant R_constant_table::get(const char* S)
+ref_constant R_constant_table::get(LPCSTR S)
 {
-	//PROF_EVENT("R_constant_table::get const char*")
+	//PROF_EVENT("R_constant_table::get LPCSTR")
 	// assumption - sorted by name
 	c_table::iterator I = std::lower_bound(table.begin(), table.end(), S, p_search);
-	if (I == table.end() || (0 != xr_strcmp(*(*I)->name, S)))	return nullptr;
+	if (I == table.end() || (0 != xr_strcmp(*(*I)->name, S)))	return 0;
 	else												return *I;
 }
 ref_constant R_constant_table::get(shared_str& S)
@@ -73,22 +64,22 @@ ref_constant R_constant_table::get(shared_str& S)
 	c_table::iterator I = table.begin();
 	c_table::iterator E = table.end();
 	for (; I != E; ++I) {
-		const ref_constant& C = *I;
+		ref_constant	C = *I;
 		if (C->name.equal(S))	return C;
 	}
-	return	nullptr;
+	return	0;
 }
 
 #ifndef USE_DX11
-bool	R_constant_table::parse(void* _desc, u32 destination)
+BOOL	R_constant_table::parse(void* _desc, u32 destination)
 {
 	D3DXSHADER_CONSTANTTABLE* desc = (D3DXSHADER_CONSTANTTABLE*)_desc;
-	D3DXSHADER_CONSTANTINFO* it = (D3DXSHADER_CONSTANTINFO*)((u8*)(desc) + desc->ConstantInfo);
-	u8*					 ptr = (u8*)desc;
+	D3DXSHADER_CONSTANTINFO* it = (D3DXSHADER_CONSTANTINFO*)(LPBYTE(desc) + desc->ConstantInfo);
+	LPBYTE					 ptr = LPBYTE(desc);
 	for (u32 dwCount = desc->Constants; dwCount; dwCount--, it++)
 	{
 		// Name
-		const char*	name = (const char*)(ptr + it->Name);
+		LPCSTR	name = LPCSTR(ptr + it->Name);
 
 		// Type
 		u16		type = RC_float;
@@ -101,7 +92,7 @@ bool	R_constant_table::parse(void* _desc, u32 destination)
 
 		// TypeInfo + class
 		D3DXSHADER_TYPEINFO* T = (D3DXSHADER_TYPEINFO*)(ptr + it->TypeInfo);
-		bool bSkip = false;
+		BOOL bSkip = FALSE;
 		switch (T->Class)
 		{
 		case D3DXPC_SCALAR:			r_type = RC_1x1;		break;
@@ -156,11 +147,11 @@ bool	R_constant_table::parse(void* _desc, u32 destination)
 				// We have determined all valuable info, search if constant already created
 				ref_constant	C = get(name);
 				if (!C) {
-					C = new RHIShaderConstant();//.g_constant_allocator.create();
+					C = new R_constant();//.g_constant_allocator.create();
 					C->name = name;
 					C->destination = RC_dest_sampler;
 					C->type = RC_sampler;
-					RHIShaderConstant::Loader& L = C->samp;
+					R_constant_load& L = C->samp;
 					L.index = u16(r_index + ((destination & 1) ? 0 : D3DVERTEXTEXTURESAMPLER0));
 					L.cls = RC_sampler;
 					table.push_back(C);
@@ -168,7 +159,7 @@ bool	R_constant_table::parse(void* _desc, u32 destination)
 				else {
 					R_ASSERT(C->destination == RC_dest_sampler);
 					R_ASSERT(C->type == RC_sampler);
-					RHIShaderConstant::Loader& L = C->samp;
+					R_constant_load& L = C->samp;
 					R_ASSERT(L.index == r_index);
 					R_ASSERT(L.cls == RC_sampler);
 				}
@@ -179,10 +170,10 @@ bool	R_constant_table::parse(void* _desc, u32 destination)
 				break;
 			}
 		}
-		bSkip = true;
+		bSkip = TRUE;
 		break;
 		default:
-			bSkip = true;
+			bSkip = TRUE;
 			break;
 		}
 		if (bSkip)			continue;
@@ -190,11 +181,11 @@ bool	R_constant_table::parse(void* _desc, u32 destination)
 		// We have determined all valuable info, search if constant already created
 		ref_constant	C = get(name);
 		if (!C) {
-			C = new RHIShaderConstant();//.g_constant_allocator.create();
+			C = new R_constant();//.g_constant_allocator.create();
 			C->name = name;
 			C->destination = destination;
 			C->type = type;
-			RHIShaderConstant::Loader& L = (destination & 1) ? C->ps : C->vs;
+			R_constant_load& L = (destination & 1) ? C->ps : C->vs;
 			L.index = r_index;
 			L.cls = r_type;
 			table.push_back(C);
@@ -202,20 +193,20 @@ bool	R_constant_table::parse(void* _desc, u32 destination)
 		else {
 			C->destination |= destination;
 			VERIFY(C->type == type);
-			RHIShaderConstant::Loader& L = (destination & 1) ? C->ps : C->vs;
+			R_constant_load& L = (destination & 1) ? C->ps : C->vs;
 			L.index = r_index;
 			L.cls = r_type;
 		}
 	}
 	std::sort(table.begin(), table.end(), p_sort_constants);
-	return		true;
+	return		TRUE;
 }
 #endif
 
 /// !!!!!!!!FIX THIS FOR DX11!!!!!!!!!
 void R_constant_table::merge(R_constant_table* T)
 {
-	if (nullptr == T)		return;
+	if (0 == T)		return;
 
 	// Real merge
 	static xr_vector<ref_constant> table_tmp;
@@ -228,7 +219,7 @@ void R_constant_table::merge(R_constant_table* T)
 		ref_constant C = get(*src->name);
 		if (!C)
 		{
-			C = new RHIShaderConstant();//.g_constant_allocator.create();
+			C = new R_constant();//.g_constant_allocator.create();
 			C->name = src->name;
 			C->destination = src->destination;
 			C->type = src->type;
@@ -249,8 +240,8 @@ void R_constant_table::merge(R_constant_table* T)
 			VERIFY2(!(C->destination & src->destination & RC_dest_sampler), "Can't have samplers or textures with the same name for PS, VS and GS.");
 			C->destination |= src->destination;
 			VERIFY(C->type == src->type);
-			RHIShaderConstant::Loader& sL = src->get_load(src->destination);
-			RHIShaderConstant::Loader& dL = C->get_load(src->destination);
+			R_constant_load& sL = src->get_load(src->destination);
+			R_constant_load& dL = C->get_load(src->destination);
 			dL.index = sL.index;
 			dL.cls = sL.cls;
 		}
@@ -275,69 +266,23 @@ void R_constant_table::merge(R_constant_table* T)
 
 void R_constant_table::clear()
 {
-#ifdef USE_DX11
-	Handlers.clear();
-#endif
 	//.
 	for (u32 it = 0; it < table.size(); it++)
-		table[it] = nullptr;//.g_constant_allocator.destroy(table[it]);
+		table[it] = 0;//.g_constant_allocator.destroy(table[it]);
 	table.clear();
 #ifdef USE_DX11
 	m_CBTable.clear();
 #endif //USE_DX11
 }
 
-#if defined(USE_DX11) && RENDER == R_R4
-void R_constant_table::FindStaticDetailTable(const xr_vector<R_constant_table*>& Tables)
+BOOL R_constant_table::equal(R_constant_table& C)
 {
-	const auto Detail = get("dt_params");
-	if (!Detail)
-		return;
-
-	DetailScale = CTextureDescrMngr::GetDetailScale(Detail->handler);
-	if (!DetailScale)
-		return;
-
-	// Only point to older, independent tables. Keep the original per-texture
-	// handler intact for reloads and for passes outside the static camera graph.
-	for (auto* Candidate : Tables)
-	{
-		if (!Candidate->DetailScale || Candidate->SharedDetailTable ||
-			std::bit_cast<u32>(*DetailScale) != std::bit_cast<u32>(*Candidate->DetailScale) ||
-			table.size() != Candidate->table.size() || m_CBTable != Candidate->m_CBTable)
-			continue;
-
-		bool Matches = true;
-		for (size_t Index = 0; Index < table.size(); ++Index)
-		{
-			auto& A = *table[Index];
-			auto& B = *Candidate->table[Index];
-			if (A.name != B.name || A.type != B.type || A.destination != B.destination ||
-				!A.ps.equal(B.ps) || !A.vs.equal(B.vs) || !A.gs.equal(B.gs) ||
-				!A.hs.equal(B.hs) || !A.ds.equal(B.ds) || !A.cs.equal(B.cs) || !A.samp.equal(B.samp) ||
-				(&A != Detail._get() && A.handler != B.handler))
-			{
-				Matches = false;
-				break;
-			}
-		}
-		if (Matches)
-		{
-			SharedDetailTable = Candidate;
-			return;
-		}
-	}
-}
-#endif
-
-bool R_constant_table::equal(R_constant_table& C)
-{
-	if (table.size() != C.table.size())	return false;
+	if (table.size() != C.table.size())	return FALSE;
 	u32 size = (u32)table.size();
 	for (u32 it = 0; it < size; it++)
 	{
-		if (!table[it]->equal(&*C.table[it]))	return false;
+		if (!table[it]->equal(&*C.table[it]))	return FALSE;
 	}
 
-	return true;
+	return TRUE;
 }

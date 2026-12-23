@@ -1,17 +1,4 @@
 #include "stdafx.h"
-#include <cmath>
-
-namespace
-{
-	constexpr float DefaultDetailDensity = 0.6f;
-	constexpr float MinDetailDensity = 0.01f;
-
-	float ReadDetailDensity(float Density)
-	{
-		// Slot decompression divides the slot size by this value.
-		return std::isfinite(Density) && Density >= MinDetailDensity ? Density : DefaultDetailDensity;
-	}
-}
 
 static const u32 DETMGR_VERSION = 0x0003ul;
 enum{
@@ -54,7 +41,6 @@ void EDetailManager::ClearColorIndices()
 }
 void EDetailManager::ClearSlots()
 {
-	Device.details_task.wait();
     ZeroMemory			(&dtH,sizeof(DetailHeader));
     xr_free				(dtSlots);
 	m_Selected.clear	();
@@ -64,11 +50,10 @@ void EDetailManager::ClearBase()
 {
     m_Base.Clear		();
     m_SnapObjects.clear	();
+    ExecCommand			(COMMAND_REFRESH_SNAP_OBJECTS);
 }
 void EDetailManager::Clear(bool bSpecific)
 {
-	Device.details_task.wait();
-	ps_current_detail_density = DefaultDetailDensity;
 	ClearBase			();
 	ClearColorIndices	();
     ClearSlots			();
@@ -79,7 +64,7 @@ void EDetailManager::Clear(bool bSpecific)
 void EDetailManager::InvalidateCache()
 {
 	// Initialize 'vis' and 'cache'
-    cache_ReInitialize();
+	cache_Initialize	();
 }
 
 extern void bwdithermap	(int levels, int magic[16][16] );
@@ -150,7 +135,6 @@ void EDetailManager::OnDeviceCreate()
 
 void EDetailManager::OnDeviceDestroy()
 {
-	Device.details_task.wait();
 	// base texture
     m_Base.DestroyShader();
 	// detail objects
@@ -164,7 +148,7 @@ void EDetailManager::OnObjectRemove(CCustomObject* O, bool bDeleting)
 {
 	ObjectIt it=std::find(m_SnapObjects.begin(),m_SnapObjects.end(),O);
 	if (it!=m_SnapObjects.end()){
-    	m_RTFlags.set		(flRTGenerateBaseMesh,true);
+    	m_RTFlags.set		(flRTGenerateBaseMesh,TRUE);
 		m_SnapObjects.remove(O);
     }
 }
@@ -178,12 +162,12 @@ void EDetailManager::OnSceneUpdate()
 void EDetailManager::OnFrame()
 {
     if (m_RTFlags.is(flRTGenerateBaseMesh)&&m_Base.Valid()){
-    	m_RTFlags.set		(flRTGenerateBaseMesh,false);
+    	m_RTFlags.set		(flRTGenerateBaseMesh,FALSE);
 	    m_Base.CreateRMFromObjects(m_BBox,m_SnapObjects);
     }
 }
 
-void EDetailManager::ExportColorIndices(const char* fname)
+void EDetailManager::ExportColorIndices(LPCSTR fname)
 {
 	IWriter* F 	= FS.w_open(fname);
     if (F){
@@ -192,7 +176,7 @@ void EDetailManager::ExportColorIndices(const char* fname)
     }
 }
 
-bool EDetailManager::ImportColorIndices(const char* fname)
+bool EDetailManager::ImportColorIndices(LPCSTR fname)
 {
     FS.TryLoad(fname);
 	IReader* F=FS.r_open(fname);
@@ -281,7 +265,6 @@ bool EDetailManager::LoadColorIndices(IReader& F)
 
 bool EDetailManager::LoadLTX(CInifile& ini)
 {
-	Device.details_task.wait();
     IsLoaded = false;
 
     inherited::LoadLTX(ini);
@@ -414,17 +397,17 @@ bool EDetailManager::LoadLTX(CInifile& ini)
     {
         string128 sect_name;
         sprintf(sect_name, "snap_object_%d", i);
-        const char* s = ini.r_string(sect_name, "name");
+        LPCSTR s = ini.r_string(sect_name, "name");
         CCustomObject* O = Scene->FindObjectByName(s, OBJCLASS_SCENEOBJECT);
         if (!O) ELog.Msg(mtError, "EDetailManager: Can't find snap object '%s'.", s);
         else m_SnapObjects.push_back(O);
     }
 
     // detail density
-	ps_current_detail_density = ReadDetailDensity(ini.r_float("main", "detail_density"));
+    ps_r__Detail_density = ini.r_float("main", "detail_density");
 
     // base texture
-    const char* s = ini.r_string("main", "base_texture");
+    LPCSTR s = ini.r_string("main", "base_texture");
     if (s)
     {
         string256 image_name;
@@ -433,7 +416,7 @@ bool EDetailManager::LoadLTX(CInifile& ini)
         if (m_Base.LoadImage(image_name))
         {
             m_Base.CreateShader();
-            m_RTFlags.set(flRTGenerateBaseMesh, true);
+            m_RTFlags.set(flRTGenerateBaseMesh, TRUE);
         }
         else
         {
@@ -549,7 +532,7 @@ void EDetailManager::SaveLTX(CInifile& ini, int id)
     ini.w_string("main", "base_texture", m_Base.Valid() ? m_Base.GetName() : NULL);
 
     // detail density
-	ini.w_float("main", "detail_density", ps_current_detail_density);
+    ini.w_float("main", "detail_density", ps_r__Detail_density);
 
     u32 cnt_snap_objects = m_SnapObjects.size();
     ini.w_u32("main", "snap_objects_count", cnt_snap_objects);
@@ -568,7 +551,6 @@ void EDetailManager::SaveLTX(CInifile& ini, int id)
 
 bool EDetailManager::LoadStream(IReader& F)
 {
-	Device.details_task.wait();
     IsLoaded = false;
 	inherited::LoadStream	(F);
 
@@ -616,14 +598,15 @@ bool EDetailManager::LoadStream(IReader& F)
         }
     }
 
-	ps_current_detail_density = F.find_chunk(DETMGR_CHUNK_DENSITY) ? ReadDetailDensity(F.r_float()) : DefaultDetailDensity;
+    if (F.find_chunk(DETMGR_CHUNK_DENSITY))
+		ps_r__Detail_density= F.r_float();
 
 	// base texture
 	if(F.find_chunk(DETMGR_CHUNK_BASE_TEXTURE)){
 	    F.r_stringZ		(buf,sizeof(buf));
     	if (m_Base.LoadImage(buf)){
 		    m_Base.CreateShader();
-            m_RTFlags.set(flRTGenerateBaseMesh,true);
+            m_RTFlags.set(flRTGenerateBaseMesh,TRUE);
         }else{
         	ELog.Msg(mtError,"EDetailManager: Can't find base texture '%s'.",buf);
             ClearSlots();
@@ -678,7 +661,7 @@ void EDetailManager::SaveStream(IWriter& F)
 	    F.close_chunk	();
     }
     F.open_chunk		(DETMGR_CHUNK_DENSITY);
-	F.w_float(ps_current_detail_density);
+    F.w_float			(ps_r__Detail_density);
     F.close_chunk		();
 	// snap objects
 	F.open_chunk		(DETMGR_CHUNK_SNAP_OBJECTS);
@@ -693,7 +676,7 @@ void EDetailManager::SaveSelection(IWriter& F)
 	SaveStream(F);
 }
 
-bool EDetailManager::Export(const char* path) 
+bool EDetailManager::Export(LPCSTR path) 
 {
     xr_string fn		= xr_string(path)+"build.details";
     bool bRes=true;
@@ -731,8 +714,8 @@ bool EDetailManager::Export(const char* path)
 	    	*remap_object_it	= (u8)new_idx++;
 
     xr_string 			do_tex_name = ChangeFileExt(fn,"_details");
-    int res = ImageLib.CreateMergedTexture(textures, do_tex_name.c_str(), STextureParams::tfDXT5, 256, 8192, 256, 8192, offsets, scales, rotated, remap);
-    if (1!=res)			bRes=false;
+    int res = ImageLib.CreateMergedTexture(textures, do_tex_name.c_str(), STextureParams::tfDXT5, 256, 2048, 256, 2048, offsets, scales, rotated, remap);
+    if (1!=res)			bRes=FALSE;
 
     pb->Inc				("export geometry");
     // objects
@@ -747,7 +730,7 @@ bool EDetailManager::Export(const char* path)
                     ELog.DlgMsg(mtError, "Bad object or object not found '%s'.", ((EDetail*)(*it))->m_sRefs.c_str());
                     bRes=false;
                 }else{
-                    const char* tex_name = ((EDetail*)(*it))->GetTextureName();
+                    LPCSTR tex_name = ((EDetail*)(*it))->GetTextureName();
                     u32 t_idx = 0;
                     for (; t_idx<textures.size(); t_idx++) 
                         if (textures[t_idx]==tex_name) break;
@@ -811,10 +794,10 @@ void EDetailManager::OnBaseTextureChange(PropValue* prop)
     ELog.DlgMsg				(mtInformation,"Texture changed. Reinitialize objects.");
 }
 
-void EDetailManager::FillProp(const char* pref, PropItemVec& items)
+void EDetailManager::FillProp(LPCSTR pref, PropItemVec& items)
 {
 	PropValue* P;
-	P = PHelper().CreateFloat(items, PrepareKey(pref, "Objects per square"), &ps_current_detail_density, MinDetailDensity, 1.f);
+    P=PHelper().CreateFloat	(items, PrepareKey(pref,"Objects per square"),				&ps_r__Detail_density);
     P->OnChangeEvent.bind	(this,&EDetailManager::OnDensityChange);
     P=PHelper().CreateChoose(items, PrepareKey(pref,"Base Texture"),					&m_Base.name, smTexture);
     P->OnChangeEvent.bind	(this,&EDetailManager::OnBaseTextureChange);

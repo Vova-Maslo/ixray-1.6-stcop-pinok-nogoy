@@ -13,12 +13,12 @@ public:
 	CEvent	(const char* S);
 	~CEvent	();
 
-	const char*	GetFull()
+	LPCSTR	GetFull()
 	{	return Name; }
 	u32	RefCount()
 	{	return dwRefCount; }
 
-	bool	Equal(CEvent& E)
+	BOOL	Equal(CEvent& E)
 	{ return _stricmp(Name,E.Name)==0; }
 
 	void	Attach(IEventReceiver* H)
@@ -104,7 +104,7 @@ EVENT	CEventAPI::Handler_Attach(const char* N, IEventReceiver* H)
 
 void	CEventAPI::Handler_Detach(EVENT& E, IEventReceiver* H)
 {
-	if (nullptr==E)	
+	if (0==E)	
 		return;
 
 	xrCriticalSectionGuard guard(CS);
@@ -117,7 +117,7 @@ void	CEventAPI::Signal(EVENT E, u64 P1, u64 P2)
 	E->Signal(P1, P2);
 }
 
-void CEventAPI::Signal(const char* N, u64 P1, u64 P2)
+void CEventAPI::Signal(LPCSTR N, u64 P1, u64 P2)
 {
 	xrCriticalSectionGuard guard(CS);
 	EVENT E = Create(N);
@@ -135,7 +135,7 @@ void CEventAPI::Defer(EVENT E, u64 P1, u64 P2)
 	Events_Deferred.back().P2	= P2;
 }
 
-void CEventAPI::Defer(const char* N, u64 P1, u64 P2)
+void CEventAPI::Defer(LPCSTR N, u64 P1, u64 P2)
 {
 	xrCriticalSectionGuard guard(CS);
 	EVENT	E = Create(N);
@@ -160,22 +160,22 @@ void CEventAPI::OnFrame()
 	Events_Deferred.clear();
 }
 
-bool CEventAPI::Peek(const char* EName)
+BOOL CEventAPI::Peek(LPCSTR EName)
 {
 	xrCriticalSectionGuard guard(CS);
 	if (Events_Deferred.empty())
-		return false;
+		return FALSE;
 
 	for (u32 I = 0; I < Events_Deferred.size(); I++)
 	{
 		Deferred& DEF = Events_Deferred[I];
 		if (_stricmp(DEF.E->GetFull(), EName) == 0)
 		{
-			return true;
+			return TRUE;
 		}
 	}
 
-	return false;
+	return FALSE;
 }
 
 void CEventAPI::_destroy()

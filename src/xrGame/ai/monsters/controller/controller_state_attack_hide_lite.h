@@ -16,7 +16,7 @@ class CStateControlHideLite : public CState<_Object> {
 public:
 
 					CStateControlHideLite	(_Object *obj) : inherited(obj) {}
-	virtual			~CStateControlHideLite	() = default;
+	virtual			~CStateControlHideLite	() {}
 
 	virtual void	reinit					();
 

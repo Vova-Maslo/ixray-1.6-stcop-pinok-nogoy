@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 
 #include "icollisiondamagereceiver.h"
 #include "IPhysicsShellHolder.h"

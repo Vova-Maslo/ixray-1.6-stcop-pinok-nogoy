@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "UIListNavigation.h"
 #include "ELog.h"
 #include "UILogForm.h"
 #include "..\XrCore\os_clipboard.h"
@@ -19,7 +18,6 @@ xr_vector<xr_string>* UILogForm::List = nullptr;
 extern bool bAllowLogCommands;
 
 static xrCriticalSection LogGuard;
-static int g_SelectedLogRow = -1;
 
 void UILogForm::AddMessage( const xr_string& msg)
 {
@@ -62,11 +60,9 @@ void UILogForm::Update()
 		return;
 	}
 
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3, 3));
 	bool NeedCopy = false;
 	if (!ImGui::Begin("Log", &bAllowLogCommands))
 	{
-		ImGui::PopStyleVar();
 		ImGui::End();
 		return;
 	}
@@ -83,16 +79,11 @@ void UILogForm::Update()
 	}
 
 	ImGui::SameLine();
-	XRay::ImGui::ToggleButton("Auto Scroll", &bAutoScroll, { 0, 0 });
-	ImGui::SameLine();
-	XRay::ImGui::ToggleButton("Clear In PIE", &bClearInPIE, { 0, 0 });
+	ImGui::Checkbox("Auto Scroll", &bAutoScroll);
 
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth(-1);
-	if (ImGui::InputTextWithHint("##SearchFilter", "Search", Filter, sizeof(Filter)))
-	{
-		g_SelectedLogRow = -1;
-	}
+	ImGui::InputTextWithHint("##SearchFilter", "Search", Filter, sizeof(Filter));
 
 	if (GUIManager->SearchIcon)
 	{
@@ -102,12 +93,10 @@ void UILogForm::Update()
 		ImGui::SetCursorPos(ImVec2(CursorPos.x - IconSize.x - 10.f, 1 + CursorPos.y + (IconSize.y / 4)));
 		ImGui::Image(GUIManager->SearchIcon, IconSize);
 	}
-	ImGui::PopStyleVar();
 
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-	ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
-	ImGui::PushStyleColor(ImGuiCol_ChildBg, XRay::ImGui::GetEditorColor(XRay::ImGui::EEditorColors::PanelBackgroundTint).Value);
-	if (ImGui::BeginChild("Log##Child", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() - 4), true))
+	ImGui::Spacing();
+
+	if (ImGui::BeginChild("Log##Child", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()), true))
 	{
 		xrCriticalSectionGuard Cs(LogGuard);
 
@@ -130,14 +119,9 @@ void UILogForm::Update()
 			Visible.push_back(Str);
 		}
 
-		const bool Moved = UIListNavigation::MoveIndex(g_SelectedLogRow, static_cast<int>(Visible.size()));
 		ImGuiListClipper Clipper;
 		Clipper.Begin(static_cast<int>(Visible.size()));
-		if (Moved)
-		{
-			Clipper.IncludeItemByIndex(g_SelectedLogRow);
-		}
-		ImGui::Indent(10.f);
+
 		xr_string CopyLog;
 
 		while (Clipper.Step())
@@ -166,9 +150,8 @@ void UILogForm::Update()
 				string256 StrLog = {};
 				xr_sprintf(StrLog, "%s##%d", Str, I);
 
-				if (ImGui::Selectable(StrLog, I == g_SelectedLogRow))
+				if (ImGui::Selectable(StrLog))
 				{
-					g_SelectedLogRow = I;
 					os_clipboard::copy_to_clipboard(Str);
 				}
 				else if (NeedCopy)
@@ -176,10 +159,6 @@ void UILogForm::Update()
 					CopyLog.append(Str).append("\r\n");
 				}
 
-				if (Moved && I == g_SelectedLogRow)
-				{
-					UIListNavigation::ScrollToRow(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-				}
 				ImGui::PopStyleColor();
 			}
 		}
@@ -189,7 +168,7 @@ void UILogForm::Update()
 			os_clipboard::copy_to_clipboard(CopyLog.c_str());
 		}
 
-		if (!Moved && ((bAutoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) || !FirstRun))
+		if ((bAutoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) || !FirstRun)
 		{
 			ImGui::SetScrollHereY();
 		}
@@ -198,23 +177,21 @@ void UILogForm::Update()
 	}
 	ImGui::EndChild();
 
-	ImGui::PopStyleColor();
-	ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
-	if (ImGui::BeginChild("##LogExecChild"))
+	ImGuiInputTextFlags InputTextFlags = ImGuiInputTextFlags_EnterReturnsTrue;
+	if (ImGui::InputTextWithHint("##Exec", "Exec", Exec, IM_ARRAYSIZE(Exec), InputTextFlags))
 	{
-		ImGuiInputTextFlags InputTextFlags = ImGuiInputTextFlags_EnterReturnsTrue;
-		ImGui::SetNextItemWidth(-1);
-		if (ImGui::InputTextWithHint("##Exec", "Execute console command", Exec, IM_ARRAYSIZE(Exec), InputTextFlags))
+		if (Exec[0])
 		{
-			if (Exec[0])
-			{
-				Msg("~ Exec %s", Exec);
-				Console->Execute(Exec);
-			}
+			Msg("~ Exec %s", Exec);
+			Console->Execute(Exec);
 		}
 	}
-	ImGui::EndChild();
-	ImGui::PopStyleVar(3);
+
+	static const float CIPWidth = ImGui::CalcTextSize("Clear in PIE").x;
+	float CheckboxWidth = CIPWidth + ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemInnerSpacing.x * 2 + 10;
+
+	ImGui::SameLine(ImGui::GetContentRegionAvail().x - CheckboxWidth + ImGui::GetCursorPosX());
+	ImGui::Checkbox("Clear in PIE", &bClearInPIE);
 
 	ImGui::End();
 }
@@ -222,7 +199,6 @@ void UILogForm::Update()
 void UILogForm::Clear()
 {
 	GetList()->clear();
-	g_SelectedLogRow = -1;
 }
 
 void UILogForm::Destroy()

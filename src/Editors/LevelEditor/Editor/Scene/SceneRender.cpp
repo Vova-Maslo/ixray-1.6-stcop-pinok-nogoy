@@ -8,7 +8,7 @@ doug_lea_area_allocator	g_render_lua_allocator_area(s_fake_array,"render:sdk", s
 
 #define RENDER_OBJECT(P,B)\
 {\
-    (N->val)->Render(P,B);\
+    (N->val)->RenderRoot(P,B);\
 }
     
 void  object_Normal_0(EScene::mapObject_Node *N)	 {RENDER_OBJECT(0,false); }
@@ -59,7 +59,7 @@ void EScene::Render( const Fmatrix& camera )
     // insert objects
     for (auto SceneTool : object_tools)
     {
-        if (!SceneTool->IsLoaded || !SceneTool->IsVisible())
+        if (!SceneTool->IsLoaded)
             continue;
 
         ObjectList& lst = SceneTool->GetObjects();
@@ -97,39 +97,31 @@ void EScene::Render( const Fmatrix& camera )
     // normal
     mapRenderObjects.traverseLR		(object_Normal_0);
     RENDER_SCENE_TOOLS				(0,false);
-    FlushDU();
     // alpha
     mapRenderObjects.traverseRL		(object_StrictB2F_0);
     RENDER_SCENE_TOOLS				(0,true);
-    FlushDU();
 
 // priority #1
     // normal
     mapRenderObjects.traverseLR		(object_Normal_1);
     RENDER_SCENE_TOOLS				(1,false);
-    FlushDU();
     // alpha
     mapRenderObjects.traverseRL		(object_StrictB2F_1);
     RENDER_SCENE_TOOLS				(1,true);
-    FlushDU();
 // priority #2
     // normal
     mapRenderObjects.traverseLR		(object_Normal_2);
     RENDER_SCENE_TOOLS				(2,false);
-    FlushDU();
     // alpha
     mapRenderObjects.traverseRL		(object_StrictB2F_2);
     RENDER_SCENE_TOOLS				(2,true);
-    FlushDU();
 // priority #3
     // normal
     mapRenderObjects.traverseLR		(object_Normal_3);
     RENDER_SCENE_TOOLS				(3,false);
-    FlushDU();
     // alpha
     mapRenderObjects.traverseRL		(object_StrictB2F_3);
     RENDER_SCENE_TOOLS				(3,true);
-    FlushDU();
 
     // render snap
     RenderSnapList			();
@@ -141,6 +133,15 @@ void EScene::Render( const Fmatrix& camera )
     SceneMToolsIt s_it 	= scene_tools.begin();
     SceneMToolsIt s_end	= scene_tools.end();
     for (; s_it!=s_end; s_it++) (*s_it)->AfterRender();
+
+
+    {
+        PROF_EVENT("seqParallelBeforRender");
+        for (auto& it : Device.seqParallelBeforRender)
+            it();
+
+        Device.seqParallelBeforRender.clear();
+    }
 }
 
  

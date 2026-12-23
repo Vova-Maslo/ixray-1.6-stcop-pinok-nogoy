@@ -24,15 +24,6 @@ eBoostFireWoundImmunity -- Уменьшение влияния огнестре�
 eBoostWoundImmunity -- Уменьшение влияния ранения на прочность костюма/шлема/актора
 ```
 
-## EMenuMode
-```lua
-mmUndefined -- Меню закрыто или режим ещё не задан
-mmInventory -- Инвентарь актёра
-mmTrade -- Торговля с партнёром
-mmUpgrade -- Окно апгрейда у механика
-mmDeadBodySearch -- Обыск трупа или ящика
-```
-
 ## EMovementStates
 ```lua
 eOld -- Предыдущее состояние движения актора

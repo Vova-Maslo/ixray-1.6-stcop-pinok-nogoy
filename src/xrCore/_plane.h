@@ -12,25 +12,13 @@ public:
 	_vector3<T>	n;
 	T			d = 0;
 public:
-
-	ICF _plane() = default;
-	ICF _plane(const _vector3<T>& normal, T distance) : d(distance) { n.set(normal); }
-
-	ICF _plane(std::initializer_list<T> init)
-	{
-		n.x = init.size() > 0 ? *(init.begin() + 0) : T(0);
-		n.y = init.size() > 1 ? *(init.begin() + 1) : T(0);
-		n.z = init.size() > 2 ? *(init.begin() + 2) : T(0);
-		d   = init.size() > 3 ? *(init.begin() + 3) : T(0);
-	}
-
-	ICF	SelfRef	set		(Self &P)
+	IC	SelfRef	set		(Self &P)
 	{
 		n.set	(P.n);
 		d		= P.d;
 		return *this;
 	}
-	ICF	 bool 	similar (Self &P, T eps_n=EPS, T eps_d=EPS)
+    IC	 BOOL 	similar (Self &P, T eps_n=EPS, T eps_d=EPS)
 	{
     	return (n.similar(P.n,eps_n)&&(_abs(d-P.d)<eps_d));
     }
@@ -59,12 +47,12 @@ public:
 		d			= - n.set(_n).dotproduct(_p);
 		return *this;
 	}
-	ICF	SelfCRef project(_vector3<T> &pdest, _vector3<T> const& psrc) const
+	IC	SelfCRef project(_vector3<T> &pdest, _vector3<T> const& psrc) const
 	{
 		pdest.mad	(psrc,n,-classify(psrc));
 		return *this;
 	}
-	ICF	SelfRef	project(_vector3<T> &pdest, _vector3<T> const& psrc)
+	IC	SelfRef	project(_vector3<T> &pdest, _vector3<T> const& psrc)
 	{
 		pdest.mad	(psrc,n,-classify(psrc));
 		return *this;
@@ -73,41 +61,41 @@ public:
 	{
 		return n.dotproduct(v)+d;
 	}
-	ICF	SelfRef	normalize()
+	IC	SelfRef	normalize() 
 	{
 		T denom = 1.f / n.magnitude();
 		n.mul(denom);
 		d*=denom;
 		return *this;
 	}
-	ICF	T	distance	(const _vector3<T> &v)
+	IC	T	distance	(const _vector3<T> &v)	
 	{
-		return std::abs(classify(v));
+		return _abs(classify(v));
 	}
-	ICF bool intersectRayDist(const _vector3<T>& P, const _vector3<T>& D, T& dist)
+	IC BOOL intersectRayDist(const _vector3<T>& P, const _vector3<T>& D, T& dist)
 	{
 		T numer = classify(P);
 		T denom = n.dotproduct(D);
 	
-		if (std::abs(denom)<EPS_S)  // normal is orthogonal to vector3, cant intersect
-			return false;
+		if (_abs(denom)<EPS_S)  // normal is orthogonal to vector3, cant intersect
+			return FALSE;
 	
 		dist = -(numer / denom);
 		return ((dist>0.f)||fis_zero(dist));
 	}
-	ICF bool intersectRayPoint(const _vector3<T>& P, const _vector3<T>& D, _vector3<T>& dest) 
+	ICF BOOL intersectRayPoint(const _vector3<T>& P, const _vector3<T>& D, _vector3<T>& dest) 
 	{
 		T numer = classify(P);
 		T denom = n.dotproduct(D);
 
-		if (std::abs(denom)<EPS_S) return false; // normal is orthogonal to vector3, cant intersect
+		if (_abs(denom)<EPS_S) return FALSE; // normal is orthogonal to vector3, cant intersect
 		else {
 	        float dist	= -(numer / denom);
 			dest.mad	(P,D,dist);
 			return 		((dist>0.f)||fis_zero(dist));
 		}
 	}
-	ICF	bool	intersect (
+	IC	BOOL	intersect (
 		const _vector3<T>& u, const _vector3<T>& v,	// segment
 	    _vector3<T>&	isect)                  // intersection point
 	{
@@ -116,7 +104,7 @@ public:
 
 		t.sub(v,u);
 		denom = n.dotproduct(t);
-		if (std::abs(denom) < EPS) return false; // they are parallel
+		if (_abs(denom) < EPS) return false; // they are parallel
 
 		dist = -(n.dotproduct(u) + d) / denom;
 		if (dist < -EPS || dist > 1+EPS) return false;
@@ -124,7 +112,7 @@ public:
 		return true;
 	}
 
-	ICF	bool	intersect_2 (
+	IC	BOOL	intersect_2 (
 		const _vector3<T>& u, const _vector3<T>& v,				// segment
 	    _vector3<T>& isect)						// intersection point
 	{
@@ -142,7 +130,7 @@ public:
 
 		return true;
 	}
-	ICF	SelfRef	transform(_matrix<T>& M)
+	IC	SelfRef	transform(_matrix<T>& M)
 	{
 		// rotate the normal
 		M.transform_dir		(n);
@@ -156,6 +144,6 @@ typedef _plane<float>	Fplane;
 typedef _plane<double>	Dplane;
 
 template <class T>
-ICF bool	_valid			(const _plane<T>& s)		{ return _valid(s.n) && _valid(s.d);	}
+BOOL	_valid			(const _plane<T>& s)		{ return _valid(s.n) && _valid(s.d);	}
 
 #endif

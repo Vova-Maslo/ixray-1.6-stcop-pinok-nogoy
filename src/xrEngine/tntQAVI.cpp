@@ -14,12 +14,10 @@ CAviPlayerCustom::CAviPlayerCustom( )
 
 CAviPlayerCustom::~CAviPlayerCustom( )
 {
-	if( m_aviIC )
-	{
-#ifdef IXR_WINDOWS
+	if( m_aviIC ) {
+
 		ICDecompressEnd( m_aviIC );
 		ICClose( m_aviIC );
-#endif
 	}
 
 	if( m_pDecompressedBuf )	xr_free( m_pDecompressedBuf );
@@ -31,9 +29,8 @@ CAviPlayerCustom::~CAviPlayerCustom( )
 }
 
 //---------------------------------
-bool CAviPlayerCustom::Load (char* fname)
+BOOL CAviPlayerCustom::Load (char* fname)
 {
-#ifdef IXR_WINDOWS
 	// Check for alpha
 	string_path		aname;
 	xr_strconcat(aname,fname,"_alpha");
@@ -47,7 +44,7 @@ bool CAviPlayerCustom::Load (char* fname)
 	HMMIO hmmioFile = mmioOpenA( fname, nullptr, MMIO_READ /*MMIO_EXCLUSIVE*/ );
 	if( hmmioFile == nullptr ) {
 
-		return false;
+		return FALSE;
 	}
 
 	// Найти чанк FOURCC('movi')
@@ -59,7 +56,7 @@ bool CAviPlayerCustom::Load (char* fname)
 	if( MMSYSERR_NOERROR != (res = mmioDescend(hmmioFile, &mmckinfoParent, nullptr, MMIO_FINDRIFF)) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	ZeroMemory( &mmckinfoParent, sizeof(mmckinfoParent) );
@@ -67,7 +64,7 @@ bool CAviPlayerCustom::Load (char* fname)
 	if( MMSYSERR_NOERROR != (res = mmioDescend(hmmioFile, &mmckinfoParent, nullptr, MMIO_FINDLIST)) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 //-------------------------------------------------------------------
 	//++strl
@@ -76,7 +73,7 @@ bool CAviPlayerCustom::Load (char* fname)
 	if( MMSYSERR_NOERROR != (res = mmioDescend(hmmioFile, &mmckinfoParent, nullptr, MMIO_FINDLIST)) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	//++strh
@@ -85,7 +82,7 @@ bool CAviPlayerCustom::Load (char* fname)
 	if( MMSYSERR_NOERROR != (res = mmioDescend(hmmioFile, &mmckinfoParent, nullptr, MMIO_FINDCHUNK)) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	AVIStreamHeaderCustom	strh;
@@ -93,20 +90,20 @@ bool CAviPlayerCustom::Load (char* fname)
 	if( mmckinfoParent.cksize != (DWORD)mmioRead(hmmioFile, (HPSTR)&strh, mmckinfoParent.cksize) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 
 
     AVIFileInit		();
 	PAVIFILE aviFile = 0;
-	if( AVIERR_OK != AVIFileOpenA( &aviFile, fname, OF_READ, 0 ) )	return false;
+	if( AVIERR_OK != AVIFileOpenA( &aviFile, fname, OF_READ, 0 ) )	return FALSE;
 
 	AVIFILEINFO		aviInfo;
 	ZeroMemory		(&aviInfo,sizeof(aviInfo));
 	if( AVIERR_OK != AVIFileInfo( aviFile, &aviInfo, sizeof(aviInfo) ) ){
 		AVIFileRelease( aviFile );
-		return false;
+		return FALSE;
 	}
 
 	m_dwFrameTotal	= aviInfo.dwLength;
@@ -127,14 +124,14 @@ bool CAviPlayerCustom::Load (char* fname)
 	if( MMSYSERR_NOERROR != (res = mmioDescend(hmmioFile, &mmckinfoParent, nullptr, MMIO_FINDCHUNK)) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	// получаем входной формат декомпрессора в BITMAPINFOHEADER
 	if( mmckinfoParent.cksize != (DWORD)mmioRead(hmmioFile, (HPSTR)&m_biInFormat, mmckinfoParent.cksize) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	// создаем выходной формат декомпрессора	(xRGB)
@@ -153,34 +150,34 @@ bool CAviPlayerCustom::Load (char* fname)
 						);
 	if( m_aviIC == 0 ) {
 
-		return false;
+		return FALSE;
 	}
 
 	// Проинитить декомпрессор
 	if( ICERR_OK != ICDecompressBegin(m_aviIC, &m_biInFormat, &m_biOutFormat) ) {
 
-		return false;
+		return FALSE;
 	}
 
 	//--strf
 	if( MMSYSERR_NOERROR != mmioAscend( hmmioFile, &mmckinfoParent, 0 ) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	//--strh
 	if( MMSYSERR_NOERROR != mmioAscend( hmmioFile, &mmckinfoParent, 0 ) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	//--strl
 	if( MMSYSERR_NOERROR != mmioAscend( hmmioFile, &mmckinfoParent, 0 ) ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 //-------------------------------------------------------------------
@@ -192,7 +189,7 @@ bool CAviPlayerCustom::Load (char* fname)
 	{
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	mmioSeek( hmmioFile, mmckinfoSubchunk.dwDataOffset, SEEK_SET );
@@ -202,21 +199,21 @@ bool CAviPlayerCustom::Load (char* fname)
 	if( m_pMovieData == nullptr ) {
 
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	if( mmckinfoSubchunk.cksize != (DWORD)mmioRead( hmmioFile, (HPSTR)m_pMovieData, mmckinfoSubchunk.cksize ) ) {
 
 		xr_free( m_pMovieData );	m_pMovieData	= nullptr;
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	if( MMSYSERR_NOERROR != mmioAscend( hmmioFile, &mmckinfoSubchunk, 0 ) ) {
 
 		xr_free( m_pMovieData );	m_pMovieData	= nullptr;
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	// Найти чанк FOURCC('idx1')
@@ -228,7 +225,7 @@ bool CAviPlayerCustom::Load (char* fname)
 	{
 		xr_free( m_pMovieData );	m_pMovieData	= nullptr;
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	// Выделить память под индекс
@@ -237,7 +234,7 @@ bool CAviPlayerCustom::Load (char* fname)
 
 		xr_free( m_pMovieData );	m_pMovieData	= nullptr;
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	if( mmckinfoSubchunk.cksize != (DWORD)mmioRead( hmmioFile, (HPSTR)m_pMovieIndex, mmckinfoSubchunk.cksize ) ) {
@@ -245,7 +242,7 @@ bool CAviPlayerCustom::Load (char* fname)
 		xr_free( m_pMovieIndex );	m_pMovieIndex	= nullptr;
 		xr_free( m_pMovieData );	m_pMovieData	= nullptr;
 		mmioClose( hmmioFile, 0 );
-		return false;
+		return FALSE;
 	}
 
 	// Закрыть AVI файл через mmioClose( )
@@ -255,14 +252,13 @@ bool CAviPlayerCustom::Load (char* fname)
 		R_ASSERT(m_dwWidth  == alpha->m_dwWidth	);
 		R_ASSERT(m_dwHeight == alpha->m_dwHeight);
 	}
-#endif
+
 //-----------------------------------------------------------------
-	return true;
+	return TRUE;
 }
 
-bool CAviPlayerCustom::DecompressFrame( DWORD dwFrameNum )
+BOOL CAviPlayerCustom::DecompressFrame( DWORD dwFrameNum )
 {
-#ifdef IXR_WINDOWS
 	// получаем элемент индекса
 	AVIINDEXENTRY	*pCurrFrameIndex = &m_pMovieIndex[ dwFrameNum ];
 
@@ -275,7 +271,7 @@ bool CAviPlayerCustom::DecompressFrame( DWORD dwFrameNum )
 	dwFlags |= (m_biInFormat.biSizeImage) ? 0 : ICDECOMPRESS_NULLFRAME;
 
 	if( ICERR_OK != ICDecompress(m_aviIC, dwFlags, &m_biInFormat, (m_pMovieData + pCurrFrameIndex->dwChunkOffset + 8), &m_biOutFormat, m_pDecompressedBuf) ) {
-		return	false;
+		return	FALSE;
 	}
 
 	if (alpha)	{
@@ -293,18 +289,17 @@ bool CAviPlayerCustom::DecompressFrame( DWORD dwFrameNum )
 			d			= subst_alpha	(d,a);
 		}
 	}
-#endif
-	return	true;
+
+	return	TRUE;
 }
 
 /*
 GetFrame
 
-возвращает true если кадр изменился, иначе false
+возвращает TRUE если кадр изменился, иначе FALSE
 */
-bool CAviPlayerCustom::GetFrame( BYTE **pDest )
+BOOL CAviPlayerCustom::GetFrame( BYTE **pDest )
 {
-#ifdef IXR_WINDOWS
 	R_ASSERT( pDest );
 
 	DWORD	dwCurrFrame;
@@ -317,7 +312,7 @@ bool CAviPlayerCustom::GetFrame( BYTE **pDest )
 
 		*pDest				= m_pDecompressedBuf;
 
-		return	false;
+		return	FALSE;
 	} else
 	// Если заданный кадр это Предидущий кадр + 1
 	if( dwCurrFrame == m_dwFrameCurrent + 1 ) {
@@ -327,7 +322,7 @@ bool CAviPlayerCustom::GetFrame( BYTE **pDest )
 		*pDest	= m_pDecompressedBuf;
 
 		DecompressFrame( m_dwFrameCurrent );
-		return	true;
+		return	TRUE;
 	} else {
 		
 		// Это произвольный кадр
@@ -345,15 +340,13 @@ bool CAviPlayerCustom::GetFrame( BYTE **pDest )
 
 		// Декомпрессим заданный кадр
 		DecompressFrame( m_dwFrameCurrent );
-		return	true;
+		return	TRUE;
 	}
-#endif
 }
 
 // минимум проверок на валидность переданного для преролла кадра - нужна скорость
-void CAviPlayerCustom::PreRoll( DWORD dwFrameNum )
+VOID CAviPlayerCustom::PreRoll( DWORD dwFrameNum )
 {
-#ifdef IXR_WINDOWS
 	int i;
 
 	AVIINDEXENTRY	*pCurrFrameIndex;
@@ -419,28 +412,27 @@ void CAviPlayerCustom::PreRoll( DWORD dwFrameNum )
 			R_ASSERT( 0 );
 		}
 	} // for(...
-#endif
+
 }
 
-void CAviPlayerCustom::GetSize(DWORD *dwWidth, DWORD *dwHeight)
+VOID CAviPlayerCustom::GetSize(DWORD *dwWidth, DWORD *dwHeight)
 {
 	if( dwWidth )	*dwWidth = m_dwWidth;
 	if( dwHeight )	*dwHeight = m_dwHeight;
 }
 
-int CAviPlayerCustom::SetSpeed(int nPercent )
+INT CAviPlayerCustom::SetSpeed( INT nPercent )
 {
-	int res = int( m_fCurrentRate / m_fRate * 100 );
+	INT		res = INT( m_fCurrentRate / m_fRate * 100 );
 
-	m_fCurrentRate	= m_fRate * float( nPercent / 100.0f );
+	m_fCurrentRate	= m_fRate * FLOAT( nPercent / 100.0f );
 
 	return	res;
 }
-
 DWORD CAviPlayerCustom::CalcFrame()
-{	
-	if(0==m_dwFirstFrameOffset)
-		m_dwFirstFrameOffset = RDEVICE.dwTimeContinual-1;
+	{	
+		if(0==m_dwFirstFrameOffset)
+			m_dwFirstFrameOffset = RDEVICE.dwTimeContinual-1;
 
 	return DWORD( floor( (RDEVICE.dwTimeContinual-m_dwFirstFrameOffset) * m_fCurrentRate / 1000.0f) ) % m_dwFrameTotal;
 }

@@ -17,8 +17,6 @@
 #define effBigMonsterHit		(eStartEffectorID+9)
 #define effActorDeath			(eStartEffectorID+10)
 #define effWeaponNightVision	(eStartEffectorID+11)
-#define effIntoxication			(eStartEffectorID+12)
-#define effIntoxicationPP		(eStartEffectorID+13)
 
 #define effPoltergeistTeleDetectStartEffect 2048
 // warning: ~50 constants after effPoltergeistTeleDetectStartEffect are reserved for poltergeists
@@ -55,4 +53,3 @@
 #define	eCEActorLLookoutStart	((ECamEffectorType)(cefNext+30))
 #define	eCEActorRLookoutEnd		((ECamEffectorType)(cefNext+31))
 #define	eCEActorLLookoutEnd		((ECamEffectorType)(cefNext+32))
-#define	eCEActorWound			((ECamEffectorType)(cefNext+33))

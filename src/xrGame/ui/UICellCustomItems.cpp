@@ -1,15 +1,9 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UICellCustomItems.h"
 #include "UIInventoryUtilities.h"
 #include "../Weapon.h"
 #include "UIDragDropListEx.h"
 #include "../../xrUI/Widgets/UIProgressBar.h"
-#include "../../xrUI/Widgets/UI3dStatic.h"
-#include "../../xrUI/UI3dIconCache.h"
-#include "../../xrUI/UIVectorBinding.h"
-#include "../Weapons/WeaponBoneVisibility.h"
-
-using namespace InventoryUtilities;
 
 namespace detail 
 {
@@ -27,74 +21,21 @@ struct is_helper_pred
 
 
 CUIInventoryCellItem::CUIInventoryCellItem(CInventoryItem* itm)
-	: inherited(itm)
 {
-	const char* icons_texture = READ_IF_EXISTS(pSettings, r_string, itm->m_section_id, "icons_texture", nullptr);
+	m_pData = (void*)itm;
 
-	const bool isRaster = !(pSettings->line_exist(itm->m_section_id, kUIConfigField_InventoryVectorIcon));
+	inherited::SetShader(InventoryUtilities::GetEquipmentIconsShader(itm->IconsTexture.c_str()));
 
 	m_grid_size.set(itm->GetInvGridRect().rb);
-	if (isRaster)
-	{
-		inherited::SetShader(GetEquipmentIconsShader(icons_texture));
+	Frect rect;
+	rect.lt.set(INV_GRID_WIDTH(itm->ScaleIcon) * itm->GetInvGridRect().x1,
+		INV_GRID_HEIGHT(itm->ScaleIcon) * itm->GetInvGridRect().y1);
 
-		Frect rect;
-		rect.lt.set(INV_GRID_WIDTH(itm->ScaleIcon) * itm->GetInvGridRect().x1,
-			INV_GRID_HEIGHT(itm->ScaleIcon) * itm->GetInvGridRect().y1);
+	rect.rb.set(rect.lt.x + INV_GRID_WIDTH(itm->ScaleIcon) * m_grid_size.x,
+		rect.lt.y + INV_GRID_HEIGHT(itm->ScaleIcon) * m_grid_size.y);
 
-		rect.rb.set(rect.lt.x + INV_GRID_WIDTH(itm->ScaleIcon) * m_grid_size.x,
-			rect.lt.y + INV_GRID_HEIGHT(itm->ScaleIcon) * m_grid_size.y);
-
-		inherited::SetTextureRect(rect);
-		inherited::SetStretchTexture(true);
-	}
-	else
-	{
-		Frect rect;
-		rect.lt.set(INV_GRID_WIDTH(itm->ScaleIcon) * itm->GetInvGridRect().x1,
-			INV_GRID_HEIGHT(itm->ScaleIcon) * itm->GetInvGridRect().y1);
-
-		// todo: it is estimated but not real (true) values that render expects and when it applies to polygon so think about how to extract real values... (but probably in most cases should be fine and wouldn't be noticable, but if noticable so I refer to this todo so you need to use accurate and exact values for requested width and height)
-		rect.rb.set(rect.lt.x + INV_GRID_WIDTH(itm->ScaleIcon) * m_grid_size.x,
-			rect.lt.y + INV_GRID_HEIGHT(itm->ScaleIcon) * m_grid_size.y);
-		const float fRequestedWidth = rect.width();
-		const float fRequestedHeight = rect.height();
-
-		Fvector2 vScaled;
-		UI().ClientToScreenScaled(vScaled, fRequestedWidth, fRequestedHeight);
-
-		vScaled.x = fRequestedWidth;
-		vScaled.y = fRequestedHeight;
-
-		xr_string_view iconSubpath{};
-		if (pSettings->line_exist(itm->m_section_id, kUIConfigField_InventoryVectorIcon))
-			iconSubpath = pSettings->r_string(itm->m_section_id, kUIConfigField_InventoryVectorIcon);
-
-		CUIVectorBinding::ApplyVectorPathToStatic(*this, iconSubpath, vScaled.x, vScaled.y, {});
-		inherited::SetStretchTexture(true);
-	}
-
-	UpdateIconMode();
-}
-
-void CUIInventoryCellItem::UpdateIconMode()
-{
-	const bool Enabled = object() && object()->Use3DIcon();
-	if (Uses3DIcon == Enabled)
-	{
-		return;
-	}
-
-	Uses3DIcon = Enabled;
-	if (Enabled)
-	{
-		SetIconVisual(object()->GetIconVisualName());
-		CopyItemIconBones(*this, *object());
-	}
-	else
-	{
-		SetVisual(nullptr);
-	}
+	inherited::SetTextureRect(rect);
+	inherited::SetStretchTexture(true);
 }
 
 bool CUIInventoryCellItem::EqualTo(CUICellItem* itm)
@@ -153,7 +94,6 @@ void CUIInventoryCellItem::SetIsHelper (bool is_helper)
 
 void CUIInventoryCellItem::Update()
 {
-	UpdateIconMode();
 	inherited::Update	();
 	inherited::UpdateConditionProgressBar(); //Alundaio
 	UpdateItemText();
@@ -174,26 +114,23 @@ void CUIInventoryCellItem::Update()
 void CUIInventoryCellItem::UpdateItemText()
 {
 	const u32	helper_count	=  	(u32)std::count_if(m_childs.begin(), m_childs.end(), ::detail::is_helper_pred()) 
-									+ (IsHelper() ? 1 : 0);
+									+ IsHelper() ? 1 : 0;
 
 	const u32	count			=	ChildsCount() + 1 - helper_count;
 
-    string32 tempStr;
-    const char* finalText = nullptr;
-    if (count > 1 || helper_count)
-    {
-        xr_sprintf(tempStr, "%s%d", EngineExternal().GetInventoryItemCountPrefix().c_str(), count);
-        finalText = tempStr;
-    }
+	string32	str;
 
-    if (m_text)
+	if ( count > 1 || helper_count )
 	{
-        m_text->Show(nullptr != finalText);
-        m_text->SetText(finalText);
+		xr_sprintf						( str, "x%d", count );
+		m_text->TextItemControl()->SetText	( str );
+		m_text->Show					( true );
 	}
 	else
 	{
-		this->SetText(finalText);
+		xr_sprintf						( str, "");
+		m_text->TextItemControl()->SetText	( str );
+		m_text->Show					( false );
 	}
 }
 
@@ -232,30 +169,21 @@ u32 CUIAmmoCellItem::CalculateAmmoCount()
 
 void CUIAmmoCellItem::UpdateItemText()
 {
-    string32 tempStr;
-    const char* finalText = nullptr;
+	m_text->Show( false );
 	if ( !m_custom_draw )
 	{
-        xr_sprintf(tempStr, "%d", CalculateAmmoCount());
-        finalText = tempStr;
-    }
+		const u32 total = CalculateAmmoCount();
 		
-    if (m_text)
-    {
-        m_text->Show(nullptr != finalText);
-        m_text->SetText(finalText);
-    }
-    else
-    {
-        this->SetText(finalText);
+		string32			str;
+		xr_sprintf			(str, "%d", total);
+		m_text->TextItemControl()->SetText(str);
+		m_text->Show		(true);
 	}
 }
 
 CUIWeaponCellItem::CUIWeaponCellItem(CWeapon* itm)
 :inherited(itm)
 {
-	SetIconUseGeometryBounds(true);
-
 	m_addons[eSilencer]		= nullptr;
 	m_addons[eScope]		= nullptr;
 	m_addons[eLauncher]		= nullptr;
@@ -309,7 +237,7 @@ void CUIWeaponCellItem::CreateIcon(eAddonType t)
 	else if (t == eScope) sect = *object()->GetScopeName();
 	else if (t == eLauncher) sect = *object()->GetGrenadeLauncherName();
 
-	m_addons[t]->SetShader(GetEquipmentIconsShader(object()->IconsTexture.c_str()));
+	m_addons[t]->SetShader		(InventoryUtilities::GetEquipmentIconsShader(object()->IconsTexture.c_str()));
 
 	u32 color = GetTextureColor	();
 	m_addons[t]->SetTextureColor(color);
@@ -366,71 +294,6 @@ void CUIWeaponCellItem::Draw()
 		m_upgrade->Draw();
 };
 
-void CUIWeaponCellItem::UpdateIconGridWidth(const shared_str& VisualName)
-{
-	if (!IsOwnerListValid())
-	{
-		return;
-	}
-
-	const Fvector Rotation = GetXYZ();
-	const bool RotationChanged = !Rotation.similar(SizedRotation);
-	if (RotationChanged || SizedVisual != VisualName || SizedBones != IconBones)
-	{
-		const bool MeasureBase = RotationChanged || !SizedVisual;
-		SizedRotation = Rotation;
-		SizedVisual = VisualName;
-		SizedBones = IconBones;
-		IconSize.set(0.0f, 0.0f);
-
-		if (auto* Visual = GetVisual())
-		{
-			if (MeasureBase)
-			{
-				const char* Section = object()->cNameSect().c_str();
-				const shared_str BaseVisualName = READ_IF_EXISTS(pSettings, r_string, Section, "3d_static_visual_name",
-					WeaponBoneVisibility::ReadString(Section, "visual"));
-				auto& Cache = UI3dIconCache::Instance();
-				auto Release = [&Cache](IRenderVisual* Model) { Cache.Release(Model); };
-				std::unique_ptr<IRenderVisual, decltype(Release)> BaseVisual(Cache.Acquire(BaseVisualName), Release);
-				BaseIconSize.set(0.0f, 0.0f);
-				if (BaseVisual)
-				{
-					const auto DefaultUpgrades = WeaponBoneVisibility::GetDefaultUpgradeSections(Section);
-					WeaponBoneVisibility::ConfigureDefault(*BaseVisual->dcast_PKinematics(), Section, DefaultUpgrades);
-					const Fbox Bounds = GetModelBounds(*BaseVisual, mRotate, true);
-					BaseIconSize.set(Bounds.max.x - Bounds.min.x, Bounds.max.y - Bounds.min.y);
-				}
-			}
-			const Fbox Bounds = GetModelBounds(*Visual, mRotate, true);
-			IconSize.set(Bounds.max.x - Bounds.min.x, Bounds.max.y - Bounds.min.y);
-		}
-	}
-
-	auto* List = OwnerList();
-	const Ivector2& GridSize = GetBaseGridSize();
-	const Ivector2& CellSize = List->CellSize();
-	const bool Vertical = List->GetVerticalPlacement();
-	const Fvector2 CellViewport = GetIconViewportSize({float(Vertical ? CellSize.y : CellSize.x), float(CellSize.y)});
-	const float Along = Vertical ? CellViewport.y : CellViewport.x;
-	const float Across = Vertical ? CellViewport.x : CellViewport.y;
-	const float BaseLength = Vertical ? BaseIconSize.y : BaseIconSize.x;
-	const float BaseHeight = Vertical ? BaseIconSize.x : BaseIconSize.y;
-	const float Length = Vertical ? IconSize.y : IconSize.x;
-	const float Height = Vertical ? IconSize.x : IconSize.y;
-
-	float WidthInCells = float(GridSize.x);
-	if (Along > 0.0f && BaseLength > EPS_S && Length > BaseLength)
-	{
-		// Keep the base model's scale, up to the scale permitted by the fixed cross-axis size.
-		const float BaseScale = Along * GridSize.x / BaseLength;
-		const float CrossSize = std::max(BaseHeight, Height);
-		const float Scale = CrossSize > EPS_S ? std::min(BaseScale, Across * GridSize.y / CrossSize) : BaseScale;
-		WidthInCells = Length * Scale / Along;
-	}
-	List->UpdateItemIconWidth(this, WidthInCells);
-}
-
 void CUIWeaponCellItem::Update()
 {
 	bool b						= Heading();
@@ -438,29 +301,21 @@ void CUIWeaponCellItem::Update()
 	
 	bool bForceReInitAddons		= (b!=Heading());
 
-	bool reinit_3d_icon = false;
-
-	const bool enable3DIcons = object()->Use3DIcon();
 	if (object()->SilencerAttachable())
 	{
-		if (object()->IsSilencerAttached() && !enable3DIcons)
+		if (object()->IsSilencerAttached())
 		{
 			if (!GetIcon(eSilencer) || bForceReInitAddons)
 			{
 				CreateIcon	(eSilencer);
 				RefreshOffset();
 				InitAddon	(GetIcon(eSilencer), *object()->GetSilencerName(), m_addon_offset[eSilencer], Heading());
-
-				reinit_3d_icon = true;
 			}
-        }
+		}
 		else
 		{
 			if (m_addons[eSilencer])
-			{
 				DestroyIcon(eSilencer);
-				reinit_3d_icon = true;
-			}
 		}
 	}
 
@@ -469,65 +324,33 @@ void CUIWeaponCellItem::Update()
 		if (m_addons[eScope])
 		{
 			DestroyIcon(eScope);
-			reinit_3d_icon = true;
 		}
 
-		if (object()->IsScopeAttached() && !enable3DIcons)
+		if (object()->IsScopeAttached())
 		{
 			if (!GetIcon(eScope) || bForceReInitAddons)
 			{
 				CreateIcon(eScope);
 				RefreshOffset();
 				InitAddon(GetIcon(eScope), *object()->GetScopeName(), m_addon_offset[eScope], Heading());
-				reinit_3d_icon = true;
 			}
 		}
 	}
 
-	if (object()->GrenadeLauncherAttachable())
-    {
-		if (object()->IsGrenadeLauncherAttached() && !enable3DIcons)
+	if (object()->GrenadeLauncherAttachable()){
+		if (object()->IsGrenadeLauncherAttached())
 		{
 			if (!GetIcon(eLauncher) || bForceReInitAddons)
 			{
 				CreateIcon	(eLauncher);
 				RefreshOffset();
 				InitAddon	(GetIcon(eLauncher), *object()->GetGrenadeLauncherName(), m_addon_offset[eLauncher], Heading());
-				reinit_3d_icon = true;
 			}
 		}
 		else
 		{
 			if (m_addons[eLauncher])
-			{
 				DestroyIcon(eLauncher);
-				reinit_3d_icon = true;
-			}
-		}
-	}
-
-  //	if (reinit_3d_icon) 
-	{
-		if (auto pItem = (CInventoryItem*)m_pData)
-		{
-			if (auto pWeapon = pItem->cast_weapon())
-			{
-				pWeapon->UpdateAddonsVisibility();
-				pWeapon->ForceUpdateHUD();
-				pWeapon->ProcessScope();
-			}
-
-			if (enable3DIcons)
-			{
-				const shared_str VisualName = pItem->GetIconVisualName();
-				SetIconVisual(VisualName);
-				CopyItemIconBones(*this, *pItem);
-				UpdateIconGridWidth(VisualName);
-			}
-			else
-			{
-				CopyItemIconBones(*this, *pItem);
-			}
 		}
 	}
 }
@@ -551,47 +374,22 @@ void CUIWeaponCellItem::SetTextureColor( u32 color )
 
 void CUIWeaponCellItem::OnAfterChild(CUIDragDropListEx* parent_list)
 {
-	SetIconAlignLeft(!parent_list->GetVerticalPlacement());
-
 	if(is_silencer() && GetIcon(eSilencer))
-	{
-		InitAddon(GetIcon(eSilencer), *object()->GetSilencerName(), m_addon_offset[eSilencer], parent_list->GetVerticalPlacement());
-	}
+		InitAddon	(GetIcon(eSilencer), *object()->GetSilencerName(),	m_addon_offset[eSilencer], parent_list->GetVerticalPlacement());
 
 	if(is_scope() && GetIcon(eScope))
-	{
-		InitAddon(GetIcon(eScope), *object()->GetScopeName(), m_addon_offset[eScope], parent_list->GetVerticalPlacement());
-	}
+		InitAddon	(GetIcon(eScope),	*object()->GetScopeName(),		m_addon_offset[eScope], parent_list->GetVerticalPlacement());
 
 	if(is_launcher() && GetIcon(eLauncher))
-	{
-		InitAddon(GetIcon(eLauncher), *object()->GetGrenadeLauncherName(), m_addon_offset[eLauncher], parent_list->GetVerticalPlacement());
-	}
-
-	if (auto pItem = (CInventoryItem*)m_pData)
-	{
-		if (auto pWeapon = pItem->cast_weapon())
-		{
-			pWeapon->UpdateAddonsVisibility();
-			pWeapon->ForceUpdateHUD();
-			pWeapon->ProcessScope();
-		}
-
-		if (pItem->Use3DIcon())
-		{
-			SetIconVisual(pItem->GetIconVisualName());
-		}
-		CopyItemIconBones(*this, *pItem);
-	}
+		InitAddon	(GetIcon(eLauncher), *object()->GetGrenadeLauncherName(),m_addon_offset[eLauncher], parent_list->GetVerticalPlacement());
 }
 
-void CUIWeaponCellItem::InitAddon(CUIStatic* s, const char* section, Fvector2 addon_offset, bool b_rotate)
+void CUIWeaponCellItem::InitAddon(CUIStatic* s, LPCSTR section, Fvector2 addon_offset, bool b_rotate)
 {
 	Frect tex_rect;
 	Fvector2 base_scale;
 
-	InventoryIconParams icons_struct = GetInventoryIconParams(section);
-	float scaleIcon = icons_struct.scaleIcon;
+	float scaleIcon = READ_IF_EXISTS(pSettings, r_float, section, "inv_scale", 1.0f);
 	if (Heading())
 	{
 		base_scale.x = GetHeight() / (INV_GRID_WIDTH(scaleIcon) * m_grid_size.x);
@@ -604,11 +402,11 @@ void CUIWeaponCellItem::InitAddon(CUIStatic* s, const char* section, Fvector2 ad
 	}
 
 	Fvector2 cell_size;
-	cell_size.x = icons_struct.inv_grid_width * INV_GRID_WIDTH(scaleIcon);
-	cell_size.y = icons_struct.inv_grid_height * INV_GRID_HEIGHT(scaleIcon);
+	cell_size.x = pSettings->r_u32(section, "inv_grid_width") * INV_GRID_WIDTH(scaleIcon);
+	cell_size.y = pSettings->r_u32(section, "inv_grid_height") * INV_GRID_HEIGHT(scaleIcon);
 
-	tex_rect.x1 = icons_struct.inv_grid_x * INV_GRID_WIDTH(scaleIcon);
-	tex_rect.y1 = icons_struct.inv_grid_y * INV_GRID_HEIGHT(scaleIcon);
+	tex_rect.x1 = pSettings->r_u32(section, "inv_grid_x") * INV_GRID_WIDTH(scaleIcon);
+	tex_rect.y1 = pSettings->r_u32(section, "inv_grid_y") * INV_GRID_HEIGHT(scaleIcon);
 
 	tex_rect.rb.add(tex_rect.lt, cell_size);
 
@@ -653,19 +451,13 @@ void CUIWeaponCellItem::InitAddon(CUIStatic* s, const char* section, Fvector2 ad
 CUIDragItem* CUIWeaponCellItem::CreateDragItem()
 {
 	CUIDragItem* i		= inherited::CreateDragItem();
-	if (!i)
-	{
-		return nullptr;
-	}
-	i->wnd()->SetIconAlignLeft(true);
-	i->wnd()->SetIconUseGeometryBounds(true);
 	CUIStatic* s		= nullptr;
 
 	if(GetIcon(eSilencer))
 	{
 		s				= new CUIStatic(); s->SetAutoDelete(true);
 		auto section = *object()->GetSilencerName();
-		s->SetShader	(GetEquipmentIconsShader(*object()->IconsTexture));
+		s->SetShader	(InventoryUtilities::GetEquipmentIconsShader(*object()->IconsTexture));
 		InitAddon		(s, section, m_addon_offset[eSilencer], false);
 		s->SetTextureColor(i->wnd()->GetTextureColor());
 		i->wnd			()->AttachChild	(s);
@@ -675,7 +467,7 @@ CUIDragItem* CUIWeaponCellItem::CreateDragItem()
 	{
 		s				= new CUIStatic(); s->SetAutoDelete(true);
 		auto section = *object()->GetScopeName();
-		s->SetShader	(GetEquipmentIconsShader(*object()->IconsTexture));
+		s->SetShader	(InventoryUtilities::GetEquipmentIconsShader(*object()->IconsTexture));
 		InitAddon		(s,	*object()->GetScopeName(),		m_addon_offset[eScope], false);
 		s->SetTextureColor(i->wnd()->GetTextureColor());
 		i->wnd			()->AttachChild	(s);
@@ -685,7 +477,7 @@ CUIDragItem* CUIWeaponCellItem::CreateDragItem()
 	{
 		s				= new CUIStatic(); s->SetAutoDelete(true);
 		auto section = *object()->GetGrenadeLauncherName();
-		s->SetShader	(GetEquipmentIconsShader(*object()->IconsTexture));
+		s->SetShader	(InventoryUtilities::GetEquipmentIconsShader(*object()->IconsTexture));
 		InitAddon		(s, *object()->GetGrenadeLauncherName(),m_addon_offset[eLauncher], false);
 		s->SetTextureColor(i->wnd()->GetTextureColor());
 		i->wnd			()->AttachChild	(s);
@@ -717,7 +509,7 @@ bool CUIWeaponCellItem::EqualTo(CUICellItem* itm)
 	return true;
 }
 
-CBuyItemCustomDrawCell::CBuyItemCustomDrawCell	(const char* str, CGameFont* pFont)
+CBuyItemCustomDrawCell::CBuyItemCustomDrawCell	(LPCSTR str, CGameFont* pFont)
 {
 	m_pFont		= pFont;
 	VERIFY		(xr_strlen(str)<16);

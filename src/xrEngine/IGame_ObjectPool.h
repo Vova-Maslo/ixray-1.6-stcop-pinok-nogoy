@@ -13,7 +13,7 @@ public:
 	void						prefetch			( );
 	void						clear				( );
 
-	CObject*					create				( const char*	name	);
+	CObject*					create				( LPCSTR	name	);
 	void						destroy				( CObject*	O		);
 
 	IGame_ObjectPool			();

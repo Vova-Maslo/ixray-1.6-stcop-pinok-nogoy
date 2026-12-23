@@ -10,7 +10,7 @@ class CStateMonsterHideFromPoint : public CState<_Object> {
 
 public:
 						CStateMonsterHideFromPoint	(_Object *obj) : inherited(obj, &data){}
-	virtual				~CStateMonsterHideFromPoint	() = default;
+	virtual				~CStateMonsterHideFromPoint	() {}
 
 	virtual void		initialize					();
 	virtual	void		execute						();

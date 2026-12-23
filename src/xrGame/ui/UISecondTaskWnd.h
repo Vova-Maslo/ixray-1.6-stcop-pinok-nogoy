@@ -8,7 +8,6 @@
 #ifndef UI_SECOND_TASK_WND_H_INCLUDED
 #define UI_SECOND_TASK_WND_H_INCLUDED
 
-#include <optional>
 #include "../../xrUI/Widgets/UIWindow.h"
 #include "../../xrUI/Widgets/UIWndCallback.h"
 
@@ -19,22 +18,12 @@ class CUIFrameWindow;
 class CUIScrollView;
 class CUIStatic;
 class CUI3tButton;
-class CUITabControl;
 class CUICheckButton;
 class CUIFrameLineWnd;
 class CGameTask;
-class CUITaskItem;
 class UIHint;
-class CPdaUiSounds;
 
-enum class ETaskListFilter : u8
-{
-	All = 0,
-	Story,
-	Side
-};
-
-class UITaskListWnd final : public CUIWindow, public CUIWndCallback
+class UITaskListWnd : public CUIWindow, public CUIWndCallback
 {
 private:
 	typedef CUIWindow	inherited;
@@ -43,42 +32,28 @@ public:
 					UITaskListWnd		();
 	virtual			~UITaskListWnd		();
 
-			void	init_from_xml		( CUIXml& xml, const char* path );
+			void	init_from_xml		( CUIXml& xml, LPCSTR path );
 
 	virtual bool	OnMouseAction		( float x, float y, EUIMessages mouse_action );
 	virtual void 	OnMouseScroll		(float iDirection);
-	virtual bool	OnGamepadKeyAction	(int id, EUIMessages gamepad_action);
-	virtual bool	OnGamepadKeyHold	(int id);
 	virtual void	Show				( bool status );
 	virtual void 	OnFocusReceive		();
 	virtual void	OnFocusLost			();
 	virtual void	Update				();
-	void Draw() override;
 	virtual void	SendMessage			( CUIWindow* pWnd, s16 msg, void* pData );
-			void	SetFilterMode		(ETaskListFilter mode);
-			void	SetUiSounds			(CPdaUiSounds* uiSounds) { m_pUiSounds = uiSounds; }
-			ETaskListFilter GetFilterMode() const { return m_filter; }
-			bool	HasFilterTabs		() const { return m_filter_tabs != nullptr; }
-			void	UpdateStorylineTask	(CGameTask* task);
-			CUITaskItem* GetStorylineTaskItem() const { return _storylineTaskItem; }
+			void	ShowOnlySecondaryTasks(bool mode) { m_show_only_secondary_tasks = mode; }
 
 			void	UpdateList			();
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 
 protected:
-	void 			OnBtnClose			( CUIWindow* w, void* d);
-	void			OnStorylineTaskFocus(CUIWindow* w, void* d);
-	bool 			SortingLessFunction	( CUIWindow* left, CUIWindow* right );
-	bool			SelectNextToSelected( bool bNext );
+	void 	OnBtnClose			( CUIWindow* w, void* d);
+	bool 	SortingLessFunction	( CUIWindow* left, CUIWindow* right );
 
 //			void	UpdateCounter		();
 public:
 	UIHint*				hint_wnd;
-
-private:
-	CGameTask*			StorylineTask		() const;
-	void				UpdateStorylineTaskFocus();
 
 private: // m_
 	CUIFrameWindow*		m_background;
@@ -87,21 +62,16 @@ private: // m_
 	CUIStatic*			m_caption;
 //	CUIStatic*			m_counter;
 	CUI3tButton*		m_bt_close;
-	CUITabControl*		m_filter_tabs;
-	CUITaskItem*		_storylineTaskItem;
-	CUI3tButton*		_btnStorylineTaskFocus;
 
 //	u32					m_activ_task_count;
 	float				m_orig_h;
-	ETaskListFilter		m_filter;
-	CPdaUiSounds*		m_pUiSounds = nullptr;
-	std::optional<int> ScrollPositionToRestore;
+	bool				m_show_only_secondary_tasks;
 
 }; // class UITaskListWnd
 
 // -------------------------------------------------------------------------------------------------
 
-class UITaskListWndItem final : public CUIWindow
+class UITaskListWndItem : public CUIWindow
 {
 private:
 	typedef CUIWindow	inherited;
@@ -112,7 +82,6 @@ public:
 
 			bool	init_task			( CGameTask* task, UITaskListWnd* parent );
 	IC		u32		get_priority_task	() const;
-	CGameTask*		get_task			() { return m_task; }
 
 	virtual void 	OnFocusReceive		();
 	virtual void	OnFocusLost			();
@@ -122,10 +91,8 @@ public:
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 
-			void	showHint			();
-			void	hide_hint			();
-	bool LayoutTitle();
 private:
+			void	hide_hint			();
 			void	update_view			();
 			void	update_visible_map_spot();
 
@@ -138,11 +105,7 @@ private: // m_
 	CUI3tButton*	m_name;
 	CUICheckButton*	m_bt_view;
 	CUIStatic*		m_st_story;
-	CUIStatic*		m_task_icon;
 	CUI3tButton*	m_bt_focus;
-	CUI3tButton*	m_btn_task_focus;
-	float MinHeight = 0.0f;
-	float LayoutFontScale = 0.0f;
 
 	enum
 	{

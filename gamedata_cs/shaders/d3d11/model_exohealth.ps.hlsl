@@ -6,7 +6,13 @@ uniform	float4 		m_affects;
 struct 	v2p
 {
  	float2 	tc0: 		TEXCOORD0;	// base
+ 	float3 	tc1: 		TEXCOORD1;	// environment
   	float4	c0:			COLOR0;		// sun.(fog*fog)
+};
+
+float get_noise(float2 co)
+{
+      return (frac(sin(dot(co.xy ,float2(12.9898,78.233))) * 43758.5453))*0.5;
 };
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -29,7 +35,7 @@ float4 main( v2p I ) : SV_Target
 	tmp = clamp(tmp, 0, 0.5);	
 	t_base.g +=tmp*t_base.a;
 	
-	// пїЅпїЅпїЅ пїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅ
+	// Шум при выбросе
 	float noise	= get_noise(I.tc0*timers.z) * m_affects.x * 2;		
 	t_base.r += noise;
 	t_base.g += noise;

@@ -4,5 +4,5 @@
 
 #include "ParticleEffectActions.h"
 
-_CreateEAction 	pCreateEAction=nullptr;
+_CreateEAction 	pCreateEAction=0;
 

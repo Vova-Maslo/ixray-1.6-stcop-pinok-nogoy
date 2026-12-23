@@ -1,7 +1,7 @@
 #include "stdafx.h"
 
 
-XRCORE_API bool g_bEnableStatGather	= false;
+XRCORE_API BOOL g_bEnableStatGather	= FALSE;
 XRCORE_API pauseMngr* g_pauseMngrPtr = nullptr;
 
 CStatTimer::CStatTimer()
@@ -29,12 +29,12 @@ void	CStatTimer::FrameEnd	()
 	result = GetElapsed_ms_f();
 }
 
-pauseMngr::pauseMngr	():m_paused(false)
+pauseMngr::pauseMngr	():m_paused(FALSE)
 {
 	m_timers.reserve	(3);
 }
 
-void pauseMngr::Pause(bool b)
+void pauseMngr::Pause(BOOL b)
 {
 	if(m_paused == b)return;
 

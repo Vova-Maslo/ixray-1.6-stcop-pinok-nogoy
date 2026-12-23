@@ -12,7 +12,6 @@
 #include "xr_input.h"
 #include "XR_IOConsole.h"
 #include "x_ray.h"
-#include "Autotest.h"
 #include "GameFont.h"
 #include "LightAnimLibrary.h"
 #include "../xrCore/Collision/ISpatial.h"
@@ -23,18 +22,17 @@
 #include "std_classes.h"
 #include "IGame_Persistent.h"
 #include "FPSCounter.h"
-#include "GamepadService.h"
 
 //---------------------------------------------------------------------
 ENGINE_API CInifile* pGameIni		= nullptr;
-ENGINE_API bool g_dedicated_server  = false;
-bool	g_bIntroFinished			= false;
+BOOL	g_bIntroFinished			= FALSE;
 extern	void	Intro				( void* fn );
 extern	void	Intro_DSHOW			( void* fn );
+extern	int PASCAL IntroDSHOW_wnd	(HINSTANCE hInstC, HINSTANCE hInstP, LPSTR lpCmdLine, int nCmdShow);
 //int		max_load_stage = 0;
 
 // computing build id
-XRCORE_API	const char*	build_date;
+XRCORE_API	LPCSTR	build_date;
 XRCORE_API	u32		build_id;
 
 #ifdef MASTER_GOLD
@@ -42,7 +40,7 @@ XRCORE_API	u32		build_id;
 #endif // #ifdef MASTER_GOLD
 
 
-static const char* month_id[12] =
+static LPCSTR month_id[12] =
 {
 	"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"
 };
@@ -70,7 +68,7 @@ void compute_build_id()
 	string256 buffer;
 	xr_strcpy(buffer, __DATE__);
 
-	sscanf(buffer, "%15s %d %d", month, &days, &years);
+	sscanf(buffer, "%s %d %d", month, &days, &years);
 
 	for (int i = 0; i < 12; i++)
 	{
@@ -92,7 +90,7 @@ void compute_build_id()
 
 //////////////////////////////////////////////////////////////////////////
 // global variables
-ENGINE_API	CEngineApp* pApp = nullptr;
+ENGINE_API	CApplication*	pApp			= nullptr;
 
 ENGINE_API	string512		g_sLaunchOnExit_params;
 ENGINE_API	string512		g_sLaunchOnExit_app;
@@ -115,7 +113,7 @@ struct path_excluder_predicate
 		m_ignore(ignore)
 	{
 	}
-	bool  is_allow_include(const char* path)
+	bool  is_allow_include(LPCSTR path)
 	{
 		if (!m_ignore)
 			return true;
@@ -129,11 +127,11 @@ void InitSettings	()
 {
 	PROF_EVENT("InitSettings");
 	string_path					fname; 
-	FS.update_path				(fname,_game_config_,"system.ltx");
+	FS.update_path				(fname,"$game_config$","system.ltx");
 #ifdef DEBUG
 	Msg							("Updated path to system.ltx is %s", fname);
 #endif // #ifdef DEBUG
-	pSettings					= new CInifile	(fname,true);
+	pSettings					= new CInifile	(fname,TRUE);
 	CHECK_OR_EXIT				(0!=pSettings->section_count(), make_string<const char*>("Cannot find file %s.\nReinstalling application may fix this problem.",fname));
 
 	xr_auth_strings_t			tmp_ignore_pathes;
@@ -144,8 +142,8 @@ void InitSettings	()
 	CInifile::allow_include_func_t	tmp_functor;
 	tmp_functor.bind(&tmp_excluder, &path_excluder_predicate::is_allow_include);
 
-	FS.update_path				(fname,_game_config_,"game.ltx");
-	pGameIni					= new CInifile	(fname,true);
+	FS.update_path				(fname,"$game_config$","game.ltx");
+	pGameIni					= new CInifile	(fname,TRUE);
 	CHECK_OR_EXIT				(0!=pGameIni->section_count(), make_string<const char*>("Cannot find file %s.\nReinstalling application may fix this problem.",fname));
 }
 
@@ -206,13 +204,6 @@ void execUserScript()
 	PROF_EVENT("execUserScript");
 	Console->Execute("default_controls");
 	Console->ExecuteScript(Console->ConfigFile);
-
-	// Older user configs saved both debug commands unconditionally.
-	Device.ViewportNearOverride = 0.f;
-	Device.HudViewportNearOverride = 0.f;
-	Device.ConfiguredViewportNear = EngineExternal().GetViewportNear();
-	Device.ConfiguredHudViewportNear = EngineExternal().GetHudViewportNear();
-	Device.ApplyViewportNear();
 }
 
 ENGINE_API void EngineLoadStage4()
@@ -224,11 +215,11 @@ ENGINE_API void EngineLoadStage4()
 
 	// ...command line for auto start
 	{
-		const char*	pStartup = strstr(Core.Params, "-start ");
+		LPCSTR	pStartup = strstr(Core.Params, "-start ");
 		if (pStartup)				Console->Execute(pStartup + 1);
 	}
 	{
-		const char*	pStartup = strstr(Core.Params, "-load ");
+		LPCSTR	pStartup = strstr(Core.Params, "-load ");
 		if (pStartup)				Console->Execute(pStartup + 1);
 	}
 
@@ -246,30 +237,20 @@ ENGINE_API void EngineLoadStage5()
 {
 	PROF_EVENT("EngineLoadStage5");
 	LALib.OnCreate();
-	pApp = new CEngineApp();
+	pApp = new CApplication();
 	g_pGamePersistent = (IGame_Persistent*)NEW_INSTANCE(CLSID_GAME_PERSISTANT);
 	g_SpatialSpace = new ISpatial_DB();
 	g_SpatialSpacePhysic = new ISpatial_DB();
 
-	if (Device.m_pRender)
-	{
-		Device.m_pRender->PostCreate();
-	}
-}
-
-ENGINE_API void EngineLoopAndDestroy()
-{
-	PROF_EVENT("EngineLoopAndDestroy");
-
-	Device.Run();
-
+	// Main cycle
+	//Memory.mem_usage();
+	Device.Run					( );
 	// Destroy APP
-	xr_delete(g_SpatialSpacePhysic);
-	xr_delete(g_SpatialSpace);
-	DEL_INSTANCE(g_pGamePersistent);
-
-	xr_delete(pApp);
-	g_pEventManager->Event.Dump();
+	xr_delete					( g_SpatialSpacePhysic	);
+	xr_delete					( g_SpatialSpace		);
+	DEL_INSTANCE				( g_pGamePersistent		);
+	xr_delete					( pApp					);
+	g_pEventManager->Event.Dump			( );
 
 	xr_delete(pFPSCounter);
 
@@ -278,7 +259,8 @@ ENGINE_API void EngineLoopAndDestroy()
 	destroyInput();
 
 	destroySettings();
-	LALib.OnDestroy();
+
+	LALib.OnDestroy				( );
 	
 	destroyConsole();
 
@@ -289,13 +271,13 @@ ENGINE_API void EngineLoopAndDestroy()
 	destroyEngine();
 }
 
-#ifdef IXR_WINDOWS
+
 #define dwStickyKeysStructSize sizeof( STICKYKEYS )
 #define dwFilterKeysStructSize sizeof( FILTERKEYS )
 #define dwToggleKeysStructSize sizeof( TOGGLEKEYS )
 
 struct damn_keys_filter {
-	bool bScreenSaverState;
+	BOOL bScreenSaverState;
 
 	// Sticky & Filter & Toggle keys
 
@@ -311,14 +293,14 @@ struct damn_keys_filter {
 	{
 		// Screen saver stuff
 
-		bScreenSaverState = false;
+		bScreenSaverState = FALSE;
 
 		// Saveing current state
 		SystemParametersInfo( SPI_GETSCREENSAVEACTIVE , 0 , ( PVOID ) &bScreenSaverState , 0 );
 
 		if ( bScreenSaverState )
 			// Disable screensaver
-			SystemParametersInfo( SPI_SETSCREENSAVEACTIVE , false , nullptr , 0 );
+			SystemParametersInfo( SPI_SETSCREENSAVEACTIVE , FALSE , nullptr , 0 );
 
 		dwStickyKeysFlags = 0;
 		dwFilterKeysFlags = 0;
@@ -364,7 +346,7 @@ struct damn_keys_filter {
 	{
 		if ( bScreenSaverState )
 			// Restoring screen saver
-			SystemParametersInfo( SPI_SETSCREENSAVEACTIVE , true , nullptr , 0 );
+			SystemParametersInfo( SPI_SETSCREENSAVEACTIVE , TRUE , nullptr , 0 );
 
 		if ( dwStickyKeysFlags) {
 			// Restore StickyKeys feature
@@ -390,28 +372,43 @@ struct damn_keys_filter {
 #undef dwStickyKeysStructSize
 #undef dwFilterKeysStructSize
 #undef dwToggleKeysStructSize
-#endif
+
+static void* __cdecl luabind_allocator(void* context, const void* pointer, size_t const size) {
+	if (!size) {
+		void* non_const_pointer = const_cast<LPVOID>(pointer);
+		xr_free(non_const_pointer);
+		return nullptr;
+	}
+
+	if (!pointer) {
+		return xr_malloc(size);
+	}
+
+	void* non_const_pointer = const_cast<LPVOID>(pointer);
+	return xr_realloc(non_const_pointer, size);
+}
+
+ENGINE_API	bool g_dedicated_server	= false;
 
 ENGINE_API void EngineLoadStage1(char* lpCmdLine)
 {
 	PROF_EVENT("EngineLoadStage1");
 	// AVI
-	g_bIntroFinished = true;
+	g_bIntroFinished = TRUE;
 
 	g_sLaunchOnExit_app[0] = 0;
 	g_sLaunchOnExit_params[0] = 0;
 
-	const char* fsgame_ltx_name = "-fsltx ";
+	LPCSTR fsgame_ltx_name = "-fsltx ";
 	string_path fsgame = "";
 
 	if (strstr(lpCmdLine, fsgame_ltx_name)) {
 		int						sz = xr_strlen(fsgame_ltx_name);
-		sscanf					(strstr(lpCmdLine,fsgame_ltx_name)+sz,"%519[^ ] ",fsgame);
+		sscanf					(strstr(lpCmdLine,fsgame_ltx_name)+sz,"%[^ ] ",fsgame);
 	}
 
 	compute_build_id			();
-	Core._initialize			("IXRay",nullptr, true, fsgame[0] ? fsgame : nullptr);
-	Autotest::StartLogging();
+	Core._initialize			("IXRay",nullptr, TRUE, fsgame[0] ? fsgame : nullptr);
 
 	InitSettings				();
 
@@ -424,26 +421,16 @@ ENGINE_API void EngineLoadStage1(char* lpCmdLine)
 	EngineExternal();
 }
 
-ENGINE_API const char* GetClipboardErrorMessage()
-{
-	VERIFY(g_pStringTable);
-	return g_pStringTable->translate( "st_clipboard_error_message").c_str();
-}
-
 ENGINE_API void EngineLoadStage2()
 {
 	PROF_EVENT("EngineLoadStage2");
-
-#ifdef IXR_WINDOWS
 	damn_keys_filter filter;
 	(void)filter;
-#endif
 
 	InitEngine();
 	InitInput();
 
 	g_pStringTable = new CStringTable();
-	ClipboardMessageCallback::instance().SetFunc(&GetClipboardErrorMessage);
 }
 
 ENGINE_API void EngineLoadStage3()
@@ -460,8 +447,8 @@ ENGINE_API void EngineLoadStage3()
 	xr_strcpy(Console->ConfigFile, *UserName);
 
 	if (strstr(Core.Params, "-ltx ")) {
-		string64 c_name = {};
-		sscanf(strstr(Core.Params, "-ltx ") + 5, "%63[^ ] ", c_name);
+		string64 c_name;
+		sscanf(strstr(Core.Params, "-ltx ") + 5, "%[^ ] ", c_name);
 		xr_strcpy(Console->ConfigFile, c_name);
 	}
 }

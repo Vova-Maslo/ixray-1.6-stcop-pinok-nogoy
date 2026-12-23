@@ -8,13 +8,13 @@
 
 #pragma once
 
-template <typename __edge_weight_type, typename __vertex_type>
+template <typename _edge_weight_type, typename _vertex_type>
 class CEdgeBase
 {
 public:
-	typedef __edge_weight_type				_edge_weight_type;
-	typedef __vertex_type					_vertex_type;
-	typedef _vertex_type::_vertex_id_type	_vertex_id_type;
+	typedef _edge_weight_type						_edge_weight_type;
+	typedef _vertex_type							_vertex_type;
+	typedef typename _vertex_type::_vertex_id_type	_vertex_id_type;
 
 private:
 	_edge_weight_type				m_weight;

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "../Level.h"
 #include "../Actor.h"
 #include "../alife_simulator.h"
@@ -111,7 +111,7 @@ void RenderSearchManagerWindow()
 
 							if (imgui_search_manager.valid(pObject->CLS_ID))
 							{
-								CGameObject* pCasted = pObject->cast_game_object();
+								CGameObject* pCasted = smart_cast<CGameObject*>(pObject);
 								bool passed_filter{ true };
 								if (filter_string_size)
 								{
@@ -131,7 +131,7 @@ void RenderSearchManagerWindow()
 								{
 									if (imgui_search_manager.show_alive_creatures)
 									{
-										CEntity* pEntity = pCasted->cast_entity();
+										CEntity* pEntity = smart_cast<CEntity*>(pCasted);
 
 										if (pEntity)
 										{
@@ -163,7 +163,7 @@ void RenderSearchManagerWindow()
 
 									if (ImGui::Button(name.c_str()))
 									{
-										CActor* pActor = Level().CurrentEntity() != nullptr ? Level().CurrentEntity()->cast_actor() : nullptr;
+										CActor* pActor = smart_cast<CActor*>(Level().CurrentEntity());
 
 										if (pActor)
 										{
@@ -208,7 +208,7 @@ void RenderSearchManagerWindow()
 							if (real_count >= supposed_to_be_displayed)
 								break;
 
-							CObject* pObject = Level().Objects.o_get_by_iterator(i);
+							auto* pObject = Level().Objects.o_get_by_iterator(i);
 
 							if (pObject && pObject->H_Parent() == nullptr)
 							{
@@ -217,14 +217,14 @@ void RenderSearchManagerWindow()
 
 								if (imgui_search_manager.valid(pObject->CLS_ID))
 								{
-									CGameObject* pCasted = pObject->cast_game_object();
+									CGameObject* pCasted = smart_cast<CGameObject*>(pObject);
 									bool passed_filter = true;
 
 									if (pCasted)
 									{
 										if (imgui_search_manager.show_alive_creatures)
 										{
-											CEntity* pEntity = pCasted->cast_entity();
+											CEntity* pEntity = smart_cast<CEntity*>(pCasted);
 
 											if (pEntity)
 											{
@@ -257,7 +257,7 @@ void RenderSearchManagerWindow()
 
 										if (ImGui::Button(name.c_str()))
 										{
-											CActor* pActor = Level().CurrentEntity() != nullptr ? Level().CurrentEntity()->cast_actor() : nullptr;
+											CActor* pActor = smart_cast<CActor*>(Level().CurrentEntity());
 
 											if (pActor)
 											{
@@ -304,14 +304,6 @@ void RenderSearchManagerWindow()
 				xr_string pTranslatedCategoryName = imgui_search_manager.convertTypeToString(imgui_search_manager.selected_type);
 				xr_strcpy(category_name_separator, pTranslatedCategoryName.c_str());
 				ImGui::SeparatorText(category_name_separator);
-
-				const auto OfflineButton = [](const CSE_ALifeDynamicObject* Object, const char* Label)
-				{
-					ImGui::PushID(Object->ID);
-					const bool Clicked = ImGui::Button(Label);
-					ImGui::PopID();
-					return Clicked;
-				};
 
 				const auto& objects = ai().alife().objects().objects_vec();
 				size_t total_amount = objects.size();
@@ -379,9 +371,9 @@ void RenderSearchManagerWindow()
 
 									if (passed_filter)
 									{
-										if (OfflineButton(pServerObject, button_name))
+										if (ImGui::Button(button_name))
 										{
-											CActor* pActor = Level().CurrentEntity() != nullptr ? Level().CurrentEntity()->cast_actor() : nullptr;
+											CActor* pActor = smart_cast<CActor*>(Level().CurrentEntity());
 
 											if (pActor)
 											{
@@ -433,9 +425,9 @@ void RenderSearchManagerWindow()
 										string128 button_name;
 										xr_sprintf(button_name, "%s [%s]", pServerObject->name_replace() ? pServerObject->name_replace() : "", Platform::ANSI_TO_UTF8(g_pStringTable->translate(pAbstract->s_name).c_str()).c_str());
 
-										if (OfflineButton(pServerObject, button_name))
+										if (ImGui::Button(button_name))
 										{
-											CActor* pActor = Level().CurrentEntity() != nullptr ? Level().CurrentEntity()->cast_actor() : nullptr;
+											CActor* pActor = smart_cast<CActor*>(Level().CurrentEntity());
 
 											if (pActor)
 											{
@@ -620,10 +612,8 @@ void InitImGuiCLSIDInGame()
 	imgui_clsid_manager.add_device(imgui_clsid_manager.item_d_advanc);
 	imgui_clsid_manager.add_device(imgui_clsid_manager.item_d_flare);
 	imgui_clsid_manager.add_device(imgui_clsid_manager.item_d_simple);
-	imgui_clsid_manager.add_device(imgui_clsid_manager.item_d_soc);
 	imgui_clsid_manager.add_device(imgui_clsid_manager.item_d_smetr);
 	imgui_clsid_manager.add_device(imgui_clsid_manager.item_d_custom);
-	imgui_clsid_manager.add_device(imgui_clsid_manager.ItemFlashlight);
 
 	imgui_clsid_manager.add_dynamic_object(imgui_clsid_manager.do_dstr_s);
 	imgui_clsid_manager.add_dynamic_object(imgui_clsid_manager.o_physic_s);

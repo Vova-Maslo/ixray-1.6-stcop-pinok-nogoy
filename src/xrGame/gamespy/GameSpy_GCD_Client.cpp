@@ -13,11 +13,9 @@ CGameSpy_GCD_Client::~CGameSpy_GCD_Client()
 {
 }
 
-void CGameSpy_GCD_Client::LoadGameSpy()
+void	CGameSpy_GCD_Client::LoadGameSpy()
 {
-#ifdef XR_MP_BUILD
-	GAMESPY_LOAD_FN(xrGS_gcd_compute_response);
-#endif
+	GAMESPY_LOAD_FN(xrGS_gcd_compute_response);	
 }
 
 string64	gsCDKey = "";

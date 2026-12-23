@@ -2,36 +2,24 @@
 //
 #include "stdafx.h"
 #include "FormatParsers/XML/Expression.h"
-#include "compression/ppmd/compression_ppmd_stream.h"
+
 
 #ifdef IXR_WINDOWS
-#	include <mmsystem.h>
-#	include <objbase.h>
+#include <mmsystem.h>
+#include <objbase.h>
 #endif
-
 #include "xrCore.h"
-#include "FullCommandLine.h"
 #include "discord/discord.h"
+
+#ifdef DEBUG
+#	include	<malloc.h>
+#endif // DEBUG
+
 #include "stack_string.h"
-#include "ECS/EntityManager.h"
-#include "IniCache.h"
-#include "appinfo.h"
 
 XRCORE_API xrCore	Core;
 XRCORE_API u32		build_id;
-XRCORE_API const char*	build_date;
-XRCORE_API bool ignore_error_window = false;
-
-#if defined(IXRAY_PROFILER)
-void RegisterProfilerTaskThread()
-{
-	if (!g_AppInfo.IsPrimaryThread())
-	{
-		// Task groups reuse OS threads. Keep their Optick storage alive across task and capture boundaries.
-		static thread_local Optick::ThreadScope Thread("X-Ray Task Worker");
-	}
-}
-#endif
+XRCORE_API LPCSTR	build_date;
 
 namespace CPU
 {
@@ -44,38 +32,18 @@ char g_application_path[256];
 
 //. extern xr_vector<shared_str>*	LogFile;
 
-extern xr_hash_map<xr_string, CInifile*>* cached_ini_map;
-
-const char* FullCommandLine()
-{
-#ifdef IXR_WINDOWS
-	static const std::string CommandLine = []
-	{
-		std::string Value = GetCommandLineA();
-		_strlwr_s(Value.data(), Value.size() + 1);
-		return Value;
-	}();
-	return CommandLine.c_str();
-#else
-	return Core.Params;
-#endif
-}
-
-void xrCore::_initialize	(const char* _ApplicationName, xrLogger::LogCallback cb, bool init_fs, const char* fs_fname)
+void xrCore::_initialize	(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL init_fs, LPCSTR fs_fname)
 {
 	PROF_EVENT("xrCore::_initialize");
 	xr_strcpy					(ApplicationName,_ApplicationName);
 	if (0==init_counter) 
 	{
-		GECSManager = new CECSManager;
-		cached_ini_map = new xr_hash_map<xr_string, CInifile*>();
-
 		// Init COM so we can use CoCreateInstance
 #ifdef IXR_WINDOWS
         CoInitializeEx	(nullptr, COINIT_MULTITHREADED);
 
-		// Preserve the bounded legacy field for callers that depend on its layout.
-		strncpy_s(Params, sizeof(Params), FullCommandLine(), _TRUNCATE);
+		xr_strcpy			(Params,sizeof(Params),GetCommandLineA());
+		_strlwr_s			(Params,sizeof(Params));
 
 		LoadParams();
 #endif
@@ -109,10 +77,6 @@ void xrCore::_initialize	(const char* _ApplicationName, xrLogger::LogCallback cb
 		g_uiExpressionMgr = new CExpressionManager();
 
 		g_Discord.Init();
-		
-#ifdef IXR_WINDOWS
-		g_AppInfo.IsLaunchedViaWineOrProton = std::getenv("WINELOADER") != nullptr;
-#endif
 	}
 
 	if (init_fs)
@@ -126,7 +90,7 @@ void xrCore::_initialize	(const char* _ApplicationName, xrLogger::LogCallback cb
 
 		flags |= CLocatorAPI::flScanAppRoot;
 
-		FS._initialize		(flags,nullptr,fs_fname);
+		FS._initialize		(flags,0,fs_fname);
 		BuildId             = build_id;
 		Msg					("'%s' build %d, %s\n","xrCore",build_id, build_date);
 		EFS._initialize		();
@@ -139,43 +103,45 @@ void xrCore::_initialize	(const char* _ApplicationName, xrLogger::LogCallback cb
 	init_counter++;
 }
 
+#include "compression_ppmd_stream.h"
 extern compression::ppmd::stream	*trained_model;
 
-void xrCore::_destroy()
+void xrCore::_destroy		()
 {
 	--init_counter;
-	if (0 == init_counter)
-	{
-		ClearCachedIniFiles();
-		CInifile::DestroyRetired();
-		xr_delete(cached_ini_map);
-		FS._destroy();
-		EFS._destroy();
-		xr_delete(xr_FS);
-		xr_delete(xr_EFS);
-
-		xr_delete(GECSManager);
+	if (0==init_counter){
+		FS._destroy			();
+		EFS._destroy		();
+		xr_delete			(xr_FS);
+		xr_delete			(xr_EFS);
 
 		if (trained_model) {
-			void* buffer = trained_model->buffer();
-			xr_free(buffer);
-			xr_delete(trained_model);
+			void			*buffer = trained_model->buffer();
+			xr_free			(buffer);
+			xr_delete		(trained_model);
 		}
-		Memory._destroy();
+
+		Memory._destroy		();
 	}
 }
 
+#ifndef XRCORE_STATIC
+
+//. why ??? 
 #ifdef IXR_WINDOWS
-BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD ul_reason_for_call, LPVOID lpvReserved)
+	BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD ul_reason_for_call, LPVOID lpvReserved)
 {
 	switch (ul_reason_for_call)
 	{
 	case DLL_PROCESS_ATTACH:
 		{
+			_clear87		();
+			_control87		( _PC_53,   MCW_PC );
 			_control87		( _RC_CHOP, MCW_RC );
 			_control87		( _RC_NEAR, MCW_RC );
 			_control87		( _MCW_EM,  MCW_EM );
 		}
+//.		LogFile.reserve		(256);
 		break;
 	case DLL_THREAD_ATTACH:
 		timeBeginPeriod	(1);
@@ -185,7 +151,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD ul_reason_for_call, LPVOID lpvRese
 	case DLL_PROCESS_DETACH:
 		break;
 	}
-    return true;
+    return TRUE;
 }
 #endif
-
+#endif

@@ -1,13 +1,8 @@
 #include "stdafx.h"
 #include "../../xrEngine/IGame_Persistent.h"
-#include "../../xrEngine/ScreenEffectParams.h"
-#include "../../xrEngine/IGame_Menu.h"
 #include "../../xrEngine/Environment.h"
 
 #include "../xrRender/dxEnvironmentRender.h"
-#include "../xrRender/dxRenderDeviceRender.h"
-
-ENGINE_API extern bool turn_nvg; //Переместить в более подходящее место
 
 void CRenderTarget::DoAsyncScreenshot()
 {
@@ -18,12 +13,8 @@ void CRenderTarget::DoAsyncScreenshot()
 		HRESULT hr;
 		ID3DTexture2D* pBuffer = nullptr;
 		hr = RSwapchain->GetBuffer(0, IID_PPV_ARGS(&pBuffer));
-		if (SUCCEEDED(hr))
-		{
-			RContext->CopyResource(t_ss_async, pBuffer);
-			pBuffer->Release();
-		}
-
+		RContext->CopyResource( t_ss_async, pBuffer );
+		
 
 		RImplementation.m_bMakeAsyncSS = false;
 	}
@@ -44,85 +35,6 @@ struct v_aa {
 	Fvector4 uv6;
 };
 
-namespace
-{
-	const light* FindViewFlashlight(const light_Package& Lights, const CObject* Viewer)
-	{
-		const light* Best = nullptr;
-		float BestScore = 0.0f;
-		for (const auto* List : { &Lights.v_spot, &Lights.v_shadowed })
-		{
-			for (const light* Source : *List)
-			{
-				if (Source->ignore_object != Viewer || !Source->IsBeamEnabled())
-				{
-					continue;
-				}
-
-				const float Facing = Source->direction.dotproduct(Device.vCameraDirection);
-				const float Score = Source->color.intensity() * Source->Beam.Intensity * Facing;
-				if (Facing > 0.0f && Score > BestScore)
-				{
-					Best = Source;
-					BestScore = Score;
-				}
-			}
-		}
-		return Best;
-	}
-
-	void SetFlashlightFog(bool Menu)
-	{
-		RCache.set_c("beam_fog_color", 0.f, 0.f, 0.f, 0.f);
-		if (Menu || !ps_r2_ls_flags_ext.test(R4FLAG_FLASHLIGHT_BEAM) || !g_pGameLevel || !g_pGamePersistent)
-		{
-			return;
-		}
-
-		const CObject* Viewer = g_pGameLevel->CurrentViewEntity();
-		const auto* Env = g_pGamePersistent->Environment().CurrentEnv;
-		if (!Viewer || !Env)
-		{
-			return;
-		}
-
-		// Suppress local scattering in clear weather and ease it in as visibility drops.
-		const float Haze = clampr((320.f - Env->fog_distance) / 260.f, 0.f, 1.f);
-		const float Density = Haze * Haze * (3.f - 2.f * Haze) * clampr(Env->fog_density, 0.f, 1.f);
-		if (Density <= EPS)
-		{
-			return;
-		}
-
-		const light* Source = FindViewFlashlight(RImplementation.Lights.package, Viewer);
-		if (!Source || Source->range <= EPS)
-		{
-			return;
-		}
-
-		Fvector Origin, Direction;
-		Device.mView.transform_tiny(Origin, Source->position);
-		Device.mView.transform_dir(Direction, Source->direction);
-
-		// Project two sections of the cone into view slopes, preserving parallax near the lamp.
-		const float Spread = std::tan(Source->cone * 0.5f) * clampr(Source->Beam.BeamSize, 0.05f, 1.f);
-		const auto Section = [&](float Distance, float Width)
-		{
-			Fvector Center;
-			Center.mad(Origin, Direction, Distance);
-			const float Depth = std::max(Center.z, 0.1f);
-			const float Radius = std::max(Distance * Spread * Width, 0.01f);
-			return Fvector4{ Center.x / Depth, Center.y / Depth, _sqr(Depth / Radius), 1.f / Depth };
-		};
-
-		const float Reach = std::min(Source->range, 20.f);
-		const float Gain = 0.06f * Density * Source->Beam.Intensity * clampr(Direction.z * 2.f, 0.f, 1.f);
-		RCache.set_c("beam_fog_near", Section(Reach * 0.14f, 1.25f));
-		RCache.set_c("beam_fog_far", Section(Reach * 0.42f, 0.85f));
-		RCache.set_c("beam_fog_color", Source->color.r * Gain, Source->color.g * Gain, Source->color.b * Gain, Gain);
-	}
-}
-
 void CRenderTarget::phase_combine()
 {
 	GPU_EVENT(phase_combine);
@@ -133,27 +45,50 @@ void CRenderTarget::phase_combine()
 	u32 Offset = 0;
 	Fvector2 p0, p1;
 
+	//*** exposure-pipeline
 	{
-		PROF_EVENT("PHASE_AMBIENT_OCCLUSION");
-
-		switch(ps_r_ssao_mode)
+		if (t_LUM_src != rt_LUM_pool[0]->pTexture)
 		{
-			case 0: GRHI->ClearTarget(rt_ssao_temp->pRT, ERTColor::Black); break;
-			case 1: phase_ssao(); break;
-			case 2: phase_gtao(); break;
+			t_LUM_src->surface_set(rt_LUM_pool[0]->pSurface);
+		}
+
+		if (t_LUM_dest != rt_LUM_pool[1]->pTexture)
+		{
+			t_LUM_dest->surface_set(rt_LUM_pool[1]->pSurface);
 		}
 	}
 
-	RImplementation.rmNormal();
-
-	if(RImplementation.o.deffered_reflecitons && !RImplementation.o.dx11_use_legacy_light)
 	{
+		PROF_EVENT("PHASE_AMBIENT_OCCLUSION");
+
+		switch(ps_r_ssao_mode) {
+			case 0:
+			{
+				FLOAT ColorRGBA[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+				RContext->ClearRenderTargetView(rt_ssao_temp->pRT, ColorRGBA);
+				break;
+			}
+			case 1:
+			{
+				phase_ssao();
+				break;
+			}
+			case 2:
+			{
+				phase_gtao();
+				break;
+			}
+		}
+	}
+
+	if(RImplementation.o.deffered_reflecitons) {
 		phase_sslr();
 	}
 
+	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	u_setrt(rt_Generic_0, 0, 0, RDepth);
 
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::NONE);
+	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// draw skybox
@@ -170,76 +105,88 @@ void CRenderTarget::phase_combine()
 	if (!_menu_pp)
 	{
 		GPU_EVENT(combine_1);
+		// Compute params
+		Fmatrix		m_v2w;			m_v2w.invert				(Device.mView		);
+		CEnvDescriptorMixer& envdesc= *g_pGamePersistent->Environment().CurrentEnv		;
+		const float minamb			= 0.001f;
+		Fvector4	ambclr			= { _max(envdesc.ambient.x*2,minamb),	_max(envdesc.ambient.y*2,minamb),			_max(envdesc.ambient.z*2,minamb),	0	};
+					ambclr.mul		(ps_r2_sun_lumscale_amb);
 
-		light* fuckingsun = (light*)RImplementation.Lights.sun_adapted._get();
-		Fmatrix m_clouds_shadow{};
+//.		Fvector4	envclr			= { envdesc.sky_color.x*2+EPS,	envdesc.sky_color.y*2+EPS,	envdesc.sky_color.z*2+EPS,	envdesc.weight					};
+		Fvector4	envclr			= { envdesc.hemi_color.x*2+EPS,	envdesc.hemi_color.y*2+EPS,	envdesc.hemi_color.z*2+EPS,	envdesc.weight					};
 
-		{
-			static float w_shift = 0.0f;
+		Fvector4	fogclr			= { envdesc.fog_color.x,	envdesc.fog_color.y,	envdesc.fog_color.z,		0	};
+					envclr.x		*= 2*ps_r2_sun_lumscale_hemi; 
+					envclr.y		*= 2*ps_r2_sun_lumscale_hemi; 
+					envclr.z		*= 2*ps_r2_sun_lumscale_hemi;
+		Fvector4	sunclr,sundir;
 
-			Fvector normal;
-			normal.setHP(g_pGamePersistent->Environment().CurrentEnv->wind_direction, 0);
-			w_shift += 0.003f * Device.fTimeDelta;
+		float		fSSAONoise = 2.0f;
+					fSSAONoise *= tan(deg2rad(67.5f/2.0f));
+					fSSAONoise /= tan(deg2rad(Device.fFOV/2.0f));
 
-			Fvector position;
-			position.set(0, 0, 0);
+		float		fSSAOKernelSize = 150.0f;
+					fSSAOKernelSize *= tan(deg2rad(67.5f/2.0f));
+					fSSAOKernelSize /= tan(deg2rad(Device.fFOV/2.0f));
 
-			Fmatrix m_xform;
-			m_xform.build_camera_dir(position, fuckingsun->direction, normal);
-
-			Fvector localnormal;
-			m_xform.transform_dir(localnormal, normal);
-			localnormal.normalize();
-
-			m_clouds_shadow.mul(m_xform, RCache.xforms.m_invv);
-			m_xform.scale(0.002f, 0.002f, 1.f);
-			m_clouds_shadow.mulA_44(m_xform);
-			m_xform.translate(localnormal.mul(w_shift));
-			m_clouds_shadow.mulA_44(m_xform);
-		}
-
-		Fvector4 sunclr, sundir;
 
 		// sun-params
 		{
-			Fvector L_dir, L_clr;
-			L_clr.set(fuckingsun->color.r, fuckingsun->color.g, fuckingsun->color.b);
+			light*		fuckingsun		= (light*)RImplementation.Lights.sun_adapted._get()	;
+			Fvector		L_dir,L_clr;	float L_spec;
+			L_clr.set					(fuckingsun->color.r,fuckingsun->color.g,fuckingsun->color.b);
+			L_spec						= u_diffuse2s	(L_clr);
+			Device.mView.transform_dir	(L_dir,fuckingsun->direction);
+			L_dir.normalize				();
 
-			Device.mView.transform_dir(L_dir, fuckingsun->direction);
-			L_dir.normalize ();
-
-			sunclr.set(L_clr.x, L_clr.y, L_clr.z, u_diffuse2s(L_clr));
-			sundir.set(L_dir.x, L_dir.y, L_dir.z, 0);
+			sunclr.set				(L_clr.x,L_clr.y,L_clr.z,L_spec);
+			sundir.set				(L_dir.x,L_dir.y,L_dir.z,0);
 		}
 
-		CEnvDescriptorMixer& envdesc = *g_pGamePersistent->Environment().CurrentEnv;
+		// Fill VB
+		float	scale_X				= RCache.get_width() / float(TEX_jitter);
+		float	scale_Y				= RCache.get_height() / float(TEX_jitter);
+
+		// Fill vertex buffer
+		FVF::TL* pv					= (FVF::TL*)	RCache.Vertex.Lock	(4,g_combine->vb_stride,Offset);
+		pv->set						(-1,	1,	0, 1, 0, 0,			scale_Y	);	pv++;
+		pv->set						(-1,	-1,	0, 0, 0, 0,			0		);	pv++;
+		pv->set						(1,		1,	1, 1, 0, scale_X,	scale_Y	);	pv++;
+		pv->set						(1,		-1,	1, 0, 0, scale_X,	0		);	pv++;
+		RCache.Vertex.Unlock		(4,g_combine->vb_stride);
+
 		dxEnvDescriptorMixerRender &envdescren = *(dxEnvDescriptorMixerRender*)(&*envdesc.m_pDescriptorMixer);
 
-		const auto& SkyTextures = envdescren.sky_r_textures_env;
-		t_envmap_0->SetSurfaceFromTexture(!_menu_pp && !SkyTextures.empty() ? SkyTextures[0].second._get() : nullptr);
-		t_envmap_1->SetSurfaceFromTexture(!_menu_pp && SkyTextures.size() >= 2 ? SkyTextures[1].second._get() : nullptr);
+		// Setup textures
+		ID3DBaseTexture*	e0	= _menu_pp?0:envdescren.sky_r_textures_env[0].second->surface_get();
+		ID3DBaseTexture*	e1	= _menu_pp?0:envdescren.sky_r_textures_env[1].second->surface_get();
+		t_envmap_0->surface_set		(e0);	_RELEASE(e0);
+		t_envmap_1->surface_set		(e1);	_RELEASE(e1);
 	
 		// Draw
-		RCache.set_Element (s_combine->E[0]);
-		RCache.set_Geometry (FSTriangleGeom);
+		RCache.set_Element			(s_combine->E[0]	);
+		//RCache.set_Geometry			(g_combine_VP		);
+		RCache.set_Geometry			(g_combine		);
 
-		RCache.set_c ("Ldynamic_color", sunclr);
-		RCache.set_c ("Ldynamic_dir", sundir);
+		RCache.set_c				("m_v2w",			m_v2w	);
+		RCache.set_c				("L_ambient",		ambclr	);
 
-		RCache.set_c ("m_sunmask", m_clouds_shadow);
+		RCache.set_c				("Ldynamic_color",	sunclr	);
+		RCache.set_c				("Ldynamic_dir",	sundir	);
 
-		RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, 0, 3, 0, 1);
+		RCache.set_c				("env_color",		envclr	);
+		RCache.set_c				("fog_color",		fogclr	);
+
+		RCache.set_c				("ssao_noise_tile_factor",	fSSAONoise	);
+		RCache.set_c				("ssao_kernel_size",		fSSAOKernelSize	);
+
+		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 
-	if (RImplementation.o.dx11_allow_wboit_transparency)
+	if(ps_r2_ls_flags_ext.test(R4FLAG_PUDDLES))
 	{
-		GRHI->ClearTarget(rt_Forward->pRT);
-		GRHI->ClearTarget(rt_Revealage->pRT, ERTColor::Black);
-	}
-
-	if (!m_bHasActiveVolumetric)
-	{
-		GRHI->ClearTarget(rt_Generic_2->pRT);
+		GPU_EVENT(Forward_rendering_puddles);
+		phase_puddles();
 	}
 
 	// Forward rendering
@@ -247,56 +194,91 @@ void CRenderTarget::phase_combine()
 		GPU_EVENT(Forward_rendering);
 		phase_scene_forward();
 
-		GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
+		RCache.set_CullMode (CULL_CCW);
+		RCache.set_Stencil (FALSE);
+		RCache.set_ColorWriteEnable ();
 
-		RCache.set_Stencil(FALSE);
-		RCache.set_ColorWriteEnable();
-
-		RImplementation.render_forward();
+		RImplementation.render_forward	();
+		if (g_pGamePersistent) {
+			g_pGamePersistent->OnRenderPPUI_main();	// PP-UI
+		}
 	}
 
 	//	Igor: for volumetric lights
 	//	combine light volume here
-
-	//if(g_pGamePersistent)
-	//{
-	//	g_pGamePersistent->OnRenderPPUI_PP();
-	//}
-
-	u_setrt(rt_Generic_0, 0, 0, RDepth);
-
-	if (g_pGamePersistent) 
-	{
-		g_pGamePersistent->OnRenderPPUI_main();
+	if(m_bHasActiveVolumetric) {
+		phase_combine_volumetric();
 	}
 
-	copy_position();
-
-	if(ps_r_scale_mode < 2) 
+	// Distortion filter
+	BOOL bDistort = RImplementation.o.distortion_enabled; // This can be modified
 	{
-		if(ps_r2_aa_type == 1) 
-		{
+		u32 count = RImplementation.mapDistort.size() + RImplementation.mapHUDDistort.size();
+		if((count < 1 && !_menu_pp)) {
+			bDistort= FALSE;
+		}
+		if(bDistort) {
+			GPU_EVENT(render_distort_objects);
+			FLOAT ColorRGBA_[4] = {127.0f / 255.0f, 127.0f / 255.0f, 0.0f, 127.0f / 255.0f};
+			u_setrt(rt_Generic_1, 0, 0, RDepth);		// Now RT is a distortion mask
+
+			RImplementation.rmNormal();
+
+			RContext->ClearRenderTargetView(rt_Generic_1->pRT, ColorRGBA_);
+			RCache.set_CullMode(CULL_CCW);
+			RCache.set_Stencil(FALSE);
+			RCache.set_ColorWriteEnable();
+			RImplementation.r_dsgraph_render_distort();
+
+			if(g_pGamePersistent) {
+				g_pGamePersistent->OnRenderPPUI_PP();	// PP-UI
+			}
+
+			u_setrt(rt_Generic_2, 0, 0, 0);
+
+			constexpr auto C = color_rgba(255, 255, 255, 255);
+			float _w = RCache.get_width();
+			float _h = RCache.get_height();
+			float d_Z = EPS_S;
+			float d_W = 1.f;
+
+			p0.set(.5f / _w, .5f / _h);
+			p1.set((_w + .5f) / _w, (_h + .5f) / _h);
+
+			FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+
+			pv->set(EPS, float(_h + EPS), d_Z, d_W, C, p0.x, p1.y);	pv++;
+			pv->set(EPS, EPS, d_Z, d_W, C, p0.x, p0.y);	pv++;
+			pv->set(float(_w + EPS), float(_h + EPS), d_Z, d_W, C, p1.x, p1.y);	pv++;
+			pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);	pv++;
+
+			RCache.Vertex.Unlock(4, g_combine->vb_stride);
+
+			// Draw COLOR
+			RCache.set_Element(s_combine->E[1]);
+			RCache.set_Geometry(g_combine);
+
+			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+			RContext->CopyResource(rt_Generic_0->pSurface, rt_Generic_2->pSurface);
+		}
+	}
+
+	if(ps_r_scale_mode < 2) {
+		if(ps_r2_aa_type == 1) {
 			GPU_EVENT(phase_fxaa);
 			phase_fxaa();
-
 			RCache.set_Stencil(FALSE);
 		}
-		else if(ps_r2_aa_type == 2) 
-		{
+		else if(ps_r2_aa_type == 2) {
 			GPU_EVENT(phase_smaa);
 			phase_smaa();
-
 			RCache.set_Stencil(FALSE);
 		}
-		else if(ps_r2_aa_type == 3)
-		{
+		else if(ps_r2_aa_type == 3) {
 			GPU_EVENT(phase_taa);
 			phase_taa();
 		}
 	}
-
-	phase_depth_upscale();
-	phase_mblur();
 
 	u_setrt(get_width(), get_height(), 0, 0, 0, 0);
 	RImplementation.rmNormal();
@@ -308,7 +290,6 @@ void CRenderTarget::phase_combine()
 			if(!phase_xess())
 			{
 				ps_proxy_r_scale_mode = ps_r_scale_mode = 1;
-				dxRenderDeviceRender::Instance().NeedScaleReset = true;
 			}
 			break;
 		}
@@ -317,7 +298,6 @@ void CRenderTarget::phase_combine()
 			if(!phase_fsr()) 
 			{
 				ps_proxy_r_scale_mode = ps_r_scale_mode = 1;
-				dxRenderDeviceRender::Instance().NeedScaleReset = true;
 			}
 			break;
 		}
@@ -326,7 +306,6 @@ void CRenderTarget::phase_combine()
 			if(!phase_dlss())
 			{
 				ps_proxy_r_scale_mode = ps_r_scale_mode = 3;
-				dxRenderDeviceRender::Instance().NeedScaleReset = true;
 			}
 			break;
 		}
@@ -339,26 +318,38 @@ void CRenderTarget::phase_combine()
 
 	dwWidth = get_target_width();
 	dwHeight = get_target_height();
+
 	RImplementation.rmNormal();
 
+	// HDR RT invalidated here
+	// Perform blooming filter and distortion if needed
 	RCache.set_Stencil(FALSE);
+	phase_bloom();
 
-	const bool BloomEnabled = ps_r2_bloom_amount > 0.0f;
-	if (BloomEnabled)
-	{
-		phase_bloom_downsample();
-		phase_bloom_upsample();
-	}
-	phase_new_luminance(BloomEnabled);
+	u_setrt(rt_Back_Buffer, 0, 0, 0);			// LDR RT
 
-	u_setrt(rt_Back_Buffer, 0, 0, 0);
 	RImplementation.rmNormal();
 
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::NONE);
+	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
-
 	{
 		GPU_EVENT(combine_2);
+
+		float _w = (float)get_width();
+		float _h = (float)get_height();
+
+		float ddw = 1.f / _w;
+		float ddh = 1.f / _h;
+		p0.set(.5f / _w, .5f / _h);
+		p1.set((_w + .5f) / _w, (_h + .5f) / _h);
+
+		// Fill vertex buffer
+		v_aa* pv = (v_aa*)RCache.Vertex.Lock(4, g_aa_AA->vb_stride, Offset);
+		pv->p.set(EPS, float(_h + EPS), EPS, 1.f); pv->uv0.set(p0.x, p1.y); pv->uv1.set(p0.x - ddw, p1.y - ddh); pv->uv2.set(p0.x + ddw, p1.y + ddh); pv->uv3.set(p0.x + ddw, p1.y - ddh); pv->uv4.set(p0.x - ddw, p1.y + ddh); pv->uv5.set(p0.x - ddw, p1.y, p1.y, p0.x + ddw); pv->uv6.set(p0.x, p1.y - ddh, p1.y + ddh, p0.x); pv++;
+		pv->p.set(EPS, EPS, EPS, 1.f); pv->uv0.set(p0.x, p0.y); pv->uv1.set(p0.x - ddw, p0.y - ddh); pv->uv2.set(p0.x + ddw, p0.y + ddh); pv->uv3.set(p0.x + ddw, p0.y - ddh); pv->uv4.set(p0.x - ddw, p0.y + ddh); pv->uv5.set(p0.x - ddw, p0.y, p0.y, p0.x + ddw); pv->uv6.set(p0.x, p0.y - ddh, p0.y + ddh, p0.x); pv++;
+		pv->p.set(float(_w + EPS), float(_h + EPS), EPS, 1.f); pv->uv0.set(p1.x, p1.y); pv->uv1.set(p1.x - ddw, p1.y - ddh); pv->uv2.set(p1.x + ddw, p1.y + ddh); pv->uv3.set(p1.x + ddw, p1.y - ddh); pv->uv4.set(p1.x - ddw, p1.y + ddh); pv->uv5.set(p1.x - ddw, p1.y, p1.y, p1.x + ddw); pv->uv6.set(p1.x, p1.y - ddh, p1.y + ddh, p1.x); pv++;
+		pv->p.set(float(_w + EPS), EPS, EPS, 1.f); pv->uv0.set(p1.x, p0.y); pv->uv1.set(p1.x - ddw, p0.y - ddh); pv->uv2.set(p1.x + ddw, p0.y + ddh); pv->uv3.set(p1.x + ddw, p0.y - ddh); pv->uv4.set(p1.x - ddw, p0.y + ddh); pv->uv5.set(p1.x - ddw, p0.y, p0.y, p1.x + ddw); pv->uv6.set(p1.x, p0.y - ddh, p0.y + ddh, p1.x); pv++;
+		RCache.Vertex.Unlock(4, g_aa_AA->vb_stride);
 
 		//	Set up variable
 		Fvector2 vDofKernel;
@@ -366,22 +357,15 @@ void CRenderTarget::phase_combine()
 		vDofKernel.mul(ps_r2_dof_kernel_size);
 
 		// Draw COLOR
-		RCache.set_Element(s_combine->E[BloomEnabled ? 2 : 4]);	// look at blender_combine.cpp
-		SetFlashlightFog(_menu_pp);
+		RCache.set_Element(s_combine->E[2]);	// look at blender_combine.cpp
 
 		Fvector3 dof;
 		g_pGamePersistent->GetCurrentDof(dof);
 		RCache.set_c("dof_params", dof.x, dof.y, dof.z, ps_r2_dof_sky);
 		RCache.set_c("dof_kernel", vDofKernel.x, vDofKernel.y, ps_r2_dof_kernel_size, 0);
-		RCache.set_c("autoexposure_params", ps_r2_autoexposure_key, ps_r2_autoexposure_min, ps_r2_autoexposure_max, ps_r2_autoexposure_bias);
-		RCache.set_c("tonemap_params", ps_r2_tonemap_compression, ps_r2_tonemap_desaturation, ps_r2_tonemap_crossfeed, ps_r2_tonemap_vibrance);
-		if (BloomEnabled)
-		{
-			RCache.set_c("bloom_params", ps_r2_bloom_amount, ps_r2_bloom_desaturation, ps_r2_bloom_tint_amount, 0.f);
-			RCache.set_c("bloom_tint", ps_r2_bloom_tint_color.x, ps_r2_bloom_tint_color.y, ps_r2_bloom_tint_color.z, 1.f);
-		}
-		RCache.set_Geometry(FSTriangleGeom);
-		RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, Offset, 0, 3, 0, 1);
+
+		RCache.set_Geometry(g_aa_AA);
+		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 
 	RCache.set_Stencil		(FALSE);
@@ -392,17 +376,6 @@ void CRenderTarget::phase_combine()
 	if(ps_r4_cas_sharpening > EPS) {
 		GPU_EVENT(phase_cas);
 		phase_cas();
-	}
-
-	extern bool UseGasmak;
-	if (g_pGamePersistent->CanRenderVisorEffects())
-	{
-		if (UseGasmak)
-		{
-			PhaseGasmask();
-		}
-
-		PhaseRaindrops();
 	}
 
 	if (ps_r2_ls_flags_ext.test(R2FLAG_SPP_SATURATION)) {
@@ -419,36 +392,23 @@ void CRenderTarget::phase_combine()
 		GPU_EVENT(PhaseAberration);
 		PhaseAberration();
 	}
-
-	
-	//Aight, so here we should enable/disable nvg
-	const bool MenuActive = g_pGamePersistent && g_pGamePersistent->m_pMainMenu && g_pGamePersistent->m_pMainMenu->IsActive();
-	if (turn_nvg && !MenuActive)
-	{
-		GPU_EVENT(phase_nvg);
-		phase_nvg();
-	}
-	else
-	{
-		NightVisionInterferenceInitialized = false;
-	}
-
-	if (!MenuActive && g_ScreenEffects.PassCount > 0)
-	{
-		GPU_EVENT(PhaseActorStateFx);
-		PhaseActorStateFx();
-	}
-
 	{
 		GPU_EVENT(phase_pp);
 		phase_pp();
 	}
-	
+
 	//	Re-adapt luminance
 	RCache.set_Stencil(FALSE);
 
+	//*** exposure-pipeline-clear
+	{
+		std::swap(rt_LUM_pool[0], rt_LUM_pool[1]);
+		t_LUM_src->surface_set		(nullptr);
+		t_LUM_dest->surface_set		(nullptr);
+	}
+
 #ifdef DEBUG
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
+	RCache.set_CullMode	( CULL_CCW );
 	static	xr_vector<Fplane>		saved_dbg_planes;
 	if (bDebug)		saved_dbg_planes= dbg_planes;
 	else			dbg_planes		= saved_dbg_planes;
@@ -459,7 +419,7 @@ void CRenderTarget::phase_combine()
 		zero.mul	(P.n,P.d);
 		
 		Fvector             L_dir,L_up=P.n,L_right;
-		L_dir.set           (0,0,1);                if (std::abs(L_up.dotproduct(L_dir))>.99f)  L_dir.set(1,0,0);
+		L_dir.set           (0,0,1);                if (_abs(L_up.dotproduct(L_dir))>.99f)  L_dir.set(1,0,0);
 		L_right.crossproduct(L_up,L_dir);           L_right.normalize       ();
 		L_dir.crossproduct  (L_right,L_up);         L_dir.normalize         ();
 
@@ -480,34 +440,118 @@ void CRenderTarget::phase_combine()
 	{
 		RCache.dbg_DrawLINE		(Fidentity,dbg_lines[it].P0,dbg_lines[it].P1,dbg_lines[it].color);
 	}
+#endif
 
+	// ********************* Debug
+	/*
+	if (0)		{
+		u32		C					= color_rgba	(255,255,255,255);
+		float	_w					= float(Device.TargetWidth)/3;
+		float	_h					= float(Device.TargetHeight)/3;
+
+		// draw light-spheres
+#ifdef DEBUG
+		if (0) for (u32 it=0; it<dbg_spheres.size(); it++)
+		{
+			Fsphere				S	= dbg_spheres[it].first;
+			Fmatrix				M;	
+			u32				ccc		= dbg_spheres[it].second.get();
+			M.scale					(S.R,S.R,S.R);
+			M.translate_over		(S.P);
+			RCache.dbg_DrawEllipse	(M,ccc);
+			RCache.dbg_DrawAABB		(S.P,.05f,.05f,.05f,ccc);
+		}
+#endif
+		// Draw quater-screen quad textured with our direct-shadow-map-image
+		if (1) 
+		{
+			u32							IX=0,IY=1;
+			p0.set						(.5f/_w, .5f/_h);
+			p1.set						((_w+.5f)/_w, (_h+.5f)/_h );
+
+			// Fill vertex buffer
+			FVF::TL* pv					= (FVF::TL*) RCache.Vertex.Lock	(4,g_combine->vb_stride,Offset);
+			pv->set						((IX+0)*_w+EPS,	(IY+1)*_h+EPS,	EPS,	1.f, C, p0.x, p1.y);	pv++;
+			pv->set						((IX+0)*_w+EPS,	(IY+0)*_h+EPS,	EPS,	1.f, C, p0.x, p0.y);	pv++;
+			pv->set						((IX+1)*_w+EPS,	(IY+1)*_h+EPS,	EPS,	1.f, C, p1.x, p1.y);	pv++;
+			pv->set						((IX+1)*_w+EPS,	(IY+0)*_h+EPS,	EPS,	1.f, C, p1.x, p0.y);	pv++;
+			RCache.Vertex.Unlock		(4,g_combine->vb_stride);
+
+			// Draw COLOR
+			RCache.set_Shader			(s_combine_dbg_0);
+			RCache.set_Geometry			(g_combine);
+			RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
+		}
+
+		// Draw quater-screen quad textured with our accumulator
+		if (0)
+		{
+			u32							IX=1,IY=1;
+			p0.set						(.5f/_w, .5f/_h);
+			p1.set						((_w+.5f)/_w, (_h+.5f)/_h );
+
+			// Fill vertex buffer
+			FVF::TL* pv					= (FVF::TL*) RCache.Vertex.Lock	(4,g_combine->vb_stride,Offset);
+			pv->set						((IX+0)*_w+EPS,	(IY+1)*_h+EPS,	EPS,	1.f, C, p0.x, p1.y);	pv++;
+			pv->set						((IX+0)*_w+EPS,	(IY+0)*_h+EPS,	EPS,	1.f, C, p0.x, p0.y);	pv++;
+			pv->set						((IX+1)*_w+EPS,	(IY+1)*_h+EPS,	EPS,	1.f, C, p1.x, p1.y);	pv++;
+			pv->set						((IX+1)*_w+EPS,	(IY+0)*_h+EPS,	EPS,	1.f, C, p1.x, p0.y);	pv++;
+			RCache.Vertex.Unlock		(4,g_combine->vb_stride);
+
+			// Draw COLOR
+			RCache.set_Shader			(s_combine_dbg_1);
+			RCache.set_Geometry			(g_combine);
+			RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
+		}
+	}
+	*/
+#ifdef DEBUG
 	dbg_spheres.clear	();
 	dbg_lines.clear		();
 	dbg_planes.clear	();
 #endif
 }
 
-void CRenderTarget::phase_wallmarks()
+void CRenderTarget::phase_wallmarks		()
 {
 	// Targets
 	u_setrt(rt_Color, nullptr, nullptr, RDepth);
 	// Stencil	- draw only where stencil >= 0x1
-	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-	RCache.set_ColorWriteEnable(D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+	RCache.set_Stencil					(TRUE,D3DCMP_LESSEQUAL,0x01,0xff,0x00);
+	RCache.set_CullMode					(CULL_CCW);
+	RCache.set_ColorWriteEnable			(D3DCOLORWRITEENABLE_RED|D3DCOLORWRITEENABLE_GREEN|D3DCOLORWRITEENABLE_BLUE);
 }
 
 void CRenderTarget::phase_combine_volumetric()
 {
-	if (!m_bHasActiveVolumetric)
-	{
-		return;
-	}
-
 	GPU_EVENT(phase_combine_volumetric);
+	u32			Offset					= 0;
+	//Fvector2	p0,p1;
 
-	RCache.set_Element(s_combine_volumetric->E[0]);
-	RCache.set_Geometry(FSTriangleGeom);
+	//	TODO: DX10: Remove half pixel offset here
 
-	RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, 0, 3, 0, 1);
+	//u_setrt(rt_Generic_0,0,0,RDepth );			// LDR RT
+	u_setrt(rt_Generic_0, 0, 0, RDepth);
+	//	Sets limits to both render targets
+	RCache.set_ColorWriteEnable(D3DCOLORWRITEENABLE_RED|D3DCOLORWRITEENABLE_GREEN|D3DCOLORWRITEENABLE_BLUE);
+	{
+		// Fill VB
+		float	scale_X				= RCache.get_width() / float(TEX_jitter);
+		float	scale_Y				= RCache.get_height() / float(TEX_jitter);
+
+		// Fill vertex buffer
+		FVF::TL* pv					= (FVF::TL*)	RCache.Vertex.Lock	(4,g_combine->vb_stride,Offset);
+		pv->set						(-1,	1,	0, 1, 0, 0,			scale_Y	);	pv++;
+		pv->set						(-1,	-1,	0, 0, 0, 0,			0		);	pv++;
+		pv->set						(1,		1,	1, 1, 0, scale_X,	scale_Y	);	pv++;
+		pv->set						(1,		-1,	1, 0, 0, scale_X,	0		);	pv++;
+		RCache.Vertex.Unlock		(4,g_combine->vb_stride);
+
+		// Draw
+		RCache.set_Element			(s_combine_volumetric->E[0]	);
+		//RCache.set_Geometry			(g_combine_VP		);
+		RCache.set_Geometry			(g_combine		);
+		RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
+	}
+	RCache.set_ColorWriteEnable();
 }

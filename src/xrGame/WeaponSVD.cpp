@@ -2,24 +2,28 @@
 #include "pch_script.h"
 #include "WeaponSVD.h"
 
-#include "../xrEngine/GamepadService.h"
+CWeaponSVD::CWeaponSVD(void)
+{}
+
+CWeaponSVD::~CWeaponSVD(void)
+{}
 
 void CWeaponSVD::switch2_Fire	()
 {
 	m_bFireSingleShot			= true;
 	bWorking					= false;
-	SetPending					(true);
+	SetPending					(TRUE);
 	m_iShotNum					= 0;
 	m_bStopedAfterQueueFired	= false;
 
 }
 
-void CWeaponSVD::OnAnimationEnd(u8 state) 
+void CWeaponSVD::OnAnimationEnd(u32 state) 
 {
 	switch(state) 
 	{
 	case eFire:	{
-		SetPending			(false);
+		SetPending			(FALSE);
 		}break;	// End of reload animation
 	}
 	inherited::OnAnimationEnd(state);
@@ -36,4 +40,3 @@ void CWeaponSVD::script_register	(lua_State *L)
 			.def(constructor<>())
 	];
 }
-

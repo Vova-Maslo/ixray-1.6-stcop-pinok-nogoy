@@ -1,6 +1,6 @@
 #include "stdafx.h"
 #include "UIPropertiesBox.h"
-#include "../../xrEngine/xr_input.h"
+
 #include "UIListBoxItem.h"
 #include "../UIXmlInit.h"
 #include "../UIFontDefines.h"
@@ -19,17 +19,12 @@ CUIPropertiesBox::CUIPropertiesBox(CUIPropertiesBox* sub_property_box)
 	m_item_sub_menu_initiator	= nullptr;
 	if (m_sub_property_box)
 		m_sub_property_box->SetParentSubMenu(this);
-
-	ActionRepeaters()->Register(this, kUI_UP);
-	ActionRepeaters()->Register(this, kUI_DOWN);
 }
 
 CUIPropertiesBox::~CUIPropertiesBox()
 {
 	R_ASSERT2(!m_sub_property_box || (!m_sub_property_box->IsShown()),
 		"child sub menu is in shown mode - he'll tries to hide this menu");
-
-	ActionRepeaters()->UnregisterOwner(this);
 }
 
 
@@ -41,16 +36,16 @@ void CUIPropertiesBox::InitPropertiesBox(Fvector2 pos, Fvector2 size)
 	AttachChild				(&m_UIListWnd);
 
 	CUIXml					xml_doc;
-    const bool loaded = xml_doc.Load(CONFIG_PATH, UI_PATH, "actor_menu.xml");
+	xml_doc.Load			(CONFIG_PATH, UI_PATH, "actor_menu.xml");
 
-    if (!loaded || !xml_doc.NavigateToNode("properties_box"))
+    if (!xml_doc.NavigateToNode("properties_box"))
     {
         xml_doc.ClearInternal();
         xml_doc.Load(CONFIG_PATH, UI_PATH, "inventory_new.xml");
         R_ASSERT2(xml_doc.NavigateToNode("properties_box"), "Can't find properties_box in [inventory_new.xml]");
     }
 
-    const char* t = xml_doc.Read("properties_box:texture", 0, nullptr);
+    LPCSTR t = xml_doc.Read("properties_box:texture", 0, nullptr);
     R_ASSERT2(t, "Please, specify texture for properties_box");
 	InitTexture				(t);
 
@@ -118,90 +113,25 @@ void CUIPropertiesBox::OnItemReceivedFocus(CUIWindow* w, void* d)
 	}
 }
 
-bool CUIPropertiesBox::AddItem(const char* str, void* pData, u32 tag_value)
+bool CUIPropertiesBox::AddItem(LPCSTR  str, void* pData, u32 tag_value)
 {
-	return AddItemInternal(str, pData, tag_value) != nullptr;
-}
-
-u32 CUIPropertiesBox::AddScriptItem(const char* Str, int Position)
-{
-	if (Str == nullptr)
-	{
-		return 0;
-	}
-
-	// Resolve the semantic positions before the entry is added, so "center" counts the existing ones.
-	int Index = Position;
-	if (Index == -2)
-	{
-		Index = 0;
-	}
-	else if (Index == -3)
-	{
-		Index = static_cast<int>(m_UIListWnd.GetSize()) / 2;
-	}
-	else if (Index < 0)
-	{
-		Index = -1;
-	}
-
-	const u32 Tag = m_script_tag_counter++;
-	CUIListBoxItem* Item = AddItemInternal(Str, nullptr, Tag);
-	if (Item == nullptr)
-	{
-		return 0;
-	}
-
-	// A negative index appends the entry, so "end" needs no special case here.
-	m_UIListWnd.MoveItemToIndex(Item, Index);
-	return Tag;
-}
-
-u32 CUIPropertiesBox::GetItemTagByIdx(int Index)
-{
-	CUIListBoxItem* Item = m_UIListWnd.GetItemByIDX(Index);
-	if (Item == nullptr)
-	{
-		return u32(-1);
-	}
-
-	return Item->GetTAG();
-}
-
-CUIListBoxItem* CUIPropertiesBox::AddItemInternal(const char* Str, void* Data, u32 TagValue)
-{
-	if (Str == nullptr)
-	{
-		return nullptr;
-	}
-
-	CUIListBoxItem* Item = m_UIListWnd.AddTextItem(Str);
-	Item->SetTAG(TagValue);
-	Item->SetData(Data);
-
+	CUIListBoxItem* itm		= m_UIListWnd.AddTextItem(str);
+	itm->SetTAG				(tag_value);
+	itm->SetData			(pData);
 	if (m_sub_property_box)
 	{
 		AddCallback(
-			Item,
+			itm,
 			WINDOW_FOCUS_RECEIVED,
-			CUIWndCallback::void_function(this, &CUIPropertiesBox::OnItemReceivedFocus));
-		Register(Item);
+			CUIWndCallback::void_function( this, &CUIPropertiesBox::OnItemReceivedFocus )
+		);
+		Register(itm);
 	}
-
-	return Item;
+	return true;
 }
-
 void CUIPropertiesBox::RemoveItemByTAG(u32 tag)
 {
-	// Scripts remove tags that may be absent in the current menu, so a missing tag is a no-op:
-	// RemoveWindow(nullptr) would assert in CUIWindow::DetachChild.
-	CUIListBoxItem* Item = m_UIListWnd.GetItemByTAG(tag);
-	if (Item == nullptr)
-	{
-		return;
-	}
-
-	m_UIListWnd.RemoveWindow(Item);
+	m_UIListWnd.RemoveWindow(m_UIListWnd.GetItemByTAG(tag));
 }
 
 void CUIPropertiesBox::RemoveAll()
@@ -237,15 +167,7 @@ void CUIPropertiesBox::Show(const Frect& parent_rect, const Fvector2& point)
 	ResetAll						();
 
 	GetParent()->SetCapture			(this, true);
-	ActionRepeaters()->ResetAll(nullptr);
 	m_UIListWnd.Reset();
-	
-	if (pInput->GetControllerMode())
-	{
-		// Auto select first item
-		if (m_UIListWnd.Items().size() > 0)
-			m_UIListWnd.SetSelectedIDX(0);
-	}
 }
 
 void CUIPropertiesBox::Hide()
@@ -253,7 +175,6 @@ void CUIPropertiesBox::Hide()
 	CUIWindow::Show(false);
 	CUIWindow::Enable(false);
 
-	ActionRepeaters()->ResetAll(nullptr);
 	m_pMouseCapturer = nullptr;
 	
 	if(GetParent()->GetMouseCapturer() == this)
@@ -314,112 +235,5 @@ void CUIPropertiesBox::Draw()
 
 bool CUIPropertiesBox::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 {
-	return true;
-}
-
-bool CUIPropertiesBox::OnGamepadKeyAction(int id, EUIMessages gamepad_action)
-{
-	if (gamepad_action == WINDOW_KEY_PRESSED)
-	{
-		switch (get_binded_action(id, agUIGeneral))
-		{
-			case kUI_DOWN:
-			{
-				if (!any_binded_key_for_action_pressed_c(kUI_UP))
-					MoveSelectionDown(false);
-				ActionRepeaters()->SetActionStarted(this, kUI_DOWN);
-				return true;
-			}
-			case kUI_UP:
-			{
-				if (!any_binded_key_for_action_pressed_c(kUI_DOWN))
-					MoveSelectionUp(false);
-				ActionRepeaters()->SetActionStarted(this, kUI_UP);
-				return true;
-			}
-			case kUI_ACCEPT:
-			{
-				CUIListBoxItem* pItem = m_UIListWnd.GetSelectedItem();
-				if (pItem)
-				{
-					u32 tag = pItem->GetTAG();
-					m_UIListWnd.SendMessage(pItem, LIST_ITEM_CLICKED, (void*)&tag);
-				}
-				return true;
-			}
-			case kUI_BACK:
-			{
-				Hide();
-				return true;
-			}
-		}
-	}
-	return true;
-}
-
-bool CUIPropertiesBox::OnGamepadKeyHold(int id)
-{
-	switch (get_binded_action(id, agUIGeneral))
-	{
-		case kUI_DOWN:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kUI_DOWN) && !any_binded_key_for_action_pressed_c(kUI_UP))
-				MoveSelectionDown(false);
-			return true;
-		}
-		case kUI_UP:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kUI_UP) && !any_binded_key_for_action_pressed_c(kUI_DOWN))
-				MoveSelectionUp(false);
-			return true;
-		}
-	}
-
-	return true;
-}
-
-bool CUIPropertiesBox::MoveSelectionDown(bool bLoop)
-{
-	int itemCount = m_UIListWnd.Items().size();
-	if (itemCount == 0)
-		return false;
-	u32 currentIdx = m_UIListWnd.GetSelectedIDX();
-	if (currentIdx == u32(-1))
-		currentIdx = 0;
-	else
-	{
-		currentIdx++;
-		if (currentIdx >= itemCount)
-		{
-			if (bLoop)
-				currentIdx = 0;
-			else
-				return false;
-		}
-	}
-	m_UIListWnd.SetSelectedIDX(currentIdx);
-	return true;
-}
-
-bool CUIPropertiesBox::MoveSelectionUp(bool bLoop)
-{
-	int itemCount = m_UIListWnd.Items().size();
-	if (itemCount == 0)
-		return false;
-	int currentIdx = m_UIListWnd.GetSelectedIDX();
-	if (currentIdx == u32(-1))
-		currentIdx = 0;
-	else
-	{
-		if (currentIdx == 0 && bLoop)
-			currentIdx = itemCount - 1;
-		else
-		{
-			currentIdx--;
-			if (currentIdx < 0)
-				return false;
-		}
-	}
-	m_UIListWnd.SetSelectedIDX(currentIdx);
 	return true;
 }

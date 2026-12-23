@@ -1,11 +1,10 @@
 #include "StdAfx.h"
 #include "pch_script.h"
 #include "GameObject.h"
-#include "InventoryOwner.h"
 #include "../Include/xrRender/RenderVisual.h"
 #include "../xrPhysics/PhysicsShell.h"
 #include "ai_space.h"
-#include "Creature.h" 
+#include "CustomMonster.h" 
 #include "PhysicObject.h"
 #include "HangingLamp.h"
 #include "../xrPhysics/PhysicsShell.h"
@@ -13,7 +12,6 @@
 #include "level_graph.h"
 #include "ph_shell_interface.h"
 #include "script_game_object.h"
-#include "../xrScripts/exports/script_ini_file.h"
 #include "xrServer_Objects_ALife.h"
 #include "xrServer_Objects_ALife_Items.h"
 #include "game_cl_base.h"
@@ -24,7 +22,6 @@
 #include "ai_debug.h"
 #include "../xrEngine/IGame_Level.h"
 #include "Level.h"
-#include "Actor.h"
 #include "../xrPhysics/MathUtils.h"
 #include "game_cl_base_weapon_usage_statistic.h"
 #include "game_cl_mp.h"
@@ -35,16 +32,14 @@
 #include "../xrEngine/xr_collide_form.h"
 #include "../xrScripts/script_callback_ex.h"
 
-#include "UIWorldSpace.h"
-#include "PHSoundPlayer.h"
-#include "ik/IKLimbsController.h"
-
 extern MagicBox3 MagicMinBox (int iQuantity, const Fvector* akPoint);
 
 #ifdef DEBUG_DRAW
 #	include "debug_renderer.h"
 #	include "PHDebug.h"
 #endif
+
+ENGINE_API bool g_dedicated_server;
 
 CGameObject::CGameObject		()
 {
@@ -60,7 +55,6 @@ CGameObject::CGameObject		()
 
 	m_callbacks					= new CALLBACK_MAP();
 	m_anim_mov_ctrl				= 0;
-	m_ph_sound_player			= new CPHSoundPlayer(this);
 }
 
 CGameObject::~CGameObject		()
@@ -82,10 +76,10 @@ void CGameObject::init			()
 	m_spawned					= false;
 }
 
-void CGameObject::Load(const char* section)
+void CGameObject::Load(LPCSTR section)
 {
 	inherited::Load(section);
-	SpatialComponent->type &= ~ESPATIAL_TYPE::REACTTOSOUND;
+	SpatialComponent->spatial.type &= ~STYPE_REACTTOSOUND;
 }
 
 void CGameObject::reinit()
@@ -98,7 +92,7 @@ void CGameObject::reinit()
 		Callback.clear();
 }
 
-void CGameObject::reload	(const char* section)
+void CGameObject::reload	(LPCSTR section)
 {
 	m_script_clsid				= object_factory().script_clsid(CLS_ID);
 }
@@ -116,11 +110,12 @@ void CGameObject::net_Destroy	()
 
 	xr_delete				(m_ini_file);
 
+	m_script_clsid			= -1;
 	if (Visual() && Visual()->dcast_PKinematics())
 		Visual()->dcast_PKinematics()->Callback(0,0);
 
 	inherited::net_Destroy						();
-	setReady									(false);
+	setReady									(FALSE);
 	
 	if (Level().IsDemoPlayStarted() && ID() == u16(-1))
 	{
@@ -141,18 +136,9 @@ void CGameObject::net_Destroy	()
 
 	Level().RemoveObject_From_4CrPr(this);
 
-	if (Level().WorldSpaceUIManager)
-	{
-		if (Level().WorldSpaceUIManager->ObjectHasWorldSpaceElements(this))
-		{
-			Level().WorldSpaceUIManager->DestroyWorldSpaceElements(this);
-		}
-	}
-
 //.	Parent									= 0;
 
 	CScriptBinder::net_Destroy				();
-	m_script_clsid							= -1;
 
 	xr_delete								(m_lua_game_object);
 	m_spawned								= false;
@@ -216,7 +202,6 @@ void CGameObject::OnEvent		(NET_Packet& P, u16 type)
 				}break;
 			}
 			SetHitInfo(Hitter, Weapon, HDS.bone(), HDS.p_in_bone_space, HDS.dir);
-
 			Hit				(&HDS);
 			//---------------------------------------------------------------------------
 			if (!IsGameTypeSingle())
@@ -243,7 +228,7 @@ void CGameObject::OnEvent		(NET_Packet& P, u16 type)
 			Msg("--- Object: GE_DESTROY of [%d][%s]", ID(), cNameSect().c_str());
 #endif // MP_LOGGING
 
-			setDestroy		(true);
+			setDestroy		(TRUE);
 //			MakeMeCrow		();
 		}
 		break;
@@ -252,7 +237,7 @@ void CGameObject::OnEvent		(NET_Packet& P, u16 type)
 
 void VisualCallback(IKinematics *tpKinematics);
 
-bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
+BOOL CGameObject::net_Spawn		(CSE_Abstract*	DC)
 {
 	VERIFY							(!m_spawned);
 	m_spawned						= true;
@@ -267,7 +252,7 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 		cNameVisual_set				(visual_name(E));
 		if (visual->flags.test(CSE_Visual::flObstacle))
 		{
-			SpatialComponent->type |= ESPATIAL_TYPE::OBSTACLE;
+			SpatialComponent->spatial.type |= STYPE_OBSTACLE;
 		}
 	}
 
@@ -291,37 +276,6 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 	// XForm
 	XFORM().setXYZ					(E->o_Angle);
 	Position().set					(E->o_Position);
-
-	if (Level().WorldSpaceUIManager)
-	{
-		const auto try_create_ws_elements = [this](const char* line_name, auto method)
-		{
-			const char* ws_line_value = nullptr;
-
-			if (pSettings->line_exist(cName(), line_name))
-			{
-				ws_line_value = pSettings->r_string(cName(), line_name);
-			}
-			else if (pSettings->line_exist(cNameSect(), line_name))
-			{
-				ws_line_value = pSettings->r_string(cNameSect(), line_name);
-			}
-
-			if (ws_line_value && method)
-			{
-				u32 item_count = _GetItemCount(ws_line_value);
-				for (u32 i = 0; i < item_count; ++i)
-				{
-					string256 current_item_section;
-					_GetItem(ws_line_value, i, current_item_section);
-
-					(Level().WorldSpaceUIManager->*method)(this, current_item_section);
-				}
-			}
-		};
-		try_create_ws_elements("ws_elements", &CUIWorldSpaceManager::CreateWorldSpaceElement);
-	}
-
 #ifdef DEBUG
 	if(ph_dbg_draw_mask1.test(ph_m1_DbgTrackObject)&&_stricmp(PH_DBG_ObjectTrackName(),*cName())==0)
 	{
@@ -330,12 +284,12 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 #endif
 	VERIFY							(_valid(renderable.xform));
 	VERIFY							(!fis_zero(DET(renderable.xform)));
-	CSE_ALifeObject* O = E->cast_alife_object();
+	CSE_ALifeObject					*O = smart_cast<CSE_ALifeObject*>(E);
 	if (O && xr_strlen(O->m_ini_string)) {
 #pragma warning(push)
 #pragma warning(disable:4238)
 		IReader MemReader((void*) O->m_ini_string.c_str(), O->m_ini_string.size());
-		m_ini_file = new CScriptIniFile(&MemReader, FS.get_path(_game_config_)->m_Path);
+		m_ini_file = new CInifile(&MemReader, FS.get_path("$game_config$")->m_Path);
 #pragma warning(pop)
 	}
 
@@ -349,11 +303,11 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 	{
 		if (!demo_spectator)
 		{
-			setLocal(false);
+			setLocal(FALSE);
 		}
 	};
 
-	setReady						(true);
+	setReady						(TRUE);
 	if (!demo_spectator)
 		g_pGameLevel->Objects.net_Register	(this);
 
@@ -363,9 +317,9 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 	{
 		m_server_flags = O->m_flags;
 		if (O->m_flags.is(CSE_ALifeObject::flVisibleForAI))
-			SpatialComponent->type |= ESPATIAL_TYPE::VISIBLEFORAI;
+			SpatialComponent->spatial.type |= STYPE_VISIBLEFORAI;
 		else
-			SpatialComponent->type &= ~ESPATIAL_TYPE::VISIBLEFORAI;
+			SpatialComponent->spatial.type = (SpatialComponent->spatial.type | STYPE_VISIBLEFORAI) ^ STYPE_VISIBLEFORAI;
 	}
 
 	reload(*cNameSect());
@@ -394,7 +348,7 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 	// if we have a parent
 	if ( ai().get_level_graph() ) {
 		if ( E->ID_Parent == 0xffff ) {
-			CSE_ALifeObject* l_tpALifeObject	= E->cast_alife_object();
+			CSE_ALifeObject* l_tpALifeObject	= smart_cast<CSE_ALifeObject*>(E);
 			if (l_tpALifeObject && ai().level_graph().valid_vertex_id(l_tpALifeObject->m_tNodeID))
 				ai_location().level_vertex		(l_tpALifeObject->m_tNodeID);
 			else {
@@ -405,16 +359,6 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 
 			if (l_tpALifeObject && ai().game_graph().valid_vertex_id(l_tpALifeObject->m_tGraphID))
 				ai_location().game_vertex		(l_tpALifeObject->m_tGraphID);
-
-			if (!_valid(Position()))
-			{
-				Fvector vertex_pos = ai().level_graph().vertex_position(ai_location().level_vertex_id());
-				Msg("! [%s]: %s has invalid Position[%f,%f,%f] level_vertex_id[%u][%f,%f,%f]", __FUNCTION__, cName().c_str(), Position().x, Position().y, Position().z, ai_location().level_vertex_id(), vertex_pos.x, vertex_pos.y, vertex_pos.z);
-				Position().set(vertex_pos);
-				CSE_ALifeObject* const se_obj = E->cast_alife_object();
-				if (se_obj != nullptr)
-					se_obj->o_Position.set(Position());
-			}
 
 			validate_ai_locations				(false);
 
@@ -430,7 +374,7 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 				Position().y					= EPS_L + ai().level_graph().vertex_plane_y(*ai_location().level_vertex(),Position().x,Position().z);
 		}
 		else {
-			CSE_ALifeObject* const alife_object	= E->cast_alife_object();
+			CSE_ALifeObject* const alife_object	= smart_cast<CSE_ALifeObject*>(E);
 			if ( alife_object && ai().level_graph().valid_vertex_id(alife_object->m_tNodeID) ) {
 				ai_location().level_vertex		(alife_object->m_tNodeID);
 				ai_location().game_vertex		(alife_object->m_tGraphID);
@@ -447,7 +391,7 @@ bool CGameObject::net_Spawn		(CSE_Abstract*	DC)
 	{
 		Msg("CGameObject::net_Spawn obj %s Before CScriptBinder::net_Spawn %f,%f,%f",PH_DBG_ObjectTrackName(),Position().x,Position().y,Position().z);
 	}
-	bool ret =CScriptBinder::net_Spawn(DC);
+	BOOL ret =CScriptBinder::net_Spawn(DC);
 #else
 	return						(CScriptBinder::net_Spawn(DC));
 #endif
@@ -490,32 +434,37 @@ void CGameObject::net_Save		(NET_Packet &net_packet)
 	net_packet.w_chunk_close16	(position);
 }
 
-void CGameObject::net_Load(IReader& ireader)
+void CGameObject::net_Load		(IReader &ireader)
 {
-	load(ireader);
+	load					(ireader);
 
 	// Script Binder Load ---------------------------------------
-#ifdef DEBUG
-	if (psAI_Flags.test(aiSerialize))
-	{
+#ifdef DEBUG	
+	if (psAI_Flags.test(aiSerialize))	{
 		Msg(">> **** Load script object [%s] *****", *cName());
 		Msg(">> Before load :: reader position = [%i]", ireader.tell());
 	}
+
 #endif
 
-	CScriptBinder::load(ireader);
+	CScriptBinder::load		(ireader);
 
-#ifdef DEBUG
-	if (psAI_Flags.test(aiSerialize))
-	{
+
+#ifdef DEBUG	
+
+	if (psAI_Flags.test(aiSerialize))	{
 		Msg(">> After load :: reader position = [%i]", ireader.tell());
 	}
-
-	if (ph_dbg_draw_mask1.test(ph_m1_DbgTrackObject) && _stricmp(PH_DBG_ObjectTrackName(), *cName()) == 0)
-	{
-		Msg("CGameObject::net_Load obj %s (loaded) %f,%f,%f", PH_DBG_ObjectTrackName(), Position().x, Position().y, Position().z);
-	}
 #endif
+	// ----------------------------------------------------------
+#ifdef DEBUG
+	if(ph_dbg_draw_mask1.test(ph_m1_DbgTrackObject)&&_stricmp(PH_DBG_ObjectTrackName(),*cName())==0)
+	{
+		Msg("CGameObject::net_Load obj %s (loaded) %f,%f,%f",PH_DBG_ObjectTrackName(),Position().x,Position().y,Position().z);
+	}
+
+#endif
+
 }
 
 void CGameObject::save			(NET_Packet &output_packet) 
@@ -534,21 +483,19 @@ void CGameObject::spawn_supplies()
 	if (!spawn_ini()->section_exist("spawn"))
 		return;
 
-	const char* N, *V;
+	LPCSTR					N,V;
 	float					p;
 	bool bScope				=	false;
 	bool bSilencer			=	false;
 	bool bLauncher			=	false;
 
-	for (u32 k = 0, j; spawn_ini()->r_line("spawn",k,&N,&V); k++)
-	{
+	for (u32 k = 0, j; spawn_ini()->r_line("spawn",k,&N,&V); k++) {
 		VERIFY				(xr_strlen(N));
 		j					= 1;
 		p					= 1.f;
 		
-		float f_cond = 1.0f;
-		if (V && xr_strlen(V))
-		{
+		float f_cond						= 1.0f;
+		if (V && xr_strlen(V)) {
 			int				n = _GetItemCount(V);
 			string16		temp;
 			if (n > 0)
@@ -569,13 +516,12 @@ void CGameObject::spawn_supplies()
 			if (::Random.randF(1.f) < p){
 				CSE_Abstract* A=Level().spawn_item	(N,Position(),ai_location().level_vertex_id(),ID(),true);
 
-				CSE_ALifeInventoryItem* pSE_InventoryItem = A->cast_inventory_item();
+				CSE_ALifeInventoryItem*	pSE_InventoryItem = smart_cast<CSE_ALifeInventoryItem*>(A);
 				if(pSE_InventoryItem)
 						pSE_InventoryItem->m_fCondition = f_cond;
 
-				CSE_ALifeItemWeapon* W = A->cast_item_weapon();
-				if (W)
-				{
+				CSE_ALifeItemWeapon* W =  smart_cast<CSE_ALifeItemWeapon*>(A);
+				if (W) {
 					if (W->m_scope_status			== ALife::eAddonAttachable)
 						W->m_addon_flags.set(CSE_ALifeItemWeapon::eWeaponAddonScope, bScope);
 					if (W->m_silencer_status		== ALife::eAddonAttachable)
@@ -585,8 +531,8 @@ void CGameObject::spawn_supplies()
 				}
 
 				NET_Packet					P;
-				A->Spawn_Write				(P,true);
-				Level().Send				(P,net_flags(true));
+				A->Spawn_Write				(P,TRUE);
+				Level().Send				(P,net_flags(TRUE));
 				F_entity_Destroy			(A);
 		}
 	}
@@ -639,52 +585,7 @@ u32 CGameObject::new_level_vertex_id			() const
 	Center							(center);
 	center.x						= Position().x;
 	center.z						= Position().z;
-	const auto& Graph = ai().level_graph();
-	const u32 Id = Graph.vertex(ai_location().level_vertex_id(), center);
-	if (!smart_cast<const CActor*>(this) || !Graph.valid_vertex_id(Id))
-	{
-		return Id;
-	}
-
-	// A missing landing cell may leave only the floor below in this column.
-	const Fvector& Feet = Position();
-	if (std::abs(Graph.vertex_plane_y(Id, Feet.x, Feet.z) - Feet.y) < 2.f)
-	{
-		return Id;
-	}
-
-	const float Cell = Graph.header().cell_size();
-	float BestDistance = Cell * Cell;
-	u32 BestId = Id;
-	for (int X = -1; X <= 1; ++X)
-	{
-		for (int Z = -1; Z <= 1; ++Z)
-		{
-			Fvector Probe = Feet;
-			Probe.x += X * Cell;
-			Probe.z += Z * Cell;
-			Probe.y += 0.5f;
-			if (!Graph.valid_vertex_position(Probe))
-			{
-				continue;
-			}
-
-			const u32 Candidate = Graph.vertex_id(Probe);
-			if (!Graph.valid_vertex_id(Candidate))
-			{
-				continue;
-			}
-
-			const Fvector Point = Graph.vertex_position(Candidate);
-			const float Distance = Point.distance_to_sqr(Feet);
-			if (Distance < BestDistance && std::abs(Point.y - Feet.y) <= 0.5f)
-			{
-				BestDistance = Distance;
-				BestId = Candidate;
-			}
-		}
-	}
-	return BestId;
+	return							(ai().level_graph().vertex(ai_location().level_vertex_id(),center));
 }
 
 void CGameObject::update_ai_locations			(bool decrement_reference)
@@ -811,108 +712,49 @@ void CGameObject::OnH_B_Independent(bool just_before_destroy)
 
 	setup_parent_ai_locations	(false);
 
-	CGameObject* parent = H_Parent() != nullptr ? H_Parent()->cast_game_object() : nullptr;
+	CGameObject					*parent = smart_cast<CGameObject*>(H_Parent());
 	VERIFY						(parent);
 	if (ai().get_level_graph() && ai().level_graph().valid_vertex_id(parent->ai_location().level_vertex_id()))
 		validate_ai_locations	(false);
 }
 
-bool CGameObject::UsedAI_Locations()
+BOOL CGameObject::UsedAI_Locations()
 {
 	return					(m_server_flags.test(CSE_ALifeObject::flUsedAI_Locations));
 }
 
-bool CGameObject::TestServerFlag(u32 Flag) const
+BOOL CGameObject::TestServerFlag(u32 Flag) const
 {
 	return					(m_server_flags.test(Flag));
 }
 
-void AttachmentCallback(IKinematics* Kinematics);
-void ActionCallback(IKinematics* Kinematics);
-
-namespace
-{
-	void ApplyPrimaryVisualCallbacks(IKinematics* Kinematics)
-	{
-		auto* Object = static_cast<CObject*>(Kinematics->GetUpdateCallbackParam());
-		if (!Object)
-		{
-			return;
-		}
-		for (auto Callback : static_cast<CGameObject*>(Object)->visual_callbacks())
-		{
-			if (Callback == AttachmentCallback || Callback == ActionCallback)
-			{
-				Callback(Kinematics);
-			}
-		}
-	}
-
-	IKinematics::WorldPoseCallbacks GetWorldPoseCallbacks(CGameObject& Object)
-	{
-		IKinematics::WorldPoseCallbacks Result;
-		for (auto Callback : Object.visual_callbacks())
-		{
-			if (TIKLimbsController::IsPoseOnlyCallback(Callback) && !Result.Pose)
-			{
-				Result.Pose = Callback;
-			}
-			else if (Callback == AttachmentCallback || Callback == ActionCallback)
-			{
-				Result.Primary = ApplyPrimaryVisualCallbacks;
-			}
-			else
-			{
-				// Unknown callbacks must keep the original synchronous ordering.
-				return {};
-			}
-			Result.Full = VisualCallback;
-		}
-		return Result;
-	}
-}
-
-static void UpdatePoseCallbackPolicy(CGameObject& Object)
-{
-	if (auto* Kinematics = PKinematics(Object.Visual()))
-	{
-		Kinematics->SetWorldPoseCallbacks(GetWorldPoseCallbacks(Object));
-	}
-}
-
 void CGameObject::add_visual_callback		(visual_callback *callback)
 {
-	VERIFY						(PKinematics(Visual()));
+	VERIFY						(smart_cast<IKinematics*>(Visual()));
 	CALLBACK_VECTOR_IT			I = std::find(visual_callbacks().begin(),visual_callbacks().end(),callback);
 	VERIFY						(I == visual_callbacks().end());
 
-	if (m_visual_callback.empty())
-	{
-		SetKinematicsCallback(true);
-	}
-	m_visual_callback.push_back(callback);
-	UpdatePoseCallbackPolicy(*this);
+	if (m_visual_callback.empty())	SetKinematicsCallback(true);
+//		smart_cast<IKinematics*>(Visual())->Callback(VisualCallback,this);
+	m_visual_callback.push_back	(callback);
 }
 
 void CGameObject::remove_visual_callback	(visual_callback *callback)
 {
 	CALLBACK_VECTOR_IT			I = std::find(m_visual_callback.begin(),m_visual_callback.end(),callback);
 	VERIFY						(I != m_visual_callback.end());
-	m_visual_callback.erase(I);
-	if (m_visual_callback.empty())
-	{
-		SetKinematicsCallback(false);
-	}
-	UpdatePoseCallbackPolicy(*this);
+	m_visual_callback.erase		(I);
+	if (m_visual_callback.empty())	SetKinematicsCallback(false);
+//		smart_cast<IKinematics*>(Visual())->Callback(0,0);
 }
 
 void CGameObject::SetKinematicsCallback		(bool set)
 {
 	if(!Visual())	return;
 	if (set)
-		PKinematics(Visual())->Callback(VisualCallback,this);
+		smart_cast<IKinematics*>(Visual())->Callback(VisualCallback,this);
 	else
-		PKinematics(Visual())->Callback(0,0);
+		smart_cast<IKinematics*>(Visual())->Callback(0,0);
 };
 
 void VisualCallback	(IKinematics *tpKinematics)
@@ -983,13 +825,13 @@ void CGameObject::shedule_Update	(u32 dt)
 	CScriptBinder::shedule_Update(dt);
 }
 
-bool CGameObject::net_SaveRelevant	()
+BOOL CGameObject::net_SaveRelevant	()
 {
 	return	(CScriptBinder::net_SaveRelevant());
 }
 
 //игровое имя объекта
-const char* CGameObject::Name () const
+LPCSTR CGameObject::Name () const
 {
 	return	(*cName());
 }
@@ -1041,12 +883,6 @@ u32	CGameObject::ef_detector_type		() const
 
 void CGameObject::net_Relcase(CObject* O)
 {
-	CInventoryOwner* Owner = cast_inventory_owner();
-	if (Owner && Owner->GetTalkPartner() && Owner->GetTalkPartner() == O->cast_inventory_owner())
-	{
-		Owner->SetTalkPartner(nullptr);
-		Owner->SetTalking(false);
-	}
 	inherited::net_Relcase(O);
 	CScriptBinder::net_Relcase(O);
 }
@@ -1056,7 +892,7 @@ CGameObject::CScriptCallbackExVoid &CGameObject::callback(GameObject::ECallbackT
 	return ((*m_callbacks)[type]);
 }
 
-const char* CGameObject::visual_name		(CSE_Abstract *server_entity)
+LPCSTR CGameObject::visual_name		(CSE_Abstract *server_entity)
 {
 	const CSE_Visual			*visual	= smart_cast<const CSE_Visual*>(server_entity);
 	VERIFY						(visual);
@@ -1105,7 +941,7 @@ float CGameObject::shedule_Scale_Base()
 		if (Device.dwTimeGlobal > u_optimize_time) 
 		{
 			u_optimize_time = Device.dwTimeGlobal + Random.randI(5000, 10000);
-			auto game = &Game();
+			auto game = &Game(); // smart_cast<game_cl_mp*>(&Game());
 			if (game)
 			{
 				float min_distance = 40100;
@@ -1119,7 +955,7 @@ float CGameObject::shedule_Scale_Base()
 						min_distance = distance;
 					}
 				}
-				return std::max(_sqrt(min_distance) - Radius(), 0.0f);
+				return _max(_sqrt(min_distance) - Radius(), 0.0f);
 			}
 		}
 	}
@@ -1218,7 +1054,7 @@ void CGameObject::on_matrix_change	(const Fmatrix &previous)
 void render_box						(IRenderVisual *visual, const Fmatrix &xform, const Fvector &additional, bool draw_child_boxes, const u32 &color)
 {
 	CDebugRenderer			&renderer = Level().debug_renderer();
-	IKinematics				*kinematics = PKinematics(visual);
+	IKinematics				*kinematics = smart_cast<IKinematics*>(visual);
 	VERIFY					(kinematics);
 	u16						bone_count = kinematics->LL_BoneCount();
 	VERIFY					(bone_count);

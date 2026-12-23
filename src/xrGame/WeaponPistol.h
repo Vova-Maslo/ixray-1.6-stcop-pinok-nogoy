@@ -1,19 +1,20 @@
 #pragma once
-#include "WeaponMagazined.h"
+#include "WeaponCustomPistol.h"
 
-class CWeaponPistol : public CWeaponMagazined
+class CWeaponPistol :
+	public CWeaponCustomPistol
 {
-	using inherited = CWeaponMagazined;
+	typedef CWeaponCustomPistol inherited;
 public:
-	CWeaponPistol() = default;
-	virtual	~CWeaponPistol() = default;
+					CWeaponPistol	();
+	virtual			~CWeaponPistol	();
 
-	virtual void	Load			(const char* section);
+	virtual void	Load			(LPCSTR section);
 	virtual void	PlayAnimHide	();
 
 	virtual void	UpdateSounds	();
 protected:	
-	//virtual bool	AllowFireWhileWorking() {return true;}
+	virtual bool	AllowFireWhileWorking() {return true;}
 
-	ESoundTypes	m_eSoundClose = SOUND_TYPE_WEAPON_RECHARGING;
+	ESoundTypes			m_eSoundClose;
 };

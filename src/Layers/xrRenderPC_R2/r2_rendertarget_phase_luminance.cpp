@@ -15,16 +15,16 @@ struct v_filter {
 };
 #pragma pack(pop)
 
-void CRenderTarget::phase_luminance(bool BloomEnabled)
+void	CRenderTarget::phase_luminance()
 {
 	u32		Offset	= 0;
 	float	eps		= EPS_S;
 
 	// Targets
-	RCache.set_Stencil(false);
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::NONE);
-	RCache.set_ColorWriteEnable();
-	CHK_DX(RDevice->SetRenderState	(D3DRS_ZENABLE,false));
+	RCache.set_Stencil						(FALSE);
+	RCache.set_CullMode						(CULL_NONE);
+	RCache.set_ColorWriteEnable				();
+	CHK_DX									(RDevice->SetRenderState	(D3DRS_ZENABLE,FALSE));
 
 	// 000: Perform LUM-SAT, pass 0, 256x256 => 64x64
 	u_setrt									(rt_LUM_64,nullptr,nullptr,nullptr);
@@ -50,9 +50,9 @@ void CRenderTarget::phase_luminance(bool BloomEnabled)
 		pv->p.set	(float(ts+eps), float(ts+eps),	eps,1.f);	pv->uv0.set	(b_0.x,b_0.y);	pv->uv1.set	(b_1.x,b_1.y);	pv->uv2.set	(b_2.x,b_2.y);	pv->uv3.set	(b_3.x,b_3.y);	pv++;
 		pv->p.set	(float(ts+eps), eps,			eps,1.f);	pv->uv0.set	(b_0.x,a_0.y);	pv->uv1.set	(b_1.x,a_1.y);	pv->uv2.set	(b_2.x,a_2.y);	pv->uv3.set	(b_3.x,a_3.y);	pv++;
 		RCache.Vertex.Unlock		(4,g_bloom_build->vb_stride);
-		RCache.set_Element			(s_luminance->E[BloomEnabled ? 0 : 3]);
+		RCache.set_Element			(s_luminance->E[0]);
 		RCache.set_Geometry			(g_bloom_build		);
-		RCache.Render				(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,Offset,0,4,0,2);
+		RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
 	}
 
 	// 111: Perform LUM-SAT, pass 1, 64x64 => 8x8
@@ -82,7 +82,7 @@ void CRenderTarget::phase_luminance(bool BloomEnabled)
 		RCache.Vertex.Unlock		(4,g_bloom_filter->vb_stride);
 		RCache.set_Element			(s_luminance->E[1]	);
 		RCache.set_Geometry			(g_bloom_filter		);
-		RCache.Render				(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,Offset,0,4,0,2);
+		RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
 	}
 
 	// 222: Perform LUM-SAT, pass 2, 8x8 => 1x1
@@ -121,9 +121,9 @@ void CRenderTarget::phase_luminance(bool BloomEnabled)
 		RCache.set_Element			(s_luminance->E[2]		);
 		RCache.set_Geometry			(g_bloom_filter			);
 		RCache.set_c("MiddleGray",	_result.x,_result.y,_result.z,f_luminance_adapt	);
-		RCache.Render				(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,Offset,0,4,0,2);
+		RCache.Render				(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
 	}
 
 	// Cleanup states
-	CHK_DX		(RDevice->SetRenderState(D3DRS_ZENABLE,true));
+	CHK_DX		(RDevice->SetRenderState(D3DRS_ZENABLE,TRUE));
 }

@@ -14,7 +14,7 @@
 
 FProgressive::FProgressive	() : Fvisual()
 {
-	xSWI			= nullptr;
+	xSWI			= 0;
 	last_lod		= 0;
 }
 
@@ -77,7 +77,7 @@ void FProgressive::Render	(float LOD)
 		VERIFY				(lod_id>=0 && lod_id<int(xSWI->count));
 		FSlideWindow& SW	= xSWI->sw[lod_id];
 		RCache.set_Geometry	(m_fast->rm_geom);
-		RCache.Render		(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,m_fast->vBase,0,SW.num_verts,m_fast->iBase+SW.offset,SW.num_tris);
+		RCache.Render		(D3DPT_TRIANGLELIST,m_fast->vBase,0,SW.num_verts,m_fast->iBase+SW.offset,SW.num_tris);
 		RCache.stat.r.s_static.add	(SW.num_verts);
 	} else {
 		int lod_id		= last_lod;
@@ -89,7 +89,7 @@ void FProgressive::Render	(float LOD)
 		VERIFY				(lod_id>=0 && lod_id<int(nSWI.count));
 		FSlideWindow& SW	= nSWI.sw[lod_id];
 		RCache.set_Geometry	(rm_geom);
-		RCache.Render		(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,vBase,0,SW.num_verts,iBase+SW.offset,SW.num_tris);
+		RCache.Render		(D3DPT_TRIANGLELIST,vBase,0,SW.num_verts,iBase+SW.offset,SW.num_tris);
 		RCache.stat.r.s_static.add	(SW.num_verts);
 	}
 #else
@@ -102,30 +102,10 @@ void FProgressive::Render	(float LOD)
 	VERIFY						(lod_id>=0 && lod_id<int(nSWI.count));
 	FSlideWindow& SW			= nSWI.sw[lod_id];
 	RCache.set_Geometry			(rm_geom);
-	RCache.Render				(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,vBase,0,SW.num_verts,iBase+SW.offset,SW.num_tris);
+	RCache.Render				(D3DPT_TRIANGLELIST,vBase,0,SW.num_verts,iBase+SW.offset,SW.num_tris);
 	RCache.stat.r.s_static.add	(SW.num_verts);
 #endif
 }
-
-#if RENDER == R_R4
-bool FProgressive::GetShadowDraw(float Lod, SGeometry*& Geometry, u32& BaseVertex, u32& VertexCount, u32& FirstIndex, u32& PrimitiveCount) const
-{
-	const auto* Windows = m_fast ? xSWI : &nSWI;
-	if (!(Lod >= 0.f) || !Windows || !Windows->count)
-	{
-		return false;
-	}
-	const auto LodIndex = iFloor((1.f - clampr(Lod, 0.f, 1.f)) * float(Windows->count - 1) + 0.5f);
-	const auto& Window = Windows->sw[LodIndex];
-	const IRender_Mesh* Mesh = m_fast ? m_fast : static_cast<const IRender_Mesh*>(this);
-	Geometry = Mesh->rm_geom._get();
-	BaseVertex = Mesh->vBase;
-	VertexCount = Window.num_verts;
-	FirstIndex = Mesh->iBase + Window.offset;
-	PrimitiveCount = Window.num_tris;
-	return true;
-}
-#endif
 
 #define PCOPY(a)	a = pFrom->a
 void	FProgressive::Copy	(dxRender_Visual *pSrc)

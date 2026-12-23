@@ -15,8 +15,13 @@
 #include "level_graph.h"
 #include "graph_engine.h"
 
+#pragma warning(push)
+#pragma warning(disable:4995)
+#include <malloc.h>
+#pragma warning(pop)
+
 #ifdef DEBUG
-#	include "Level.h"
+#	include "level.h"
 #	include "space_restrictor.h"
 #endif // DEBUG
 
@@ -111,19 +116,19 @@ void CSpaceRestrictionComposition::initialize	()
 	temp.max.z					= spheres[0].P.z + spheres[0].R;
 
 	for (u32 i=1; i<n; ++i) {
-		temp.min.x				= std::min(temp.min.x,spheres[i].P.x - spheres[i].R);
-		temp.min.y				= std::min(temp.min.y,spheres[i].P.y - spheres[i].R);
-		temp.min.z				= std::min(temp.min.z,spheres[i].P.z - spheres[i].R);
-		temp.max.x				= std::max(temp.max.x,spheres[i].P.x + spheres[i].R);
-		temp.max.y				= std::max(temp.max.y,spheres[i].P.y + spheres[i].R);
-		temp.max.z				= std::max(temp.max.z,spheres[i].P.z + spheres[i].R);
+		temp.min.x				= _min(temp.min.x,spheres[i].P.x - spheres[i].R);
+		temp.min.y				= _min(temp.min.y,spheres[i].P.y - spheres[i].R);
+		temp.min.z				= _min(temp.min.z,spheres[i].P.z - spheres[i].R);
+		temp.max.x				= _max(temp.max.x,spheres[i].P.x + spheres[i].R);
+		temp.max.y				= _max(temp.max.y,spheres[i].P.y + spheres[i].R);
+		temp.max.z				= _max(temp.max.z,spheres[i].P.z + spheres[i].R);
 	}
 
 	m_sphere.P.mad				(temp.min,temp.max,.5f);
 	m_sphere.R					= m_sphere.P.distance_to(spheres[0].P) + spheres[0].R;
 
 	for (u32 i=1; i<n ;++i)
-		m_sphere.R				= std::max(m_sphere.R,m_sphere.P.distance_to(spheres[i].P) + spheres[i].R);
+		m_sphere.R				= _max(m_sphere.R,m_sphere.P.distance_to(spheres[i].P) + spheres[i].R);
 
 	m_sphere.R					+= EPS_L;
 
@@ -148,26 +153,59 @@ void CSpaceRestrictionComposition::initialize	()
 #ifdef DEBUG
 void CSpaceRestrictionComposition::test_correctness()
 {
-	m_test_storage.clear();
-	m_correct = false;
-	for (const auto& Restriction : m_restrictions)
+	m_correct					= true;
+	m_test_storage.clear		();
+
 	{
-		const auto& Interior = Restriction->object().m_test_storage;
-		if (Interior.empty())
-		{
-			return;
-		}
-		m_test_storage.insert(m_test_storage.end(), Interior.begin(), Interior.end());
+		RESTRICTIONS::iterator		I = m_restrictions.begin();
+		RESTRICTIONS::iterator		E = m_restrictions.end();
+		for ( ; I != E; ++I)
+			m_test_storage.insert	(m_test_storage.end(),(*I)->object().m_test_storage.begin(),(*I)->object().m_test_storage.end());
 	}
 
-	for (const auto& Restriction : m_restrictions)
 	{
-		if (!IsInteriorConnected(Restriction->object().m_test_storage.back()))
+		std::sort					(m_test_storage.begin(),m_test_storage.end());
+		m_test_storage.erase		(
+			std::unique(	
+				m_test_storage.begin(),
+				m_test_storage.end()
+			),
+			m_test_storage.end()
+		);
+	}
+
+	if (m_test_storage.empty()) {
+		m_correct					= false;
+		return;
+	}
+
+	xr_vector<u32>					nodes;
+	{
+		RESTRICTIONS::iterator		I = m_restrictions.begin();
+		RESTRICTIONS::iterator		E = m_restrictions.end();
+		for ( ; I != E; ++I) 
 		{
-			return;
+			if ((*I)->object().m_test_storage.empty())
+			{
+				m_correct = false;
+				continue;
+			}
+
+			//VERIFY3							(!(*I)->object().m_test_storage.empty(),"Restrictor has no border",*(*I)->object().name());
+			nodes.clear						();
+			ai().level_graph().set_mask		(border());
+			ai().level_graph().Search((*I)->object().m_test_storage.back(), (*I)->object().m_test_storage.back(),nodes,6000,0xFFFFFFFF,65530);
+			ai().level_graph().clear_mask	(border());
+			
+			if (nodes.size() == 65535)		
+				m_correct = true;
+			else
+				m_correct						= (m_test_storage.size() <= nodes.size());
+			
+			if (!m_correct)
+				break;
 		}
 	}
-	m_correct = !m_test_storage.empty();
 }
 #endif
 

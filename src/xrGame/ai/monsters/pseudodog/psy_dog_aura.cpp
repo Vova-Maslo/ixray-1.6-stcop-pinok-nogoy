@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "psy_dog_aura.h"
 #include "psy_dog.h"
 #include "../../../Actor.h"
@@ -23,7 +23,7 @@ void CPPEffectorPsyDogAura::switch_off()
 }
 
 
-bool CPPEffectorPsyDogAura::update()
+BOOL CPPEffectorPsyDogAura::update()
 {
 	// update factor
 	if (m_effector_state == eStatePermanent) {
@@ -36,10 +36,10 @@ bool CPPEffectorPsyDogAura::update()
 			m_effector_state	= eStatePermanent;
 			m_factor			= 1.f;
 		} else if (m_factor < 0) {
-			return false;
+			return FALSE;
 		}
 	}
-	return true;
+	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -51,16 +51,8 @@ void CPsyDogAura::reinit()
 	m_time_actor_saw_phantom	= 0;
 	m_time_phantom_saw_actor	= 0;
 
-	CObject* current_entity = Level().CurrentEntity();
-
-	m_actor = current_entity != nullptr ? current_entity->cast_actor() : nullptr;
-	VERIFY(m_actor);
-}
-
-void CPsyDogAura::load(const char* section)
-{
-	m_section = section;
-	CPPEffectorCustomController<CPPEffectorPsyDogAura>::load(section);
+	m_actor						= smart_cast<CActor *>(Level().CurrentEntity());
+	VERIFY						(m_actor);
 }
 
 void CPsyDogAura::update_schedule()
@@ -91,7 +83,7 @@ void CPsyDogAura::update_schedule()
 			ENEMIES_MAP::const_iterator E_ = (*it)->EnemyMemory.get_memory().end();
 			for (; I_ != E_; ++I_) {
 				if (I_->first == m_actor) {
-					m_time_phantom_saw_actor = std::max(m_time_phantom_saw_actor, I_->second.time);
+					m_time_phantom_saw_actor = _max(m_time_phantom_saw_actor, I_->second.time);
 				}
 			}
 		}
@@ -103,18 +95,26 @@ void CPsyDogAura::update_schedule()
 	bool const close_to_actor	=	m_actor ? m_object->Position().distance_to(m_actor->Position()) < 30 : false;
 	bool const need_be_active	=	((m_time_actor_saw_phantom + 2000 > time()) || 
 									(m_time_phantom_saw_actor + 10000 > time())) && close_to_actor;
+	if (active()) {
+		if (!need_be_active) {
+			m_effector->switch_off	();
+			m_effector				= 0;
+		}
+	} else {
+		if (need_be_active) {
+			// create effector
+			m_effector = new CPPEffectorPsyDogAura(m_state, 5000);
+			Actor()->Cameras().AddPPEffector		(m_effector);
+		}
+	}
 
-	if (need_be_active)
-		CActorAuraPostEffectsBalancer::RegisterEffect	(
-			EAuraPostEffectType::Psi, 1.f, m_object->ID(), 30.f, m_section);
-	else
-		CActorAuraPostEffectsBalancer::UnregisterEffect	(
-			EAuraPostEffectType::Psi, m_object->ID(), m_section);
 }
 
 void CPsyDogAura::on_death()
 {
-	CActorAuraPostEffectsBalancer::UnregisterEffect	(
-		EAuraPostEffectType::Psi, m_object->ID(), m_section);
+	if (active()) {
+		m_effector->switch_off	();
+		m_effector				= 0;
+	}
 }
 

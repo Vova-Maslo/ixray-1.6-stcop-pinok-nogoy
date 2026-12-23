@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "controller_animation.h"
 #include "controller.h"
 #include "../../../detail_path_manager.h"
@@ -98,7 +98,7 @@ void CControllerAnimation::update_frame()
 
 void CControllerAnimation::load()
 {
-	IKinematicsAnimated *skeleton = m_object->Visual()->dcast_PKinematicsAnimated();
+	IKinematicsAnimated *skeleton = smart_cast<IKinematicsAnimated*>(m_object->Visual());
 	
 	m_legs[eLegsStand]					= skeleton->ID_Cycle_Safe("new_idle_0");
 	m_legs[eLegsSteal]					= skeleton->ID_Cycle_Safe("new_cr_idle_0");

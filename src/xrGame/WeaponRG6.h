@@ -4,23 +4,21 @@
 #include "WeaponShotgun.h"
 #include "../xrScripts/script_export_space.h"
 
-class CWeaponRG6 final : public CRocketLauncher,
-	public CWeaponShotgun
+class CWeaponRG6 :  public CRocketLauncher,
+					public CWeaponShotgun
 {
-	using inheritedRL = CRocketLauncher;
-	using inheritedSG = CWeaponShotgun;
+	typedef CRocketLauncher		inheritedRL;
+	typedef CWeaponShotgun		inheritedSG;
 	
 	bool m_bAlternateReloadScheme = false;
 
 public:
 	CWeaponRG6() = default;
 	virtual ~CWeaponRG6() = default;
-	virtual bool	net_Spawn				(CSE_Abstract* DC) override;
-	virtual void	Load					(const char* section) override;
+	virtual BOOL	net_Spawn				(CSE_Abstract* DC) override;
+	virtual void	Load					(LPCSTR section) override;
 	virtual void	OnEvent					(NET_Packet& P, u16 type) override;
-
 	virtual CWeaponRG6* cast_weapon_rg6() { return this; }
-	virtual CRocketLauncher* cast_rocket_launcher() override { return this; }
 
 	virtual void	PlayAnimOpenWeapon() override;
 	virtual void	PlayAnimAddOneCartridgeWeapon() override;

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "../Level.h"
 #include "../map_location.h"
 #include "../map_manager.h"
@@ -6,7 +6,6 @@
 #include "UIMap.h"
 #include "UIMapWnd.h"
 #include "../../xrEngine/xr_input.h"		//remove me !!!
-#include "../HudPdaAnimator.h"
 
 const u32			activeLocalMapColor			= 0xffffffff;//0xffc80000;
 const u32			inactiveLocalMapColor		= 0xffffffff;//0xff438cd1;
@@ -21,40 +20,31 @@ CUICustomMap::CUICustomMap ()
 	SetPointerDistance		(0.0f);
 }
 
-void CUICustomMap::Initialize(shared_str name, const char* sh_name)
+void CUICustomMap::Initialize(shared_str name, LPCSTR sh_name)
 {
-	CInifile* levelIni = nullptr;
-	if (name == g_pGameLevel->name())
-	{
+	CInifile* levelIni	= nullptr;
+	if(name==g_pGameLevel->name())
 		levelIni = g_pGameLevel->pLevel;
-	}
 	else
 	{
 		string_path					map_cfg_fn;
 		string_path					fname;
-		xr_strconcat(fname, name.c_str(), "\\level.ltx");
-		FS.update_path(map_cfg_fn, _game_levels_, fname);
-		levelIni = new CInifile(map_cfg_fn);
+		xr_strconcat(fname,name.c_str(), "\\level.ltx");
+		FS.update_path				(map_cfg_fn, "$game_levels$", fname);
+		levelIni					= new CInifile(map_cfg_fn);
 	}
 
-	if (levelIni->section_exist("level_map") && levelIni->line_exist("level_map", "bound_rect")) // Step 1: Try to read from level.ltx (CS/CoP)
+	if(levelIni->section_exist("level_map"))
 	{
-		Init_internal(name, *levelIni, "level_map", sh_name);
+		Init_internal	(name, *levelIni, "level_map", sh_name);
+	}else
+	{
+		Msg("! default LevelMap used for level[%s]",name.c_str());
+		Init_internal	(name, *pGameIni, "def_map", sh_name);
+		m_name			= name;
 	}
-	else if (pGameIni->section_exist(name)) // Step 2: If level_map not exists in level.ltx, try to read from game.ltx instead (SoC)
-	{
-		Init_internal(name, *pGameIni, name.c_str(), sh_name);
-	}
-	else
-	{
-		Msg("! Not found minimap texture in %s level", *name);
-//		m_UIStaticItem.CreateShader("");
-	}
-
-	if (levelIni != g_pGameLevel->pLevel)
-	{
+	if(levelIni != g_pGameLevel->pLevel)
 		xr_delete(levelIni);
-	}
 }
 
 CUICustomMap::~CUICustomMap()
@@ -77,30 +67,19 @@ void CUICustomMap::Draw()
 }
 
 
-void CUICustomMap::Init_internal(const shared_str& name, CInifile& pLtx, const shared_str& sect_name, const char* sh_name)
+void CUICustomMap::Init_internal(const shared_str& name, CInifile& pLtx, const shared_str& sect_name, LPCSTR sh_name)
 {
 	m_name					= name;
 	Fvector4				tmp;
-	const char* tex;
 
-	if( pLtx.line_exist(sect_name,"texture") )
-	{
-		tex			= pLtx.r_string(sect_name,"texture");
-		tmp		= pLtx.r_fvector4(sect_name,"bound_rect");
-	}
-	else
-	{
-		Msg("! default LevelMap used for level[%s], config[%s]", name.c_str(), pLtx.fname());
-		tex = "ui\\ui_nomap2";
-		tmp.set(-10000.0f,-10000.0f,10000.0f,10000.0f);
-	}
-	m_texture				= tex;
+	m_texture				= pLtx.r_string(sect_name,"texture");
 	m_shader_name			= sh_name;
+	tmp						= pLtx.r_fvector4(sect_name,"bound_rect");
 	
 	if(!Heading())
 	{
-		tmp.x					*= CHudPdaAnimator::GetPDAScreen_kx();
-		tmp.z					*= CHudPdaAnimator::GetPDAScreen_kx();
+		tmp.x					*= UI().get_current_kx();
+		tmp.z					*= UI().get_current_kx();
 	}
 
 	m_BoundRect_.set		(tmp.x, tmp.y, tmp.z, tmp.w);
@@ -116,8 +95,8 @@ void CUICustomMap::Init_internal(const shared_str& name, CInifile& pLtx, const s
 
 void rotation_(float x, float y, const float angle, float& x_, float& y_, float kx)
 {
-	float _sc 		= std::cos(angle);
-	float _sn 		= std::sin(angle);
+	float _sc 		= _cos(angle);
+	float _sn 		= _sin(angle);
 	x_				= x*_sc+y*_sn;
 	y_				= y*_sc-x*_sn;
 	x_				*= kx;
@@ -125,11 +104,9 @@ void rotation_(float x, float y, const float angle, float& x_, float& y_, float 
 
 Fvector2 CUICustomMap::ConvertLocalToReal(const Fvector2& src, Frect const& bound_rect)
 {
-	const float ScaleX = GetWidth() / bound_rect.width();
-	const float ScaleY = GetHeight() / bound_rect.height();
-	Fvector2 res;
-	res.x = bound_rect.lt.x + src.x / ScaleX;
-	res.y = bound_rect.rb.y - src.y / ScaleY;
+	Fvector2 res; 
+	res.x = bound_rect.lt.x + src.x/GetCurrentZoom().x;
+	res.y = bound_rect.height() + bound_rect.lt.y - src.y/GetCurrentZoom().x;
 
 	return res;
 }
@@ -140,9 +117,10 @@ Fvector2 CUICustomMap::ConvertRealToLocal  (const Fvector2& src, bool for_drawin
 	if( !Heading() )
 	{
 		Frect bound_rect	= BoundRect();
-		bound_rect.x1		/= CHudPdaAnimator::GetPDAScreen_kx();
-		bound_rect.x2		/= CHudPdaAnimator::GetPDAScreen_kx();
+		bound_rect.x1		/= UI().get_current_kx();
+		bound_rect.x2		/= UI().get_current_kx();
 		res					= ConvertRealToLocalNoTransform(src, bound_rect);
+		res.x				*= UI().get_current_kx();
 	}else
 	{
 		Fvector2 heading_pivot = GetStaticItem()->GetHeadingPivot();
@@ -159,12 +137,8 @@ Fvector2 CUICustomMap::ConvertRealToLocal  (const Fvector2& src, bool for_drawin
 Fvector2 CUICustomMap::ConvertRealToLocalNoTransform  (const Fvector2& src, Frect const& bound_rect)// meters->pixels (relatively own left-top pos)
 {
 	Fvector2 res;
-	// Match the texture stretch independently on both axes. The supplied bounds
-	// already account for the PDA aspect correction when the map is not rotating.
-	const float ScaleX = GetWidth() / bound_rect.width();
-	const float ScaleY = GetHeight() / bound_rect.height();
-	res.x = (src.x - bound_rect.lt.x) * ScaleX;
-	res.y = (bound_rect.rb.y - src.y) * ScaleY;
+	res.x = (src.x-bound_rect.lt.x) * GetCurrentZoom().x;
+	res.y = (bound_rect.height()-(src.y-bound_rect.lt.y)) * GetCurrentZoom().x;
 
 	return res;
 }
@@ -177,7 +151,7 @@ bool CUICustomMap::GetPointerTo(const Fvector2& src, float item_radius, Fvector2
 	GetAbsoluteRect(map_rect_abs);
 
 	Frect		rect;
-	bool res = rect.intersection(clip_rect_abs, map_rect_abs);
+	BOOL res = rect.intersection(clip_rect_abs, map_rect_abs);
 	if(!res) return false;
 	
 	rect = clip_rect_abs;
@@ -238,16 +212,12 @@ void CUICustomMap::OptimalFit(const Frect& r)
 // try to positioning clipRect center to vNewPoint
 void CUICustomMap::SetActivePoint(const Fvector &vNewPoint)
 {
-	const Frect& Bound = BoundRect();
-	if (Bound.width() <= 0.0f || Bound.height() <= 0.0f || !_valid(vNewPoint.x) || !_valid(vNewPoint.z))
-	{
-		return;
-	}
+	Fvector2 pos;
+	pos.set(vNewPoint.x,vNewPoint.z);
+	Frect bound = BoundRect();
+	if( FALSE==bound.in(pos) )return;
 
-	Fvector2 Position;
-	Position.set(clampr(vNewPoint.x, Bound.x1, Bound.x2), clampr(vNewPoint.z, Bound.y1, Bound.y2));
-
-	Fvector2	pos_on_map		= ConvertRealToLocalNoTransform(Position, Bound);
+	Fvector2	pos_on_map		= ConvertRealToLocalNoTransform(pos, BoundRect());
 	Frect		map_abs_rect;
 	GetAbsoluteRect(map_abs_rect);
 	Fvector2	pos_abs;
@@ -290,7 +260,7 @@ void	CUICustomMap::SendMessage			(CUIWindow* pWnd, s16 msg, void* pData)
 bool CUIGlobalMap::OnMouseAction	(float x, float y, EUIMessages mouse_action)
 {
 	if(inherited::OnMouseAction(x,y,mouse_action)) return true;
-	if(mouse_action==WINDOW_MOUSE_MOVE && (!pInput->LeftMouseButtonPressed()))
+	if(mouse_action==WINDOW_MOUSE_MOVE && (FALSE==pInput->iGetAsyncBtnState(0)))
 	{
 		if( MapWnd() )
 		{
@@ -319,7 +289,7 @@ void CUIGlobalMap::Initialize()
 	Init_internal("global_map", *pGameIni, "global_map", "hud\\default");
 }
 
-void CUIGlobalMap::Init_internal(const shared_str& name, CInifile& pLtx, const shared_str& sect_name, const char* sh_name)
+void CUIGlobalMap::Init_internal(const shared_str& name, CInifile& pLtx, const shared_str& sect_name, LPCSTR sh_name)
 {
 	inherited::Init_internal(name, pLtx, sect_name, sh_name);
 //	Fvector2 size = CUIStatic::GetWndSize();
@@ -409,7 +379,7 @@ float CUIGlobalMap::CalcOpenRect(const Fvector2& center_point, Frect& map_desire
 
 CUILevelMap::CUILevelMap(CUIMapWnd* p)
 {
-	SpotScaling			= eScalingDefault;
+	legacySpotScaling		= false;
 	m_mapWnd			= p;
 	Show				(false);
 }
@@ -431,7 +401,7 @@ void CUILevelMap::Draw()
 				if(sp->m_bScale)
 				{
 					Fvector2 sz			= sp->m_originSize;
-					if (SpotScaling == eScalingDefault)
+					if (!legacySpotScaling)
 					{
 						float k				= gmz;
 
@@ -444,7 +414,7 @@ void CUILevelMap::Draw()
 						sz.mul				(k);
 						sp->SetWndSize		(sz);
 					}
-					else if (SpotScaling == eScalingCS)
+					else
 					{
 						if (gmz > sp->m_scale_bounds.x && gmz < sp->m_scale_bounds.y)
 						{
@@ -457,13 +427,8 @@ void CUILevelMap::Draw()
 							sp->SetWndSize(sz);
 						}
 					}
-					else
-					{
-						sz.mul(gmz);
-						sp->SetWndSize(sz);
-					}
 				}
-				else if(SpotScaling == eScalingDefault && sp->m_scale_bounds.x > 0.0f)
+				else if(sp->m_scale_bounds.x > 0.0f)
 					sp->SetVisible		(sp->m_scale_bounds.x<gmz);
 			}
 
@@ -472,19 +437,28 @@ void CUILevelMap::Draw()
 	inherited::Draw();
 }
 
-void CUILevelMap::Init_internal	(const shared_str& name, CInifile& pLtx, const shared_str& sect_name, const char* sh_name)
+void CUILevelMap::Init_internal	(const shared_str& name, CInifile& pLtx, const shared_str& sect_name, LPCSTR sh_name)
 {
 	inherited::Init_internal(name, pLtx, sect_name, sh_name);
 	Fvector4 tmp			= pGameIni->r_fvector4(MapName(),"global_rect");
 
-	tmp.x					*= CHudPdaAnimator::GetPDAScreen_kx();
-	tmp.z					*= CHudPdaAnimator::GetPDAScreen_kx();
+	tmp.x					*= UI().get_current_kx();
+	tmp.z					*= UI().get_current_kx();
 	m_GlobalRect.set		(tmp.x, tmp.y, tmp.z, tmp.w);
 
 	if (EngineExternal().ClearSkyMode())
-		SpotScaling = eScalingCS;
-	else if (EngineExternal().ShadowOfChernobylMode())
-		SpotScaling = eScalingSoC;
+		legacySpotScaling = true;
+
+#ifdef DEBUG
+	float kw = m_GlobalRect.width	()	/	BoundRect().width	();
+	float kh = m_GlobalRect.height	()	/	BoundRect().height	();
+
+	if(FALSE==fsimilar(kw,kh,EPS_L))
+	{
+		Msg(" --incorrect global rect definition for map [%s]  kw=%f kh=%f",*MapName(),kw,kh);
+		Msg(" --try x2=%f or  y2=%f",m_GlobalRect.x1+kh*BoundRect().width(), m_GlobalRect.y1+kw*BoundRect().height());
+	}
+#endif
 }
 
 
@@ -498,7 +472,7 @@ void CUILevelMap::UpdateSpots()
 	Frect				_r;
 	GetAbsoluteRect		(_r);
 
-	if( false==MapWnd()->ActiveMapRect().intersected(_r)) return;
+	if( FALSE==MapWnd()->ActiveMapRect().intersected(_r)) return;
 
 	Locations& ls		= Level().MapManager().Locations();
 	Locations_it it		= ls.begin();
@@ -545,10 +519,10 @@ void CUILevelMap::Update()
 
 	inherited::Update				();
 
-	if (m_bCursorOverWindow && MapWnd()->m_zoom_state == CUIMapWnd::zoom_idle)
+	if(m_bCursorOverWindow)
 	{
 		VERIFY(m_dwFocusReceiveTime>=0);
-		if( Device.dwTimeContinual > (m_dwFocusReceiveTime + 500) )
+		if( Device.dwTimeContinual>(m_dwFocusReceiveTime+500) )
 		{
 			if(fsimilar(MapWnd()->GlobalMap()->GetCurrentZoom().x, MapWnd()->GlobalMap()->GetMinZoom(),EPS_L ))
 				MapWnd()->ShowHintStr(this, MapName().c_str());
@@ -563,52 +537,7 @@ bool CUILevelMap::OnMouseAction(float x, float y, EUIMessages mouse_action)
 	if (inherited::OnMouseAction(x,y,mouse_action))	return true;
 	if (MapWnd()->GlobalMap()->Locked())		return true;
 
-	if (MapWnd()->IsPersonalSpotPlacement())
-	{
-		if (MapWnd()->IsPersonalSpotRmbMode())
-		{
-			if (mouse_action == WINDOW_RBUTTON_UP)
-			{
-				Fvector RealPosition;
-				if (MapWnd()->ConvertCursorPosToMap(&RealPosition, this))
-				{
-					CMapLocation* under = MapWnd()->UnderSpot(RealPosition, this);
-					if (under == nullptr)
-					{
-						MapWnd()->CreateSpotWindow(RealPosition, MapName());
-					}
-					MapWnd()->SetPersonalSpotPlacement(false);
-					return true;
-				}
-			}
-			else if (mouse_action == WINDOW_LBUTTON_DB_CLICK)
-			{
-				MapWnd()->SetPersonalSpotPlacement(false);
-				return true;
-			}
-		}
-		else if (mouse_action == WINDOW_LBUTTON_UP)
-		{
-			Fvector RealPosition;
-			if (MapWnd()->ConvertCursorPosToMap(&RealPosition, this))
-			{
-				CMapLocation* under = MapWnd()->UnderSpot(RealPosition, this);
-				if (under == nullptr)
-				{
-					MapWnd()->CreateSpotWindow(RealPosition, MapName());
-				}
-				MapWnd()->SetPersonalSpotPlacement(false);
-				return true;
-			}
-		}
-		else if (mouse_action == WINDOW_LBUTTON_DB_CLICK)
-		{
-			MapWnd()->SetPersonalSpotPlacement(false);
-			return false;
-		}
-	}
-
-	if (!MapWnd()->IsPersonalSpotRmbMode() && mouse_action == WINDOW_LBUTTON_DB_CLICK)
+	if (mouse_action == WINDOW_LBUTTON_DB_CLICK)
 	{
 		Fvector RealPosition;
 
@@ -629,7 +558,7 @@ bool CUILevelMap::OnMouseAction(float x, float y, EUIMessages mouse_action)
 		}
 	}
 
-	if(mouse_action==WINDOW_MOUSE_MOVE && (!pInput->LeftMouseButtonPressed()) )
+	if(mouse_action==WINDOW_MOUSE_MOVE && (FALSE==pInput->iGetAsyncBtnState(0)) )
 	{
 		if( MapWnd() )
 		{
@@ -675,9 +604,10 @@ CUIMiniMap::CUIMiniMap()
 CUIMiniMap::~CUIMiniMap()
 {}
 
-void CUIMiniMap::Init_internal(const shared_str& name, CInifile& pLtx, const shared_str& sect_name, const char* sh_name)
+void CUIMiniMap::Init_internal(const shared_str& name, CInifile& pLtx, const shared_str& sect_name, LPCSTR sh_name)
 {
 	inherited::Init_internal	(name, pLtx, sect_name, sh_name);
+	CUIStatic::SetTextureColor	(0x7fffffff);
 }
 
 void CUIMiniMap::UpdateSpots()
@@ -729,11 +659,11 @@ void  CUIMiniMap::Draw()
 	
 	for(u32 idx=0; idx<segments_count;++idx)
 	{
-		float cosPT			= std::cos(segment_ang*idx + angle);
-		float sinPT			= std::sin(segment_ang*idx + angle);
+		float cosPT			= _cos(segment_ang*idx + angle);
+		float sinPT			= _sin(segment_ang*idx + angle);
 
-		float cosTX			= std::cos(segment_ang*idx);
-		float sinTX			= std::sin(segment_ang*idx);
+		float cosTX			= _cos(segment_ang*idx);
+		float sinTX			= _sin(segment_ang*idx);
 
 		S[idx].pt.set		(pt_radius*cosPT*kx,		-pt_radius*sinPT);
 		S[idx].uv.set		(tt_radius*cosTX,			-tt_radius*sinTX*k_tt_height);
@@ -773,8 +703,8 @@ bool CUIMiniMap::GetPointerTo(const Fvector2& src, float item_radius, Fvector2& 
 	heading				= -direction.getH();
 
 	float kx			= UI().get_current_kx();
-	float cosPT			= std::cos(heading);
-	float sinPT			= std::sin(heading);
+	float cosPT			= _cos(heading);
+	float sinPT			= _sin(heading);
 	pos.set				(-map_radius*sinPT*kx,		-map_radius*cosPT);
 	pos.add				(clip_center);
 

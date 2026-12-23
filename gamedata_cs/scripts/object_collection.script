@@ -53,7 +53,6 @@ function object_collection:save(packet)
 	
 	
 	packet:w_u16(self.m_count)	
-	-- А вот этот скрипт при переносе ID на u32 нахрен ломает ванильный ЧН, оставляю как есть...
 	packet:w_u16(self.m_last_id)
 
 	local n = 0
@@ -80,6 +79,7 @@ function object_collection:load(packet)
 	set_save_marker(packet, "load", false, "object_collection")
 
 	printf("LOAD OBJECT COLLECTION")
+	callstack()
 
 	self.m_count = packet:r_u16()	
 	self.m_last_id = packet:r_u16()

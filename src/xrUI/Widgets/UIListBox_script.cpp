@@ -22,16 +22,6 @@ struct CUIListBoxItemMsgChainWrapper : public CUIListBoxItemMsgChain, public lua
 	CUIListBoxItemMsgChainWrapper(float h) : CUIListBoxItemMsgChain(h) {}
 };
 
-u64 CUIListBoxItemGetData(CUIListBoxItem* Item)
-{
-	if (Item == nullptr)
-	{
-		return 0;
-	}
-
-	return (u64)Item->GetData();
-}
-
 
 #pragma optimize("s",on)
 void CUIListBox::script_register(lua_State *L)
@@ -54,17 +44,13 @@ void CUIListBox::script_register(lua_State *L)
 		.def("GetItem",					&CUIListBox::GetItem)		
 		.def("RemoveItem",				&CUIListBox::RemoveWindow)
 		.def("AddTextItem",				&CUIListBox::AddTextItem)
-		.def("AddExistingItem",         &CUIListBox::AddExistingItem, adopt<2>())
-		.def("PrevItem",				&CUIListBox::PrevItem)
-		.def("NextItem",				&CUIListBox::NextItem),
+		.def("AddExistingItem",         &CUIListBox::AddExistingItem, adopt<2>()),
 
 		class_<CUIListBoxItem, CUIFrameLineWnd, CUIListBoxItemWrapper>("CUIListBoxItem")
 		.def(							constructor<float>())
 		.def("GetTextItem",             &CUIListBoxItem::GetTextItem)
 		.def("AddTextField",            &CUIListBoxItem::AddTextField)
 		.def("AddIconField",            &CUIListBoxItem::AddIconField)
-		.def("GetTAG",					&CUIListBoxItem::GetTAG)
-		.def("GetData",					&CUIListBoxItemGetData)
 		.def("SetTextColor",			&CUIListBoxItem::SetTextColor),
 
 		class_<CUIListBoxItemMsgChain, CUIListBoxItem, CUIListBoxItemMsgChainWrapper>("CUIListBoxItemMsgChain")

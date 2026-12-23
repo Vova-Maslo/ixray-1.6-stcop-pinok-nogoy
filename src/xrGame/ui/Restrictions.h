@@ -11,7 +11,7 @@ typedef struct
 	int				n;
 } RESTR;
 
-class CRestrictions final
+class CRestrictions 
 {
 public:
 							CRestrictions			();
@@ -30,7 +30,7 @@ protected:
 	void					Dump					() const;
 
 private:	
-	void					AddGroup				(const char* group, const char* lst);
+	void					AddGroup				(LPCSTR group, LPCSTR lst);
 	bool					IsGroupExist			(const shared_str& group)							const;
 	void					AddRestriction4rank		(u32 rank, const shared_str& lst);
 	RESTR					GetRestr				(const shared_str& item);

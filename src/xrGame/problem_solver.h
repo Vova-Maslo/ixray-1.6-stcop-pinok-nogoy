@@ -7,19 +7,20 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
-#include "../xrEngine/AI/graph_engine_space.h"
-#include "../xrCore/Containers/associative_vector.h"
-#include "condition_state.h"
+
+#include "../xrCore/associative_vector.h"
 
 template <
+	typename _operator_condition,
+	typename _condition_state,
 	typename _operator,
 	typename _condition_evaluator,
+	typename _operator_id_type,
 	bool	 _reverse_search = false,
-	typename __operator_ptr = _operator*,
-	typename __condition_evaluator_ptr = _condition_evaluator*
+	typename _operator_ptr = _operator*,
+	typename _condition_evaluator_ptr = _condition_evaluator*
 >
-class CProblemSolver
-{
+class CProblemSolver {
 public:
 	enum {
 		reverse_search = _reverse_search,
@@ -27,51 +28,57 @@ public:
 
 private:
 	typedef CProblemSolver<
+		_operator_condition,
+		_condition_state,
 		_operator,
 		_condition_evaluator,
+		_operator_id_type,
 		_reverse_search,
-		__operator_ptr,
-		__condition_evaluator_ptr
+		_operator_ptr,
+		_condition_evaluator_ptr
 	> self_type;
 
 public:
-	using _operator_ptr = __operator_ptr;
-	using _condition_evaluator_ptr = __condition_evaluator_ptr;
-
+	typedef _operator_condition								COperatorCondition;
 	typedef _operator										COperator;
-	typedef CWorldState										CState;
+	typedef _condition_state								CState;
 	typedef _condition_evaluator							CConditionEvaluator;
+	typedef _operator_ptr									_operator_ptr;
+	typedef _condition_evaluator_ptr						_condition_evaluator_ptr;
+	typedef typename _operator_condition::_condition_type	_condition_type;
+	typedef typename _operator_condition::_value_type		_value_type;
+	typedef typename _operator::_edge_value_type			_edge_value_type;
 	typedef CState											_index_type;
+	typedef _operator_id_type								_edge_type;
 
-	struct SOperator
-	{
-		u32	m_operator_id;
-		_operator_ptr m_operator;
+	struct SOperator {
+		_operator_id_type	m_operator_id;
+		_operator_ptr		m_operator;
 
-		IC SOperator(const u32& operator_id, _operator_ptr OperatorValue) :
-			m_operator_id(operator_id),
-			m_operator(OperatorValue)
+		IC					SOperator(const _operator_id_type &operator_id, _operator_ptr _operator) :
+								m_operator_id(operator_id),
+								m_operator(_operator)
 		{
 		}
 
-		bool operator<(const u32& operator_id) const
+		bool				operator<(const _operator_id_type &operator_id) const
 		{
-			return (m_operator_id < operator_id);
+			return			(m_operator_id < operator_id);
 		}
 
-		_operator_ptr get_operator() const
+		_operator_ptr		get_operator() const
 		{
-			return (m_operator);
+			return			(m_operator);
 		}
 	};
 	typedef xr_vector<SOperator>											OPERATOR_VECTOR;
 	typedef typename OPERATOR_VECTOR::const_iterator						const_iterator;
-	typedef associative_vector<u32 ,_condition_evaluator_ptr> EVALUATORS;
+	typedef associative_vector<_condition_type,_condition_evaluator_ptr>	EVALUATORS;
 
 protected:
 	OPERATOR_VECTOR				m_operators;
 	EVALUATORS					m_evaluators;
-	xr_vector<u32>				m_solution;
+	xr_vector<_edge_type>		m_solution;
 	CState						m_target_state;
 	mutable CState				m_current_state;
 	mutable CState				m_temp;
@@ -89,18 +96,18 @@ private:
 	IC		bool						is_goal_reached_impl	(const _index_type	&vertex_index) const;
 	IC		bool						is_goal_reached_impl	(const _index_type	&vertex_index, bool) const;
 	
-	IC		u16			estimate_edge_weight_impl(const _index_type	&vertex_index) const;
-	IC		u16			estimate_edge_weight_impl(const _index_type	&vertex_index, bool) const;
+	IC		_edge_value_type			estimate_edge_weight_impl(const _index_type	&vertex_index) const;
+	IC		_edge_value_type			estimate_edge_weight_impl(const _index_type	&vertex_index, bool) const;
 
 private:
 	template <bool>
 	struct helper {
-		static IC	u16	estimate_edge_weight_impl( self_type const& self_, const _index_type	&vertex_index) {return self_.estimate_edge_weight_impl(vertex_index);}
+		static IC	_edge_value_type	estimate_edge_weight_impl( self_type const& self_, const _index_type	&vertex_index) {return self_.estimate_edge_weight_impl(vertex_index);}
 	}; // struct helper
 
 	template <>
 	struct helper<true> {
-		static IC	u16	estimate_edge_weight_impl( self_type const& self, const _index_type	&vertex_index) {return self.estimate_edge_weight_impl(vertex_index,true);}
+		static IC	_edge_value_type	estimate_edge_weight_impl( self_type const& self, const _index_type	&vertex_index) {return self.estimate_edge_weight_impl(vertex_index,true);}
 	}; // struct helper
 
 protected:
@@ -118,17 +125,17 @@ public:
 	IC		bool						actual					() const;
 
 	// graph interface
-	IC		u16			get_edge_weight			(const _index_type	&vertex_index0,	const _index_type &vertex_index1,	const const_iterator	&i) const;
+	IC		_edge_value_type			get_edge_weight			(const _index_type	&vertex_index0,	const _index_type &vertex_index1,	const const_iterator	&i) const;
 	IC		bool						is_accessible			(const _index_type	&vertex_index) const;
 	IC		const _index_type			&value					(const _index_type	&vertex_index,	const_iterator		&i,				bool					reverse_search) const;
 	IC		void						begin					(const _index_type	&vertex_index,	const_iterator		&b,				const_iterator			&e) const;
 	IC		bool						is_goal_reached			(const _index_type	&vertex_index) const;
-	IC		u16			estimate_edge_weight	(const _index_type	&vertex_index) const;
+	IC		_edge_value_type			estimate_edge_weight	(const _index_type	&vertex_index) const;
 
 	// operator interface
-	IC		virtual void				add_operator			(const u32& operator_id,	_operator_ptr OperatorValue);
-	IC		virtual void				remove_operator			(const u32& operator_id);
-	IC		_operator_ptr				get_operator			(const u32& operator_id);
+	IC		virtual void				add_operator			(const _edge_type	&operator_id,	_operator_ptr _operator);
+	IC		virtual void				remove_operator			(const _edge_type	&operator_id);
+	IC		_operator_ptr				get_operator			(const _operator_id_type &operator_id);
 	IC		const OPERATOR_VECTOR		&operators				() const;
 
 	// state interface
@@ -137,16 +144,16 @@ public:
 	IC		const CState				&target_state			() const;
 
 	// evaluator interface
-	IC		virtual void				add_evaluator			(const u32 &condition_id, _condition_evaluator_ptr evaluator);
-	IC		virtual void				remove_evaluator		(const u32 &condition_id);
-	IC		_condition_evaluator_ptr	evaluator				(const u32 &condition_id) const;
+	IC		virtual void				add_evaluator			(const _condition_type &condition_id, _condition_evaluator_ptr evaluator);
+	IC		virtual void				remove_evaluator		(const _condition_type &condition_id);
+	IC		_condition_evaluator_ptr	evaluator				(const _condition_type &condition_id) const;
 	IC		const EVALUATORS			&evaluators				() const;
-	IC		void						evaluate_condition		(typename xr_vector<CWorldProperty>::const_iterator &I, typename xr_vector<CWorldProperty>::const_iterator &E, const u32 &condition_id) const;
+	IC		void						evaluate_condition		(typename xr_vector<COperatorCondition>::const_iterator &I, typename xr_vector<COperatorCondition>::const_iterator &E, const _condition_type &condition_id) const;
 
 	// solver interface
-	IC		bool						Search					(const CState start_vertex_id, const CState&dest_vertex_id,xr_vector<u32>& OutPath, u16 MaxRange, u32 MaxIterationCount,u32 MaxVisitedNodeCount) const;
+	IC		bool						Search					(const CState start_vertex_id, const CState&dest_vertex_id,xr_vector<_edge_type>& OutPath, u16 MaxRange, u32 MaxIterationCount,u32 MaxVisitedNodeCount) const;
 	IC		void						solve					();
-	IC		const xr_vector<u32>&		solution				() const;
+	IC		const xr_vector<_edge_type>	&solution				() const;
 	virtual	void						clear					();
 };
 

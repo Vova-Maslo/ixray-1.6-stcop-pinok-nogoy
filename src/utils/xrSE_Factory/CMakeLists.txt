@@ -13,18 +13,11 @@ file(GLOB_RECURSE SEF_SOURCE_ENTT_FILES
     "../../xrEngine/IGame_ObjectFactory.*"
 )
 file(GLOB_RECURSE SEF_SOURCE_SCR_FILES
-    "../../xrScripts/luautf8/*.*"
-    "../../xrScripts/luasocket/*.*"
-    "../../xrScripts/luapanda*.*"
-    "../../xrScripts/lmarshal.*"
-    "../../xrScripts/luaxml*.*"
-    "../../xrScripts/lfs*.*"
     "../../xrScripts/script_debugger*.*"
     "../../xrScripts/script_engine*.*"
     "../../xrScripts/script_storage.*"
     "../../xrScripts/script_callStack.*"
     "../../xrScripts/script_stack_tracker.*"
-    "../../xrScripts/lua_ext.*"
     "../../xrScripts/script_lua_helper.*"
 )
 
@@ -39,26 +32,13 @@ list(APPEND SEF_SRC_FILES ${SEF_SOURCE_ENTT_FILES})
 list(APPEND SEF_SRC_FILES ${SEF_SOURCE_SCR_FILES})
 
 # Remove unused files
-if (WIN32)
-    list(FILTER SEF_SRC_FILES EXCLUDE REGEX "../../xrScripts/luasocket/unix*.*")
-    list(FILTER SEF_SRC_FILES EXCLUDE REGEX "../../xrScripts/luasocket/usocket*.*")
-else()
-    list(FILTER SEF_SRC_FILES EXCLUDE REGEX "../../xrScripts/luasocket/wsocket*.*")
-endif()
+#list(FILTER SEF_SRC_FILES EXCLUDE REGEX "lzo/*.ch")
 
 # xrSE_Factory project
 add_library(xrSE_Factory SHARED ${SEF_SRC_FILES})
 target_include_directories(xrSE_Factory PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(xrSE_Factory PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../xrCore/")
 target_include_directories(xrSE_Factory PRIVATE "../../xrServerEntities/")
 target_precompile_headers(xrSE_Factory PRIVATE "stdafx.h")
-
-# Disable pch for *.c
-foreach(scr_file ${SEF_SOURCE_SCR_FILES})
-    if(scr_file MATCHES "\\.c$")
-        set_source_files_properties(${scr_file} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    endif()
-endforeach()
 
 # Project defines
 target_compile_definitions(xrSE_Factory PRIVATE XRSE_FACTORY_EXPORTS)
@@ -72,7 +52,4 @@ target_link_libraries(xrSE_Factory PUBLIC luabind)
 target_link_libraries(xrSE_Factory PUBLIC xrScripts)
 target_link_libraries(xrSE_Factory PUBLIC xrEProps)
 
-if (WIN32)
-    target_link_libraries(xrSE_Factory PRIVATE WindowsSDK::WS2_32)
-    target_link_libraries(xrSE_Factory PRIVATE "shlwapi.lib")
-endif()
+target_link_libraries(xrSE_Factory PRIVATE "shlwapi.lib")

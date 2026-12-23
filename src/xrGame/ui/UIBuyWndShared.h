@@ -1,5 +1,6 @@
 #pragma once
 
+
 #define _new_buy_wnd
 
 #ifdef _new_buy_wnd
@@ -11,7 +12,7 @@
 #endif
 
 
-#include "../xrCore/Containers/associative_vector.h"
+#include "../xrCore/associative_vector.h"
 #include "Restrictions.h"
 
 struct string_lex_less
@@ -21,7 +22,7 @@ struct string_lex_less
 		return (xr_strcmp(A,B) < 0);
 	}
 };
-class CItemMgr final
+class CItemMgr
 {
 	struct _i{
 		u8			slot_idx;

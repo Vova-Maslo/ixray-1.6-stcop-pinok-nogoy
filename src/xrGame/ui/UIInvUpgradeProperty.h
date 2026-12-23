@@ -18,7 +18,7 @@ namespace inventory::upgrade
 	class Property;
 }
 
-class UIProperty final : public CUIWindow
+class UIProperty : public CUIWindow
 {
 private:
 	using inherited = CUIWindow;
@@ -31,7 +31,7 @@ protected:
 	shared_str m_property_id;
 
 	CUIStatic* m_ui_icon = nullptr;
-	CUIStatic* m_ui_text = nullptr;
+	CUITextWnd* m_ui_text = nullptr;
 	string256 m_text = {};
 
 public:
@@ -41,11 +41,9 @@ public:
 	bool init_property(shared_str const& property_id);
 	Property_type* get_property();
 
-	bool read_value_from_section(const char* section, const char* param, float& result);
+	bool read_value_from_section(LPCSTR section, LPCSTR param, float& result);
 	bool compute_value(ItemUpgrades_type const& item_upgrades);
-	bool show_result(const char* values);
-	void FitToWidth(float Width, bool WrapText = true);
-	float GetRequiredWidth();
+	bool show_result(LPCSTR values);
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 
@@ -53,7 +51,7 @@ public:
 
 // =========================================================================================
 
-class UIInvUpgPropertiesWnd final : public CUIWindow
+class UIInvUpgPropertiesWnd : public CUIWindow
 {
 private:
 	using inherited = CUIWindow;
@@ -68,20 +66,14 @@ protected:
 	int	m_iNumUpgr = 0;
 	float m_fsec_col_pos = 0.0f;
 	float m_fnext_line_pos = 0.0f;
-	mutable float PendingRowHeight = 0.0f;
-	float BaseWidth = 0.0f;
-	float AvailableWidth = 0.0f;
-	float PreferredSecondColumn = -1.0f;
-	bool CanExpand = false;
 
 public:
 	UIInvUpgPropertiesWnd();
 	virtual	~UIInvUpgPropertiesWnd();
-	void init_from_xml(const char* xml_name);
+	void init_from_xml(LPCSTR xml_name);
 
 	void set_upgrade_info(Upgrade_type& upgrade);
 	void set_item_info(CInventoryItem& item);
-	void SetAvailableWidth(float Width, bool AllowExpansion);
 	void UpdateStatsPos(float& h, Fvector2& pos, UIProperty* pWnd, int& counter) const;
 
 	virtual CUIWindow* ui_cast_window() { return this; }

@@ -21,11 +21,13 @@ struct vf
     float3 M2 : TEXCOORD4;
     float3 M3 : TEXCOORD5;
     float3 v2point : TEXCOORD6;
-    float3 tctexgen : TEXCOORD7;
+    float4 tctexgen : TEXCOORD7;
     float3 pos : TEXCOORD8;
     float4 c0 : COLOR0;
     float4 hpos : SV_POSITION;
 };
+
+uniform float4x4 m_texgen;
 
 void main(in v_vert v, out vf o)
 {
@@ -75,13 +77,18 @@ void main(in v_vert v, out vf o)
     o.M2 = xform[1];
     o.M3 = xform[2];
 
+    float3 L_rgb = v.color.xyz; // precalculated RGB lighting
+    float3 L_sun = v_sun(N) * v.color.w; // sun
+    float3 L_final = L_rgb + L_sun + L_ambient.xyz;
+
     // xform, input in world coords
     o.hpos = mul(m_VP, P);
 
-    o.c0 = float4(v.color.xyz, v.N.w);
+    o.c0 = float4(L_final, v.N.w);
     o.hpos.xy += m_taa_jitter.xy * o.hpos.w;
 
     //	Igor: for additional depth dest
-    o.tctexgen = mul(m_V, P).xyz;
+    o.tctexgen = mul(m_texgen, P);
+    o.tctexgen.z = mul(m_V, P).z;
 }
 

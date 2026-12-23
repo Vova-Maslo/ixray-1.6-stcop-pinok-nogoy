@@ -8,8 +8,7 @@
 #include "Editor/Utils/ContentView.h"
 #include "Editor/Scene/LEPhysics.h"
 
-#include "../../xrPlay/Splash.h"
-#include "../../xrSound/Sound.h"
+#include "../xrECore/Splash.h"
 
 #include "../../xrEngine/std_classes.h"
 #include "../../xrEngine/IGame_Persistent.h"
@@ -23,132 +22,49 @@
 ECORE_API extern bool bIsLevelEditor;
 void DragDrop(const xr_string&, int);
 
-namespace
-{
-	bool IsLevelName(xr_string_view Name)
-	{
-		return !Name.empty() && Name.size() < 128 && Name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == xr_string_view::npos;
-	}
-
-	bool BuildLevel(xr_string_view Name, bool SpawnOnly)
-	{
-		if (!IsLevelName(Name))
-		{
-			Msg("! [LevelBuild] Invalid scene name");
-			return false;
-		}
-
-		xr_string File(Name.data(), Name.size());
-		File += ".level";
-		string_path Path;
-		FS.update_path(Path, _maps_, File.c_str());
-		Msg("[LevelBuild] Loading %s", Path);
-		if (!FS.exist(Path) || !ExecCommand(COMMAND_LOAD, xr_string(Path)) || ELog.BatchError)
-		{
-			Msg("! [LevelBuild] Failed to load %s", Path);
-			return false;
-		}
-
-		const char* Output = Scene->m_LevelOp.m_FNLevelPath.c_str();
-		// PrepareFolders clears the destination. Only allow a single directory name.
-		if (!Output || !IsLevelName(Output))
-		{
-			Msg("! [LevelBuild] Invalid output folder for %s", Path);
-			return false;
-		}
-
-		Msg("[LevelBuild] Exporting %s", Output);
-		const bool Built = SpawnOnly ? Builder.ExportSpawn() : Builder.Compile(false, false);
-		const bool Success = Built && !UI->NeedAbort() && !ELog.BatchError;
-		Msg("[LevelBuild] %s %s", Success ? "OK" : "FAILED", Output);
-		xrLogger::FlushLog();
-		return Success;
-	}
-
-	int BuildLevels(xr_string_view Names, bool SpawnOnly)
-	{
-		Scene->IsValidateAtMake = true;
-		while (true)
-		{
-			const auto Separator = Names.find(',');
-			if (!BuildLevel(Names.substr(0, Separator), SpawnOnly))
-			{
-				return 1;
-			}
-			if (Separator == xr_string_view::npos)
-			{
-				return 0;
-			}
-			Names.remove_prefix(Separator + 1);
-		}
-	}
-}
-
-int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLine, int nCmdShow)
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow)
 {
 	bIsLevelEditor = true;
-	constexpr xr_string_view SpawnOption = "-build_spawn_levels ";
-	const xr_string_view Arguments(pCmdLine);
-	const bool SpawnOnly = Arguments.contains(SpawnOption);
-	const xr_string_view BatchOption = SpawnOnly ? SpawnOption : "-build_levels ";
-	const auto BatchStart = Arguments.find(BatchOption);
-	ELog.BatchMode = BatchStart != xr_string_view::npos;
-	int ExitCode = 0;
-	if (ELog.BatchMode)
-	{
-		// Batch export needs sound metadata but no simultaneous playback.
-		psSoundTargets = 32;
-	}
 
 	if (!SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_EVENTS))
 	{
 		Msg("! SDL_Init Error: %s", SDL_GetError());
-		return ELog.BatchMode ? 1 : 0;
+		return 0;
 	}
 
-	splash::SetBackground(IDB_LE);
-	std::jthread s(splash::Show);
+	splash::show(IDB_LE);
 
-	splash::SetProgressStatus(5, "Initializing Debugger");
+	splash::update(5, "Initializing Debugger");
 
 	Debug._initialize(false);
 	
-	splash::SetProgressStatus(10, "Initializing Core System");
+	splash::update(10, "Initializing Core System");
 
 	const char* FSName = "fs.ltx";
-	const char* fsgame_ltx_name = "-fsltx ";
-	string_path fsgame = "";
+	Core._initialize("LevelEditor", ELogCallback, 1, FSName);
 
-	if (strstr(pCmdLine, fsgame_ltx_name)) {
-		int						sz = xr_strlen(fsgame_ltx_name);
-		sscanf(strstr(pCmdLine, fsgame_ltx_name) + sz, "%[^ ] ", fsgame);
-	}
-
-	Core._initialize("LevelEditor", ELogCallback, 1, fsgame[0] ? fsgame : FSName);
-
-	splash::SetProgressStatus(20, "Initializing Level Tools");
+	splash::update(20, "Initializing Level Tools");
 
 	Tools = new CLevelTool();
 	LTools = static_cast<CLevelTool*>(Tools);
 
-	splash::SetProgressStatus(25, "Registering UI Commands");
+	splash::update(25, "Registering UI Commands");
 
 	UI = new CLevelMain();
 	UI->RegisterCommands();
-	UI->GeneralTabs.push_back({ "Scene View", nullptr });
 
 	LUI = static_cast<CLevelMain*>(UI);
 
-	splash::SetProgressStatus(30, "Creating Editor Scene");
+	splash::update(30, "Creating Editor Scene");
 
 	Scene = new EScene();
 	EditorScene = Scene;
 
-	splash::SetProgressStatus(25, "Initializing Content View");
+	splash::update(25, "Initializing Content View");
 
 	GContentView = new CContentView;
 
-	splash::SetProgressStatus(30, "Creating Main UI Form");
+	splash::update(30, "Creating Main UI Form");
 
 	UIMainForm* MainForm = new UIMainForm();
 
@@ -156,17 +72,17 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	g_XrGameManager = new XrGameManager();
 	g_SEFactoryManager = new XrSEFactoryManager();
 
-	splash::SetProgressStatus(40, "Loading Game Materials");
+	splash::update(40, "Loading Game Materials");
 
 	// Initialize APP
 	GameMaterialLibraryEditors->Load();
 
-	splash::SetProgressStatus(55, "Initializing Game Persistent Objects");
+	splash::update(55, "Initializing Game Persistent Objects");
 
 	g_pGamePersistent = static_cast<IGame_Persistent*>(g_XrGameManager->Create(CLSID_GAME_PERSISTANT));
-	EDevice->seqAppStart.Process<&pureAppStart::OnAppStart>();
+	EDevice->seqAppStart.Process(rp_AppStart);
 
-	splash::SetProgressStatus(65, "Setting Up Console");
+	splash::update(65, "Setting Up Console");
 
 	Console->Execute("default_controls");
 
@@ -182,7 +98,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 	Console->Hide();
 
-	splash::SetProgressStatus(75, "Performing Final UI Setup");
+	splash::update(75, "Performing Final UI Setup");
 
 	::MainForm = MainForm;
 	UI->Push(MainForm, false);
@@ -190,14 +106,14 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	pFPSCounter = new XRay::Hardware::FPSCounter();
 
 	bool NeedExit = false;
-	splash::SetProgressStatus(85, "Performing Final Checks");
+	splash::update(85, "Performing Final Checks");
 	MainForm->GetRenderForm()->DragFunctor = DragDrop;
 	
-	splash::SetProgressStatus(90, "Finalizing UI Setup");
+	splash::update(90, "Finalizing UI Setup");
 	GContentView->Init();
 	UI->PushBegin(GContentView);
-	splash::SetProgressStatus(100, "Finalizing");
-	splash::Close();
+	splash::update(100, "Finalizing");
+	splash::hide();
 	while (!NeedExit)
 	{
 		SDL_Event Event;
@@ -205,12 +121,14 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		{
 			switch (Event.type)
 			{
+			case SDL_EVENT_WINDOW_MAXIMIZED:
+				EDevice->MaximizedWindow();
+				break;
 			case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 			{
 				SDL_WindowID MainWndID = SDL_GetWindowID(g_AppInfo.Window);
 				if (Event.window.windowID == MainWndID)
 				{
-					LUI->LoaderEvent.wait();
 					GContentView->Destroy();
 					NeedExit = true;
 				}
@@ -255,7 +173,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 						{
 							pInput->acquire();
 							UI->IsEnableInput = false;
-							ShowCursor(false);
+							ShowCursor(FALSE);
 						}
 					}
 				}break;
@@ -311,22 +229,10 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 		MainForm->Frame();
 
-		if (ELog.BatchMode)
-		{
-			SDL_HideWindow(g_AppInfo.Window);
-			const auto Names = Arguments.substr(BatchStart + BatchOption.size());
-			ExitCode = NeedExit ? 1 : BuildLevels(Names.substr(0, Names.find(' ')), SpawnOnly);
-			if (!NeedExit)
-			{
-				GContentView->Destroy();
-			}
-			break;
-		}
-
 		if (g_pGamePersistent)
 			g_pGamePersistent->UpdateParticles();
 	}
-	s.join();
+
 	xr_delete(g_FontManager);
 
 	g_scene_physics.DestroyAll();
@@ -339,5 +245,5 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	xr_delete(g_XrGameManager);
 	xr_delete(g_SEFactoryManager);
 	Core._destroy();
-	return ExitCode;
+	return 0;
 }

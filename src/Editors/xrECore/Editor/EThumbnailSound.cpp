@@ -12,7 +12,7 @@
 #define THM_CHUNK_SOUNDPARAM2			0x1001
 #define THM_CHUNK_SOUND_AI_DIST			0x1002
 //------------------------------------------------------------------------------
-ESoundThumbnail::ESoundThumbnail(const char* src_name, bool bLoad, bool bFullPath) :
+ESoundThumbnail::ESoundThumbnail(LPCSTR src_name, bool bLoad, bool bFullPath) :
     ECustomThumbnail(src_name,ETSound),
     IsFullPath(bFullPath)
 {
@@ -31,7 +31,7 @@ ESoundThumbnail::~ESoundThumbnail()
 }
 //------------------------------------------------------------------------------
 
-bool ESoundThumbnail::Load(const char* src_name, const char* path)
+bool ESoundThumbnail::Load(LPCSTR src_name, LPCSTR path)
 {
     string_path fn;
     strcpy(fn,EFS.ChangeFileExt(src_name?src_name:m_Name.c_str(),".thm").c_str());
@@ -84,7 +84,7 @@ bool ESoundThumbnail::Load(const char* src_name, const char* path)
 }
 //------------------------------------------------------------------------------
 
-void ESoundThumbnail::Save(int age, const char* path)
+void ESoundThumbnail::Save(int age, LPCSTR path)
 {
 	if (!Valid()) 	return;
 
@@ -151,7 +151,7 @@ void ESoundThumbnail::OnMaxDistChange(PropValue* sender)
         	*CV->value 	= CV->lim_mx;
         }
         if (!CV->Equal(S->Values().front()))
-            S->m_Flags.set(PropItem::flMixed,true);
+            S->m_Flags.set(PropItem::flMixed,TRUE);
     }
 	if (bChanged){ 
     	/*P->Modified		();
@@ -161,7 +161,7 @@ void ESoundThumbnail::OnMaxDistChange(PropValue* sender)
 
 void ESoundThumbnail::FillProp(PropItemVec& items)
 {                                    
-	FloatValue* V	= nullptr;  
+	FloatValue* V	= 0;  
     PHelper().CreateFloat		(items, "Quality", 		&m_fQuality);
     PHelper().CreateFloat		(items, "Min Dist",		&m_fMinDist, 	0.01f,1000.f);
     V = PHelper().CreateFloat	(items, "Max Dist",		&m_fMaxDist, 	0.1f,1000.f);

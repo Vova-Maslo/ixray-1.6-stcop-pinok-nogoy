@@ -1,5 +1,5 @@
 local function printf				(fmt,...)
-	SemiLog (string.format(fmt,...))
+	log								(string.format(fmt,...))
 end
 
 local								Counters = {}

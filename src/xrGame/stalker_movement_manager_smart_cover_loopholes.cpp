@@ -144,15 +144,15 @@ bool stalker_movement_manager_smart_cover::test_pick	(Fvector source, Fvector de
 	}; // struct parameters
 
 	struct test_pick {
-		static bool callback	(collide::rq_result& result, LPVOID user_data)
+		static BOOL callback	(collide::rq_result& result, LPVOID user_data)
 		{
 			parameters* const	param = (parameters*)user_data;
 			if (param->m_object->feel_vision_mtl_transp(result.O,result.element) < 1.f) {
 				*param->m_range	= result.range;
-				return			(false);
+				return			(FALSE);
 			}
 
-			return				(true);
+			return				(TRUE);
 		}
 	};
 
@@ -386,7 +386,7 @@ void stalker_movement_manager_smart_cover::build_exit_path_to_cover					()
 			);
 
 		buffer_vector<shared_str>	temp(
-			_alloca(sizeof(shared_str)*m_temp_loophole_path.size()),
+			_alloca(sizeof(u32)*m_temp_loophole_path.size()),
 			m_temp_loophole_path.size(),
 			m_temp_loophole_path.begin(),
 			m_temp_loophole_path.end()

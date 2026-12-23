@@ -193,7 +193,7 @@ void CEditableObject::Save(IWriter& F)
     F.close_chunk		();
 
     // set modif desc
-	SetVersionToCurrent	(false, true);
+	SetVersionToCurrent	(FALSE, TRUE);
 
 	bOnModified			= false;
 }
@@ -315,7 +315,7 @@ bool CEditableObject::Load(IReader& F)
 			{
                 int chunk = 0;
                 IReader* O;
-                while (nullptr!=(O=B_CHUNK->open_chunk(chunk++)))
+                while (0!=(O=B_CHUNK->open_chunk(chunk++)))
 				{
                     m_Bones.push_back(new CBone());
                     m_Bones.back()->Load_1(*O);
@@ -434,24 +434,24 @@ bool CEditableObject::Load(IReader& F)
 		if (!bRes) break;
 		UpdateBox		();
 		VerifyMeshNames	();
-	}while(false);
+	}while(0);
 
 	return bRes;
 }
 
-bool CEditableObject::ExportOGF(const char* fn, u8 infl)
+bool CEditableObject::ExportOGF(LPCSTR fn, u8 infl)
 {
 	UpdateBox		();
 	CMemoryWriter	F;
 
-    if (PrepareOGF(F,infl,true, nullptr))
+    if (PrepareOGF(F,infl,true,NULL))
 	{
     	return F.save_to(fn);
     }
     return false;
 }
 //------------------------------------------------------------------------------
-bool CEditableObject::ExportOMF(const char* fn)
+bool CEditableObject::ExportOMF(LPCSTR fn)
 {
 	UpdateBox		();
 	CMemoryWriter	F;
@@ -462,7 +462,7 @@ bool CEditableObject::ExportOMF(const char* fn)
     return false;
 }
 //------------------------------------------------------------------------------
-bool CEditableObject::ExportOBJ(const char* fn)
+bool CEditableObject::ExportOBJ(LPCSTR fn)
 {
 	UpdateBox			();
     CExportObjectOGF E(this);

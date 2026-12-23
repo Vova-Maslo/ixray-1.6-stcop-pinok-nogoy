@@ -14,14 +14,12 @@ void ESceneSoundEnvTool::RemoveControls()
 
 void ESceneSoundEnvTool::Clear(bool bSpecific)
 {
-	inherited::Clear(bSpecific);
-	if (LSndLib)
-	{
-		LSndLib->RefreshEnvGeometry();
-	}
+	inherited::Clear	(bSpecific);
+    LSndLib->RefreshEnvGeometry	();
 }
 
-CCustomObject* ESceneSoundEnvTool::CreateObject(LPVOID data, const char* name)
+
+CCustomObject* ESceneSoundEnvTool::CreateObject(LPVOID data, LPCSTR name)
 {
 	CCustomObject* O	= new ESoundEnvironment(data,name);
     O->FParentTools		= this;

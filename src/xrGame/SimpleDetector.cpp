@@ -32,7 +32,7 @@ void CSimpleDetector::UpdateAf()
 
 	CAfList::ItemsMapIt it_b = m_artefacts.m_ItemInfos.begin();
 	CAfList::ItemsMapIt it_e = m_artefacts.m_ItemInfos.end();
-	CAfList::ItemsMapIt it = it_e;
+	CAfList::ItemsMapIt it = it_b;
 	float min_dist = flt_max;
 
 	Fvector	detector_pos = Position();
@@ -61,16 +61,37 @@ void CSimpleDetector::UpdateAf()
 		}
 	}
 
-	if (it == it_e)
-	{
-		return;
-	}
+	ITEM_INFO& af_info = it->second;
 
-	float RelativeDistance = min_dist / AfDetectRadius();
-	clamp(RelativeDistance, 0.0f, 1.0f);
-	if (UpdateArtifactSignal(it->second, RelativeDistance))
+	ITEM_TYPE* item_type = af_info.curr_ref;
+
+	float dist = min_dist;
+
+	float fRelPow = (dist / AfDetectRadius());
+	clamp(fRelPow, 0.f, 1.f);
+
+	//определить текущую частоту срабатывания сигнала
+	af_info.cur_period = item_type->freq.x + (item_type->freq.y - item_type->freq.x) * (fRelPow * fRelPow);
+
+	float min_snd_freq = 0.9f;
+	float max_snd_freq = 1.4f;
+
+	float snd_freq = min_snd_freq + (max_snd_freq - min_snd_freq) * (1.0f - fRelPow);
+
+	if (af_info.snd_time > af_info.cur_period)
 	{
-		ui().Flash(true, RelativeDistance);
+		af_info.snd_time = 0;
+		HUD_SOUND_ITEM::PlaySound(item_type->detect_snds, Fvector().set(0, 0, 0), this, true, false);
+		ui().Flash(true, fRelPow);
+
+		if (item_type->detect_snds.m_activeSnd)
+		{
+			item_type->detect_snds.m_activeSnd->snd.set_frequency(snd_freq);
+		}
+	}
+	else
+	{
+		af_info.snd_time += Device.fTimeDelta;
 	}
 }
 
@@ -108,15 +129,15 @@ void CUIArtefactDetectorSimple::Flash(bool bOn, float fRelPower)
 
 	if (bOn)
 	{
-		K->LL_SetBoneVisible(m_flash_bone, true, true);
+		K->LL_SetBoneVisible(m_flash_bone, TRUE, TRUE);
 		m_turn_off_flash_time = Device.dwTimeGlobal + iFloor(fRelPower * 500.0f);
 	}
 	else
 	{
-		K->LL_SetBoneVisible(m_flash_bone, false, true);
+		K->LL_SetBoneVisible(m_flash_bone, FALSE, TRUE);
 		m_turn_off_flash_time = 0;
 	}
-	K->CalculateBones(true);
+	K->CalculateBones(TRUE);
 
 	if (bOn != m_flash_light->get_active())
 	{
@@ -151,8 +172,8 @@ void CUIArtefactDetectorSimple::setup_internals()
 	m_flash_bone = K->LL_BoneID("light_bone_2");
 	m_on_off_bone = K->LL_BoneID("light_bone_1");
 
-	K->LL_SetBoneVisible(m_flash_bone, false, true);
-	K->LL_SetBoneVisible(m_on_off_bone, true, true);
+	K->LL_SetBoneVisible(m_flash_bone, FALSE, TRUE);
+	K->LL_SetBoneVisible(m_on_off_bone, TRUE, TRUE);
 
 	m_pOnOfLAnim = LALib.FindItem("det_on_off");
 	m_pFlashLAnim = LALib.FindItem("det_flash");

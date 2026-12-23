@@ -5,9 +5,6 @@
 
 class CUIInventoryCellItem :public CUICellItem
 {
-	void UpdateIconMode();
-	bool Uses3DIcon = false;
-
 	typedef  CUICellItem	inherited;
 public:
 								CUIInventoryCellItem		(CInventoryItem* itm);
@@ -25,7 +22,7 @@ public:
 	virtual CUICellItem* ui_cast_cell_item() { return this; }
 };
 
-class CUIAmmoCellItem final :public CUIInventoryCellItem
+class CUIAmmoCellItem :public CUIInventoryCellItem
 {
 	typedef  CUIInventoryCellItem	inherited;
 protected:
@@ -43,16 +40,9 @@ public:
 	virtual CUICellItem* ui_cast_cell_item() { return this; }
 };
 
-class CUIWeaponCellItem final :public CUIInventoryCellItem
+class CUIWeaponCellItem :public CUIInventoryCellItem
 {
 	typedef  CUIInventoryCellItem	inherited;
-	shared_str SizedVisual;
-	VisMask SizedBones;
-	Fvector SizedRotation{};
-	Fvector2 BaseIconSize{};
-	Fvector2 IconSize{};
-	void UpdateIconGridWidth(const shared_str& VisualName);
-
 public:
 	enum eAddonType{	eSilencer=0, eScope, eLauncher, eMaxAddon};
 protected:
@@ -63,7 +53,7 @@ protected:
 	void						DestroyIcon					(eAddonType);
 	void						RefreshOffset				();
 	CUIStatic*					GetIcon						(eAddonType);
-	void						InitAddon					(CUIStatic* s, const char* section, Fvector2 offset, bool use_heading);
+	void						InitAddon					(CUIStatic* s, LPCSTR section, Fvector2 offset, bool use_heading);
 	bool						is_scope					();
 	bool						is_silencer					();
 	bool						is_launcher					();
@@ -85,12 +75,12 @@ public:
 	virtual CUICellItem* ui_cast_cell_item() { return this; }
 };
 
-class CBuyItemCustomDrawCell final :public ICustomDrawCellItem
+class CBuyItemCustomDrawCell :public ICustomDrawCellItem
 {
 	CGameFont*			m_pFont;
 	string16			m_string;
 public:
-						CBuyItemCustomDrawCell	(const char* str, CGameFont* pFont);
+						CBuyItemCustomDrawCell	(LPCSTR str, CGameFont* pFont);
 	virtual void		OnDraw					(CUICellItem* cell);
 
 };

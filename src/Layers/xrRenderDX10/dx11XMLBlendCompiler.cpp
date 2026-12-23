@@ -8,7 +8,6 @@
 #include "stdafx.h"
 #include "dx11XMLBlendCompiler.h"
 #include "../xrRender/dxRenderDeviceRender.h"
-#include "../xrRender/uber_deffer.h"
 
 CXMLBlend::CXMLBlend(const char* FileName)
 {
@@ -20,7 +19,7 @@ CXMLBlend::CXMLBlend(const char* FileName)
 	memcpy(File, FixedName, sizeof(FixedName));
 
 	pCompiler = new CBlender_Compile();
-	Parser.Load(_game_shaders_, "d3d11", File);
+	Parser.Load("$game_shaders$", "d3d11", File);
 	pCompiler->detail_texture = nullptr;
 	pCompiler->detail_scaler = nullptr;
 }
@@ -69,7 +68,7 @@ ShaderElement* CXMLBlend::MakeShader(const char* Texture, XML_NODE* pElement)
 	pCompiler->RS.Invalidate();
 
 	// Compile
-	const char* t_0 = *pCompiler->L_textures[0] ? *pCompiler->L_textures[0] : "null";
+	LPCSTR t_0 = *pCompiler->L_textures[0] ? *pCompiler->L_textures[0] : "null";
 
 	// Parse root attributes
 	bool bFog = Parser.ReadAttribBool(pElement, "fog", true);
@@ -89,12 +88,6 @@ ShaderElement* CXMLBlend::MakeShader(const char* Texture, XML_NODE* pElement)
 	else
 	{
 		pCompiler->r_Pass(VSName, PSName, bFog, bZb[0], bZb[1]);
-	}
-
-	bool bUber = Parser.ReadAttribBool(pElement, "uber_deffer");
-	if (bUber)
-	{
-		uber_deffer(*pCompiler, true, nullptr, nullptr, false, nullptr, true, true);
 	}
 
 	// Check blend
@@ -186,33 +179,21 @@ ShaderElement* CXMLBlend::MakeShader(const char* Texture, XML_NODE* pElement)
 	{
 		shared_str TextureName = Parser.ReadAttrib(pTexture, "name", "none");
 		shared_str RtName = Parser.ReadAttrib(pTexture, "rt", "none");
-		shared_str AddNode = Parser.ReadAttrib(pTexture, "append", "none");
 		xr_string DestTexName = Parser.ReadAttrib(pTexture, "dest", "none");
 		if (TextureName != "none" && RtName != "none")
 		{
 			if (RtName == "t_base")
 			{
-				xr_string BaseName = t_0;
-
-				if (AddNode != "none")
-				{
-					BaseName += AddNode.c_str();
-				}
-
 				if (DestTexName != "none")
 				{
 					xr_string TryTexName = TextureName.c_str() + DestTexName;
-					pCompiler->r_dx10Texture(TryTexName.c_str(), BaseName.c_str());
+					pCompiler->r_dx10Texture(TryTexName.c_str(), t_0);
 				}
-				else
-				{
-					pCompiler->r_dx10Texture(TextureName.c_str(), BaseName.c_str());
-				}
+				else pCompiler->r_dx10Texture(TextureName.c_str(), t_0);
+
 			}
 			else
-			{
 				pCompiler->r_dx10Texture(TextureName.c_str(), RtName.c_str());
-			}
 		}
 
 		pTexture = Parser.NavigateToNode(pElement, "texture", Idx);
@@ -246,7 +227,7 @@ bool CXMLBlend::Check(const char* FileName)
 	xr_strconcat(NewName, NewName, ".xml");
 	string_path PathAndFile;
 
-	FS.update_path(PathAndFile, _game_shaders_, "d3d11\\");
+	FS.update_path(PathAndFile, "$game_shaders$", "d3d11\\");
 	xr_strconcat(PathAndFile, PathAndFile, NewName);
 
 	return FS.exist(PathAndFile);

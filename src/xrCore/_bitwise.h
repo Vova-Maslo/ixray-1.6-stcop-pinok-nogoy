@@ -17,36 +17,36 @@
 
 // integer math on floats
 #ifdef	_M_AMD64
-	ICF bool negative(const float f)		{ return f<0;	}
-	ICF bool positive(const float f)		{ return f>=0;	}
-	ICF void set_negative(float &f)		{ f = -fabsf(f); }
-	ICF void set_positive(float &f)		{ f = fabsf(f);	}
+	IC bool negative(const float f)		{ return f<0;	}
+	IC bool positive(const float f)		{ return f>=0;	}
+	IC void set_negative(float &f)		{ f = -fabsf(f); }
+	IC void set_positive(float &f)		{ f = fabsf(f);	}
 #else
-	ICF bool negative(const float &f)	{ return (*((unsigned*)(&f))&fdSGN);	}
-	ICF bool positive(const float &f)	{ return (*((unsigned*)(&f))&fdSGN)==0;	}
-	ICF void set_negative(float &f)		{ (*(unsigned*)(&f)) |= fdSGN;			}
-	ICF void set_positive(float &f)		{ (*(unsigned*)(&f)) &= ~fdSGN;			}
+	IC BOOL negative(const float &f)	{ return (*((unsigned*)(&f))&fdSGN);	}
+	IC BOOL positive(const float &f)	{ return (*((unsigned*)(&f))&fdSGN)==0;	}
+	IC void set_negative(float &f)		{ (*(unsigned*)(&f)) |= fdSGN;			}
+	IC void set_positive(float &f)		{ (*(unsigned*)(&f)) &= ~fdSGN;			}
 #endif
 
 /*
  * Here are a few nice tricks for 2's complement based machines
  * that I discovered a few months ago.
  */
-ICF	int		btwLowestBitMask(int v)		{	return (v & -v);	}
-ICF	u32		btwLowestBitMask(u32 x)		{   return x & ~(x-1);	}
+IC	int		btwLowestBitMask(int v)		{	return (v & -v);	}
+IC	u32		btwLowestBitMask(u32 x)		{   return x & ~(x-1);	}
 
 /* Ok, so now we are cooking on gass. Here we use this function for some */
 /* rather useful utility functions */
-ICF	bool	btwIsPow2(int v)			{ return (btwLowestBitMask(v) == v); }
-ICF	bool	btwIsPow2(u32 v)			{ return (btwLowestBitMask(v) == v); }
+IC	bool	btwIsPow2(int v)			{ return (btwLowestBitMask(v) == v); }
+IC	bool	btwIsPow2(u32 v)			{ return (btwLowestBitMask(v) == v); }
 
-ICF	int		btwPow2_Ceil(int v)
+IC	int		btwPow2_Ceil(int v)
 {
 	int i = btwLowestBitMask(v);
 	while(i < v) i <<= 1;
 	return i;
 }
-ICF	u32		btwPow2_Ceil(u32 v)
+IC	u32		btwPow2_Ceil(u32 v)
 {
 	u32 i = btwLowestBitMask(v);
 	while(i < v) i <<= 1;
@@ -55,7 +55,7 @@ ICF	u32		btwPow2_Ceil(u32 v)
 
 // Couple more tricks 
 // Counting number of nonzero bits for 8bit number: 
-ICF	u8		btwCount1(u8 v)
+IC	u8		btwCount1(u8 v)
 {
 	v = (v & 0x55) + ((v >> 1) & 0x55);
 	v = (v & 0x33) + ((v >> 2) & 0x33);
@@ -63,7 +63,7 @@ ICF	u8		btwCount1(u8 v)
 }
 
 //same for 32bit 
-ICF	u32	btwCount1(u32 v)
+IC	u32	btwCount1(u32 v)
 {
 	const u32 g31 = 0x49249249ul;	// = 0100_1001_0010_0100_1001_0010_0100_1001
 	const u32 g32 = 0x381c0e07ul;	// = 0011_1000_0001_1100_0000_1110_0000_0111
@@ -72,13 +72,13 @@ ICF	u32	btwCount1(u32 v)
 	return (v + (v >> 9) + (v >> 18) + (v >> 27)) & 0x3f;
 }
 
-ICF	u64	btwCount1(u64 v)
+IC	u64	btwCount1(u64 v)
 {
 	return btwCount1(u32(v&u32(-1)))+btwCount1(u32(v>>u64(32)));
 }
 
 
-ICF int iFloor (float x)
+IC int iFloor (float x)
 {
 	return (int)std::floor(x);
 }
@@ -86,34 +86,34 @@ ICF int iFloor (float x)
 /* intCeil() is a non-interesting variant, since effectively
    ceil(x) == -floor(-x)
 */
-ICF int iCeil (float x)
+IC int iCeil (float x)
 {
 	return (int)std::ceil(x);
 }
 
 // Validity checks
-ICF bool fis_gremlin		( const float &f )
+IC bool fis_gremlin		( const float &f ) 
 {
 	u8		value = u8(((*(int*)&f & 0x7f800000)>>23)-0x20);
     return	value > 0xc0;
 }
-ICF bool fis_denormal	( const float &f )
+IC bool fis_denormal	( const float &f ) 
 {
   return !(*(int*)&f & 0x7f800000);
 }
 
 // Approximated calculations
-ICF float apx_InvSqrt( const float& n )
+IC float apx_InvSqrt( const float& n )
 {
 	return 1.0f / std::sqrt(n);
 }
 // Only for [0..1] (positive) range 
-ICF float apx_asin	(const float x)
+IC float apx_asin	(const float x)
 {
 	return std::asin(x);
 }
 // Only for [0..1] (positive) range 
-ICF float apx_acos	(const float x)
+IC float apx_acos	(const float x)
 {
 	return std::acos(x);
 }

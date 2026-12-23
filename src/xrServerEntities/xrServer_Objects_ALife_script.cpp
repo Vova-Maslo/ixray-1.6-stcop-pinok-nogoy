@@ -6,7 +6,7 @@
 //	Description : Server objects for ALife simulator, script export
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "xrServer_Objects_ALife.h"
 #include "xrServer_script_macroses.h"
@@ -23,7 +23,7 @@ void CSE_ALifeSchedulable::script_register(lua_State *L)
 		
 		class_<CSE_ALifeSchedulable,IPureSchedulableObject>
 			("cse_alife_schedulable")
-//			.def(		constructor<const char*>())
+//			.def(		constructor<LPCSTR>())
 	];
 }
 
@@ -65,7 +65,7 @@ void CSE_ALifeGroupAbstract::script_register(lua_State *L)
 	module(L)[
 		class_<CSE_ALifeGroupAbstract>
 			("cse_alife_group_abstract")
-//			.def(		constructor<const char*>())
+//			.def(		constructor<LPCSTR>())
 	];
 }
 

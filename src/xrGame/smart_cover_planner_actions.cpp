@@ -46,7 +46,7 @@ namespace smart_cover {
 // action_base
 //////////////////////////////////////////////////////////////////////////
 
-action_base::action_base			(CAI_Stalker *object, const char* action_name) :
+action_base::action_base			(CAI_Stalker *object, LPCSTR action_name) :
 	inherited						(object, action_name)
 {
 
@@ -76,7 +76,7 @@ void action_base::setup_orientation	()
 // change_loophole
 //////////////////////////////////////////////////////////////////////////
 
-change_loophole::change_loophole	(CAI_Stalker *object, const char* action_name) :
+change_loophole::change_loophole	(CAI_Stalker *object, LPCSTR action_name) :
 	inherited						(object, action_name)
 {
 }
@@ -101,7 +101,7 @@ void change_loophole::finalize		()
 void change_loophole::select_animation	(shared_str &result)
 {
 	if (!object().movement().exit_transition()) {
-		result						= object().movement().selected_transition_animation().animation_id();
+		result						= object().movement().current_transition().animation().animation_id();
 		return;
 	}
 
@@ -141,7 +141,7 @@ void change_loophole::on_animation_end	()
 // non_animated_change_loophole
 //////////////////////////////////////////////////////////////////////////
 
-non_animated_change_loophole::non_animated_change_loophole(CAI_Stalker *object, const char* action_name) :
+non_animated_change_loophole::non_animated_change_loophole(CAI_Stalker *object, LPCSTR action_name) :
 	inherited					(object, action_name)
 {
 
@@ -189,7 +189,7 @@ void non_animated_change_loophole::on_animation_end	()
 // exit
 //////////////////////////////////////////////////////////////////////////
 
-exit::exit(CAI_Stalker *object, const char* action_name) :
+exit::exit(CAI_Stalker *object, LPCSTR action_name) :
 	inherited					(object, action_name)
 {
 
@@ -199,7 +199,7 @@ void exit::initialize			()
 {
 	inherited::initialize		();
 
-	if (!object().movement().selected_transition_animation().has_animation())
+	if (!object().movement().current_transition().animation().has_animation())
 		return;
 
 	object().sight().enable		(false);
@@ -209,7 +209,7 @@ void exit::execute				()
 {
 	inherited::execute			();
 
-	if (object().movement().selected_transition_animation().has_animation())
+	if (object().movement().current_transition().animation().has_animation())
 		return;
 
 	setup_orientation										();
@@ -226,13 +226,13 @@ void exit::finalize				()
 
 bool exit::is_animated_action	()
 {
-	return						(object().movement().selected_transition_animation().has_animation());
+	return						(object().movement().current_transition().animation().has_animation());
 }
 
 void exit::select_animation		(shared_str& result)
 {
-	VERIFY						(object().movement().selected_transition_animation().has_animation());
-	result						= object().movement().selected_transition_animation().animation_id();
+	VERIFY						(object().movement().current_transition().animation().has_animation());
+	result						= object().movement().current_transition().animation().animation_id();
 }
 
 void exit::on_animation_end	()

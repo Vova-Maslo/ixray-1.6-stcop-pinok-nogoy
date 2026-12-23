@@ -62,22 +62,14 @@ void _STDCALL StopSubAllocator() {
         SubAllocatorSize=0;                 delete[] HeapStart;
     }
 }
-
-bool _STDCALL StartSubAllocator(UINT SASize)
+BOOL _STDCALL StartSubAllocator(UINT SASize)
 {
-    DWORD t = SASize << 20U;
-    if (SubAllocatorSize == t)
-        return true;
-
+    DWORD t=SASize << 20U;
+    if (SubAllocatorSize == t)              return TRUE;
     StopSubAllocator();
-    if ((HeapStart = new BYTE[t]) == 0) 
-        return false;
-
-    SubAllocatorSize = t;
-    
-    return true;
+    if ((HeapStart=new BYTE[t]) == 0)    return FALSE;
+    SubAllocatorSize=t;                     return TRUE;
 }
-
 static inline void InitSubAllocator()
 {
     memset(BList,0,sizeof(BList));

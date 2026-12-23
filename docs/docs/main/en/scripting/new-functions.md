@@ -1,18 +1,4 @@
 # New Functions
-
-> [!IMPORTANT]
-> **Status**: Supported<br>
-> **Minimum version**: Varies by function
-
-## Overview
-
-Lua API extensions for IX-Ray mods. Choose a section by object type.
-
-- [Weapons and attachments](../weapon-system/lua-weapon-api.md)
-- [Vehicles](../gameplay/general/vehicle-lua.md)
-- [Lua console commands](../main/console-commands.md)
-- [Exports for LTX, bones, armor, and progress bars](runtime-exports.md)
-
 ## Global Namespace
 
 ```lua
@@ -29,8 +15,9 @@ OnServer()
 retval: boolean
 
 --// Get cursor position
-GetCursorPosition()
+GetCursorPosition(cursor_pos)
 retval: vector2
+args: cursor_pos (vector2)
 
 --// Set cursor position
 SetCursorPosition(pos)
@@ -41,7 +28,7 @@ args: pos (vector2)
 ## player_hud
 
 ```lua
---// Increment/decrement the leg visibility counter; pair true and false calls
+--// Show/hide legs
 player_hud.show_legs(value)
 retval: none
 args: value (boolean)
@@ -49,60 +36,56 @@ args: value (boolean)
 
 ## CActor
 
-In the examples, `outfit` is an outfit or backpack game object.
-
-Scripted look-at, zoom and tracking: [Camera focus](camera-focus.md).
-
 ### New
 
 * Actor Status
 ```lua
 --// Is the actor in god mode
-is_god_mode()
+db.actor:is_god_mode()
 retval: boolean
 
 --// Enable/disable god mode
-db.actor:set_invulnerable(value)
+db.actor:SetInvulnerable(value)
 retval: none
 args: value (boolean)
 
 --// Check if actor is currently jumping
-db.actor:is_jump()
+db.actor:ActorIsJump()
 retval: boolean
 
 --// Get max weight the actor can carry
-db.actor:get_actor_max_weight()
+db.actor:GetActorMaxWeight()
 retval: number
 
 --// Set max weight the actor can carry
-db.actor:set_actor_max_weight(max_weight)
+db.actor:SetActorMaxWeight(max_weight)
 retval: none
 args: max_weight (number)
 
 --// Get max weight at which the actor can walk
-db.actor:get_actor_max_walk_weight()
+db.actor:GetActorMaxWalkWeight()
 retval: number
 
 --// Set max weight at which the actor can walk
-db.actor:set_actor_max_walk_weight(max_walk_weight)
+db.actor:SetActorMaxWalkWeight(max_walk_weight)
 retval: none
 args: max_walk_weight (number)
 
 --// Get extra carry weight granted by the suit
-outfit:get_additional_max_weight()
+db.actor:GetAdditionalMaxWeight()
 retval: number
 
 --// Set extra carry weight granted by the suit
-outfit:set_additional_max_weight(add_max_weight)
+db.actor:SetAdditionalMaxWeight(add_max_weight)
 retval: none
 args: add_max_weight (number)
 
 --// Get extra walking weight granted by the suit
-outfit:get_additional_max_walk_weight()
+db.actor:GetAdditionalMaxWalkWeight()
 retval: number
 
 --// Set extra walking weight granted by the suit
-outfit:set_additional_max_walk_weight(add_max_walk_weight)
+db.actor:SetAdditionalMaxWalkWeight(add_max_walk_weight)
 retval: none
 args: add_max_walk_weight (number)
 
@@ -149,15 +132,15 @@ args: value (number)
 * Camera
 ```lua
 --// Is first-person camera active
-is_first_person()
+db.actor:is_first_person()
 retval: boolean
 
 --// Switch to first-person camera
-set_first_person()
+db.actor:set_first_person()
 retval: none
 
 --// Switch to third-person camera
-set_third_person()
+db.actor:set_third_person()
 retval: none
 ```
 * [Boosters](/scripting/exported-enums#eboostparams)
@@ -189,11 +172,11 @@ retval: number
 * Actor shadow
 ```lua
 --// Check if actor shadow is enabled
-is_actor_shadow()
+db.actor:is_actor_shadow()
 retval: boolean
 
 --// Enable/disable actor shadow
-set_actor_shadow(value)
+db.actor:set_actor_shadow(value)
 retval: none
 args: value (boolean)
 ```
@@ -393,8 +376,6 @@ retval: number
 weapon:is_weapon_use_chamber()
 retval: boolean
 ```
-
-See the [weapon API](../weapon-system/lua-weapon-api.md) for attachment masks and scope indices.
 * Items
 ```lua
 --// Get item by ID
@@ -428,8 +409,23 @@ args: boneName (string), bVisibility (boolean)
 ```
 
 ## CCar
+`local car = level.object_by_id(car_id)`
+```lua
+--// Add fuel (respecting m_fuel_tank limit)
+car:AddFuel(amount)
+retval: none
+args: amount (number)
 
-See [vehicles in Lua](../gameplay/general/vehicle-lua.md).
+--// Get current fuel
+car.fuel
+--// Set current fuel
+car.fuel = value
+
+--// Get fuel tank size
+car.fuel_tank
+--// Set fuel tank size
+car.fuel_tank = value
+```
 
 ## From Lost Alpha
 ```lua
@@ -518,21 +514,6 @@ retval: iterator
 -- end
 ```
 
-## PDA date and time
-
-`game.set_pda_time(year, month, day, hour, minute, second)` sets the date and time displayed in the PDA in single-player. You can move the clock forward or backward. Afterwards, the PDA clock continues to run at the current game time factor.
-
-Pass six integers. The year must be 1 through 9999, the month 1 through 12, and the day must exist in the specified month and year. Hours range from 0 to 23, and minutes and seconds from 0 to 59. The function returns `true` on success and `false` for invalid dates or times or outside a single-player session.
-
-The PDA clock offset is stored in the save file. Loading a save without an offset shows the usual game time on the PDA. `game.get_game_time()`, timers, and network packets use the underlying game clock.
-
-```lua
--- Set the PDA date and time, then move the clock back to the previous day.
-if game.set_pda_time(2012, 5, 15, 8, 30, 0) then
-    game.set_pda_time(2012, 5, 14, 8, 30, 0)
-end
-```
-
 ## CTime
 ```lua
 --// Save time in compressed form (4 bytes)
@@ -591,7 +572,7 @@ retval: none
 args: count (number)
 
 --// Current item weight
-bread:weight()
+bread:Weight()
 retval: number
 
 --// Item cost
@@ -862,46 +843,46 @@ retval: none
 args: float
 
 --// Get total inventory weight of InventoryOwner
-object:get_total_weight()
+object:GetTotalWeight()
 retval: float
 
 --// Get weight of specific item
-object:weight()
+object:Weight()
 retval: float
 
 --// Get actor jump speed
-object:get_actor_jump_speed()
+object:GetActorJumpSpeed()
 retval: float
 
 --// Set actor jump speed
-object:set_actor_jump_speed(float)
+object:SetActorJumpSpeed(float)
 retval: none
 args: float
 
 --// Get actor sprint coefficient
-object:get_actor_sprint_koef()
+object:GetActorSprintKoef()
 retval: float
 
 --// Set actor sprint coefficient
-object:set_actor_sprint_koef(float)
+object:SetActorSprintKoef(float)
 retval: none
 args: float
 
 --// Get actor run coefficient
-object:get_actor_run_coef()
+object:GetActorRunCoef()
 retval: float
 
 --// Set actor run coefficient
-object:set_actor_run_coef(float)
+object:SetActorRunCoef(float)
 retval: none
 args: float
 
 --// Get actor backward run coefficient
-object:get_actor_runback_coef()
+object:GetActorRunBackCoef()
 retval: float
 
 --// Set actor backward run coefficient
-object:set_actor_runback_coef(float)
+object:SetActorRunBackCoef(float)
 retval: none
 args: float
 
@@ -918,19 +899,6 @@ args: string, int, string, vector2
 object:set_sub_inventory_icon(mark, offset, size, texture, color)
 retval: none
 args: bool, vector2, vector2, string, int
-
---// Move camera by direction
-object:camera_move(dir)
-retval: none
-args: dir (number)
-
---// Toggle torch
-object:switch_torch()
-retval: none
-
---// Force actor to crouch
-object:set_actor_crouch()
-retval: none
 ```
 
 ::: details Examples
@@ -942,84 +910,76 @@ retval: none
   -- Custom texture on inventory icon
   item:set_sub_inventory_icon(true, vector2():set(3, 3), vector2():set(15, 15), "ui_inGame2_inventory_status_bar", GetARGB(255, 128, 155, 255))
 
-  -- is_jump
-  if actor:is_jump() then
+  -- ActorIsJump
+  if actor:ActorIsJump() then
       print("Actor is jumping")
   end
 
-  -- get_actor_max_weight
-  local maxWeight = actor:get_actor_max_weight()
+  -- GetActorMaxWeight
+  local maxWeight = actor:GetActorMaxWeight()
   print("Actor max weight: " .. maxWeight)
 
-  -- set_actor_max_weight
-  actor:set_actor_max_weight(100.0)
+  -- SetActorMaxWeight
+  actor:SetActorMaxWeight(100.0)
 
-  -- get_actor_max_walk_weight
-  local maxWalkWeight = actor:get_actor_max_walk_weight()
+  -- GetActorMaxWalkWeight
+  local maxWalkWeight = actor:GetActorMaxWalkWeight()
   print("Max walk weight: " .. maxWalkWeight)
 
-  -- set_actor_max_walk_weight
-  actor:set_actor_max_walk_weight(80.0)
+  -- SetActorMaxWalkWeight
+  actor:SetActorMaxWalkWeight(80.0)
 
-  -- get_additional_max_weight
-  local additionalWeight = outfit:get_additional_max_weight()
+  -- GetAdditionalMaxWeight
+  local additionalWeight = actor:GetAdditionalMaxWeight()
   print("Additional weight: " .. additionalWeight)
 
-  -- set_additional_max_weight
-  outfit:set_additional_max_weight(20.0)
+  -- SetAdditionalMaxWeight
+  actor:SetAdditionalMaxWeight(20.0)
 
-  -- get_additional_max_walk_weight
-  local additionalWalkWeight = outfit:get_additional_max_walk_weight()
+  -- GetAdditionalMaxWalkWeight
+  local additionalWalkWeight = actor:GetAdditionalMaxWalkWeight()
   print("Additional walk weight: " .. additionalWalkWeight)
 
-  -- set_additional_max_walk_weight
-  outfit:set_additional_max_walk_weight(15.0)
+  -- SetAdditionalMaxWalkWeight
+  actor:SetAdditionalMaxWalkWeight(15.0)
 
-  -- get_total_weight
-  local totalWeight = actor:get_total_weight()
+  -- GetTotalWeight
+  local totalWeight = actor:GetTotalWeight()
   print("Total inventory weight: " .. totalWeight)
 
-  -- weight
-  local itemWeight = item:weight()
+  -- Weight
+  local itemWeight = actor:Weight()
   print("Item weight: " .. itemWeight)
 
-  -- get_actor_jump_speed
-  local jumpSpeed = actor:get_actor_jump_speed()
+  -- GetActorJumpSpeed
+  local jumpSpeed = actor:GetActorJumpSpeed()
   print("Jump speed: " .. jumpSpeed)
 
-  -- set_actor_jump_speed
-  actor:set_actor_jump_speed(5.0)
+  -- SetActorJumpSpeed
+  actor:SetActorJumpSpeed(5.0)
 
-  -- get_actor_sprint_koef
-  local sprintKoef = actor:get_actor_sprint_koef()
+  -- GetActorSprintKoef
+  local sprintKoef = actor:GetActorSprintKoef()
   print("Sprint coefficient: " .. sprintKoef)
 
-  -- set_actor_sprint_koef
-  actor:set_actor_sprint_koef(1.5)
+  -- SetActorSprintKoef
+  actor:SetActorSprintKoef(1.5)
 
-  -- get_actor_run_coef
-  local runCoef = actor:get_actor_run_coef()
+  -- GetActorRunCoef
+  local runCoef = actor:GetActorRunCoef()
   print("Run coefficient: " .. runCoef)
 
-  -- set_actor_run_coef
-  actor:set_actor_run_coef(1.2)
+  -- SetActorRunCoef
+  actor:SetActorRunCoef(1.2)
 
-  -- get_actor_runback_coef
-  local runBackCoef = actor:get_actor_runback_coef()
+  -- GetActorRunBackCoef
+  local runBackCoef = actor:GetActorRunBackCoef()
   print("Backward run coefficient: " .. runBackCoef)
 
-  -- set_actor_runback_coef
-  actor:set_actor_runback_coef(0.8)
+  -- SetActorRunBackCoef
+  actor:SetActorRunBackCoef(0.8)
   ```
 :::
-
-## CHangingLamp
-`local lamp = level.object_by_id(lamp_id)`
-```lua
---// Check if hanging lamp is on
-lamp:is_on()
-retval: boolean
-```
 
 ## ActorMenu
 ```lua
@@ -1123,7 +1083,7 @@ retval: bool
 
 ## level
 ```lua
---// Enables (true) or disables (false) rain and lightning effects.
+--// enable/disable rain effector
 level.enable_rain(value)
 retval: none
 args: value (boolean)
@@ -1137,302 +1097,11 @@ args: wallmark_object(script game object), status (boolean)
 level.get_fog_distance()
 retval: float
 
---// Set single time factor
-level.set_time_factor_single(value)
-retval: none
-args: value (float)
-
---// Find online objects by eSpatial in a sphere
-level.search_online_objects_by_sphere(center_position, radius, table_spatial_types)
-retval: lua iterator (CScriptGameObject*)
-args:
-  center_position (vector3), -- center point of the sphere
-  radius (float), -- radius of the sphere in meters
-  table_spatial_types (table)
-  
---// Find online objects by eSpatial in an OBB box with specified orientation
-level.search_online_objects_by_obb_box(center_position, box_halfsize, box_direction, table_spatial_types)
-retval: lua iterator (CScriptGameObject*)
-args:
-  center_position (vector3), -- box center point
-  box_halfsize (vector3), -- half size of the box sides
-  box_direction (vector3), -- direction of the OBB in world space X Y Z
-  table_spatial_types (table)
-  
---// Allowed E_SPATIAL types
-level.e_spatial_type.NONE
-level.e_spatial_type.INVALIDSECTOR
-level.e_spatial_type.RENDERABLE
-level.e_spatial_type.LIGHTSOURCE
-level.e_spatial_type.LIGHTSOURCEHEMI
-level.e_spatial_type.PHYSIC
-level.e_spatial_type.SHAPE
-level.e_spatial_type.PARTICLE
-
-level.e_spatial_type.COLLIDEABLE
-level.e_spatial_type.VISIBLEFORAI
-level.e_spatial_type.REACTTOSOUND
-level.e_spatial_type.OBSTACLE
-level.e_spatial_type.RENDERABLESHADOW
-
-level.e_spatial_type.LADDER
-
-level.e_spatial_type.ACTOR
-level.e_spatial_type.ACTOR_DEAD
-level.e_spatial_type.ACTOR_ALIVE
-
-level.e_spatial_type.AI
-level.e_spatial_type.AI_DEAD
-level.e_spatial_type.AI_ALIVE
-
-level.e_spatial_type.STALKER
-level.e_spatial_type.STALKER_WOUNDED
-level.e_spatial_type.STALKER_DEAD
-level.e_spatial_type.STALKER_ALIVE
-
-level.e_spatial_type.MONSTER
-level.e_spatial_type.MONSTER_DEAD
-level.e_spatial_type.MONSTER_ALIVE
-
-level.e_spatial_type.CROW
-level.e_spatial_type.CROW_DEAD
-level.e_spatial_type.CROW_ALIVE
-
-level.e_spatial_type.ITEM
-level.e_spatial_type.WEAPON
-level.e_spatial_type.MISSILE
-level.e_spatial_type.ROCKET
-level.e_spatial_type.ARTEFACT
-level.e_spatial_type.ANOMALY_DETECTOR
-
-level.e_spatial_type.CAR
-level.e_spatial_type.HELI
-
-level.e_spatial_type.PHYSIC_OBJECT
-level.e_spatial_type.PHYSIC_SHELL_HOLDER
-level.e_spatial_type.PHYSIC_OBJECT_DESTR
-level.e_spatial_type.PHYSIC_OBJECT_BRKBL
-level.e_spatial_type.PHYSIC_MOVEMENT
-
-level.e_spatial_type.INV_BOX
-
-level.e_spatial_type.AI_DOOR
-
-level.e_spatial_type.LIGHT_LAMP
-
-level.e_spatial_type.LEVEL_CHANGER
-level.e_spatial_type.SPACE_RESTRICTOR
-level.e_spatial_type.ANOMALY_ZONE
-level.e_spatial_type.SIM_FACTION
-level.e_spatial_type.SMART_TERRAIN
-level.e_spatial_type.CAMP_ZONE
-level.e_spatial_type.SMART_COVER
-level.e_spatial_type.ANOMAL_ZONE_LOGIC
-
-## Example: find online objects by eSpatial in a sphere
-```lua
---// Center of the sphere used for the search
-local center = db.actor:position()
---// Search radius
-local radius = 120
---// List of object types for filtering
-local spatial_types = {
-  level.e_spatial_type.SHAPE,
-  level.e_spatial_type.STALKER,
-}
-
---// Search and print found online objects
-for obj in level.search_online_objects_by_sphere(center, radius, spatial_types) do
-    if obj then
-      SemiLog(tostring( obj:name() )) --// Print object names from the search results
-    end
-end
-```
-
-## Example: find online objects by eSpatial in an OBB box
-```lua
---// Center of the box used for the search
-local center_position = db.actor:position()
-
---// Half-size of the box sides: 5 5 5 meters
-local box_halfsize = vector():set(5,5,5)
-
---// Use actor direction as the box orientation
-local box_direction = db.actor:direction()
-
---// Types of objects to filter
-local spatial_types = {
-  level.e_spatial_type.SHAPE,
-  level.e_spatial_type.STALKER,
-}
-
-local result_obb = level.search_online_objects_by_obb_box(center_position, box_halfsize, box_direction, spatial_types)
-
-for k in result_obb do
-  if k then SemiLog("OBB:: " .. tostring(k:name())) end -- print found objects of the requested types
-end
-```
-
-## level (runtime storage)
-```lua
-
---// Special wrapper for passing string Lua tables between Lua VM reloads
-
---// Check if a named string stash exists
-level.is_exists_named_stash_string_vector(key_name)
-retval: bool
-args: key_name (string)
-
---// Get a named string stash table
-level.get_named_stash_string_vector(key_name)
-retval: lua table
-args: key_name (string)
-
---// Set a named string stash table
-level.set_named_stash_string_vector(key_name, table)
+-- Запретить двигать мышью (независимо от disable input или во время него)
+level.disable_mouse_move()
 retval: void
-args:
- key_name (string)
- table (lua table)
 
---// Remove a named string stash
-level.remove_named_stash_string_vector(key_name)
-retval: void
-args: key_name (string)
-
---// Remove all named string stashes
-level.remove_all_named_stash_string_vectors()
+-- Разрешить двигать мышью (независимо от disable input или во время него)
+level.enable_mouse_move()
 retval: void
 ```
-
-## Examples (runtime storage)
-```lua
---// Check if a named string stash exists
-if level.is_exists_named_stash_string_vector("my-data") then
-
-end
-
---// Get a named string stash table
-local data = level.get_named_stash_string_vector(key_name)
-  
---// Set a named string stash table
-level.set_named_stash_string_vector(
-  "my-data", --// stash name
-  {"test", "best"} --// stored table
-)
-
---// Remove a named string stash table
-level.remove_named_stash_string_vector("my-data")
-
---// Remove all named string stash tables
-level.remove_all_named_stash_string_vectors()
-
-
---// Full usage example
-if level.is_exists_named_stash_string_vector("my-data") then
-  --// Stash exists - print it to the log
-	SemiLog(tostring(ffx_dump_utils.var_export(
-	    level.get_named_stash_string_vector("my-data"))
-  ))
-else
-  --// Stash does not exist - set it
-	level.set_named_stash_string_vector(
-    "my-data", 
-    {"test", "best"}
-	)
-end
-```
-
-## CFFxRandom 
-
-* Reproducibility
-* Allows restoring its state, which simplifies developing logic requiring save/load repeatability or similar
-* Improved random distribution compared to Lua math.random
-* Added forced reduction of identical consecutive results
-* Independent class instances allow manipulating sequences by adjusting input seed and counter settings
-
-```lua
-local ffx_rand = FFxRandom() -- Constructor with auto-generated seed from current date and time
-retval: FFxRandom
-
-local ffx_rand = FFxRandom(seed, counter) -- Constructor
-retval: FFxRandom
-args: 
-  seed (u32), -- Initialization vector
-  counter (u32) -- run counter
-
-ffx_rand.is_counter_valid() -- Check whether the counter overflowed; if so, the sequence may not be reproducible on the next save
-retval: void
-
-ffx_rand.get_seed() -- Get current initialization vector
-retval: u32
-
-ffx_rand.get_counter() -- Get current run counter
-retval: u32
-
-ffx_rand.set_state(seed, counter) -- Restore random generator state (allows reproducing the generator position after load if seed and counter were saved)
-retval: void
-args: 
-  seed (u32), -- initialization vector
-  counter (u32) -- run counter
-
-ffx_rand.next_int() -- Get next random integer from 0 to (u32)-1
-retval: u32
-
-ffx_rand.next_int_range(min_value, max_value) -- Get next random integer in range
-retval: u32
-  args: 
-    min_value (u32), -- minimum value
-    max_value (u32) -- maximum value
-    
-ffx_rand.next_float() -- Get next random float from 0 to (float)-1
-retval: float    
- 
-ffx_rand.next_float_range(min_value, max_value) -- Get next random float in range
-retval: float
-  args: 
-    min_value (float), -- minimum value
-    max_value (float) -- maximum value    
-
-ffx_rand.next_bool() -- Get next random boolean true | false
-retval: bool
-
-ffx_rand.next_bool_probability(chance) -- Get next random boolean with probability in the interval 0.00001 to 0.99999; 0.5 is treated as a 50/50 coin flip
-retval: float
-  args: 
-    chance (float), -- chance in the interval 0.00001 to 0.99999
-```
-
-## CScriptParticles
-```lua
-local pg_obj = particles_object("ffx0001\\test\\")
-
---// Set particle group position and direction relative to the X axis
-pg_obj:set_xform_dir_x(position, direction, velocity)
-retval: void
-args: 
-    position (vector), -- particle position
-    direction (vector), -- particle direction
-    velocity (vector), -- particle velocity alignment
-    
---// Set particle group position and direction relative to the Y axis
-pg_obj:set_xform_dir_y(position, direction, velocity)
-retval: void
-args: 
-    position (vector), -- particle position
-    direction (vector), -- particle direction
-    velocity (vector), -- particle velocity alignment
-    
---// Set particle group position and direction relative to the Z axis
-pg_obj:set_xform_dir_z(position, direction, velocity)
-retval: void
-args: 
-    position (vector), -- particle position
-    direction (vector), -- particle direction
-    velocity (vector), -- particle velocity alignment
-``````
-
-## See also
-
-- [Lua callbacks](lua-callbacks.md)
-- [IXR Framework](ixr-framework/general-info.md)

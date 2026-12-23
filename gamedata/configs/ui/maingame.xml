@@ -105,8 +105,6 @@
 
 	<new_contact_snd>detectors\contact_1</new_contact_snd>
 
-	<quick_slots_panel show_speed="3.0" hide_speed="4.0" hide_delay="2.0" empty_red_glow_counter="1" empty_red_glow_icon="1" empty_red_intensity="1.0"/>
-
     <quick_slot0 x="20" y="710" width="40" height="40">
 	    <counter x="1" y="1" width="29" height="16">
 			<window_name>counter</window_name>
@@ -160,7 +158,7 @@
         <text align="c" vert_align="c" font="letterica16">quick_use_str_4</text>
     </quick_slot3_text>
 
-	<hud_states x="0" y="0" width="1024" height="768" group_ammo_reserves="1">
+	<hud_states x="0" y="0" width="1024" height="768">
 <!--
 		<bleeding_level_1 x="186" y="-42" width="18" height="26" light_anim="ui_slow_blinking" la_cyclic="1" la_texture="1" la_text="0" la_alpha="1" stretch="1">
 			<texture r="255" g="0"  b="0" a="255">ui_inGame2_blood_icon_part_1</texture>
@@ -205,23 +203,9 @@
 	        </progress>
 	    </progress_bar_stamina>
 
-<!--Adaptive ammo Widget-->
-<!--
-		<static_ammo_adaptive x="872" y="663" width="70" height="40">
-			<clip_text x="0" y="0" width="40" height="37">
-				<text complex_mode="0" font="graffiti32" color="ui_7" align="r" vert_align="c"/>
-			</clip_text>
-			<total_text x="45" y="4" width="55" height="27">
-				<text complex_mode="0" font="graffiti22" r="238" g="155" b="23" a="200" align="l" vert_align="c"/>
-			</total_text>
-		</static_ammo_adaptive>
--->
-
 		<static_cur_ammo x="852" y="690" width="68" height="37">
 			<text complex_mode="0" font="graffiti32" color="ui_7" align="c" vert_align="c">ammo</text>
 		</static_cur_ammo>
-
-		<inactive_ammo_color r="238" g="155" b="23" a="150"/>
 
 	    <static_fmj_ammo x="852" y="724" width="32" height="15">
 	        <text align="c" complex_mode="0" font="graffiti19" color="ui_7">fmj</text>

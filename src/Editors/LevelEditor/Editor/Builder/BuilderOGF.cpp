@@ -23,7 +23,7 @@ bool SceneBuilder::BuildHOMModel()
 			{
 				for (SurfFacesPairIt sf_it=(*m_it)->m_SurfFaces.begin(); sf_it!=(*m_it)->m_SurfFaces.end(); ++sf_it)
 				{
-					bool b2Sided = sf_it->first->m_Flags.is(CSurface::sf2Sided);
+					BOOL b2Sided = sf_it->first->m_Flags.is(CSurface::sf2Sided);
 					IntVec& i_lst= sf_it->second;
 					for (IntIt i_it=i_lst.begin(); i_it!=i_lst.end(); ++i_it)
 					{
@@ -48,7 +48,7 @@ bool SceneBuilder::BuildHOMModel()
 					CSurface* S 	= sf_it->first;
 					if(S->m_GameMtlName=="materials\\occ")
 					{
-						bool b2Sided 	= S->m_Flags.is(CSurface::sf2Sided);
+						BOOL b2Sided 	= S->m_Flags.is(CSurface::sf2Sided);
 						IntVec& i_lst	= sf_it->second;
 						for (IntIt i_it=i_lst.begin(); i_it!=i_lst.end(); ++i_it)
 						{
@@ -66,7 +66,7 @@ bool SceneBuilder::BuildHOMModel()
 		}
 	}
 	
-	bool bValid = !!F.chunk_size();
+	BOOL bValid = !!F.chunk_size();
 	F.close_chunk();
 	if (bValid){
 		xr_string hom_name 	= MakeLevelPath("level.hom");
@@ -77,7 +77,7 @@ bool SceneBuilder::BuildHOMModel()
 
 bool SceneBuilder::BuildSOMModel()
 {
-	bool bResult 	= true;
+	BOOL bResult 	= TRUE;
 	CMemoryWriter 	F;
 
 	F.open_chunk	(0);
@@ -101,7 +101,7 @@ bool SceneBuilder::BuildSOMModel()
 					if (gm_id==GAMEMTL_NONE_ID)
 					{ 
 						ELog.DlgMsg		(mtError,"%s Object '%s', surface '%s' contain invalid game material.", *(*m_it)->Name(), (*m_it)->Parent()->m_LibName.c_str(),surf->_Name());
-						bResult 		= false; 
+						bResult 		= FALSE; 
 						break; 
 					}
 					SGameMtl* mtl 		=  GameMaterialLibraryEditors->GetMaterialByID(gm_id);
@@ -109,10 +109,10 @@ bool SceneBuilder::BuildSOMModel()
 					if (0==mtl)
 					{
 						ELog.DlgMsg		(mtError,"%s Object '%s', surface '%s' contain undefined game material.", *(*m_it)->Name(), (*m_it)->Parent()->m_LibName.c_str(),surf->_Name());
-						bResult 		= false; 
+						bResult 		= FALSE; 
 						break; 
 					}
-					bool b2Sided 		= surf->m_Flags.is(CSurface::sf2Sided);
+					BOOL b2Sided 		= surf->m_Flags.is(CSurface::sf2Sided);
 					IntVec& i_lst		= sf_it->second;
 					for (IntIt i_it=i_lst.begin(); i_it!=i_lst.end(); i_it++){
 						st_Face& face 	= (*m_it)->m_Faces[*i_it];
@@ -127,7 +127,7 @@ bool SceneBuilder::BuildSOMModel()
 			}
 		}
 	}
-	bool bValid = !!F.chunk_size()&&bResult;
+	BOOL bValid = !!F.chunk_size()&&bResult;
 	F.close_chunk();
 	if (bValid){
 		xr_string som_name 	= MakeLevelPath("level.som");

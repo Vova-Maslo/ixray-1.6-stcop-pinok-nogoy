@@ -16,12 +16,12 @@ CSilencer::~CSilencer()
 {
 }
 
-bool CSilencer::net_Spawn(CSE_Abstract* DC) 
+BOOL CSilencer::net_Spawn(CSE_Abstract* DC) 
 {
 	return		(inherited::net_Spawn(DC));
 }
 
-void CSilencer::Load(const char* section) 
+void CSilencer::Load(LPCSTR section) 
 {
 	inherited::Load(section);
 }

@@ -4,10 +4,8 @@
 #include "../../xrUI/xrUIXmlParser.h"
 #include "../../xrUI/Widgets/UIEditKeyBind.h"
 #include "../../xrUI/Widgets/UIScrollView.h"
-#include "../../xrUI/Widgets/UIStatic.h"
 
 CUIKeyBinding::CUIKeyBinding()
-	: m_scroll_wnd(nullptr)
 {
 	for (int i=0; i<3; i++)
 		AttachChild		(&m_header[i]);
@@ -15,7 +13,7 @@ CUIKeyBinding::CUIKeyBinding()
 	AttachChild			(&m_frame);
 }
 
-void CUIKeyBinding::InitFromXml(CUIXml& xml_doc, const char* path)
+void CUIKeyBinding::InitFromXml(CUIXml& xml_doc, LPCSTR path)
 {
 	CUIXmlInit::InitWindow		(xml_doc, path, 0, this);
 	string256					buf;
@@ -30,13 +28,12 @@ void CUIKeyBinding::InitFromXml(CUIXml& xml_doc, const char* path)
 	FillUpList					(xml_doc, path);
 }
 
-void CUIKeyBinding::FillUpList(CUIXml& xml_doc_ui, const char* path_ui)
+void CUIKeyBinding::FillUpList(CUIXml& xml_doc_ui, LPCSTR path_ui)
 {
 	string256		buf;
 	CUIXml			xml_doc;
 	xml_doc.Load							(CONFIG_PATH, UI_PATH, "ui_keybinding.xml");
 
-	const float ColumnPadding = xml_doc_ui.ReadAttribFlt(path_ui, 0, "column_padding", 0.0f);
 	int groupsCount = xml_doc.GetNodesNum	("",0,"group");
 
 	for (int i = 0; i<groupsCount; ++i)
@@ -75,19 +72,19 @@ void CUIKeyBinding::FillUpList(CUIXml& xml_doc_ui, const char* path_ui)
 			}
 #endif
 			
-			float item_width				= m_header[1].GetWidth() - 3.0f - 2.0f * ColumnPadding;
-			float item_pos					= m_header[1].GetWndPos().x + ColumnPadding;
-			CUIEditKeyBind* pEditKB1		= new CUIEditKeyBind(true);pEditKB1->SetAutoDelete(true);
-			pEditKB1->InitKeyBind			(Fvector2().set(item_pos, 0.0f), Fvector2().set(item_width, pItem->GetWndSize().y) );
-			pEditKB1->AssignProps			(exe,"key_binding");
-			pItem->AttachChild				(pEditKB1);
+			float item_width				= m_header[1].GetWidth()-3.0f;
+			float item_pos					= m_header[1].GetWndPos().x;
+			CUIEditKeyBind* pEditKB			= new CUIEditKeyBind(true);pEditKB->SetAutoDelete(true);
+			pEditKB->InitKeyBind			(Fvector2().set(item_pos, 0.0f), Fvector2().set(item_width, pItem->GetWndSize().y) );
+			pEditKB->AssignProps			(exe,"key_binding");
+			pItem->AttachChild				(pEditKB);
 
-			item_width						= m_header[2].GetWidth() - 3.0f - 2.0f * ColumnPadding;
-			item_pos						= m_header[2].GetWndPos().x + ColumnPadding;
-			CUIEditKeyBind* pEditKB2		= new CUIEditKeyBind(false);pEditKB2->SetAutoDelete(true);
-			pEditKB2->InitKeyBind			(Fvector2().set(item_pos, 0.0f), Fvector2().set(item_width, pItem->GetWndSize().y) );
-			pEditKB2->AssignProps			(exe,"key_binding");
-			pItem->AttachChild				(pEditKB2);
+			item_width						= m_header[2].GetWidth()-3.0f;
+			item_pos						= m_header[2].GetWndPos().x;
+			pEditKB							= new CUIEditKeyBind(false);pEditKB->SetAutoDelete(true);
+			pEditKB->InitKeyBind			(Fvector2().set(item_pos, 0.0f), Fvector2().set(item_width, pItem->GetWndSize().y) );
+			pEditKB->AssignProps			(exe,"key_binding");
+			pItem->AttachChild				(pEditKB);
 		}
 		xml_doc.SetLocalRoot				(xml_doc.GetRoot());
 	}
@@ -100,11 +97,11 @@ void CUIKeyBinding::FillUpList(CUIXml& xml_doc_ui, const char* path_ui)
 void CUIKeyBinding::CheckStructure(CUIXml& xml_doc)
 {
 	bool first = true;
-	CUIStatic*	pItem = nullptr;
+	CUITextWnd*	pItem = nullptr;
 	
 	for (int i=0; true; i++)
 	{
-		const char* action_name = actions[i].action_name;
+		LPCSTR action_name = actions[i].action_name;
 		if (action_name)
 		{
 			if (IsActionExist(action_name, xml_doc))
@@ -114,7 +111,7 @@ void CUIKeyBinding::CheckStructure(CUIXml& xml_doc)
 
 				if (first)
 				{
-					pItem					= new CUIStatic();
+					pItem					= new CUITextWnd();
 					pItem->SetWndPos		(Fvector2().set(0,0));
 					pItem->SetWndSize		(Fvector2().set(m_scroll_wnd->GetWndSize().x,20.0f));
 					pItem->SetText			("NEXT ITEMS NOT DESCRIBED IN COMMAND DESC LIST");
@@ -123,7 +120,7 @@ void CUIKeyBinding::CheckStructure(CUIXml& xml_doc)
 					m_scroll_wnd->AddWindow	(pItem, true);
 				}
 				
-				pItem						= new CUIStatic();
+				pItem						= new CUITextWnd();
 				pItem->SetWndPos			(Fvector2().set(0,0));
 				pItem->SetWndSize			(Fvector2().set(m_scroll_wnd->GetWndSize().x,20.0f));
 				pItem->SetText				(action_name);
@@ -136,7 +133,7 @@ void CUIKeyBinding::CheckStructure(CUIXml& xml_doc)
 	}
 }
 
-bool CUIKeyBinding::IsActionExist(const char* action, CUIXml& xml_doc)
+bool CUIKeyBinding::IsActionExist(LPCSTR action, CUIXml& xml_doc)
 {
 	bool ret				= false;
 	int groupsCount			= xml_doc.GetNodesNum("",0,"group");

@@ -2,7 +2,7 @@
 #include "../basemonster/base_monster.h"
 #include "../../../../xrScripts/script_export_space.h"
 
-class CSnork final :	public CBaseMonster {
+class CSnork :	public CBaseMonster {
 	typedef		CBaseMonster		inherited;
 
 	SVelocityParam	m_fsVelocityJumpPrepare;
@@ -12,7 +12,7 @@ public:
 					CSnork				();
 	virtual			~CSnork				();	
 
-	virtual void	Load				(const char* section);
+	virtual void	Load				(LPCSTR section);
 	virtual void	reinit				();				
 	virtual void	UpdateCL			();
 	virtual void	CheckSpecParams		(u32 spec_params);

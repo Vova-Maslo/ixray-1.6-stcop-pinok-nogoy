@@ -178,25 +178,22 @@
 		<text>Voter "Oui"</text>
 	</string>
 	<string id="kb_weapon1">
-		<text>Arme de mêlée</text>
+		<text>Arme 1</text>
 	</string>
 	<string id="kb_weapon2">
-		<text>Arme secondaire</text>
+		<text>Arme 2</text>
 	</string>
 	<string id="kb_weapon3">
-		<text>Arme principale</text>
+		<text>Arme 3</text>
 	</string>
 	<string id="kb_weapon4">
-		<text>Grenades</text>
+		<text>Arme 4</text>
 	</string>
 	<string id="kb_weapon5">
-		<text>Jumelles</text>
+		<text>Arme 5</text>
 	</string>
 	<string id="kb_weapon6">
-		<text>Boulons</text>
-	</string>
-	<string id="kb_weapon7">
-		<text>Pistolet</text>
+		<text>Arme 6</text>
 	</string>
 	<string id="kb_wpn_next">
 		<text>Changer de type de munitions</text>
@@ -224,20 +221,5 @@
 	</string>
 	<string id="kb_quick_use_4">
 		<text>Emplacement d'accès rapide 4</text>
-	</string>
-	<string id="kb_mouse_left">
-		<text>Clic gauche</text>
-	</string>
-	<string id="kb_mouse_right">
-		<text>Clic droit</text>
-	</string>
-	<string id="kb_mouse_middle">
-		<text>Clic milieu</text>
-	</string>
-	<string id="kb_mouse_4">
-		<text>Souris 4</text>
-	</string>
-	<string id="kb_mouse_5">
-		<text>Souris 5</text>
 	</string>
 </string_table>

@@ -9,19 +9,14 @@
 extern	u32				psSoundModel;
 extern	float			psSoundVEffects;
 
-void CSoundRender_Emitter::set_position(const Fvector& pos)
-{
-	if (_valid(pos))
-	{
-		p_source.position = pos;
-	}
+void CSoundRender_Emitter::set_position(const Fvector &pos)	
+{ 
+	if(source()->channels_num()==1 && _valid(pos))
+		p_source.position	= pos; 
+	else
+		p_source.position.set(0,0,0); 
 
-	bMoved = true;
-}
-
-void CSoundRender_Emitter::SetBaseVolumeScale(float Scale)
-{
-	set_base_volume(source()->m_fBaseVolume * Scale);
+	bMoved				= TRUE;					
 }
 
 CSoundRender_Emitter::CSoundRender_Emitter(void)
@@ -42,11 +37,10 @@ CSoundRender_Emitter::CSoundRender_Emitter(void)
 	occluder[2].set				(0,0,0);
 	m_current_state				= stStopped;
 	set_cursor					(0);
-	bMoved						= true;
-	b2D							= false;
-	bIntro						= false;
-	bStopping					= false;
-	bRewind						= false;
+	bMoved						= TRUE;
+	b2D							= FALSE;
+	bStopping					= FALSE;
+	bRewind						= FALSE;
 	iPaused						= 0;
 	fTimeStarted				= 0.0f;
 	fTimeToStop				= 0.0f;
@@ -87,7 +81,7 @@ void CSoundRender_Emitter::Event_Propagade	()
 	VERIFY						(_valid(p_source.volume));
 	// Calculate range
 	float	clip				= p_source.max_ai_distance*p_source.volume;
-	float	range				= std::min(p_source.max_ai_distance,clip);
+	float	range				= _min(p_source.max_ai_distance,clip);
 	if (range<0.1f)				return;
 
 	// Inform objects
@@ -96,20 +90,20 @@ void CSoundRender_Emitter::Event_Propagade	()
 
 void CSoundRender_Emitter::switch_to_2D()
 {
- 	b2D 						= true;	
+ 	b2D 						= TRUE;	
 	set_priority				(100.f);
 }
 
 void CSoundRender_Emitter::switch_to_Intro()
 {
 	bIntro = true;
-	b2D = true;
+	b2D = TRUE;
 	set_priority(100.f);
 }
 
 void CSoundRender_Emitter::switch_to_3D()						
 { 	
-	b2D 						= false;											
+	b2D 						= FALSE;											
 }
 
 u32	CSoundRender_Emitter::play_time	( )

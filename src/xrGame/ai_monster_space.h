@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "xrServer_Space.h"
+#include "xrserver_space.h"
 
 namespace MonsterSpace {
 	enum EMentalState {

@@ -10,7 +10,7 @@ class CStateControlFire : public CState<_Object> {
 public:
 
 					CStateControlFire	(_Object *obj) : inherited(obj) {}
-	virtual			~CStateControlFire	() = default;
+	virtual			~CStateControlFire	() {}
 
 	virtual void	reinit					();
 	virtual void	initialize				();

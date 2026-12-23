@@ -7,10 +7,10 @@ class CUIXml;
 class CUIListBox;
 class CUI3tButton;
 class CUITrackBar;
-class CUIStatic;
+class CUITextWnd;
 class CUIComboBox;
 
-class CUIMpPlayersAdm final :
+class CUIMpPlayersAdm :	
 	public CUIWindow, 
 	public CUIWndCallback 
 {
@@ -21,7 +21,7 @@ class CUIMpPlayersAdm final :
 		CUI3tButton*		m_pConfigAllBtn;
 		CUI3tButton*		m_pPingLimitBtn;
 		CUITrackBar*		m_pPingLimitTrack;
-		CUIStatic*			m_pPingLimitText;
+		CUITextWnd*			m_pPingLimitText;
 		CUI3tButton*		m_pScreenPlayerBtn;
 		CUI3tButton*		m_pConfigPlayerBtn;
 		CUI3tButton*		m_pKickPlayerBtn;

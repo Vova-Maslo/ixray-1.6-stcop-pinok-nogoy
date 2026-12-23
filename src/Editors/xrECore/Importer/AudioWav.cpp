@@ -64,7 +64,7 @@ bool find_fmt_and_data_chunks(FILE* f, WAVFormat& fmt_out, uint32_t& data_offset
 		}
 		else
 		{
-			// РџСЂРѕРїСѓСЃС‚РёС‚СЊ РЅРµРёР·РІРµСЃС‚РЅС‹Р№ С‡Р°РЅРє
+			// Пропустить неизвестный чанк
 			fseek(f, chunk_size, SEEK_CUR);
 		}
 	}
@@ -147,7 +147,7 @@ bool XRay::Importer::Audio::ImportWav(shared_str Path, shared_str Out, float Qua
 	vorbis_block_init(&vd, &vb);
 
 	ogg_stream_state os;
-	srand((unsigned int)time(nullptr));
+	srand((unsigned int)time(NULL));
 	ogg_stream_init(&os, rand());
 
 	ogg_packet header_packet, header_comm, header_code;

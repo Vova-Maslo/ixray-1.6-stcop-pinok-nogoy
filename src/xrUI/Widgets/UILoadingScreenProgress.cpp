@@ -5,7 +5,7 @@
 //	Description : Smooth progress bar for loading screen implementation
 ////////////////////////////////////////////////////////////////////////////
 
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "UILoadingScreenProgress.h"
 
 #include "UIStatic.h"

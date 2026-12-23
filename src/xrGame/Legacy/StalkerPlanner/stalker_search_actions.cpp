@@ -35,7 +35,7 @@ using namespace StalkerDecisionSpace;
 CStalkerActionReachEnemyLocation::CStalkerActionReachEnemyLocation(
 		CAI_Stalker *object,
 		CPropertyStorage *combat_storage,
-		const char* action_name
+		LPCSTR action_name
 	) :
 	inherited			(object,action_name),
 	m_combat_storage	(combat_storage)
@@ -154,7 +154,7 @@ void CStalkerActionReachEnemyLocation::execute			()
 // CStalkerActionReachAmbushLocation
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerActionReachAmbushLocation::CStalkerActionReachAmbushLocation(CAI_Stalker *object, CPropertyStorage *combat_storage, const char* action_name) :
+CStalkerActionReachAmbushLocation::CStalkerActionReachAmbushLocation(CAI_Stalker *object, CPropertyStorage *combat_storage, LPCSTR action_name) :
 	inherited			(object,action_name),
 	m_combat_storage	(combat_storage)
 {
@@ -221,7 +221,7 @@ void CStalkerActionReachAmbushLocation::execute						()
 // CStalkerActionHoldAmbushLocation
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerActionHoldAmbushLocation::CStalkerActionHoldAmbushLocation	(CAI_Stalker *object, CPropertyStorage *combat_storage, const char* action_name) :
+CStalkerActionHoldAmbushLocation::CStalkerActionHoldAmbushLocation	(CAI_Stalker *object, CPropertyStorage *combat_storage, LPCSTR action_name) :
 	inherited			(object,action_name),
 	m_combat_storage	(combat_storage)
 {
@@ -267,10 +267,8 @@ void CStalkerActionHoldAmbushLocation::execute						()
 	if (!completed())
 		return;
 
-	if (Device.dwTimeGlobal - mem_object.m_last_level_time < 60000)
-	{
+	if (mem_object.m_last_level_time + 60000 < Device.dwTimeGlobal)
 		return;
-	}
 
 	object().memory().enable			( object().memory().enemy().selected(), false);
 }

@@ -1,42 +1,33 @@
 #include "stdafx.h"
+
+
 #include <DirectXMath.h>
 using namespace DirectX;
 
 #include "../../xrCore/Collision/Frustum.h"
 
-#if defined(USE_DX11) && RENDER == R_R4
-#include <utility>
-#include "../../xrEngine/xr_object.h"
-#include "FBasicVisual.h"
-#include "r__dsgraph_types.h"
-#endif
+#ifdef USE_DX11
+#include "../xrRenderDX10/StateManager/dx10StateManager.h"
+#include "../xrRenderDX10/StateManager/dx10ShaderResourceStateCache.h"
+#endif //USE_DX11
 
 void CBackend::OnFrameEnd	()
 {
+//#ifndef DEDICATED_SERVER
+#ifndef _EDITOR
 	if (!g_dedicated_server)
+#endif    
 	{
 #ifdef USE_DX11
 		Invalidate			();
 #else //USE_DX11
 
-		for (u32 Stage = 0; Stage < mtMaxPixelShaderTextures; ++Stage)
-		{
-			if (Stage < Caps.raster.dwStages || textures_ps[Stage])
-			{
-				CHK_DX(RDevice->SetTexture(Stage, nullptr));
-			}
-		}
-		for (u32 Stage = 0; Stage < mtMaxVertexShaderTextures; ++Stage)
-		{
-			if (textures_vs[Stage])
-			{
-				CHK_DX(RDevice->SetTexture(RHI_VERTEX_TEXTURESAMPLER + Stage, nullptr));
-			}
-		}
-		CHK_DX				(RDevice->SetStreamSource	(0,nullptr,0,0));
-		CHK_DX				(RDevice->SetIndices			(nullptr));
-		CHK_DX				(RDevice->SetVertexShader	(nullptr));
-		CHK_DX				(RDevice->SetPixelShader		(nullptr));
+		for (u32 stage=0; stage<Caps.raster.dwStages; stage++)
+			CHK_DX(RDevice->SetTexture(0,0));
+		CHK_DX				(RDevice->SetStreamSource	(0,0,0,0));
+		CHK_DX				(RDevice->SetIndices			(0));
+		CHK_DX				(RDevice->SetVertexShader	(0));
+		CHK_DX				(RDevice->SetPixelShader		(0));
 		Invalidate			();
 #endif
 	}
@@ -45,101 +36,34 @@ void CBackend::OnFrameEnd	()
 
 void CBackend::OnFrameBegin	()
 {
+//#ifndef DEDICATED_SERVER
+#ifndef _EDITOR
 	if (!g_dedicated_server)
+#endif    
 	{
+		PGO					(Msg("PGO:*****frame[%d]*****",RDEVICE.dwFrame));
 #ifdef USE_DX11
 		Invalidate();
-#if RENDER == R_R4 && defined(DEBUG_DRAW)
-		InputLayoutMarkers.clear();
-#endif
 		//	DX9 sets base rt nd base zb by default
 		RImplementation.rmNormal();
 		set_RT				(RImplementation.Target->rt_BackbufferLUT->pRT);
+		set_ZB				(nullptr);
 #endif //USE_DX11
 		Memory.mem_fill		(&stat,0,sizeof(stat));
 		Vertex.Flush		();
 		Index.Flush			();
-		set_Stencil			(false);
+		set_Stencil			(FALSE);
 	}
 //#endif
 }
 
-#if defined(USE_DX11) && RENDER == R_R4
-void CBackend::ReportInputLayoutFailure(HRESULT Result)
-{
-	const auto* Draw = InputLayoutDraw;
-	if ((Draw || Result != E_INVALIDARG) && decl->MarkInputLayoutReported(*InputLayoutShader, Draw != nullptr))
-	{
-		if (Result != E_INVALIDARG)
-		{
-			decl->LogInputLayoutFailure(*InputLayoutShader, vb_stride, Result);
-		}
-		if (Draw)
-		{
-			const auto* Object = Draw->pObject ? Draw->pObject->dcast_CObject() : nullptr;
-			const shared_str Name = Object ? Object->cName() : shared_str{};
-			const shared_str Section = Object ? Object->cNameSect() : shared_str{};
-			const shared_str Model = Object ? Object->cNameVisual() : shared_str{};
-			const shared_str Visual = Draw->pVisual->getDebugName();
-			Msg("! [input layout] object='%s' id=%d section='%s' model='%s' mesh='%s' type=%u position=(%.3f, %.3f, %.3f) VS='%s' declaration=%p",
-				Name ? Name.c_str() : "-", Object ? int(Object->ID()) : -1, Section ? Section.c_str() : "-",
-				Model ? Model.c_str() : "-", Visual ? Visual.c_str() : "-", Draw->pVisual->Type,
-				Draw->Matrix.c.x, Draw->Matrix.c.y, Draw->Matrix.c.z, InputLayoutShader->cName.c_str(), static_cast<const void*>(decl));
-		}
-	}
-
-#ifdef DEBUG_DRAW
-	if (!g_InputLayoutMarkers || !Draw)
-	{
-		return;
-	}
-	if (g_InputLayoutMarkerId >= 0)
-	{
-		const auto* Object = Draw->pObject ? Draw->pObject->dcast_CObject() : nullptr;
-		if (!Object || Object->ID() != g_InputLayoutMarkerId)
-		{
-			return;
-		}
-	}
-	const void* Key = Draw->pObject ? static_cast<const void*>(Draw->pObject) : static_cast<const void*>(Draw->pVisual);
-	if (InputLayoutMarkers.size() >= 64 || std::ranges::find(InputLayoutMarkers, Key) != InputLayoutMarkers.end())
-	{
-		return;
-	}
-	InputLayoutMarkers.push_back(Key);
-
-	auto* Owner = Draw->pObject ? Draw->pObject->renderable.visual : nullptr;
-	const auto& Box = Owner ? Owner->getVisData().box : Draw->pVisual->vis.box;
-	const Fmatrix& World = Owner ? Draw->pObject->renderable.xform : Draw->Matrix;
-	Fvector Center, HalfSize;
-	Box.get_CD(Center, HalfSize);
-	if (!_valid(Center) || !_valid(HalfSize) || HalfSize.x < 0.f || HalfSize.y < 0.f || HalfSize.z < 0.f)
-	{
-		return;
-	}
-	HalfSize.x = std::max(HalfSize.x, 0.08f);
-	HalfSize.y = std::max(HalfSize.y, 0.08f);
-	HalfSize.z = std::max(HalfSize.z, 0.08f);
-	Fmatrix Marker = World;
-	World.transform_tiny(Marker.c, Center);
-	dbg_DrawOBB(Marker, HalfSize, bgr2rgb(color_xrgb(255, 48, 48)));
-#endif
-}
-#endif
-
 void CBackend::Invalidate	()
 {
-	if (GRHI != nullptr)
-	{
-		GRHI->InvalidateShaderBindings();
-		GRHI->SetRenderTargetView(nullptr, 0);
-		GRHI->SetRenderTargetView(nullptr, 1);
-		GRHI->SetRenderTargetView(nullptr, 2);
-		GRHI->SetRenderTargetView(nullptr, 3);
-		GRHI->SetRenderTargetView(nullptr, 4);
-		GRHI->SetRenderTargetView(nullptr, 5);
-		GRHI->SetDepthStencilView(nullptr, true);
-	}
+	pRT[0]						= nullptr;
+	pRT[1]						= nullptr;
+	pRT[2]						= nullptr;
+	pRT[3]						= nullptr;
+	pZB							= nullptr;
 
 	decl						= nullptr;
 	vb							= nullptr;
@@ -147,11 +71,33 @@ void CBackend::Invalidate	()
 	vb_stride					= 0;
 
 	state						= nullptr;
+	ps							= nullptr;
+	vs							= nullptr;
+DX10_ONLY(gs					= nullptr);
+#ifdef USE_DX11
+	hs = 0;
+	ds = 0;
+	cs = 0;
+#endif //USE_DX11
 	ctable						= nullptr;
 
 	T							= nullptr;
 	M							= nullptr;
 	C							= nullptr;
+
+	stencil_enable=u32(-1);
+	stencil_func=u32(-1);
+	stencil_ref=u32(-1);
+	stencil_mask=u32(-1);
+	stencil_writemask=u32(-1);
+	stencil_fail=u32(-1);
+	stencil_pass=u32(-1);
+	stencil_zfail=u32(-1);
+	cull_mode=u32(-1);
+	z_enable=u32(-1);
+	z_func=u32(-1);
+	alpha_ref=u32(-1);
+	colorwrite_mask				= u32(-1);
 
 	//	Since constant buffers are unmapped (for DirecX 10)
 	//	transform setting handlers should be unmapped too.
@@ -161,8 +107,7 @@ void CBackend::Invalidate	()
 	m_pInputLayout				= nullptr;
 	m_PrimitiveTopology			= D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
 	m_bChangedRTorZB			= false;
-	InputLayoutShader = nullptr;
-	InputLayoutCache.fill({});
+	m_pInputSignature			= nullptr;
 	for (int i=0; i<MaxCBuffers; ++i)
 	{
 		m_aPixelConstants[i] = 0;
@@ -172,235 +117,332 @@ void CBackend::Invalidate	()
 		m_aDomainConstants[i] = 0;
 		m_aComputeConstants[i] = 0;
 	}
-
-	if (GRHI != nullptr)
-	{
-		GRHI->StateManager->Reset();
-		//	Redundant call. Just no note that we need to unmap const
-		//	if we create dedicated class.
-		GRHI->StateManager->UnmapConstants();
-	}
-
+	StateManager.Reset();
+	//	Redundant call. Just no note that we need to unmap const
+	//	if we create dedicated class.
+	StateManager.UnmapConstants();
 	SSManager.ResetDeviceState();
-
-	if (GRHI && GRHI->ShaderResourceCache)
-	{
-		GRHI->ShaderResourceCache->ResetDeviceState();
-	}
+	SRVSManager.ResetDeviceState();
 
 	for (u32 gs_it =0; gs_it < mtMaxGeometryShaderTextures;)	textures_gs	[gs_it++]	= 0;
 	for (u32 hs_it =0; hs_it < mtMaxHullShaderTextures;)	textures_hs	[hs_it++]	= 0;
 	for (u32 ds_it =0; ds_it < mtMaxDomainShaderTextures;)	textures_ds	[ds_it++]	= 0;
 	for (u32 cs_it =0; cs_it < mtMaxComputeShaderTextures;)	textures_cs	[cs_it++]	= 0;
-#if RENDER == R_R4
-	TextureEnds.fill(0);
-#endif
 #endif //USE_DX11
 
-	for (u32 ps_it =0; ps_it < mtMaxPixelShaderTextures;)	textures_ps	[ps_it++]	= nullptr;
-	for (u32 vs_it =0; vs_it < mtMaxVertexShaderTextures;)	textures_vs	[vs_it++]	= nullptr;
+	for (u32 ps_it =0; ps_it < mtMaxPixelShaderTextures;)	textures_ps	[ps_it++]	= 0;
+	for (u32 vs_it =0; vs_it < mtMaxVertexShaderTextures;)	textures_vs	[vs_it++]	= 0;
 #ifdef _EDITOR
-	for (u32 m_it =0; m_it< 8;)		matrices	[m_it++]	= nullptr;
+	for (u32 m_it =0; m_it< 8;)		matrices	[m_it++]	= 0;
 #endif
 }
 
-void CBackend::set_Textures(STextureList* _T)
+void	CBackend::set_ClipPlanes	(u32 _enable, Fplane*	_planes /*=nullptr */, u32 count/* =0*/)
+{
+#ifdef USE_DX11
+	//	TODO: DX10: Implement in the corresponding vertex shaders
+	//	Use this to set up location, were shader setup code will get data
+	//VERIFY(!"CBackend::set_ClipPlanes not implemented!");
+	return;
+#else //USE_DX11
+	if (0==Caps.geometry.dwClipPlanes)	return;
+	if (!_enable)	{
+		CHK_DX	(RDevice->SetRenderState(D3DRS_CLIPPLANEENABLE,FALSE));
+		return;
+	}
+
+	// Enable and setup planes
+	VERIFY	(_planes && count);
+	if		(count>Caps.geometry.dwClipPlanes)	count=Caps.geometry.dwClipPlanes;
+
+	auto worldToClipMatrixIT = XMMatrixInverse(nullptr, XMLoadFloat4x4(reinterpret_cast<XMFLOAT4X4*>(&Device.mFullTransform)));
+	worldToClipMatrixIT = XMMatrixTranspose(worldToClipMatrixIT);
+	XMFLOAT4 planeClip{};
+	XMVECTOR planeWorld{};
+
+	for (u32 it = 0; it < count; it++) {
+		Fplane& P = _planes[it];
+		planeWorld = XMPlaneNormalize(XMVectorSet(-P.n.x, -P.n.y, -P.n.z, -P.d));
+		XMStoreFloat4(&planeClip, XMPlaneTransform(planeWorld, worldToClipMatrixIT));
+		CHK_DX(RDevice->SetClipPlane(it, reinterpret_cast<float*>(&planeClip)));
+	}
+
+	// Enable them
+	u32		e_mask	= (1<<count)-1;
+	CHK_DX	(RDevice->SetRenderState(D3DRS_CLIPPLANEENABLE,e_mask));
+#endif
+}
+
+#ifndef DEDICATED_SREVER
+void	CBackend::set_ClipPlanes	(u32 _enable, Fmatrix*	_xform  /*=nullptr */, u32 fmask/* =0xff */)
+{
+	if (!_enable)	{
+#ifdef USE_DX11
+		//	TODO: DX10: Implement in the corresponding vertex shaders
+		//	Use this to set up location, were shader setup code will get data
+		//VERIFY(!"CBackend::set_ClipPlanes not implemented!");
+#else //USE_DX11
+		CHK_DX	(RDevice->SetRenderState(D3DRS_CLIPPLANEENABLE,FALSE));
+#endif
+		return;
+	}
+	VERIFY		(_xform && fmask);
+	CFrustum	F;
+	F.CreateFromMatrix	(*_xform,fmask);
+	set_ClipPlanes		(_enable,F.planes,F.p_count);
+}
+
+void CBackend::set_Textures			(STextureList* _T)
 {
 	PROF_EVENT("set_Textures");
 	if (T == _T)	return;
-	T = _T;
+	T				= _T;
 	//	If resources weren't set at all we should clear from resource #0.
-	int _last_ps = -1;
-	int _last_vs = -1;
+	int _last_ps	= -1;
+	int _last_vs	= -1;
 #ifdef USE_DX11
-	int _last_gs = -1;
-	int _last_hs = -1;
-	int _last_ds = -1;
-	int _last_cs = -1;
+	int _last_gs	= -1;
+	int _last_hs	= -1;
+	int _last_ds	= -1;
+	int _last_cs	= -1;
 #endif //USE_DX11
-	STextureList::iterator	_it = _T->begin();
-	STextureList::iterator	_end = _T->end();
+	STextureList::iterator	_it		= _T->begin	();
+	STextureList::iterator	_end	= _T->end	();
 
-	for (; _it != _end; _it++)
+	for (; _it!=_end; _it++)
 	{
-		std::pair<u32, ref_texture>& loader = *_it;
-		u32			load_id = loader.first;
-		CTexture* load_surf = loader.second ? &*loader.second : nullptr;
-		//		if (load_id < 256)		{
+		std::pair<u32,ref_texture>&		loader	=	*_it;
+		u32			load_id		= loader.first		;
+		CTexture*	load_surf	= &*loader.second	;
+//		if (load_id < 256)		{
 		if (load_id < CTexture::rstVertex)
 		{
 			//	Set up pixel shader resources
-			VERIFY(load_id < mtMaxPixelShaderTextures);
+			VERIFY(load_id<mtMaxPixelShaderTextures);
 			// ordinary pixel surface
-			if ((int)load_id > _last_ps)		_last_ps = load_id;
-			if (textures_ps[load_id] != load_surf)
+			if ((int)load_id>_last_ps)		_last_ps	=	load_id;
+			if (textures_ps[load_id]!=load_surf)	
 			{
-				textures_ps[load_id] = load_surf;
+				textures_ps[load_id]	= load_surf			;
+#ifdef DEBUG
+				stat.textures			++;
+#endif
+				if (load_surf)			
+				{
+					PGO					(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
+					load_surf->bind		(load_id);
+//					load_surf->Apply	(load_id);
+				}
+			}
+		} else 
+#ifdef USE_DX11
+		if (load_id < CTexture::rstGeometry)
+#endif	//	UDE_DX10
+		{
+			//	Set up pixel shader resources
+			VERIFY(load_id < CTexture::rstVertex+mtMaxVertexShaderTextures);
+
+			// vertex only //d-map or vertex	
+			u32		load_id_remapped	= load_id - CTexture::rstVertex;
+			if ((int)load_id_remapped>_last_vs)	_last_vs	=	load_id_remapped;
+			if (textures_vs[load_id_remapped]!=load_surf)	
+			{
+				textures_vs[load_id_remapped]	= load_surf;
+#ifdef DEBUG
+				stat.textures	++;
+#endif
 				if (load_surf)
 				{
-					load_surf->bind(load_id);
+					PGO					(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
+					load_surf->bind		(load_id);
+//					load_surf->Apply	(load_id);
 				}
 			}
 		}
+#ifdef USE_DX11
+		else if (load_id < CTexture::rstHull)
+		{
+			//	Set up pixel shader resources
+			VERIFY(load_id < CTexture::rstGeometry+mtMaxGeometryShaderTextures);
+
+			// vertex only //d-map or vertex	
+			u32		load_id_remapped	= load_id - CTexture::rstGeometry;
+			if ((int)load_id_remapped>_last_gs)	_last_gs	=	load_id_remapped;
+			if (textures_gs[load_id_remapped]!=load_surf)	
+			{
+				textures_gs[load_id_remapped]	= load_surf;
+#ifdef DEBUG
+				stat.textures	++;
+#endif
+				if (load_surf)
+				{
+					PGO					(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
+					load_surf->bind		(load_id);
+					//					load_surf->Apply	(load_id);
+				}
+			}
+		}
+#ifdef USE_DX11
+		else if (load_id < CTexture::rstDomain)
+		{
+			//	Set up pixel shader resources
+			VERIFY(load_id < CTexture::rstHull+mtMaxHullShaderTextures);
+
+			// vertex only //d-map or vertex	
+			u32		load_id_remapped	= load_id - CTexture::rstHull;
+			if ((int)load_id_remapped>_last_hs)	_last_hs	=	load_id_remapped;
+			if (textures_hs[load_id_remapped]!=load_surf)	
+			{
+				textures_hs[load_id_remapped]	= load_surf;
+#ifdef DEBUG
+				stat.textures	++;
+#endif
+				if (load_surf)
+				{
+					PGO					(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
+					load_surf->bind		(load_id);
+					//					load_surf->Apply	(load_id);
+				}
+			}
+		}
+		else if (load_id < CTexture::rstCompute)
+		{
+			//	Set up pixel shader resources
+			VERIFY(load_id < CTexture::rstDomain+mtMaxDomainShaderTextures);
+
+			// vertex only //d-map or vertex	
+			u32		load_id_remapped	= load_id - CTexture::rstDomain;
+			if ((int)load_id_remapped>_last_ds)	_last_ds	=	load_id_remapped;
+			if (textures_ds[load_id_remapped]!=load_surf)	
+			{
+				textures_ds[load_id_remapped]	= load_surf;
+#ifdef DEBUG
+				stat.textures	++;
+#endif
+				if (load_surf)
+				{
+					PGO					(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
+					load_surf->bind		(load_id);
+					//					load_surf->Apply	(load_id);
+				}
+			}
+		}
+		else if (load_id < CTexture::rstInvalid)
+		{
+			//	Set up pixel shader resources
+			VERIFY(load_id < CTexture::rstCompute+mtMaxComputeShaderTextures);
+
+			// vertex only //d-map or vertex	
+			u32		load_id_remapped	= load_id - CTexture::rstCompute;
+			if ((int)load_id_remapped>_last_cs)	_last_cs	=	load_id_remapped;
+			if (textures_cs[load_id_remapped]!=load_surf)	
+			{
+				textures_cs[load_id_remapped]	= load_surf;
+#ifdef DEBUG
+				stat.textures	++;
+#endif
+				if (load_surf)
+				{
+					PGO					(Msg("PGO:tex%d:%s",load_id,load_surf->cName.c_str()));
+					load_surf->bind		(load_id);
+					//					load_surf->Apply	(load_id);
+				}
+			}
+		}
+#endif
 		else
-#ifdef USE_DX11
-			if (load_id < CTexture::rstGeometry)
-#endif
-			{
-				//	Set up pixel shader resources
-				//VERIFY(load_id < CTexture::rstVertex + mtMaxVertexShaderTextures);
-
-				// vertex only //d-map or vertex	
-				u32		load_id_remapped = load_id - CTexture::rstVertex;
-				if ((int)load_id_remapped > _last_vs)	_last_vs = load_id_remapped;
-				if (textures_vs[load_id_remapped] != load_surf)
-				{
-					textures_vs[load_id_remapped] = load_surf;
-					if (load_surf)
-					{
-						load_surf->bind(load_id);
-					}
-				}
-			}
-#ifdef USE_DX11
-			else if (load_id < CTexture::rstHull)
-			{
-				//	Set up pixel shader resources
-				//VERIFY(load_id < CTexture::rstGeometry + mtMaxGeometryShaderTextures);
-
-				// vertex only //d-map or vertex	
-				u32		load_id_remapped = load_id - CTexture::rstGeometry;
-				if ((int)load_id_remapped > _last_gs)	_last_gs = load_id_remapped;
-				if (textures_gs[load_id_remapped] != load_surf)
-				{
-					textures_gs[load_id_remapped] = load_surf;
-					if (load_surf)
-					{
-						load_surf->bind(load_id);
-					}
-				}
-			}
-			else if (load_id < CTexture::rstDomain)
-			{
-				//	Set up pixel shader resources
-				//VERIFY(load_id < CTexture::rstHull + mtMaxHullShaderTextures);
-
-				// vertex only //d-map or vertex	
-				u32		load_id_remapped = load_id - CTexture::rstHull;
-				if ((int)load_id_remapped > _last_hs)	_last_hs = load_id_remapped;
-				if (textures_hs[load_id_remapped] != load_surf)
-				{
-					textures_hs[load_id_remapped] = load_surf;
-
-					if (load_surf)
-					{
-						load_surf->bind(load_id);
-					}
-				}
-			}
-			else if (load_id < CTexture::rstCompute)
-			{
-				//	Set up pixel shader resources
-				//VERIFY(load_id < CTexture::rstDomain + mtMaxDomainShaderTextures);
-
-				// vertex only //d-map or vertex	
-				u32		load_id_remapped = load_id - CTexture::rstDomain;
-				if ((int)load_id_remapped > _last_ds)	_last_ds = load_id_remapped;
-				if (textures_ds[load_id_remapped] != load_surf)
-				{
-					textures_ds[load_id_remapped] = load_surf;
-					if (load_surf)
-					{
-						load_surf->bind(load_id);
-					}
-				}
-			}
-			else if (load_id < CTexture::rstInvalid)
-			{
-				//	Set up pixel shader resources
-				//VERIFY(load_id < CTexture::rstCompute + mtMaxComputeShaderTextures);
-
-				// vertex only //d-map or vertex	
-				u32		load_id_remapped = load_id - CTexture::rstCompute;
-				if ((int)load_id_remapped > _last_cs)	_last_cs = load_id_remapped;
-				if (textures_cs[load_id_remapped] != load_surf)
-				{
-					textures_cs[load_id_remapped] = load_surf;
-					if (load_surf)
-					{
-						load_surf->bind(load_id);
-					}
-				}
-			}
-			else VERIFY("Invalid enum");
-#endif
+			VERIFY("Invalid enum");
+#endif	//	UDE_DX10
 	}
 
-	// Slots above the previous list's high-water marks are already clear.
-#if defined(USE_DX11) && RENDER == R_R4
-	const auto PreviousEnds = std::exchange(TextureEnds, xr_array<int, 6>{
-		_last_ps + 1, _last_vs + 1, _last_gs + 1, _last_hs + 1, _last_ds + 1, _last_cs + 1});
-#else
-	constexpr int PreviousEnds[] = {mtMaxPixelShaderTextures, mtMaxVertexShaderTextures
-#ifdef USE_DX11
-		, mtMaxGeometryShaderTextures, mtMaxHullShaderTextures, mtMaxDomainShaderTextures, mtMaxComputeShaderTextures
-#endif
-	};
-#endif
+
 	// clear remaining stages (PS)
-	for (++_last_ps; _last_ps < PreviousEnds[0]; _last_ps++)
+	for (++_last_ps; _last_ps<mtMaxPixelShaderTextures; _last_ps++)
 	{
 		if (!textures_ps[_last_ps])
 			continue;
 
-		textures_ps[_last_ps] = nullptr;
-		GRHI->ShaderResourceCache->SetPSResource(_last_ps, nullptr);
+		textures_ps[_last_ps]			= 0;
+#ifdef USE_DX11
+		//	TODO: DX10: Optimise: set all resources at once
+		ID3DShaderResourceView	*pRes = 0;
+		//RDevice->PSSetShaderResources(_last_ps, 1, &pRes);
+		SRVSManager.SetPSResource(_last_ps, pRes);
+#else //USE_DX11
+		CHK_DX							(RDevice->SetTexture(_last_ps,nullptr));
+#endif
 	}
 	// clear remaining stages (VS)
-	for (++_last_vs; _last_vs < PreviousEnds[1]; _last_vs++)
+	for (++_last_vs; _last_vs<mtMaxVertexShaderTextures; _last_vs++)		
 	{
 		if (!textures_vs[_last_vs])
 			continue;
 
-		textures_vs[_last_vs] = nullptr;
-		GRHI->ShaderResourceCache->SetVSResource(_last_vs, nullptr);
+		textures_vs[_last_vs]			= 0;
+#ifdef USE_DX11
+		//	TODO: DX10: Optimise: set all resources at once
+		ID3DShaderResourceView	*pRes = 0;
+		//RDevice->VSSetShaderResources(_last_vs, 1, &pRes);
+		SRVSManager.SetVSResource(_last_vs, pRes);
+#else //USE_DX11
+		CHK_DX							(RDevice->SetTexture(_last_vs+CTexture::rstVertex,nullptr));
+#endif
 	}
 
 #ifdef USE_DX11
 	// clear remaining stages (VS)
-	for (++_last_gs; _last_gs < PreviousEnds[2]; _last_gs++)
+	for (++_last_gs; _last_gs<mtMaxGeometryShaderTextures; _last_gs++)
 	{
 		if (!textures_gs[_last_gs])
 			continue;
 
-		textures_gs[_last_gs] = 0;
-		GRHI->ShaderResourceCache->SetGSResource(_last_gs, nullptr);
+		textures_gs[_last_gs]			= 0;
+
+		//	TODO: DX10: Optimise: set all resources at once
+		ID3DShaderResourceView	*pRes = 0;
+		//RDevice->GSSetShaderResources(_last_gs, 1, &pRes);
+		SRVSManager.SetGSResource(_last_gs, pRes);
 	}
 
-	for (++_last_hs; _last_hs < PreviousEnds[3]; _last_hs++)
+	for (++_last_hs; _last_hs<mtMaxHullShaderTextures; _last_hs++)
 	{
 		if (!textures_hs[_last_hs])
 			continue;
 
-		textures_hs[_last_hs] = 0;
-		GRHI->ShaderResourceCache->SetHSResource(_last_hs, nullptr);
+		textures_hs[_last_hs]			= 0;
+
+		//	TODO: DX10: Optimise: set all resources at once
+		ID3DShaderResourceView	*pRes = 0;
+		SRVSManager.SetHSResource(_last_hs, pRes);
 	}
-	for (++_last_ds; _last_ds < PreviousEnds[4]; _last_ds++)
+	for (++_last_ds; _last_ds<mtMaxDomainShaderTextures; _last_ds++)
 	{
 		if (!textures_ds[_last_ds])
 			continue;
 
-		textures_ds[_last_ds] = 0;
-		GRHI->ShaderResourceCache->SetDSResource(_last_ds, nullptr);
+		textures_ds[_last_ds]			= 0;
+
+		//	TODO: DX10: Optimise: set all resources at once
+		ID3DShaderResourceView	*pRes = 0;
+		SRVSManager.SetDSResource(_last_ds, pRes);
 	}
-	for (++_last_cs; _last_cs < PreviousEnds[5]; _last_cs++)
+	for (++_last_cs; _last_cs<mtMaxComputeShaderTextures; _last_cs++)
 	{
 		if (!textures_cs[_last_cs])
 			continue;
 
-		textures_cs[_last_cs] = 0;
-		GRHI->ShaderResourceCache->SetCSResource(_last_cs, nullptr);
+		textures_cs[_last_cs]			= 0;
+
+		//	TODO: DX10: Optimise: set all resources at once
+		ID3DShaderResourceView	*pRes = 0;
+		SRVSManager.SetCSResource(_last_cs, pRes);
 	}
 
 #endif //USE_DX11
 }
+#else
+
+void	CBackend::set_ClipPlanes	(u32 _enable, Fmatrix*	_xform  /*=nullptr */, u32 fmask/* =0xff */) {}
+void CBackend::set_Textures			(STextureList* _T) {}
+
+#endif

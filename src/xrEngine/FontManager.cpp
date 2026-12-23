@@ -1,27 +1,18 @@
 #include "stdafx.h"
 #include "FontManager.h"
-#include "../xrCore/FormatParsers/XML/xrXMLParser.h"
+
 #include <freetype/freetype.h>
 #include <freetype/ftmodapi.h>
 
 ENGINE_API CFontManager* g_FontManager = nullptr;
 
-u32 TextureDimension = 2048u * 2u;
+u32 TextureDimension = 2048 * 2;
+xr_vector<u32> FontBitmap;
 
 CFontManager::CFontManager()
 {
 	PROF_EVENT("CFontManager::CFontManager");
 	g_FontManager = this;
-
-	CXml xml;
-	if (xml.Load(CONFIG_PATH, UI_PATH, "ascii_mappings\\controller_mapping.xml"))
-	{
-		for (int i = 0; i < xml.GetNodesNum("", 0, "mapping"); i++)
-		{
-			u16 id = xml.ReadAttribInt("mapping", i, "ascii");
-			GamepadButtonMappings[id] = xml.ReadAttrib("mapping", i, "texture_id");
-		}
-	}
 	Device.seqDeviceReset.Add(this, REG_PRIORITY_HIGH);
 	pFontDI = nullptr;
 	pFontMedium = nullptr;
@@ -30,6 +21,8 @@ CFontManager::CFontManager()
 	pFontStat = nullptr;
 
 	TextureDimension = EngineExternal().GetFontAltasSize();
+
+	FontBitmap.resize(TextureDimension * TextureDimension);
 }
 
 CFontManager::~CFontManager()
@@ -41,7 +34,8 @@ CFontManager::~CFontManager()
 		xr_delete(fontPair.second);
 	}
 	Fonts.clear();
-	GamepadButtonMappings.clear();
+
+	FontBitmap.clear();
 }
 
 void CFontManager::InitializeFonts()
@@ -78,20 +72,14 @@ CGameFont* CFontManager::CloneFont(const shared_str& name)
 	auto it = Fonts.find(name);
 	if (it != Fonts.end())
 	{
-		// Clones share the atlas texture, so every clone must stay registered to be reinitialized on reset
-		shared_str newName;
-		u32 CloneIndex = 0;
-		do
-		{
-			newName.printf("%s_cloned%u", name.c_str(), CloneIndex++);
-		} while (Fonts.contains(newName));
-
 		CGameFont* font = new CGameFont(name.c_str(), 0);
+		shared_str newName;
+		newName.printf("%s_cloned", name.c_str());
 		Fonts[newName] = font;
 		return font;
 	}
 
-	FATAL("Failed to clone font which wasn't initialized");
+	FATAL("Failed to clone font which was'nt initialized");
 	return nullptr;
 }
 

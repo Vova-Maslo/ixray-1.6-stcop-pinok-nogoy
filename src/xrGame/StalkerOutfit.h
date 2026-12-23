@@ -3,16 +3,20 @@
 // StalkerOutfit - защитный костюм сталкера
 ///////////////////////////////////////////////////////////////
 
+
 #pragma once
 
 #include "CustomOutfit.h"
 #include "../xrScripts/script_export_space.h"
 
-class CStalkerOutfit final : public CCustomOutfit
+class CStalkerOutfit : 
+	public CCustomOutfit
 {
+private:
+    typedef	CCustomOutfit inherited;
 public:
-	CStalkerOutfit() = default;
-	virtual ~CStalkerOutfit() = default;
+	CStalkerOutfit(void);
+	virtual ~CStalkerOutfit(void);
 
 	DECLARE_SCRIPT_REGISTER_FUNCTION
 };

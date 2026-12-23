@@ -19,7 +19,7 @@ namespace MemorySpace {
 };
 
 class CEntityAlive;
-class CCreature;
+class CCustomMonster;
 class CAI_Stalker;
 
 class CHitMemoryManager {
@@ -37,7 +37,7 @@ private:
 	typedef xr_vector<CDelayedHitObject>			DELAYED_HIT_OBJECTS;
 
 private:
-	CCreature				*m_object;
+	CCustomMonster				*m_object;
 	CAI_Stalker					*m_stalker;
 	HITS						*m_hits;
 	DELAYED_HIT_OBJECTS			m_delayed_objects;
@@ -49,11 +49,11 @@ private:
 	u32							m_last_hit_time;
 
 public:
-	IC							CHitMemoryManager	(CCreature *object, CAI_Stalker *stalker);
+	IC							CHitMemoryManager	(CCustomMonster *object, CAI_Stalker *stalker);
 	virtual						~CHitMemoryManager	();
-	virtual	void				Load				(const char* section);
+	virtual	void				Load				(LPCSTR section);
 	virtual	void				reinit				();
-	virtual	void				reload				(const char* section);
+	virtual	void				reload				(LPCSTR section);
 	virtual void				update				();
 			void				remove_links		(CObject *object);
 			void				remove				(const MemorySpace::CHitObject *hit_object);
@@ -75,7 +75,7 @@ public:
 
 public:
 			void				enable				(const CObject *object, bool enable);
-			CCreature		&object				() const;
+			CCustomMonster		&object				() const;
 
 public:
 			void				save				(NET_Packet &packet) const;

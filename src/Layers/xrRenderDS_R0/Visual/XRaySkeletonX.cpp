@@ -1,9 +1,9 @@
 #include "stdafx.h"
 
 #include "XRaySkeletonX.h"
-#include "XRayKinematics.h"
 #include "../../xrCore/Collision/xrCDB.h"
-#include "../../xrCore/Collision/cl_intersect.h"
+#include "XRayKinematics.h"
+#include "../xrRender/cl_intersect.h"
 
 #pragma pack(push,2)
 struct vertRender// T&B are not skinned, because in R2 skinning occurs always in hardware
@@ -68,7 +68,7 @@ void CDS0_SkeletonX::_Load(const char* N, IReader* data, size_t& dwVertCount)
 		for (it = 0; it < dwVertCount; ++it)
 		{
 			const vertBoned1W& VB = pVO[it];
-			u16 mid = (u16)VB.m;
+			u16 mid = (u16)VB.matrix;
 
 			if (bids.end() == std::find(bids.begin(), bids.end(), mid))
 				bids.push_back(mid);
@@ -80,13 +80,21 @@ void CDS0_SkeletonX::_Load(const char* N, IReader* data, size_t& dwVertCount)
 		crc = crc32(data->pointer(), size);
 		Vertices1W.create(crc, dwVertCount, (vertBoned1W*)data->pointer());
 #else
-		if (sw_bones_cnt <= hw_bones_cnt)
+		if (1 == bids.size())
 		{
-			// Same as client: avoid RM_SINGLE world*bone bake (float precision jitter).
-			RenderMode = RM_SKINNING_1B;
-			RMS_boneid = bids.empty() ? BI_NONE : *bids.begin();
-			RMS_bonecount = sw_bones_cnt + 1;
+			// HW- single bone
+			RenderMode = RM_SINGLE;
+			RMS_boneid = *bids.begin();
+		//	Render->shader_option_skinning(0);
 		}
+		else
+			if (sw_bones_cnt <= hw_bones_cnt)
+			{
+				// HW- one weight
+				RenderMode = RM_SKINNING_1B;
+				RMS_bonecount = sw_bones_cnt + 1;
+			//	Render->shader_option_skinning(1);
+			}
 			else
 			{
 				R_ASSERT(sw_bones_cnt <= hw_bones_cnt);
@@ -107,14 +115,14 @@ void CDS0_SkeletonX::_Load(const char* N, IReader* data, size_t& dwVertCount)
 		for (it = 0; it < dwVertCount; ++it)
 		{
 			const vertBoned2W& VB = pVO[it];
-			sw_bones_cnt = std::max(sw_bones_cnt, VB.m[0]);
-			sw_bones_cnt = std::max(sw_bones_cnt, VB.m[1]);
+			sw_bones_cnt = std::max(sw_bones_cnt, VB.matrix0);
+			sw_bones_cnt = std::max(sw_bones_cnt, VB.matrix1);
 
-			if (bids.end() == std::find(bids.begin(), bids.end(), VB.m[0]))
-				bids.push_back(VB.m[0]);
+			if (bids.end() == std::find(bids.begin(), bids.end(), VB.matrix0))
+				bids.push_back(VB.matrix0);
 
-			if (bids.end() == std::find(bids.begin(), bids.end(), VB.m[1]))
-				bids.push_back(VB.m[1]);
+			if (bids.end() == std::find(bids.begin(), bids.end(), VB.matrix1))
+				bids.push_back(VB.matrix1);
 		}
 		R_ASSERT(sw_bones_cnt<=hw_bones_cnt);
 		if (sw_bones_cnt <= hw_bones_cnt)
@@ -199,7 +207,11 @@ void CDS0_SkeletonX::_Load(const char* N, IReader* data, size_t& dwVertCount)
 		Debug.fatal(DEBUG_INFO, "Invalid vertex type in skinned model '%s'", N);
 		break;
 	}
-	if (!bids.empty())
+#ifdef _EDITOR
+	if (bids.size() > 0)
+#else
+	if (bids.size() > 1)
+#endif
 	{
 		crc = crc32(&*bids.begin(), bids.size() * sizeof(u16));
 		BonesUsed.create(crc, bids.size(), &*bids.begin());
@@ -210,7 +222,7 @@ void CDS0_SkeletonX::_Load(const char* N, IReader* data, size_t& dwVertCount)
 
 inline void 	get_pos_bones(const vertBoned1W& v, Fvector& p, CDS0_Kinematics* Parent)
 {
-	const Fmatrix& xform = Parent->LL_GetBoneInstance((u16)v.m).mRenderTransform;
+	const Fmatrix& xform = Parent->LL_GetBoneInstance((u16)v.matrix).mRenderTransform;
 	xform.transform_tiny(p, v.P);
 }
 
@@ -218,8 +230,8 @@ inline void 	get_pos_bones(const vertBoned2W& vert, Fvector& p, CDS0_Kinematics*
 {
 	Fvector		P0, P1;
 
-	Fmatrix& xform0 = Parent->LL_GetBoneInstance(vert.m[0]).mRenderTransform;
-	Fmatrix& xform1 = Parent->LL_GetBoneInstance(vert.m[1]).mRenderTransform;
+	Fmatrix& xform0 = Parent->LL_GetBoneInstance(vert.matrix0).mRenderTransform;
+	Fmatrix& xform1 = Parent->LL_GetBoneInstance(vert.matrix1).mRenderTransform;
 	xform0.transform_tiny(P0, vert.P);
 	xform1.transform_tiny(P1, vert.P);
 	p.lerp(P0, P1, vert.w);
@@ -259,7 +271,7 @@ inline void 	get_pos_bones(const vertBoned4W& vert, Fvector& p, CDS0_Kinematics*
 	p.add(P3);
 }
 template<typename T_vertex, typename T_buffer >
-inline bool pick_bone(T_buffer vertices, CDS0_Kinematics* Parent, IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
+inline BOOL pick_bone(T_buffer vertices, CDS0_Kinematics* Parent, IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
 {
 
 
@@ -274,33 +286,33 @@ inline bool pick_bone(T_buffer vertices, CDS0_Kinematics* Parent, IKinematics::p
 		r.dist = flt_max;
 		if (CDB::TestRayTri(S, D, r.tri, u, v, r.dist, true) && (r.dist < dist)) {
 			r.normal.mknormal(r.tri[0], r.tri[1], r.tri[2]);
-			return true;
+			return TRUE;
 		};
 	}
-	return false;
+	return FALSE;
 }
-bool CDS0_SkeletonX::_PickBoneSoft1W(IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
+BOOL CDS0_SkeletonX::_PickBoneSoft1W(IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
 {
 	return pick_bone<vertBoned1W>(Vertices1W, Parent, r, dist, S, D, indices, faces);
 }
 
-bool CDS0_SkeletonX::_PickBoneSoft2W(IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
+BOOL CDS0_SkeletonX::_PickBoneSoft2W(IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
 {
 	return pick_bone<vertBoned2W>(Vertices2W, Parent, r, dist, S, D, indices, faces);
 }
 
-bool CDS0_SkeletonX::_PickBoneSoft3W(IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
+BOOL CDS0_SkeletonX::_PickBoneSoft3W(IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
 {
 	return pick_bone<vertBoned3W>(Vertices3W, Parent, r, dist, S, D, indices, faces);
 }
 
-bool CDS0_SkeletonX::_PickBoneSoft4W(IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
+BOOL CDS0_SkeletonX::_PickBoneSoft4W(IKinematics::pick_result& r, float dist, const Fvector& S, const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
 {
 	return pick_bone<vertBoned4W>(Vertices4W, Parent, r, dist, S, D, indices, faces);
 }
 
 
-bool CDS0_SkeletonX::has_visible_bones()
+BOOL CDS0_SkeletonX::has_visible_bones()
 {
 	if (RM_SINGLE == RenderMode)
 	{
@@ -310,9 +322,9 @@ bool CDS0_SkeletonX::has_visible_bones()
 	for (u32 it = 0; it < BonesUsed.size(); it++)
 		if (Parent->LL_GetBoneVisible(BonesUsed[it]))
 		{
-			return	true;
+			return	TRUE;
 		}
-	return	false;
+	return	FALSE;
 }
 
 

@@ -1,18 +1,4 @@
 # Новые функции
-
-> [!IMPORTANT]
-> **Статус**: Поддерживается<br>
-> **Минимальная версия**: зависит от функции
-
-## Обзор
-
-Справочник расширений Lua API для модов IX-Ray. Выберите раздел по типу объекта.
-
-- [Оружие и обвесы](../weapon-system/lua-weapon-api.md)
-- [Транспорт](../gameplay/general/vehicle-lua.md)
-- [Консоль и команды из Lua](../main/console-commands.md)
-- [Экспорты для LTX, костей, брони и полос прогресса](runtime-exports.md)
-
 ## Глобальное пространство
 
 ```lua
@@ -29,8 +15,9 @@ OnServer()
 retval: boolean
 
 --// Получить позицию курсора
-GetCursorPosition()
+GetCursorPosition(cursor_pos)
 retval: vector2
+args: cursor_pos (vector2)
 
 --// Установить позицию курсора
 SetCursorPosition(pos)
@@ -41,7 +28,7 @@ args: pos (vector2)
 ## player_hud
 
 ```lua
---// увеличить/уменьшить счётчик видимости ног; вызовы true и false должны быть парными
+--// показать/скрыть ноги
 player_hud.show_legs(value)
 retval: none
 args: value (boolean)
@@ -49,60 +36,56 @@ args: value (boolean)
 
 ## CActor
 
-В примерах `outfit` — игровой объект костюма или рюкзака.
-
-Скриптовое наведение, приближение и слежение: [Фокусировка камеры](camera-focus.md).
-
 ### Новое
 
 * Статус ГГ
 ```lua
 --// Находится ли ГГ в "режиме бога"
-is_god_mode()
+db.actor:is_god_mode()
 retval: boolean
 
 --// Установить "Режим Бога"
-db.actor:set_invulnerable(value)
+db.actor:SetInvulnerable(value)
 retval: none
 args: value (boolean)
 
 --// Проверяет, в прыжке ли актер в данный момент
-db.actor:is_jump()
+db.actor:ActorIsJump()
 retval: boolean
 
 --// Возвращает максимальный вес, который актер может нести
-db.actor:get_actor_max_weight()
+db.actor:GetActorMaxWeight()
 retval: number
 
 --// Устанавливает максимальный вес, который актер может нести
-db.actor:set_actor_max_weight(max_weight)
+db.actor:SetActorMaxWeight(max_weight)
 retval: none
 args: max_weight (number)
 
 --// Возвращает максимальный вес, при котором актер может передвигаться
-db.actor:get_actor_max_walk_weight()
+db.actor:GetActorMaxWalkWeight()
 retval: number
 
 --// Устанавливает максимальный вес, при котором актер может передвигаться
-db.actor:set_actor_max_walk_weight(max_walk_weight)
+db.actor:SetActorMaxWalkWeight(max_walk_weight)
 retval: none
 args: max_walk_weight (number)
 
 --// Возвращает дополнительный вес, который костюм актера позволяет нести сверх стандартного лимита
-outfit:get_additional_max_weight()
+db.actor:GetAdditionalMaxWeight()
 retval: number
 
 --// Устанавливает дополнительный вес, который костюм актера позволяет нести сверх стандартного лимита
-outfit:set_additional_max_weight(add_max_weight)
+db.actor:SetAdditionalMaxWeight(add_max_weight)
 retval: none
 args: add_max_weight (number)
 
 --// Возвращает дополнительный вес, при котором актер может передвигаться
-outfit:get_additional_max_walk_weight()
+db.actor:GetAdditionalMaxWalkWeight()
 retval: number
 
 --// Устанавливает дополнительный вес, при котором актер может передвигаться
-outfit:set_additional_max_walk_weight(add_max_walk_weight)
+db.actor:SetAdditionalMaxWalkWeight(add_max_walk_weight)
 retval: none
 args: add_max_walk_weight (number)
 
@@ -149,15 +132,15 @@ args: value (number)
 * Камера
 ```lua
 --// Активна ли камера "От первого лица"
-is_first_person()
+db.actor:is_first_person()
 retval: boolean
 
 --// Установить камеру "От первого лица"
-set_first_person()
+db.actor:set_first_person()
 retval: none
 
 --// Установить камеру "От третьего лица"
-set_third_person()
+db.actor:set_third_person()
 retval: none
 ```
 * [Бустеры](/scripting/exported-enums#eboostparams)
@@ -189,11 +172,11 @@ retval: number
 * Тень от ГГ
 ```lua
 --// Проверить включена ли тень от ГГ
-is_actor_shadow()
+db.actor:is_actor_shadow()
 retval: boolean
 
 --// Включить/выключить тень от ГГ
-set_actor_shadow(value)
+db.actor:set_actor_shadow(value)
 retval: none
 args: value (boolean)
 ```
@@ -393,8 +376,6 @@ retval: number
 weapon:is_weapon_use_chamber()
 retval: boolean
 ```
-
-Маска обвесов и индексы прицелов описаны в [справочнике по оружию](../weapon-system/lua-weapon-api.md).
 * Items
 ```lua
 --// Получить предмет по ID
@@ -428,8 +409,23 @@ args: boneName (string), bVisibility (boolean)
 ```
 
 ## CCar
+`local car = level.object_by_id(car_id)`
+```lua
+--// Добавить топливо (с учётом предела m_fuel_tank)
+car:AddFuel(amount)
+retval: none
+args: amount (number)
 
-См. [транспорт в Lua](../gameplay/general/vehicle-lua.md).
+--// Получить текущее топливо
+car.fuel
+--// Установить текущее топливо
+car.fuel = value
+
+--// Получить размер топливного бака
+car.fuel_tank
+--// Установить размер топливного бака  
+car.fuel_tank = value
+```
 
 ## From Lost Alpha
 ```lua
@@ -518,21 +514,6 @@ retval: iterator
 -- end
 ```
 
-## Дата и время в КПК
-
-`game.set_pda_time(year, month, day, hour, minute, second)` переводит часы в КПК на указанную дату в одиночной игре. Дату и время можно сдвигать вперёд и назад. После установки часы КПК продолжают идти с текущим игровым масштабом времени.
-
-Передайте шесть целых чисел. Год должен быть от 1 до 9999, месяц от 1 до 12, день должен существовать в указанном месяце и году. Часы принимают значения от 0 до 23, минуты и секунды от 0 до 59. Функция возвращает `true` при успехе и `false` при недопустимой дате, времени или вне одиночной сессии.
-
-Смещение часов КПК записывается в сохранение. При загрузке сохранения без смещения КПК показывает обычное игровое время. `game.get_game_time()`, таймеры и сетевые пакеты используют исходное игровое время.
-
-```lua
--- Установить дату и время в КПК, затем перевести часы на предыдущий день.
-if game.set_pda_time(2012, 5, 15, 8, 30, 0) then
-    game.set_pda_time(2012, 5, 14, 8, 30, 0)
-end
-```
-
 ## CTime
 ```lua
 --// Сохраняет время в сжатом виде (4 байта)
@@ -591,7 +572,7 @@ retval: none
 args: count (number)
 
 --// Текущий вес предмета
-bread:weight()
+bread:Weight()
 retval: number
 
 --// Стоимость предмета
@@ -667,46 +648,46 @@ retval: none
 args: float
 
 --// Возвращает суммарный вес инвентаря InventoryOwner'а
-object:get_total_weight()
+object:GetTotalWeight()
 retval: float
 
 --// Возвращает вес конкретного предмета
-object:weight()
+object:Weight()
 retval: float
 
 --// Возвращает скорость прыжка актёра
-object:get_actor_jump_speed()
+object:GetActorJumpSpeed()
 retval: float
 
 --// Устанавливает скорость прыжка актёра
-object:set_actor_jump_speed(float)
+object:SetActorJumpSpeed(float)
 retval: none
 args: float
 
 --// Возвращает коэффициент спринта актёра
-object:get_actor_sprint_koef()
+object:GetActorSprintKoef()
 retval: float
 
 --// Устанавливает коэффициент спринта актёра
-object:set_actor_sprint_koef(float)
+object:SetActorSprintKoef(float)
 retval: none
 args: float
 
 --// Возвращает коэффициент бега актёра
-object:get_actor_run_coef()
+object:GetActorRunCoef()
 retval: float
 
 --// Устанавливает коэффициент бега актёра
-object:set_actor_run_coef(float)
+object:SetActorRunCoef(float)
 retval: none
 args: float
 
 --// Возвращает коэффициент бега назад актёра
-object:get_actor_runback_coef()
+object:GetActorRunBackCoef()
 retval: float
 
 --// Устанавливает коэффициент бега назад актёра
-object:set_actor_runback_coef(float)
+object:SetActorRunBackCoef(float)
 retval: none
 args: float
 
@@ -723,19 +704,6 @@ args: string, int, string, vector2
 object:set_sub_inventory_icon(mark, offset, size, texture, color)
 retval: none
 args: bool, vector2, vector2, string, int
-
---// Передвинуть камеру
-object:camera_move(dir)
-retval: none
-args: dir (number)
-
---// Включить/выключить факел
-object:switch_torch()
-retval: none
-
---// Установить актёра в положение присесть
-object:set_actor_crouch()
-retval: none
 
 
 --// Получить позицию кости по идентификатору кости у обьекта
@@ -766,7 +734,7 @@ retval: string
 args: (integer) bone_id
 
 --// Получить идентификатор кости по имени кости у обьекта
-object:get_bone_id_by_name(bone_name)
+object:get_bone_name_by_id(bone_name)
 retval: integer
 args: (string) bone_name
 
@@ -779,14 +747,6 @@ retval: string
 object:get_root_bone_id()
 retval: integer
 
-```
-
-## CHangingLamp
-`local lamp = level.object_by_id(lamp_id)`
-```lua
---// Проверить, включена ли лампа
-lamp:is_on()
-retval: boolean
 ```
 
 ## sim (CompatibilityBringeScripts.cpp)
@@ -855,78 +815,26 @@ args: int
 ```
 
 ## CScriptGameObject
-Теперь можно добавлять кастомный вычисляемый дополнительный текст к описанию и названию предмета как до так и после.
+Теперь можно добавлять кастомный вычисляемый дополнительный текст к описанию предмета.
 Полезно для авто генерации дополнительных динамических характеристик предмета.
 
 ```lua
---// Получить текст перед названием предмета
-object:get_item_prepend_name()
-retval: string
-
---// Дописать текст перед названием предмета
-object:set_item_prepend_name(text)
-retval: none
-args: string
-
---// Очистить текст перед названием предмета
-object:unset_item_prepend_name()
-retval: none
-
---// Проверить, установлен ли текст перед названием предмета
-object:is_item_used_prepend_name()
-retval: bool
-
---// Получить текст после названия предмета
-object:get_item_additional_name()
-retval: string
-
---// Дописать текст после названия предмета
-object:set_item_additional_name(text)
-retval: none
-args: string
-
---// Очистить текст после названия предмета
-object:unset_item_additional_name()
-retval: none
-
---// Проверить, установлен ли текст после названия предмета
-object:is_item_used_additional_name()
-retval: bool
-
---// Получить текст перед описанием предмета
-object:get_item_prepend_description()
-retval: string
-
---// Установить текст предшествующий описанию предмета
-object:set_item_prepend_description(text)
-retval: none
-args: string
-
---// Очистить текст предшествующий описанию предмета
-object:unset_item_prepend_description()
-retval: none
-
---// Проверить, установлен ли текст предшествующий описанию предмета
-object:is_item_used_prepend_description()
-retval: bool
-
---// Получить текст после описания предмета
+--// Получить строку дополнительного описания установленного на инвентарный предмет
 object:get_item_additional_description()
 retval: string
 
---// Установить текст после описания предмета
+--// Установить строку дополнительного описания на инвентарный предмет
 object:set_item_additional_description(text)
 retval: none
 args: string
 
---// Очистить текст после описания предмета
+--// Очистить строку дополнительного описания установленного на инвентарный предмет
 object:unset_item_additional_description()
 retval: none
 
---// Проверить, установлен ли текст после описания предмета
+--// Проверить, установлена ли строка дополнительного описания на инвентарный предмет
 object:is_item_used_additional_description()
 retval: bool
-
 
 --// Проверить, активен ли флаг автовзятия в слот при подборе
 object:is_ruck_to_default()
@@ -991,7 +899,7 @@ args: bool (state)
 
 ## level
 ```lua
---// Включает (true) или выключает (false) эффекты дождя и молний.
+--// enable/disable rain effector
 level.enable_rain(value)
 retval: none
 args: value (boolean)
@@ -1005,19 +913,10 @@ args: wallmark_object(script game object), status (boolean)
 level.get_fog_distance()
 retval: float
 
---// Установить одиночный множитель времени
-level.set_time_factor_single(value)
-retval: none
-args: value (float)
+```
 
---// Запретить двигать мышью (независимо от disable input или во время него)
-level.disable_mouse_move()
-retval: void
-
---// Разрешить двигать мышью (независимо от disable input или во время него)
-level.enable_mouse_move()
-retval: void
-
+## level
+```lua
 --// Поиск онлайн обьектов по eSpatial в сфере
 level.search_online_objects_by_sphere(center_position, radius, table_spatial_types)
 retval: lua iterator (CScriptGameObject*)
@@ -1281,52 +1180,3 @@ retval: float
   args: 
     chance (float), -- Шанс в интервале 0.00001 до 0.99999
 ```
-
-## CScriptParticles
-```lua
-local pg_obj = particles_object("ffx0001\\test\\
-
---// Задать позицию и направление партикл группы относительно оси X
-pg_obj:set_xform_dir_x(position, direction, velocity))
-retval: void
-args: 
-    position (vector), -- позиция партикла
-    direction (vector), -- направление партикла
-    velocity (vector), -- скорость совмещения позиции партикла
-    
---// Задать позицию и направление партикл группы относительно оси Y
-pg_obj:set_xform_dir_y(position, direction, velocity))
-retval: void
-args: 
-    position (vector), -- позиция партикла
-    direction (vector), -- направление партикла
-    velocity (vector), -- скорость совмещения позиции партикла
-    
---// Задать позицию и направление партикл группы относительно оси Z
-pg_obj:set_xform_dir_z(position, direction, velocity))
-retval: void
-args: 
-    position (vector), -- позиция партикла
-    direction (vector), -- направление партикла
-    velocity (vector), -- скорость совмещения позиции партикла
-```
-
-## CEntityAlive
-```lua
-local game_object = db.actor -- актор или любой нпц
-
---// Проверка состояния игнорирования монстрами живого обьекта
-game_object:get_entity_ignored_by_monsters_state()
-retval: bool возвращает текущее состояние установленного флага или false если обьект не подходит критериям
-    
---// Установка состояния игнорирования монстрами живого обьекта
-game_object:set_entity_ignored_by_monsters_state(flag)
-retval: bool true если успешно установлено false если обьект не подходит критериям
-args: 
-    flag (bool), -- true если требуется чтобы монстры не агрились на живой обьект false обычное поведение
-```
-
-## См. также
-
-- [Lua callbacks](lua-callbacks.md)
-- [IXR Framework](ixr-framework/general-info.md)

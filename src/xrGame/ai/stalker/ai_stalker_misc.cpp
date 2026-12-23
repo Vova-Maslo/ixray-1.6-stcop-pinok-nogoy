@@ -6,7 +6,7 @@
 //	Description : Miscellaneous functions for monster "Stalker"
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "ai_stalker.h"
 #include "ai_stalker_space.h"
@@ -66,7 +66,7 @@ bool CAI_Stalker::useful		(const CItemManager *manager, const CGameObject *objec
 
 	if(GO->cast_missile())
 	{
-		const CBolt* bolt = GO->cast_bolt();
+		const CBolt* bolt = smart_cast<const CBolt*>(GO->cast_missile());
 		if (bolt)
 			return			(false);
 	}
@@ -119,8 +119,7 @@ void CAI_Stalker::react_on_grenades		()
 		return;
 
 //	u32							interval = AFTER_GRENADE_DESTROYED_INTERVAL;
-	CExplosive* cast_explosive = const_cast<CExplosive*>(reaction.m_grenade);
-	const CMissile				*missile = cast_explosive != nullptr ? cast_explosive->cast_missile() : nullptr;
+	const CMissile				*missile = smart_cast<const CMissile*>(reaction.m_grenade);
 //	if (missile && (missile->destroy_time() > Device.dwTimeGlobal))
 //		interval				= missile->destroy_time() - Device.dwTimeGlobal + AFTER_GRENADE_DESTROYED_INTERVAL;
 //	m_object->agent_manager().add_danger_location(reaction.m_game_object->Position(),Device.dwTimeGlobal,interval,GRENADE_RADIUS);
@@ -180,15 +179,11 @@ void CAI_Stalker::process_enemies		()
 
 	PROF_EVENT("process enumies");
 
-	const auto* VisibleObjects = memory().visual().objectsPtr();
-	if (!VisibleObjects)
-	{
-		return;
-	}
+	typedef CVisualMemoryManager::VISIBLES	VISIBLES;
 
 	u64				mask = memory().visual().mask();
-	auto I = VisibleObjects->begin();
-	const auto E = VisibleObjects->end();
+	VISIBLES::const_iterator	I = memory().visual().objects().begin();
+	VISIBLES::const_iterator	E = memory().visual().objects().end();
 	for ( ; I != E; ++I) {
 		if (!(*I).visible(mask))
 			continue;

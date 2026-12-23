@@ -14,16 +14,17 @@ class CUIXml;
 class CUIPdaKillMessage;
 class CUIPdaMsgListItem;
 class CUIStatic;
+class CUITextWnd;
 struct KillMessageStruct;
 
 class CUIGameLog: public CUIScrollView
 {
 public:
 							CUIGameLog		();
-	CUIStatic*				AddLogMessage	(const char* msg);
+	CUITextWnd*				AddLogMessage	(LPCSTR msg);
 	CUIPdaKillMessage*		AddLogMessage	(KillMessageStruct& msg);
 	CUIPdaMsgListItem*		AddPdaMessage	();
-	void					AddChatMessage	(const char* msg, const char* author);
+	void					AddChatMessage	(LPCSTR msg, LPCSTR author);
 	virtual void			Update			();
 
 	void					SetTextAtrib	(CGameFont* pFont, u32 color);

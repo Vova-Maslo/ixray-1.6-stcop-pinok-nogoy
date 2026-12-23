@@ -3,7 +3,7 @@
 #include "HudSound.h"
 #include "../xrSound/ai_sounds.h"
 #include "Artefact.h"
-#include "AnomalyZone.h"
+#include "CustomZone.h"
 
 struct ITEM_TYPE
 {
@@ -69,7 +69,7 @@ public:
 		Feel::Touch::feel_touch.clear();
 	}
 
-	void load(const char* sect, const char* prefix)
+	void load(LPCSTR sect, LPCSTR prefix)
 	{
 		u32 i = 1;
 		string256 temp = {};
@@ -97,21 +97,21 @@ public:
 	}
 };
 
-class CAnomalyZone;
+class CCustomZone;
 
 class CAfList final : public CDetectList<CArtefact>
 {
 protected:
-	bool feel_touch_contact(CObject* O) override;
+	BOOL feel_touch_contact(CObject* O) override;
 public:
 	CAfList() = default;
 	int m_af_rank = 0;
 };
 
-class CZoneList final : public CDetectList<CAnomalyZone>
+class CZoneList final : public CDetectList<CCustomZone>
 {
 protected:
-	bool feel_touch_contact(CObject* O) override;
+	BOOL feel_touch_contact(CObject* O) override;
 public:
 	CZoneList() = default;
 	virtual	~CZoneList();

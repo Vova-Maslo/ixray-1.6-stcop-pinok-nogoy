@@ -5,7 +5,7 @@
 
 struct SCartridgeParam
 {
-    float	kDist, kDisp, kHit, kImpulse, kAP, kAirRes;
+	float	kDist, kDisp, kHit/*, kCritical*/, kImpulse, kAP, kAirRes;
 	int		buckShot;
 	float	impair;
 	float	fWallmarkSize;
@@ -14,6 +14,7 @@ struct SCartridgeParam
 	IC void Init()
 	{
 		kDist = kDisp = kHit = kImpulse = 1.0f;
+//		kCritical = 0.0f;
 		kAP       = 0.0f;
 		kAirRes   = 0.0f;
 		buckShot  = 1;
@@ -23,12 +24,11 @@ struct SCartridgeParam
 	}
 };
 
-class CCartridge final : 
-	public IAnticheatDumpable
+class CCartridge : public IAnticheatDumpable
 {
 public:
 	CCartridge();
-	void Load(const char* section, u8 LocalAmmoType);
+	void Load(LPCSTR section, u8 LocalAmmoType);
 	float Weight() const;
 
 	shared_str	m_ammoSect;
@@ -49,21 +49,21 @@ public:
 
 	shared_str	m_InvShortName;
 
-	const char* GetInventoryName() { return m_InvShortName.c_str(); };
+	LPCSTR GetInventoryName() { return m_InvShortName.c_str(); };
 	virtual void				DumpActiveParams		(shared_str const & section_name, CInifile & dst_ini) const;
 	virtual shared_str const 	GetAnticheatSectionName	() const { return m_ammoSect; };
 };
 
-class CWeaponAmmo final : public CInventoryItemObject
-{
-	using inherited = CInventoryItemObject;
+class CWeaponAmmo :	
+	public CInventoryItemObject {
+	typedef CInventoryItemObject		inherited;
 public:
-	CWeaponAmmo() = default;
-	virtual ~CWeaponAmmo() = default;
+									CWeaponAmmo			(void);
+	virtual							~CWeaponAmmo		(void);
 
 	virtual CWeaponAmmo				*cast_weapon_ammo	()	{return this;}
-	virtual void					Load				(const char* section);
-	virtual bool					net_Spawn			(CSE_Abstract* DC);
+	virtual void					Load				(LPCSTR section);
+	virtual BOOL					net_Spawn			(CSE_Abstract* DC);
 	virtual void					net_Destroy			();
 	virtual void					net_Export			(NET_Packet& P);
 	virtual void					net_Import			(NET_Packet& P);
@@ -71,7 +71,6 @@ public:
 	virtual void					OnH_B_Independent	(bool just_before_destroy);
 	virtual void					UpdateCL			();
 	virtual void					renderable_Render	();
-	void CollectShadowVisuals(const ShadowVisualSink& Submit) override;
 
 	virtual bool					Useful				() const;
 	virtual float					Weight				() const;

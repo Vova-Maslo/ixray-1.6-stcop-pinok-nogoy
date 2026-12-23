@@ -25,12 +25,11 @@ public:
 	virtual void		Clear					(bool bSpecific=false);
 
 	// definition
-	IC const char*			ClassName				(){return "puddles";}
-	IC const char*			ClassDesc				(){return "Puddles";}
+	IC LPCSTR			ClassName				(){return "puddles";}
+	IC LPCSTR			ClassDesc				(){return "Puddles";}
 	IC int				RenderPriority			(){return 11;}
 
 	// IO
-	bool Export(const char* Path) override;
 	virtual bool   		IsNeedSave				(){return true;}
 	//virtual bool   	LoadStream            	(IReader&);
 	//virtual bool   	LoadLTX            		(CInifile&);
@@ -46,9 +45,9 @@ public:
 	virtual void		OnRender				(int priority, bool strictB2F);
 	virtual void		AfterRender				();
 
-	virtual void 		FillProp				(const char* pref, PropItemVec& items);
+	virtual void 		FillProp				(LPCSTR pref, PropItemVec& items);
 
-	virtual CCustomObject* CreateObject			(LPVOID data, const char* name);
+	virtual CCustomObject* CreateObject			(LPVOID data, LPCSTR name);
 private:
 	virtual void OnDrawUI();
 };

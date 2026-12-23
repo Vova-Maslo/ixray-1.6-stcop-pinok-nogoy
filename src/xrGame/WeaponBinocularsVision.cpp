@@ -65,7 +65,7 @@ void SBinocVisibleObj::Draw()
 
 void SBinocVisibleObj::Update()
 {
-	m_flags.set		(	flVisObjNotValid,true);
+	m_flags.set		(	flVisObjNotValid,TRUE);
 
 	if(!m_object->Visual())			return;
 
@@ -79,10 +79,10 @@ void SBinocVisibleObj::Update()
 		Fvector p;
 		b.getpoint		(k,p);
 		xform.transform	(p);
-		mn.x			= std::min(mn.x,p.x);
-		mn.y			= std::min(mn.y,p.y);
-		mx.x			= std::max(mx.x,p.x);
-		mx.y			= std::max(mx.y,p.y);
+		mn.x			= _min(mn.x,p.x);
+		mn.y			= _min(mn.y,p.y);
+		mx.x			= _max(mx.x,p.x);
+		mx.y			= _max(mx.y,p.y);
 	}
 	static Frect screen_rect={-1.0f, -1.0f, 1.0f, 1.0f};
 
@@ -90,7 +90,7 @@ void SBinocVisibleObj::Update()
 	new_rect.lt			= mn;
 	new_rect.rb			= mx;
 
-	if( false == screen_rect.intersected(new_rect) ) return;
+	if( FALSE == screen_rect.intersected(new_rect) ) return;
 	if( new_rect.in(screen_rect.lt) && new_rect.in(screen_rect.rb) ) return;
 	
 	std::swap	(mn.y,mx.y);
@@ -115,7 +115,7 @@ void SBinocVisibleObj::Update()
 		cur_rect.rb.y	+= (mx.y-cur_rect.rb.y)*m_upd_speed*Device.fTimeDelta;
 		if (mn.similar(cur_rect.lt,2.f)&&mx.similar(cur_rect.rb,2.f)){ 
 			// target locked
-			m_flags.set(flTargetLocked,true);
+			m_flags.set(flTargetLocked,TRUE);
 			u32 clr	= subst_alpha(m_lt.GetTextureColor(),255);
 
 			//-----------------------------------------------------
@@ -174,15 +174,21 @@ void SBinocVisibleObj::Update()
 	m_rt.SetWndPos		( Fvector2().set((cur_rect.rb.x),	(cur_rect.lt.y)) );
 	m_rb.SetWndPos		( Fvector2().set((cur_rect.rb.x),	(cur_rect.rb.y)) );
 
-	m_flags.set			(flVisObjNotValid, false);
+	m_flags.set			(flVisObjNotValid, FALSE);
 }
 
-void TBinocularsVision::EndComponent()
+
+CBinocularsVision::CBinocularsVision(const shared_str& sect)
 {
-	delete_data(m_active_objects);
+	Load							(sect);
 }
 
-void TBinocularsVision::Update(bool UpdateProjection)
+CBinocularsVision::~CBinocularsVision()
+{
+	delete_data			(m_active_objects);
+}
+
+void CBinocularsVision::Update()
 {
 	if (g_dedicated_server)
 		return;
@@ -203,7 +209,7 @@ void TBinocularsVision::Update(bool UpdateProjection)
 
 	VIS_OBJECTS_IT	it = m_active_objects.begin();
 	for(;it!=m_active_objects.end();++it)
-		(*it)->m_flags.set					(flVisObjNotValid, true) ;
+		(*it)->m_flags.set					(flVisObjNotValid, TRUE) ;
 
 
 	CVisualMemoryManager::VISIBLES::const_iterator v_it = vVisibles.begin();
@@ -229,11 +235,11 @@ void TBinocularsVision::Update(bool UpdateProjection)
 		found = std::find_if				(m_active_objects.begin(),m_active_objects.end(),f);
 
 		if( found != m_active_objects.end() ){
-			(*found)->m_flags.set			(flVisObjNotValid,false);
+			(*found)->m_flags.set			(flVisObjNotValid,FALSE);
 		}else{
 			m_active_objects.push_back		(new SBinocVisibleObj() );
 			SBinocVisibleObj* new_vis_obj	= m_active_objects.back();
-			new_vis_obj->m_flags.set		(flVisObjNotValid,false);
+			new_vis_obj->m_flags.set		(flVisObjNotValid,FALSE);
 			new_vis_obj->m_object			= object_;
 			new_vis_obj->create_default		(m_frame_color.get());
 			new_vis_obj->m_upd_speed		= m_rotating_speed;
@@ -248,81 +254,37 @@ void TBinocularsVision::Update(bool UpdateProjection)
 		m_active_objects.pop_back			();
 	}
 
-	if (UpdateProjection)
+	it = m_active_objects.begin();
+	for(;it!=m_active_objects.end();++it)
 	{
-		UpdateTargetFrames();
+		SBinocVisibleObj* visObj			= (*it);
+		
+		BOOL bLocked = visObj->m_flags.test(flTargetLocked);
+		
+		(*it)->Update						();
+		
+		if(bLocked != visObj->m_flags.test(flTargetLocked))
+			m_sounds.PlaySound	("catch_snd", Fvector().set(0,0,0), nullptr, true);
 	}
+
 }
 
-void TBinocularsVision::UpdateTargetFrames()
-{
-	for (SBinocVisibleObj* Object : m_active_objects)
-	{
-		const bool IsLocked = Object->m_flags.test(flTargetLocked);
-		Object->Update();
-		if (IsLocked != Object->m_flags.test(flTargetLocked))
-		{
-			m_sounds.PlaySound("catch_snd", Fvector().set(0, 0, 0), nullptr, true);
-		}
-	}
-}
-
-void TBinocularsVision::Draw()
+void CBinocularsVision::Draw()
 {
 	VIS_OBJECTS_IT	it = m_active_objects.begin();
 	for(;it!=m_active_objects.end();++it)
 		(*it)->Draw							();
 }
 
-void TBinocularsVision::DrawScopeUI()
+void CBinocularsVision::Load(const shared_str& section)
 {
-	if (ScopeUIFrame == Device.dwFrame)
-	{
-		return;
-	}
-	ScopeUIFrame = Device.dwFrame;
-
-	// Project the markers with the camera that renders the scope world this frame.
-	UpdateTargetFrames();
-	if (m_active_objects.empty())
-	{
-		return;
-	}
-
-	if (!ScopeShader->inited())
-	{
-		CUIStatic Marker;
-		Marker.InitTextureEx("ui\\ui_enemy_frame", "hud\\scope_detector");
-		ScopeShader = Marker.GetShader();
-	}
-
-	for (SBinocVisibleObj* Object : m_active_objects)
-	{
-		CUIStatic* Corners[] = {&Object->m_lt, &Object->m_lb, &Object->m_rt, &Object->m_rb};
-		const ui_shader SavedShader = Object->m_lt.GetShader();
-		for (CUIStatic* Corner : Corners)
-		{
-			Corner->SetShader(ScopeShader);
-		}
-		Object->Draw();
-		for (CUIStatic* Corner : Corners)
-		{
-			Corner->SetShader(SavedShader);
-		}
-	}
-}
-
-void TBinocularsVision::Load(const shared_str& section)
-{
-	m_section = section;
-
 	m_rotating_speed	= pSettings->r_float(section,"vis_frame_speed");
 	m_frame_color		= pSettings->r_fcolor(section,"vis_frame_color");
 	m_sounds.LoadSound	(section.c_str(),"found_snd", "found_snd", false, SOUND_TYPE_NO_SOUND);
 	m_sounds.LoadSound	(section.c_str(),"catch_snd", "catch_snd", false, SOUND_TYPE_NO_SOUND);
 }
 
-void TBinocularsVision::remove_links(CObject *object)
+void CBinocularsVision::remove_links(CObject *object)
 {
 	VIS_OBJECTS::iterator	I = std::find_if(m_active_objects.begin(),m_active_objects.end(),FindVisObjByObject(object));
 	if (I == m_active_objects.end())

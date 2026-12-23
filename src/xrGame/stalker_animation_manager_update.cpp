@@ -13,7 +13,6 @@
 #include "game_object_space.h"
 #include "stalker_movement_manager_smart_cover.h"
 #include "Inventory.h"
-#include "Weapon.h"
 #include "../xrScripts/script_callback_ex.h"
 
 void CStalkerAnimationManager::play_delayed_callbacks	()
@@ -56,32 +55,28 @@ IC	void CStalkerAnimationManager::update_tracks			()
 	m_skeleton_animated->UpdateTracks	();
 }
 
-IC	void CStalkerAnimationManager::play_script_impl()
+#ifdef USE_HEAD_BONE_PART_FAKE
+IC	void CStalkerAnimationManager::play_script_impl			()
 {
-	clear_unsafe_callbacks();
-	global().reset();
-	torso().reset();
-	legs().reset();
+	clear_unsafe_callbacks	();
+	global().reset			();
+	torso().reset			();
+	legs().reset			();
 
 	const CStalkerAnimationScript& selected = assign_script_animation();
 	MotionID motion = selected.animation();
 
-	script().animation(selected.animation());
-	if (selected.use_movement_controller())
-	{
-		script().target_matrix(selected.transform(object()));
-		if (m_start_new_script_animation)
-		{
-			m_start_new_script_animation = false;
-			if (selected.has_transform() && object().animation_movement())
-			{
-				object().destroy_anim_mov_ctrl();
-			}
+	script().animation		(selected.animation());
+	if (selected.use_movement_controller()) {
+		script().target_matrix	(selected.transform(object()));
+		if ( m_start_new_script_animation ) {
+			m_start_new_script_animation	= false;
+			if ( selected.has_transform() && object().animation_movement( ) )
+				object().destroy_anim_mov_ctrl	( );
 		}
 	}
 
-	script().play
-	(
+	script().play			(
 		m_skeleton_animated,
 		script_play_callback,
 		selected.use_movement_controller(),
@@ -96,15 +91,34 @@ IC	void CStalkerAnimationManager::play_script_impl()
 		object().OnAnimationChangeScript(m_script_bone_part_mask, motion, false, selected.use_movement_controller(), selected.local_animation(), &matrix);
 	}
 
-	head().animation(assign_head_animation());
-	head().play(m_skeleton_animated, head_play_callback, false, false);
+	head().animation		(assign_head_animation());
+	head().play				(m_skeleton_animated,head_play_callback,false,false);
 
 
 	if (head().m_just_started)
-	{
 		object().OnAnimationChangeHead(motion, true, true, false, false);
-	}
 }
+#else // USE_HEAD_BONE_PART_FAKE
+IC	void CStalkerAnimationManager::play_script_impl			()
+{
+	clear_unsafe_callbacks	();
+	global().reset			();
+	head().reset			();
+	torso().reset			();
+	legs().reset			();
+
+	const CStalkerAnimationScript	&selected = assign_script_animation();
+	script().animation		(selected.animation());
+	script().play			(
+		m_skeleton_animated,
+		script_play_callback,
+		selected.use_movement_controller(),
+		selected.local_animation(),
+		false,
+		m_script_bone_part_mask
+	);
+}
+#endif // USE_HEAD_BONE_PART_FAKE
 
 bool CStalkerAnimationManager::play_script					()
 {
@@ -119,14 +133,14 @@ bool CStalkerAnimationManager::play_script					()
 	return					(true);
 }
 
-IC	void CStalkerAnimationManager::play_global_impl(const MotionID& animation, bool const& animation_movement_controller)
+#ifdef USE_HEAD_BONE_PART_FAKE
+IC	void CStalkerAnimationManager::play_global_impl			(const MotionID &animation, bool const &animation_movement_controller)
 {
-	torso().reset();
-	legs().reset();
+	torso().reset			();
+	legs().reset			();
 
-	global().animation(animation);
-	global().play
-	(
+	global().animation		(animation);
+	global().play			(
 		m_skeleton_animated,
 		global_play_callback,
 		animation_movement_controller,
@@ -137,38 +151,42 @@ IC	void CStalkerAnimationManager::play_global_impl(const MotionID& animation, bo
 	);
 
 	if (global().m_just_started)
-	{
 		object().OnAnimationChangeGlobal(m_script_bone_part_mask, (MotionID)animation, false, animation_movement_controller, true, 0);
-	}
 
 	if (m_global_modifier)
-	{
-		m_global_modifier(global().blend());
-	}
+		m_global_modifier	(global().blend());
 
-	head().animation(assign_head_animation());
-	head().play(m_skeleton_animated, head_play_callback, false, false);
+	head().animation		(assign_head_animation());
+	head().play				(m_skeleton_animated,head_play_callback,false,false);
 
 	if (head().m_just_started)
-	{
 		object().OnAnimationChangeHead(animation, true, true, false, false);
-	}
 }
-
-bool CStalkerAnimationManager::play_global()
+#else // USE_HEAD_BONE_PART_FAKE
+IC	void CStalkerAnimationManager::play_global_impl			(const MotionID &animation, bool const &animation_movement_controller)
 {
-	bool animation_movement_controller = false;
-	const MotionID &global_animation = assign_global_animation(animation_movement_controller);
-	if (!global_animation)
-	{
-		clear_unsafe_callbacks();
-		global().reset();
-		return (false);
+	head().reset			();
+	torso().reset			();
+	legs().reset			();
+
+	global().animation		(animation);
+	global().play			(m_skeleton_animated,global_play_callback,false,false,false);
+}
+#endif // USE_HEAD_BONE_PART_FAKE
+
+bool CStalkerAnimationManager::play_global					()
+{
+	bool					animation_movement_controller = false;
+	const MotionID			&global_animation = assign_global_animation(animation_movement_controller);
+	if (!global_animation) {
+		clear_unsafe_callbacks	();
+		global().reset		();
+		return				(false);
 	}
 
-	play_global_impl(global_animation, animation_movement_controller);
+	play_global_impl		(global_animation, animation_movement_controller);
 
-	return (true);
+	return					(true);
 }
 
 IC	void CStalkerAnimationManager::play_head()
@@ -182,50 +200,11 @@ IC	void CStalkerAnimationManager::play_head()
 
 IC	void CStalkerAnimationManager::play_torso()
 {
-	MotionID Motion = assign_torso_animation();
-	if (!Motion)
-	{
-		// A missing strap transition cannot complete through a looping idle pose.
-		if (torso().need_update())
-		{
-			torso().on_animation_end();
-		}
-		const auto State = object().movement().body_state();
-		Motion = DefaultTorsoAnimation(0, State);
-		if (!Motion && State != eBodyStateStand)
-		{
-			Motion = DefaultTorsoAnimation(0, eBodyStateStand);
-		}
-		if (!Motion)
-		{
-			torso().reset();
-			return;
-		}
-	}
-
-	torso().animation(Motion);
+	torso().animation(assign_torso_animation());
 	torso().play(m_skeleton_animated, torso_play_callback, false, false);
 
 	if (torso().m_just_started)
-	{
-		object().OnAnimationChangeTorso(torso().animation(), true, true, false, false);
-	}
-
-	// A shorter torso cycle must not restart while the weapon is still reloading.
-	auto* Item = object().inventory().ActiveItem();
-	auto* Weapon = Item ? Item->cast_weapon() : nullptr;
-	auto* Blend = torso().blend();
-	if (Weapon && Weapon->GetState() == CWeapon::eReload && !Weapon->IsTriStateReload() &&
-		Weapon->m_bStopAtEndAnimIsRunning && Weapon->m_startedMotionState == CWeapon::eReload &&
-		Blend && Blend->stop_at_end && Blend->motionID == torso().animation() && !torso().need_update())
-	{
-		const u32 Duration = Weapon->m_dwMotionEndTm - Weapon->m_dwMotionStartTm;
-		if (Duration)
-		{
-			Blend->speed = 0.f;
-			Blend->SetPhase(std::min(1.f, float(Device.dwTimeGlobal - Weapon->m_dwMotionStartTm) / float(Duration)));
-		}
-	}
+		object().OnAnimationChangeTorso(assign_torso_animation(), true, true, false, false);
 }
 
 void CStalkerAnimationManager::play_legs()
@@ -234,9 +213,8 @@ void CStalkerAnimationManager::play_legs()
 	bool first_time = !legs().animation();
 	bool result = legs().animation(assign_legs_animation());
 
-	if (!first_time && !result && legs().blend())
-	{
-		float amount = legs().blend()->blendAmount;
+	if (!first_time && !result && legs().blend()) {
+		float				amount = legs().blend()->blendAmount;
 		m_previous_speed = (m_target_speed - m_previous_speed) * amount + m_previous_speed;
 	}
 
@@ -245,9 +223,8 @@ void CStalkerAnimationManager::play_legs()
 	if (legs().m_just_started)
 		object().OnAnimationChangeLegs(assign_legs_animation(), true, !fis_zero(m_target_speed), true, false);
 
-	if (result && legs().blend()) 
-	{
-		float amount = legs().blend()->blendAmount;
+	if (result && legs().blend()) {
+		float				amount = legs().blend()->blendAmount;
 		speed = (m_target_speed - m_previous_speed) * amount + m_previous_speed;
 	}
 
@@ -271,19 +248,16 @@ void CStalkerAnimationManager::update_impl					()
 	if (play_script())
 	{
 		IsGlobalOrScriptPlaying = true;
-		Standing = true;
 		return;
 	}
 
 	if (play_global())
 	{
 		IsGlobalOrScriptPlaying = true;
-		Standing = true;
 		return;
 	}
 
 	IsGlobalOrScriptPlaying = false;
-	UpdateStanding();
 
 	play_head				();
 	play_torso				();

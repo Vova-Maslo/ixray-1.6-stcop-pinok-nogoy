@@ -7,36 +7,37 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
+
 #include "property_storage.h"
 #include "../xrScripts/script_export_space.h"
+#include "action_management_config.h"
 
 class CScriptGameObject;
 
 template <typename _object_type>
-class CPropertyEvaluator
-{
+class CPropertyEvaluator {
 public:
-	_object_type* m_object;
-	CPropertyStorage* m_storage;
+	typedef GraphEngineSpace::_solver_condition_type	_condition_type;
+	typedef GraphEngineSpace::_solver_value_type		_value_type;
+
+public:
+	_object_type		*m_object;
+	CPropertyStorage	*m_storage;
 #ifdef LOG_ACTION
-	const char* m_evaluator_name;
+	LPCSTR				m_evaluator_name;
 #endif
 
 public:
-	CPropertyEvaluator(_object_type* object = 0, const char* evaluator_name = "")
-	{
-		init(object, evaluator_name);
-	}
-	virtual ~CPropertyEvaluator() = default;
+	IC							CPropertyEvaluator	(_object_type *object = 0, LPCSTR evaluator_name = "");
+	virtual 					~CPropertyEvaluator	();
+	IC		void				init				(_object_type *object, LPCSTR evaluator_name);
+	virtual void				setup				(_object_type *object, CPropertyStorage *storage);
+	virtual void				Load				(LPCSTR section);
+	virtual	_value_type			evaluate			();
+	IC		const _value_type	&property			(const _condition_type &condition_id) const;
 
-	IC void init(_object_type* object, const char* evaluator_name);
-	IC const bool& property(const u32& condition_id) const;
-
-	virtual	void save(NET_Packet& packet) {}
-	virtual	void load(IReader& packet) {}
-	virtual void setup(_object_type* object, CPropertyStorage* storage);
-	virtual void Load(const char* section);
-	virtual	bool evaluate();
+	virtual	void				save				(NET_Packet &packet) {}
+	virtual	void				load				(IReader &packet) {}
 
 	DECLARE_SCRIPT_REGISTER_FUNCTION
 };

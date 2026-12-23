@@ -11,7 +11,45 @@
 #define ALIGN(a) __declspec(align(a))
 #else
 #define ALIGN(a)
-#endif 
+#endif
+
+// Функция фильтрации 
+
+struct OpcodeArgs
+{
+	struct Hit
+	{
+		float dist;
+		float u, v;
+		u64 prim;
+	} hit_struct;
+
+	Fvector pos;
+	bool valid = 1;
+ 	float energy;
+
+ 	void* MDL;
+	void* skip;
+	void* Light;
+};
+
+typedef void (*OpcodeIntersectFilterFunction)(OpcodeArgs* args);
+typedef void (*OpcodeOccludedFilterFunction)(OpcodeArgs* args);
+
+struct OpcodeContext
+{
+	OpcodeIntersectFilterFunction filterIntersect = 0;
+	OpcodeOccludedFilterFunction filterOccluded = 0;
+
+	OpcodeArgs* result;
+
+	Fvector r_start;
+	Fvector r_dir;
+	float r_range;
+
+};
+
+
 
 // forward declarations
 class CFrustum;
@@ -26,8 +64,9 @@ class CDB_Model;
 namespace CDB
 {
 	// Triangle
-	struct XRCORE_API TRI final						//*** 16 bytes total (was 32 :)
+	class XRCORE_API TRI						//*** 16 bytes total (was 32 :)
 	{
+	public:
 		u32				verts	[3];		// 3*4 = 12b
 		union	
 		{
@@ -40,20 +79,17 @@ namespace CDB
 				u32		sector:16;			// 
 			};
 		};
-		ICF u32			IDvert	(u32 ID)		{ return verts[ID];	}
+	public:
+		IC u32			IDvert	(u32 ID)		{ return verts[ID];	}
 	};
 
 	// Build callback
 	using build_callback = void(Fvector* V, size_t Vcnt, TRI* T, size_t Tcnt, void* params);
 
-	// Model cache header: [version u32][crc u32][tree...]
-	constexpr u32 CDB_MODEL_CACHE_VERSION = 1;
-
 	// Model definition
 	XRCORE_API IReader* GetModelCache(string_path Name, u32 crc);
-	XRCORE_API IReader* GetModelCache(const xr_stack_string_path& Name, u32 crc);
 	
-	class XRCORE_API MODEL final
+	class XRCORE_API MODEL
 	{
 		friend class COLLIDER;
 		enum
@@ -64,30 +100,44 @@ namespace CDB
 			S_forcedword		= u32(-1)
 		};
 	private:
-		CDB_Model* tree = nullptr;
-		xr_vector<TRI> tris;
-		xr_vector<Fvector> verts;
-		mutable xr_atomic_u32 status = S_INIT;		// 0=ready, 1=init, 2=building
-		mutable xr_task_group load_task;
+		xrCriticalSection		cs;
+		CDB_Model*	tree;
+		u32						status;		// 0=ready, 1=init, 2=building
+
+		// tris
+		TRI*					tris;
+		u32						tris_count;
+		Fvector*				verts;
+		u32					verts_count;
 	public:
+		MODEL();
 		~MODEL();
 
-		ICF xr_vector<Fvector>& get_verts() { return verts; }
-		ICF xr_vector<TRI>& get_tris() { return tris; }
-
-		ICF void wait_loading() const
+		IC Fvector*				get_verts		()			{ return verts;		}
+		IC const Fvector*		get_verts		()	const	{ return verts;		}
+		IC int					get_verts_count	()	const	{ return verts_count;}
+		IC const TRI*			get_tris		()	const 	{ return tris;		}
+		IC TRI*					get_tris		()			{ return tris;		}
+		IC int					get_tris_count	()	const	{ return tris_count;}
+		IC void					syncronize		()	const
 		{
-			if (S_READY==status.load())
-				return;
-
-			load_task.wait();
+			if (S_READY!=status)
+			{
+				Log						("! WARNING: syncronized CDB::query");
+				xrCriticalSection*	C	= (xrCriticalSection*) &cs;
+				C->Enter				();
+				C->Leave				();
+			}
 		}
-		void build(Fvector* V, size_t Vcnt, TRI* T, size_t Tcnt, build_callback* bc=nullptr, void* bcp=nullptr, void* pRW = nullptr, bool RWMode = false, bool UseDelay = true);
-		u32 memory();
+
+		void					CreateNewTree	(IWriter* CacheWriter);
+		void					build_internal	(Fvector* V, size_t Vcnt, TRI* T, size_t Tcnt, build_callback* bc=nullptr, void* bcp=nullptr, void* pRW = nullptr, bool RWMode = false);
+		void					build			(Fvector* V, size_t Vcnt, TRI* T, size_t Tcnt, build_callback* bc=nullptr, void* bcp=nullptr, void* pRW = nullptr, bool RWMode = false);
+		u32						memory			();
 	};
 
 	// Collider result
-	struct XRCORE_API RESULT final
+	struct XRCORE_API RESULT
 	{
 		Fvector			verts	[3];
 		union	{
@@ -113,25 +163,28 @@ namespace CDB
 	};
 
 	// Collider itself
-	class XRCORE_API COLLIDER final
+	class XRCORE_API COLLIDER
 	{
 		// Ray data and methods
-		u32 ray_mode = 0;
-		u32 box_mode = 0;
-		u32 frustum_mode = 0;
-		u32 obb_mode = 0;
-		u32 sphere_mode = 0;
-		u32 custom_mode = 0;
+		u32				ray_mode;
+		u32				box_mode;
+		u32				frustum_mode;
+		u32				obb_mode;
 		// Result management
-		xr_vector<RESULT> rd;
+		xr_vector<RESULT>	rd;
 	public:
- 		// Older
+		COLLIDER		();
+		~COLLIDER		();
+
+		// Intersection Filters Caller
+		ICF void		rayTrace1(OpcodeContext* context);
+
+		// Older
 		ICF void		ray_options		(u32 f)	{	ray_mode = f;		}
 		void			ray_query		(const MODEL *m_def, const Fvector& r_start,  const Fvector& r_dir, float r_range = 10000.f);
 
 		ICF void		box_options		(u32 f)	{	box_mode = f;		}
-		ICF void		box_query		(const MODEL* m_def, const Fvector& b_center, const Fvector& b_dim) { box_query(m_def, Fbox().set(b_center - b_dim, b_center + b_dim)); }
-		void			box_query		(const MODEL *m_def, const Fbox& _box);
+		void			box_query		(const MODEL *m_def, const Fvector& b_center, const Fvector& b_dim);
 
 		ICF void		frustum_options	(u32 f)	{	frustum_mode = f;	}
 		void			frustum_query	(const MODEL *m_def, const CFrustum& F);
@@ -139,40 +192,24 @@ namespace CDB
 		ICF void		obb_options(u32 f) { obb_mode = f; }
 		void			obb_query(const MODEL* m_def, const Fobb& _obb);
 
-		ICF void		sphere_options(u32 f) { sphere_mode = f; }
-		void		 	sphere_query(const MODEL* m_def, const Fsphere& _sphere);
-		ICF void		sphere_query(const MODEL* m_def, const Fvector& P, float R) { sphere_query(m_def, Fsphere{P,R}); }
-
-		ICF void		custom_options(u32 f) { obb_mode = f; }
-		void			custom_query(const MODEL* m_def, bool(AABBCheckF)(const Fvector&, const Fvector&, bool, void*), void* paabbc, void(GetTrisF)(size_t, void*), void* ptric);
-
-		ICF RESULT*		r_begin			(){return rd.data();};
-		ICF RESULT*		r_end			(){return rd.empty() ? rd.data() : rd.data() + rd.size();};
-		ICF RESULT&		r_add			(){return rd.emplace_back();}
-		ICF int			r_count			(){return (u32)rd.size();};
-		ICF void		r_clear			(){rd.clear();};
-		ICF auto&		r_vec			(){return rd;};
+		ICF RESULT*		r_begin			()	{	return &*rd.begin();		};
+		ICF RESULT*		r_end			()	{	return &*rd.end();			};
+		RESULT&			r_add			()	;
+		void			r_free			()	;
+		ICF int			r_count			()	{	return (u32)rd.size();			};
+		ICF void		r_clear			()	{	rd.resize(0);		};
+		ICF void		r_clear_compact	()	{	rd.clear();		};
+		IC xr_vector<RESULT>& r_vec		()	{	return rd;		};
 	};
 
 	//
-	class XRCORE_API Collector final
+	class XRCORE_API Collector
 	{
-	public:
-#pragma pack(push,1)
-		struct edge
-		{
-			u32 face_id;
-			u32 edge_id;
-			u32 vertex_id0;
-			u32 vertex_id1;
-		};
-#pragma pack(pop)
-
 		xr_vector<Fvector>	verts;
 		xr_vector<TRI>		faces;
-		xr_vector<edge>		edges;
-		u32				VPack				( const Fvector& V, float eps);
 
+		u32				VPack				( const Fvector& V, float eps);
+	public:
 		void			add_face			( const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector	);
 		void			add_face_D			( const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy );
 		void			add_face_packed		( const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector, float eps = EPS );
@@ -180,14 +217,11 @@ namespace CDB
         void			remove_duplicate_T	( );
 		void			calc_adjacency		( xr_vector<u32>& dest		);
 
-		ICF Fvector*		getV			()	{ return &*verts.begin();		}
-		ICF size_t			getVS			() 	{ return verts.size();			}
-		ICF xr_span<Fvector> getVSpan(){return verts;}
-		ICF TRI*			getT			()	{ return &*faces.begin();		}
-		ICF size_t			getTS			()	{ return faces.size();			}
-		ICF xr_span<TRI> getTSpan(){return faces;}
-		ICF void			clear			()	{ verts.clear(); faces.clear();	}
-		ICF void			reserve			(u32 tris_size){ faces.reserve(tris_size); verts.reserve(tris_size*3); }
+		Fvector*		getV			()	{ return &*verts.begin();		}
+		size_t			getVS			() 	{ return verts.size();			}
+		TRI*			getT			()	{ return &*faces.begin();		}
+		size_t			getTS			()	{ return faces.size();			}
+		void			clear			()	{ verts.clear(); faces.clear();	}
 	};
 
 	struct non_copyable {
@@ -227,41 +261,23 @@ namespace CDB
  
 		u32					VPack		( const Fvector& V);
 	public:
-		ICF CollectorPacked() = default;
-		ICF CollectorPacked(const Fbox& bb, int apx_vertices = 5000, int apx_faces = 5000) { Create(bb, apx_vertices, apx_faces); };
-		ICF void Create(const Fbox& bb, int apx_vertices = 5000, int apx_faces = 5000)
-		{
-			HDIM_X = 1024;
-			HDIM_Y = 1024;
-			HDIM_Z = 1024;
+		CollectorPacked	(const Fbox &bb, int apx_vertices=5000, int apx_faces=5000);
 
-			// Params
-			VMscale.set(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
-			VMmin.set(bb.min);
-
-			scale.set(float(HDIM_X), float(HDIM_Y), float(HDIM_Z));
-			scale.div(VMscale);
-
-			// Msg("*** Set Hash Scale for Compacting: {%f, %f, %f}", VPUSH(scale));
-
-			// Preallocate memory
-			verts.reserve(apx_vertices);
-			faces.reserve(apx_faces);
-			flags.reserve(apx_faces);
-		}
+		//		__declspec(noinline) CollectorPacked &operator=	(const CollectorPacked &object)
+		//		{
+		//			verts
+		//		}
 
 		void				add_face	( const Fvector& v0, const Fvector& v1, const Fvector& v2, u16 material, u16 sector, u32 flags );
 		void				add_face_D	( const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy , u32 flags );
 
-		ICF xr_vector<Fvector>& getV_Vec()			{ return verts;				}
-		ICF Fvector*			getV()				{ return &*verts.begin();	}
-		ICF size_t				getVS()				{ return verts.size();		}
-		ICF xr_span<Fvector> getVSpan(){return verts;}
-		ICF TRI*				getT()				{ return &*faces.begin();	}
-		ICF u32					getfFlags(u32 index){ return flags[index];		}	
-		ICF TRI&				getT(u32 index)		{ return faces[index];		}
-		ICF size_t				getTS()				{ return faces.size();		}
-		ICF xr_span<TRI> getTSpan(){return faces;}
+		xr_vector<Fvector>& getV_Vec()			{ return verts;				}
+		Fvector*			getV()				{ return &*verts.begin();	}
+		size_t				getVS()				{ return verts.size();		}
+		TRI*				getT()				{ return &*faces.begin();	}
+		u32					getfFlags(u32 index){ return flags[index];		}	
+IC		TRI&				getT(u32 index)		{ return faces[index];		}
+		size_t				getTS()				{ return faces.size();		}
 		void				clear();
 	};
 #pragma warning(pop)

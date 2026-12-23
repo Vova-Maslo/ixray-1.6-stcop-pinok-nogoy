@@ -9,7 +9,7 @@ class CDS0_Kinematics :
 {
 public:
 #ifdef DEBUG
-	bool dbg_single_use_marker;
+	BOOL dbg_single_use_marker;
 #endif
 	void CLBone(const CBoneData* bd, CBoneInstance& bi, const Fmatrix* parent, u8 mask_channel = (1 << 0));
 	virtual CBoneData* CreateBoneData(u16 ID) { return new CBoneData(ID); }
@@ -32,7 +32,7 @@ public:
 	}
 
 	VisMask visimask;
-	IC void Visibility_Invalidate() { Update_Visibility = true; };
+	IC void Visibility_Invalidate() { Update_Visibility = TRUE; };
 	void Visibility_Update();
 	virtual void IBoneInstances_Create();
 	virtual void IBoneInstances_Destroy();
@@ -81,7 +81,7 @@ public:
 	virtual u16 LL_BoneCount() const override { return u16(bones->size()); }
 
 	virtual void LL_SetBonesVisibleAll() override { visimask.set_all(); };
-	virtual void BonesHistory_Invalidate() override {}
+
 public:
 	u16     LL_VisibleBoneCount() { return visimask.count(); }
 	const	CBoneInstance& LL_GetBoneInstance(u16 bone_id) const { VERIFY(bone_id < LL_BoneCount()); VERIFY(bone_instances); return bone_instances[bone_id]; }
@@ -107,14 +107,14 @@ public:
 		iRoot = bone_id;
 	}
 
-	bool LL_GetBoneVisible(u16 bone_id) { VERIFY(bone_id < LL_BoneCount()); return visimask.is(bone_id); }
-	virtual void LL_SetBoneVisible(u16 bone_id, bool val, bool bRecursive);
+	BOOL LL_GetBoneVisible(u16 bone_id) { VERIFY(bone_id < LL_BoneCount()); return visimask.is(bone_id); }
+	virtual void LL_SetBoneVisible(u16 bone_id, BOOL val, BOOL bRecursive);
 	VisMask LL_GetBonesVisible() { return visimask; }
 	void LL_SetBonesVisible(VisMask mask);
 
 	virtual void				Release();
 	// Main functionality
-	virtual void CalculateBones(bool bForceExact = false); // Recalculate skeleton
+	virtual void CalculateBones(BOOL bForceExact = FALSE); // Recalculate skeleton
 	virtual void CalculateBones_Invalidate();
 	virtual void Callback(UpdateCallback C, void* Param)
 	{
@@ -158,7 +158,7 @@ protected:
 	accel* bone_map_N; // bones  associations	(shared)	- sorted by name
 	accel* bone_map_P; // bones  associations	(shared)	- sorted by name-pointer
 
-	bool Update_Visibility;
+	BOOL Update_Visibility;
 	u32 UCalc_Time;
 	s32 UCalc_Visibox;
 

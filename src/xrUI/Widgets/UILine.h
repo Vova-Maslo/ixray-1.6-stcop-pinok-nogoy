@@ -45,10 +45,7 @@ public:
 	void 			Clear					();
 	void 			ProcessNewLines			();
 
-void 				Draw					(CGameFont* pFont, float x, float y, u32 colorOverride = 0)						const;
-void 				DrawWS					(CGameFont* pFont, float x, float y, u32 colorOverride = 0)						const;
-void 				DrawJustified			(CGameFont* pFont, float x, float y, float targetWidth, u32 colorOverride = 0)	const;
-void 				DrawJustifiedWS			(CGameFont* pFont, float x, float y, float targetWidth, u32 colorOverride = 0)	const;
+void 				Draw					(CGameFont* pFont, float x, float y)						const;
 bool				IsEmpty					() {return m_subLines.empty();}
 
 protected:

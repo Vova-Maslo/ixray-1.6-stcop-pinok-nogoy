@@ -3,7 +3,7 @@
 #include "control_combase.h"
 #include "../../movement_manager.h"
 
-class CCreature;
+class CCustomMonster;
 class CControl_Manager;
 
 struct SControlPathBuilderData : public ControlCom::IComData {
@@ -38,16 +38,16 @@ class CControlPathBuilder :
 	friend	class CControl_Manager;
 
 public:
-					CControlPathBuilder		(CCreature *monster);
+					CControlPathBuilder		(CCustomMonster *monster);
 	virtual			~CControlPathBuilder	();
 
-	virtual void	load					(const char* section);
+	virtual void	load					(LPCSTR section);
 	virtual void	reinit					();
 	virtual void	update_schedule			();
 
 	virtual	void	on_travel_point_change	(const u32 &previous_travel_point_index);
 	virtual void	on_build_path			();
-	virtual	bool	can_use_distributed_computations () const override;
+	virtual	bool	can_use_distributed_computations (u32 option) const;
 
 			// services
 			bool	is_path_end				(float dist_to_end);

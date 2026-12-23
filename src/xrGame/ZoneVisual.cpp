@@ -1,5 +1,5 @@
 #include "StdAfx.h"
-#include "AnomalyZone.h"
+#include "CustomZone.h"
 //#include "../Include/xrRender/KinematicsAnimated.h"
 #include "../Include/xrRender/KinematicsAnimated.h"
 #include "ZoneVisual.h"
@@ -14,10 +14,10 @@ CVisualZone::~CVisualZone						()
 
 }
 
-bool CVisualZone::	net_Spawn						(CSE_Abstract* DC)
+BOOL CVisualZone::	net_Spawn						(CSE_Abstract* DC)
 {
 	if (!inherited::net_Spawn(DC))
-		return					(false);
+		return					(FALSE);
 
 	CSE_Abstract* e = (CSE_Abstract*)(DC);
 	CSE_ALifeZoneVisual* Z = smart_cast<CSE_ALifeZoneVisual*>(e);
@@ -46,9 +46,9 @@ bool CVisualZone::	net_Spawn						(CSE_Abstract* DC)
 
 	SA->PlayCycle				(m_idle_animation);
 
-	setVisible					(true);
+	setVisible					(TRUE);
 
-	return						(true);
+	return						(TRUE);
 }
 
 void CVisualZone::SwitchZoneState(EZoneState new_state)
@@ -61,7 +61,7 @@ void CVisualZone::SwitchZoneState(EZoneState new_state)
 	inherited::SwitchZoneState(new_state);
 
 }
-void CVisualZone::Load(const char* section)
+void CVisualZone::Load(LPCSTR section)
 {
 	inherited::Load(section);
 	m_dwAttackAnimaionStart		=pSettings->r_u32(section,"attack_animation_start");

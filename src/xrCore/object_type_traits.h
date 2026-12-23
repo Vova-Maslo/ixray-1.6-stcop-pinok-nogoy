@@ -32,7 +32,7 @@ namespace object_type_traits
 		static detail::yes	select(T1<P>*);
 		static detail::no	select(...);
 
-		enum { value = sizeof(detail::yes) == sizeof(select((T2*)nullptr))};
+		enum { value = sizeof(detail::yes) == sizeof(select((T2*)0))};
 	};
 
 	declare_has(iterator);
@@ -41,13 +41,15 @@ namespace object_type_traits
 	declare_has(size_type);
 
 	template <typename T>
-	struct is_stl_container
+	struct is_stl_container 
 	{
-	    static constexpr bool value = 	has_iterator<T>::value && has_const_iterator<T>::value && 
-										has_size_type<T>::value && has_value_type<T>::value;
+		enum 
+		{ 
+			value = 
+				has_iterator<T>::value &&
+				has_const_iterator<T>::value &&
+				has_size_type<T>::value &&
+				has_value_type<T>::value
+		};
 	};
-	
-	template <typename T>
-	inline constexpr bool is_stl_container_v = is_stl_container<T>::value;
-
 };

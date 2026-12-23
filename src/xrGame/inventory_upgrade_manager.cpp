@@ -15,51 +15,9 @@
 #include "inventory_upgrade_group.h"
 #include "inventory_upgrade_property.h"
 
-int g_upgrades_log = 0;
+extern int g_upgrades_log = 0;
 
 using namespace inventory::upgrade;
-
-namespace
-{
-struct SelfMechanicState
-{
-	const Manager* Owner = nullptr;
-	CInventoryItem* Item = nullptr;
-};
-
-SelfMechanicState g_SelfMechanic;
-}
-
-void Manager::SetSelfMechanic(bool Enabled)
-{
-	if (Enabled)
-	{
-		g_SelfMechanic.Owner = this;
-		g_SelfMechanic.Item = nullptr;
-	}
-	else if (g_SelfMechanic.Owner == this)
-	{
-		g_SelfMechanic = {};
-	}
-}
-
-bool Manager::IsSelfMechanic() const
-{
-	return g_SelfMechanic.Owner == this;
-}
-
-void Manager::SetSelfMechanicItem(CInventoryItem* Item)
-{
-	if (IsSelfMechanic())
-	{
-		g_SelfMechanic.Item = Item;
-	}
-}
-
-bool Manager::IsSelfMechanicItem(const CInventoryItem& Item) const
-{
-	return IsSelfMechanic() && g_SelfMechanic.Item == &Item;
-}
 
 Manager::Manager()
 {
@@ -69,7 +27,6 @@ Manager::Manager()
 
 Manager::~Manager()
 {
-	SetSelfMechanic(false);
 	delete_data(m_roots);
 	delete_data(m_groups);
 	delete_data(m_upgrades);
@@ -183,29 +140,28 @@ Property* Manager::add_property(shared_str const& property_id)
 // -------------------------------------------------------------------------------------------
 void Manager::load_all_inventory()
 {
-	CInifile::Root& sections = pSettings->sections();
-	for (CInifile::Sect& section : sections)
+	for (const auto& section : pSettings->sections())
 	{
-		shared_str& sect_name = section.Name;
-		if (!pSettings->line_exist(sect_name, "upgrades") || !pSettings->r_string(sect_name, "upgrades"))
+		if (!pSettings->line_exist(section->Name, "upgrades") || !pSettings->r_string(section->Name, "upgrades"))
 		{
 			continue;
 		}
 
-		if (!pSettings->line_exist(sect_name, "upgrade_scheme") || !pSettings->r_string(sect_name, "upgrade_scheme"))
+		if (!pSettings->line_exist(section->Name, "upgrade_scheme") || !pSettings->r_string(section->Name, "upgrade_scheme"))
 		{
 			continue;
 		}
 
-		add_root(sect_name);
+		add_root(section->Name);
 	}
 }
 
 void Manager::load_all_properties()
 {
-	const char* properties_section = "upgrades_properties";
-	if (!pSettings->section_exist(properties_section))
-		return;
+	LPCSTR properties_section = "upgrades_properties";
+
+	VERIFY2(pSettings->section_exist(properties_section), make_string<const char*>("Section [%s] does not exist !", properties_section));
+	VERIFY2(pSettings->line_count(properties_section), make_string<const char*>("Section [%s] is empty !", properties_section));
 
 	CInifile::Sect& inv_section = pSettings->r_section(properties_section);
 
@@ -341,7 +297,7 @@ bool Manager::upgrade_install(CInventoryItem& item, shared_str const& upgrade_id
 
 		if (item.install_upgrade(upgrade->section()))
 		{
-			upgrade->run_effects(loading, !loading && IsSelfMechanicItem(item));
+			upgrade->run_effects(loading);
 			item.add_upgrade(upgrade_id, loading);
 
 			if (g_upgrades_log == 1)
@@ -377,7 +333,7 @@ void Manager::init_install(CInventoryItem& item)
 	if (pSettings->line_exist(item.m_section_id, "installed_upgrades"))
 	{
 		// installed_upgrades by default
-		const char* installed_upgrades_str = pSettings->r_string(item.m_section_id, "installed_upgrades");
+		LPCSTR installed_upgrades_str = pSettings->r_string(item.m_section_id, "installed_upgrades");
 		if (installed_upgrades_str)
 		{
 			string512 temp = {};
@@ -392,7 +348,7 @@ void Manager::init_install(CInventoryItem& item)
 	}
 }
 
-const char* Manager::get_item_scheme(CInventoryItem& item)
+LPCSTR Manager::get_item_scheme(CInventoryItem& item)
 {
 	Root* root_p = get_root(item.m_section_id);
 	if (!root_p)
@@ -403,7 +359,7 @@ const char* Manager::get_item_scheme(CInventoryItem& item)
 	return root_p->scheme();
 }
 
-const char* Manager::get_upgrade_by_index(CInventoryItem& item, Ivector2 const& index)
+LPCSTR Manager::get_upgrade_by_index(CInventoryItem& item, Ivector2 const& index)
 {
 	Upgrade* upgrade = nullptr;
 
@@ -423,7 +379,7 @@ const char* Manager::get_upgrade_by_index(CInventoryItem& item, Ivector2 const& 
 
 // -------------------------------------------------------------------------------------------------
 
-bool Manager::compute_range(const char* parameter, float& low, float& high)
+bool Manager::compute_range(LPCSTR parameter, float& low, float& high)
 {
 	low = flt_max;
 	high = flt_min;
@@ -441,7 +397,7 @@ bool Manager::compute_range(const char* parameter, float& low, float& high)
 	return (low != flt_max) && (high != flt_min);
 }
 
-void Manager::compute_range_section(const char* section, const char* parameter, float& low, float& high)
+void Manager::compute_range_section(LPCSTR section, LPCSTR parameter, float& low, float& high)
 {
 	if (!pSettings->line_exist(section, parameter) || !*pSettings->r_string(section, parameter))
 	{
@@ -467,7 +423,7 @@ void Manager::highlight_hierarchy(CInventoryItem& item, shared_str const& upgrad
 	Root* root_p = get_root(item.m_section_id);
 	if (root_p)
 	{
-		root_p->highlight_hierarchy(upgrade_id, item.m_legacy_upgrade_mode);
+		root_p->highlight_hierarchy(upgrade_id);
 	}
 }
 

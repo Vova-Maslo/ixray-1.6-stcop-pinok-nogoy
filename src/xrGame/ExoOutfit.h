@@ -3,13 +3,16 @@
 // ExoOutfit - защитный костюм с усилением
 ///////////////////////////////////////////////////////////////
 
+
 #pragma once
 
 #include "CustomOutfit.h"
 
-class CExoOutfit final : public CCustomOutfit
+class CExoOutfit: public CCustomOutfit
 {
+private:
+    typedef	CCustomOutfit inherited;
 public:
-	CExoOutfit() = default;
-	virtual ~CExoOutfit() = default;
+	CExoOutfit(void);
+	virtual ~CExoOutfit(void);
 };

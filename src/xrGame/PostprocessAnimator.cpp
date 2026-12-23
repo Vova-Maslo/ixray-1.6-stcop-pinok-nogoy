@@ -56,9 +56,9 @@ CPostprocessAnimator::~CPostprocessAnimator           ()
 }
 
 #ifndef _PP_EDITOR_
-bool CPostprocessAnimator::Valid()
+BOOL CPostprocessAnimator::Valid()
 {
-	if(m_bCyclic)	return true;
+	if(m_bCyclic)	return TRUE;
 
 	return CEffectorPP::Valid	();
 }
@@ -70,7 +70,7 @@ void        CPostprocessAnimator::Clear                           ()
         xr_delete (m_Params[a]);
 }
 
-void        CPostprocessAnimator::Load                            (const char* name)
+void        CPostprocessAnimator::Load                            (LPCSTR name)
 {
     m_Name = name;
 #ifndef _PP_EDITOR_
@@ -83,7 +83,7 @@ void        CPostprocessAnimator::Load                            (const char* n
     xr_strcpy (full_path, name);
 #endif /*_PP_EDITOR_*/
 
-    const char*  ext = strext(full_path);
+    LPCSTR  ext = strext(full_path);
     if (ext)
        {
        if (!xr_strcmp (ext,POSTPROCESS_FILE_EXTENSION))
@@ -155,7 +155,7 @@ float       CPostprocessAnimator::GetLength                       ()
     for (int a = 0; a < POSTPROCESS_PARAMS_COUNT; a++)
         {
         float t = m_Params[a]->get_length();
-        v		= std::max(t,v);
+        v		= _max(t,v);
         }
     return v;
 }
@@ -182,7 +182,7 @@ void CPostprocessAnimator::SetCurrentFactor	(float f)
 };
 
 #ifndef _PP_EDITOR_
-bool CPostprocessAnimator::Process(SPPInfo &PPInfo)
+BOOL CPostprocessAnimator::Process(SPPInfo &PPInfo)
 {
 	if(m_bCyclic)
 		fLifeTime				= 100000;
@@ -232,12 +232,12 @@ bool CPostprocessAnimator::Process(SPPInfo &PPInfo)
 	}
 
 	if(fsimilar(m_factor,0.0001f,EPS_S))
-		return false;
+		return FALSE;
 
-	return true;
+	return TRUE;
 }
 #else
-bool CPostprocessAnimator::Process(float dt, SPPInfo &PPInfo)
+BOOL CPostprocessAnimator::Process(float dt, SPPInfo &PPInfo)
 {
 
 	Update					(dt);
@@ -251,9 +251,9 @@ bool CPostprocessAnimator::Process(float dt, SPPInfo &PPInfo)
 //	PPInfo.lerp				(pp_identity, m_EffectorParams, m_factor);
 
 //	if(fsimilar(m_factor,0.001f,EPS_S))
-//		return false;
+//		return FALSE;
 
-	return true;
+	return TRUE;
 }
 #endif /*_PP_EDITOR_*/
 
@@ -296,7 +296,7 @@ CPostProcessParam*  CPostprocessAnimator::GetParam                (pp_params par
     VERIFY (param >= pp_base_color && param < pp_last);
     return m_Params[param];
 }
-void        CPostprocessAnimator::Save                            (const char* name)
+void        CPostprocessAnimator::Save                            (LPCSTR name)
 {
     IWriter *W = FS.w_open (name);
     VERIFY (W);
@@ -474,7 +474,7 @@ void CPostProcessValue::get_value(float time, float &value, int index)
 
 
 #ifndef _PP_EDITOR_
-bool CPostprocessAnimatorLerp::Process(SPPInfo &PPInfo)
+BOOL CPostprocessAnimatorLerp::Process(SPPInfo &PPInfo)
 {
 	if(!m_bStop)
 		m_factor = m_get_factor_func			();
@@ -482,7 +482,7 @@ bool CPostprocessAnimatorLerp::Process(SPPInfo &PPInfo)
 }
 
 
-bool CPostprocessAnimatorLerpConst::Process(SPPInfo &PPInfo)
+BOOL CPostprocessAnimatorLerpConst::Process(SPPInfo &PPInfo)
 {
 	if(!m_bStop)
 		m_factor = m_power;
@@ -501,7 +501,7 @@ CPostprocessAnimatorControlled::~CPostprocessAnimatorControlled()
 	m_controller->SetPP(nullptr);
 }
 
-bool CPostprocessAnimatorControlled::Valid()
+BOOL CPostprocessAnimatorControlled::Valid()
 {
 	return m_controller->Valid					();
 }

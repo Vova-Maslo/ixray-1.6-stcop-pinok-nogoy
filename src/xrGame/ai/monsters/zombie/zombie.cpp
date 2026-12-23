@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "zombie.h"
 #include "zombie_state_manager.h"
 #include "../../../../Include/xrRender/KinematicsAnimated.h"
@@ -20,7 +20,7 @@ CZombie::~CZombie()
 	xr_delete		(StateMan);
 }
 
-void CZombie::Load(const char* section)
+void CZombie::Load(LPCSTR section)
 {
 	inherited::Load	(section);
 
@@ -83,7 +83,7 @@ void CZombie::reinit()
 	active_triple_idx		= u8(-1);
 }
 
-void CZombie::reload(const char* section)
+void CZombie::reload(LPCSTR section)
 {
 	inherited::reload(section);
 
@@ -105,9 +105,8 @@ void CZombie::BoneCallback(CBoneInstance* B)
 void CZombie::vfAssignBones()
 {
 	// Установка callback на кости
-	IKinematics* kin = PKinematics(Visual());
-	bone_spine = &kin->LL_GetBoneInstance(kin->LL_BoneID("bip01_spine"));
-	bone_head =	&kin->LL_GetBoneInstance(kin->LL_BoneID("bip01_head"));
+	bone_spine =	&smart_cast<IKinematics*>(Visual())->LL_GetBoneInstance(smart_cast<IKinematics*>(Visual())->LL_BoneID("bip01_spine"));
+	bone_head =		&smart_cast<IKinematics*>(Visual())->LL_GetBoneInstance(smart_cast<IKinematics*>(Visual())->LL_BoneID("bip01_head"));
 	//if(!PPhysicsShell())//нельзя ставить колбеки, если создан физ шел - у него стоят свои колбеки!!!
 	//{
 		//bone_spine->set_callback(BoneCallback,this);
@@ -120,14 +119,14 @@ void CZombie::vfAssignBones()
 	Bones.AddBone(bone_head, AXIS_Z);	Bones.AddBone(bone_head, AXIS_Y);
 }
 
-bool CZombie::net_Spawn (CSE_Abstract* DC) 
+BOOL CZombie::net_Spawn (CSE_Abstract* DC) 
 {
 	if (!inherited::net_Spawn(DC))
-		return(false);
+		return(FALSE);
 
 	vfAssignBones	();
 
-	return(true);
+	return(TRUE);
 }
 
 #define TIME_FAKE_DEATH			5000

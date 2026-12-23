@@ -2,13 +2,16 @@
 
 #include "game_sv_deathmatch.h"
 
-class game_sv_TeamDeathmatch : public game_sv_Deathmatch
+class	game_sv_TeamDeathmatch			: public game_sv_Deathmatch
 {
 private:
-	using inherited = game_sv_Deathmatch;
+	typedef game_sv_Deathmatch inherited;
 	bool	teams_swaped;
 
 protected:
+	
+	
+
 
 	virtual		bool				checkForFragLimit		();
 	virtual		bool				HasChampion				();
@@ -23,7 +26,7 @@ public:
 
 	virtual		void				OnEvent					(NET_Packet &tNetPacket, u16 type, u32 time, ClientID sender );
 
-	virtual		const char*				type_name			() const { return "teamdeathmatch";};
+	virtual		LPCSTR				type_name			() const { return "teamdeathmatch";};
 
 	virtual		void				Update					();
 	virtual		void				net_Export_State		(NET_Packet& P, ClientID id_to);				// full state
@@ -55,35 +58,30 @@ public:
 	virtual		void				LoadTeams				();
 
 	virtual		char*				GetAnomalySetBaseName	()	{return (char*) "teamdeathmatch_game_anomaly_sets";};	
-	virtual		bool				CanHaveFriendlyFire		()	{return true;}
+	virtual		BOOL				CanHaveFriendlyFire		()	{return TRUE;}
 	virtual		void				OnFraglimitExceed		();
 	virtual		void				OnTimelimitExceed		();
 
-	virtual		bool				isFriendlyFireEnabled	();
+	virtual		BOOL				isFriendlyFireEnabled	();
 	virtual		float				GetFriendlyFire			();
 
-	virtual		bool				Get_AutoTeamBalance		();
-	virtual		bool				Get_AutoTeamSwap		();
-	virtual		bool				Get_FriendlyIndicators	();
-	virtual		bool				Get_FriendlyNames		();
+	virtual		BOOL				Get_AutoTeamBalance		();
+	virtual		BOOL				Get_AutoTeamSwap		();
+	virtual		BOOL				Get_FriendlyIndicators	();
+	virtual		BOOL				Get_FriendlyNames		();
 
 	virtual		int					Get_TeamKillLimit		();
-	virtual		bool				Get_TeamKillPunishment	();
+	virtual		BOOL				Get_TeamKillPunishment	();
 
-				bool				OnTouchItem(CSE_ActorMP *actor, CSE_Abstract *item);
+				BOOL				OnTouchItem(CSE_ActorMP *actor, CSE_Abstract *item);
 				void				OnDetachItem(CSE_ActorMP *actor, CSE_Abstract *item);
 	
-	virtual		bool				OnTouch					(u16 eid_who, u16 eid_what, bool bForced = false);
+	virtual		BOOL				OnTouch					(u16 eid_who, u16 eid_what, BOOL bForced = FALSE);
 	virtual		void				OnDetach				(u16 eid_who, u16 eid_what);
 
 				void				OnObjectEnterTeamBase	(u16 id, u16 zone_team);
 				void				OnObjectLeaveTeamBase	(u16 id, u16 zone_team);
 	virtual		void				RespawnPlayer			(ClientID id_who, bool NoSpectator);
-
-	virtual game_sv_mp* cast_game_sv_mp() override { return this; }
-	virtual game_sv_Deathmatch* cast_game_sv_deathmatch() override { return this; }
-	virtual game_sv_TeamDeathmatch* cast_game_sv_teamdeathmatch() override { return this; }
-
 protected:
-	virtual		void				WriteGameState			(CInifile& ini, const char* sect, bool bRoundResult);
+	virtual		void				WriteGameState			(CInifile& ini, LPCSTR sect, bool bRoundResult);
 };

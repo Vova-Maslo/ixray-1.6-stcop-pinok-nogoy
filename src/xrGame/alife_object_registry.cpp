@@ -10,7 +10,7 @@
 #include "alife_object_registry.h"
 #include "ai_debug.h"
 
-CALifeObjectRegistry::CALifeObjectRegistry	(const char* section)
+CALifeObjectRegistry::CALifeObjectRegistry	(LPCSTR section)
 {
 }
 
@@ -34,7 +34,7 @@ void CALifeObjectRegistry::save				(IWriter &memory_stream, CSE_ALifeDynamicObje
 
 	NET_Packet					tNetPacket;
 	// Spawn
-	object->Spawn_Write			(tNetPacket,true);
+	object->Spawn_Write			(tNetPacket,TRUE);
 	memory_stream.w_u16			(u16(tNetPacket.B.count));
 	memory_stream.w				(tNetPacket.B.data,tNetPacket.B.count);
 
@@ -123,11 +123,6 @@ CSE_ALifeDynamicObject *CALifeObjectRegistry::get_object		(IReader &file_stream)
 	tNetPacket.r_begin		(u_id);
 	R_ASSERT2				(M_UPDATE==u_id,"Invalid packet ID (!= M_UPDATE)");
 	tpALifeDynamicObject->UPDATE_Read(tNetPacket);
-	// Subsequent live updates use the current packet format.
-	if (tpALifeDynamicObject->cast_item_weapon())
-	{
-		tpALifeDynamicObject->UseCurrentSpawnFormat();
-	}
 
 	return					(tpALifeDynamicObject);
 }

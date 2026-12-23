@@ -42,7 +42,7 @@ void CUIStatsPlayerList::AddField(const char* name, float width)
 	m_field_info.push_back	(fi);
 }
 
-void CUIStatsPlayerList::Init(CUIXml& xml_doc, const char* path)
+void CUIStatsPlayerList::Init(CUIXml& xml_doc, LPCSTR path)
 {
 	// init window
 	CUIXmlInit::InitScrollView	(xml_doc, path, 0, this);
@@ -60,7 +60,7 @@ void CUIStatsPlayerList::Init(CUIXml& xml_doc, const char* path)
 
 	for (int i = 0; i < tabsCount; ++i)
 	{
-		const char* name 			= xml_doc.ReadAttrib("field",i,"name");
+		LPCSTR name 			= xml_doc.ReadAttrib("field",i,"name");
 		float width 			= xml_doc.ReadAttribFlt("field",i,"width");
 
 		if (0 == xr_strcmp(name, "artefacts") && GameID() != eGameIDArtefactHunt)
@@ -89,14 +89,14 @@ void CUIStatsPlayerList::Init(CUIXml& xml_doc, const char* path)
 	}
 }
 
-const char* CUIStatsPlayerList::GetST_entry(const char* itm)
+LPCSTR CUIStatsPlayerList::GetST_entry(LPCSTR itm)
 {
-	static const char* mp_name		= "mp_name";
-	static const char* mp_frags		= "mp_frags";
-	static const char* mp_deaths		= "mp_deaths";
-	static const char* mp_ping		= "mp_ping";
-	static const char* mp_artefacts	= "mp_artefacts";
-	static const char* mp_status		= "mp_status";
+	static LPCSTR mp_name		= "mp_name";
+	static LPCSTR mp_frags		= "mp_frags";
+	static LPCSTR mp_deaths		= "mp_deaths";
+	static LPCSTR mp_ping		= "mp_ping";
+	static LPCSTR mp_artefacts	= "mp_artefacts";
+	static LPCSTR mp_status		= "mp_status";
 
 	if (0 == xr_strcmp(itm, "name"))
 		return mp_name;
@@ -118,7 +118,7 @@ const char* CUIStatsPlayerList::GetST_entry(const char* itm)
 #endif // DEBUG
 }
 
-void CUIStatsPlayerList::InitHeader(CUIXml& xml_doc, const char* path)
+void CUIStatsPlayerList::InitHeader(CUIXml& xml_doc, LPCSTR path)
 {
 	string256 _path;
 	CUIXmlInit::InitStatic(xml_doc, xr_strconcat(_path, path, ":list_header"), 0, m_header);
@@ -131,7 +131,7 @@ void CUIStatsPlayerList::InitHeader(CUIXml& xml_doc, const char* path)
 	{
 		for (u32 i = 0; i<m_field_info.size(); ++i)
 		{
-			CUIStatic* st = new CUIStatic();
+			CUITextWnd* st = new CUITextWnd();
 			st->SetAutoDelete(true);
 			st->SetWndPos(Fvector2().set(indent,10.0f));
 			st->SetWndSize(Fvector2().set(m_field_info[i].width, m_header->GetHeight()));
@@ -158,7 +158,7 @@ void CUIStatsPlayerList::InitHeader(CUIXml& xml_doc, const char* path)
 	}
 	else
 	{
-		CUIStatic* st			= new CUIStatic();
+		CUITextWnd* st			= new CUITextWnd();
 		st->SetAutoDelete		(true);
 		st->SetWndPos			(Fvector2().set(10,0));
 		st->SetWndSize			(Fvector2().set(this->GetDesiredChildWidth(),m_h.h));
@@ -173,7 +173,7 @@ void CUIStatsPlayerList::InitHeader(CUIXml& xml_doc, const char* path)
 	}
 }
 
-void CUIStatsPlayerList::InitTeamHeader(CUIXml& xml_doc, const char* path){
+void CUIStatsPlayerList::InitTeamHeader(CUIXml& xml_doc, LPCSTR path){
 	string256 _path;
 	m_header_team = new CUIWindow();
 	m_header_team->SetAutoDelete(true);
@@ -196,9 +196,9 @@ void CUIStatsPlayerList::InitTeamHeader(CUIXml& xml_doc, const char* path){
 	CUIXmlInit::InitFont(xml_doc, xr_strconcat(_path, path, ":team_header:text_format"), 0, t.c, t.f);
 	t.h = m_header_team->GetHeight();
 
-	m_header_text = new CUIStatic();
+	m_header_text = new CUITextWnd();
 	m_header_text->SetAutoDelete(true);
-	CUIXmlInit::InitStatic(xml_doc, xr_strconcat(_path, path, ":team_header:header"), 0, m_header_text);
+	CUIXmlInit::InitTextWnd(xml_doc, xr_strconcat(_path, path, ":team_header:header"), 0, m_header_text);
 	m_header_text->SetWidth(GetDesiredChildWidth());
 	m_header_text->SetVTextAlignment(valCenter);
 	m_header_team->AttachChild(m_header_text);
@@ -262,7 +262,6 @@ void CUIStatsPlayerList::Update()
 	{
 		if(items.empty())
 		{
-			xrCriticalSectionGuard guard(csUi);
 			Clear();
 			ShowHeader(false);
 			return;
@@ -283,7 +282,7 @@ void CUIStatsPlayerList::Update()
 		xrCriticalSectionGuard guard(m_pad->csUi);
 		for (int i = 0; i<n; i++)
             m_pad->DetachChild(*(m_pad->GetChildWndList().begin()));
-		m_flags.set			(eNeedRecalc,true);
+		m_flags.set			(eNeedRecalc,TRUE);
 	}
 	else
 	{		
@@ -292,7 +291,7 @@ void CUIStatsPlayerList::Update()
             CUIStatsPlayerInfo* pi = new CUIStatsPlayerInfo(&m_field_info, m_i.f, m_i.c);
 			pi->InitPlayerInfo( Fvector2().set(0,0), Fvector2().set(this->GetDesiredChildWidth(),m_i.h) );
 			CUIScrollView::AddWindow(pi, true);
-			m_flags.set			(eNeedRecalc,true);
+			m_flags.set			(eNeedRecalc,TRUE);
 		}
 	}
 
@@ -350,5 +349,5 @@ void CUIStatsPlayerList::ShowHeader(bool bShow){
 		m_header->Show(bShow);
 		m_header->SetHeight(bShow? m_h.h : 0);
 	}
-	m_flags.set			(eNeedRecalc,true);
+	m_flags.set			(eNeedRecalc,TRUE);
 }

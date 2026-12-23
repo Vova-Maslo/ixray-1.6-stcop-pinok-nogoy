@@ -178,25 +178,22 @@
 		<text>Hlasovat „Ne“</text>
 	</string>
 	<string id="kb_weapon1">
-		<text>Zbraò na blízko</text>
+		<text>Zbraò 1</text>
 	</string>
 	<string id="kb_weapon2">
-		<text>Vedlejší zbraò</text>
+		<text>Zbraò 2</text>
 	</string>
 	<string id="kb_weapon3">
-		<text>Hlavní zbraò</text>
+		<text>Zbraò 3</text>
 	</string>
 	<string id="kb_weapon4">
-		<text>Granáty</text>
+		<text>Zbraò 4</text>
 	</string>
 	<string id="kb_weapon5">
-		<text>Dalekohled</text>
+		<text>Zbraò 5</text>
 	</string>
 	<string id="kb_weapon6">
-		<text>Šrouby</text>
-	</string>
-	<string id="kb_weapon7">
-		<text>Pistole</text>
+		<text>Zbraò 6</text>
 	</string>
 	<string id="kb_wpn_next">
 		<text>Zmìnit typ munice</text>
@@ -224,20 +221,5 @@
 	</string>
 	<string id="kb_quick_use_4">
 		<text>Rychlá pozice 4</text>
-	</string>
-	<string id="kb_mouse_left">
-		<text>Levé tl.</text>
-	</string>
-	<string id="kb_mouse_right">
-		<text>Pravé tl.</text>
-	</string>
-	<string id="kb_mouse_middle">
-		<text>Støední tl.</text>
-	</string>
-	<string id="kb_mouse_4">
-		<text>Myš 4</text>
-	</string>
-	<string id="kb_mouse_5">
-		<text>Myš 5</text>
 	</string>
 </string_table>

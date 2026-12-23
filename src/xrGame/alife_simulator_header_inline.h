@@ -8,7 +8,7 @@
 
 #pragma once
 
-IC	CALifeSimulatorHeader::CALifeSimulatorHeader(const char*	section) :
+IC	CALifeSimulatorHeader::CALifeSimulatorHeader(LPCSTR	section) :
 	m_version	(ALIFE_VERSION)
 {
 }

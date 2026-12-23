@@ -8,7 +8,7 @@ class CStateMonsterHittedHide : public CState<_Object> {
 public:
 
 					CStateMonsterHittedHide	(_Object *obj) : inherited(obj) {}
-	virtual			~CStateMonsterHittedHide() = default;
+	virtual			~CStateMonsterHittedHide() {}
 
 	virtual void	initialize				();
 	virtual void	execute					();

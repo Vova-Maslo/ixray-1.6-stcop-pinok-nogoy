@@ -4,8 +4,6 @@
 #include "ai/monsters/bloodsucker/bloodsucker.h"
 #include "ai/monsters/poltergeist/poltergeist.h"
 #include "ai/monsters/burer/burer.h"
-#include "ai/monsters/controller/controller.h"
-#include "ai/monsters/controller/controller_psy_hit.h"
 #include "ai/monsters/zombie/zombie.h"
 #include "script_sound_info.h"
 #include "script_monster_hit_info.h"
@@ -61,17 +59,6 @@ bool CScriptGameObject::burer_get_force_gravi_attack()
 	return false;
 }
 
-bool CScriptGameObject::ControllerStartSuicideAttack()
-{
-	if (CController* Controller = smart_cast<CController*>(&object()))
-	{
-		return Controller->m_psy_hit->StartSuicideAttack();
-	}
-
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "object is not CController to call controller_start_suicide_attack");
-	return false;
-}
-
 //////////////////////////////////////////////////////////////////////////
 // Poltergeist
 
@@ -124,7 +111,7 @@ int CScriptGameObject::get_visibility_state()
 	return CAI_Bloodsucker::full_visibility;
 }
 
-void CScriptGameObject::set_override_animation(const char* anim_name)
+void CScriptGameObject::set_override_animation(pcstr anim_name)
 {
 	if (CBaseMonster* monster = object().cast_base_monster())
 	{
@@ -203,7 +190,7 @@ void CScriptGameObject::set_manual_invisibility(bool val)
 	}
 }
 
-void CScriptGameObject::bloodsucker_drag_jump(CScriptGameObject* e, const char* e_str, const Fvector& position, float factor)
+void CScriptGameObject::bloodsucker_drag_jump(CScriptGameObject* e, LPCSTR e_str, const Fvector& position, float factor)
 {
 	if (CAI_Bloodsucker* monster = smart_cast<CAI_Bloodsucker*>(&object()))
 	{
@@ -332,7 +319,7 @@ void CScriptGameObject::skip_transfer_enemy(bool val)
 	}
 }
 
-void CScriptGameObject::set_home(const char* name, float r_min, float r_max, bool aggressive, float r_mid)
+void CScriptGameObject::set_home(LPCSTR name, float r_min, float r_max, bool aggressive, float r_mid)
 {
 	if (CBaseMonster* monster = object().cast_base_monster())
 	{

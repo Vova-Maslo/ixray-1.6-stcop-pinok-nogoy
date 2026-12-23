@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 
 #include "PhysicsShell.h"
 #include "PHDynamicData.h"
@@ -55,6 +55,9 @@ CPhysicsShell*	 P_build_Shell			( IPhysicsShellHolder* obj, bool not_active_stat
 {
 	VERIFY( obj );
 	phys_shell_verify_object_model( *obj );
+	//IRenderVisual*	V = obj->ObjectVisual();
+	//IKinematics* pKinematics=smart_cast<IKinematics*>(V);
+	//IKinematics* pKinematics	=  V->dcast_PKinematics			();
 	IKinematics* pKinematics	= obj->ObjectKinematics();
 
 	CPhysicsShell* pPhysicsShell		= P_create_Shell();
@@ -72,7 +75,7 @@ CPhysicsShell*	 P_build_Shell			( IPhysicsShellHolder* obj, bool not_active_stat
 	return pPhysicsShell;
 }
 
-void	fix_bones( const char*	fixed_bones, CPhysicsShell* shell )
+void	fix_bones( LPCSTR	fixed_bones, CPhysicsShell* shell )
 {
 		VERIFY(fixed_bones);
 		VERIFY(shell);
@@ -91,9 +94,10 @@ void	fix_bones( const char*	fixed_bones, CPhysicsShell* shell )
 				E->Fix();
 		}
 }
-CPhysicsShell*	P_build_Shell( IPhysicsShellHolder* obj, bool not_active_state,BONE_P_MAP* p_bone_map, const char*	fixed_bones )
+CPhysicsShell*	P_build_Shell( IPhysicsShellHolder* obj, bool not_active_state,BONE_P_MAP* p_bone_map, LPCSTR	fixed_bones )
 {
-	CPhysicsShell* pPhysicsShell = nullptr;
+	CPhysicsShell* pPhysicsShell = 0;
+	//IKinematics* pKinematics=smart_cast<IKinematics*>(obj->ObjectVisual());
 	IKinematics* pKinematics=obj->ObjectKinematics();
 	if(fixed_bones)
 	{
@@ -130,10 +134,11 @@ CPhysicsShell*	P_build_Shell( IPhysicsShellHolder* obj, bool not_active_state,BO
 	return pPhysicsShell;
 }
 
-CPhysicsShell*	P_build_Shell( IPhysicsShellHolder* obj, bool not_active_state, const char*	fixed_bones )
+CPhysicsShell*	P_build_Shell( IPhysicsShellHolder* obj, bool not_active_state, LPCSTR	fixed_bones )
 {
 	U16Vec f_bones;
 	if(fixed_bones){
+		//IKinematics* K		= smart_cast<IKinematics*>(obj->ObjectVisual());
 		IKinematics* K		=obj->ObjectKinematics();
 		VERIFY( K );
 		int count =			_GetItemCount(fixed_bones);
@@ -197,17 +202,16 @@ void ApplySpawnIniToPhysicShell( CInifile const * ini, CPhysicsShell* physics_sh
 {
 		if(!ini)
 			return;
-		const bool HasSkeleton = physics_shell->PKinematics() != nullptr;
-		const bool Animated = HasSkeleton && ini->section_exist("animated_object");
-		if (HasSkeleton && ini->line_exist("physics_common", "fixed_bones"))
+		if(ini->section_exist("physics_common"))
 		{
-			fixed = true;
-			fix_bones(ini->r_string("physics_common", "fixed_bones"), physics_shell);
+			fixed = fixed || (ini->line_exist("physics_common","fixed_bones")) ;
+#pragma todo("not ignore static if non realy fixed! ")
+			fix_bones(ini->r_string("physics_common","fixed_bones"),physics_shell);
 		}
 		if(ini->section_exist("collide"))
 		{
 
-			if ((fixed || Animated) && ini->line_exist("collide", "ignore_static"))
+			if((ini->line_exist("collide","ignore_static")&&fixed)||(ini->line_exist("collide","ignore_static")&&ini->section_exist("animated_object")))
 			{
 				physics_shell->SetIgnoreStatic();
 			}
@@ -235,7 +239,7 @@ void ApplySpawnIniToPhysicShell( CInifile const * ini, CPhysicsShell* physics_sh
 		//If next section is available then given "PhysicShell" is classified
 		//as animated and we read options for his animation
 		
-		if (Animated)
+		if (ini->section_exist("animated_object"))
 		{
 			//Show that given "PhysicShell" animated
 			physics_shell->CreateShellAnimator( ini, "animated_object" );
@@ -279,61 +283,80 @@ void	phys_shell_verify_model( IKinematics& K )
 	VERIFY2( has_physics_collision_shapes( K ), make_string<const char*>( "Can not create physics shell for model %s because it has no physics collision shapes set", K.getDebugName().c_str() ) );
 }
 
-void phys_shell_verify_object_model(IPhysicsShellHolder& O)
+void	phys_shell_verify_object_model( IPhysicsShellHolder& O )	
 {
-	IKinematics* K = O.ObjectKinematics();
+	IKinematics* K		=O.ObjectKinematics();
+		
+	VERIFY2( K, make_string<const char*>( "Can not create physics shell for object %s, model %s is not skeleton", O.ObjectName(), O.ObjectNameVisual() ) );
 
-	VERIFY2(K, make_string<const char*>("Can not create physics shell for object %s, model %s is not skeleton", O.ObjectName(), O.ObjectNameVisual()));
-	VERIFY2(has_physics_collision_shapes(*K), make_string<const char*>("Can not create physics shell for object %s, model %s has no physics collision shapes set", O.ObjectName(), O.ObjectNameVisual())/*+ make_string("\n object dump: \n") + dbg_object_full_dump_string( &O )*/);
-	VERIFY2(_valid(O.ObjectXFORM()), make_string<const char*>("create physics shell: object matrix is not valid") /*+ make_string("\n object dump: \n") + dbg_object_full_dump_string( &O )*/);
-	VERIFY2(valid_pos(O.ObjectXFORM().c), dbg_valide_pos_string(O.ObjectXFORM().c, &O, "create physics shell").c_str());
+	VERIFY2( has_physics_collision_shapes( *K ), make_string<const char*>( "Can not create physics shell for object %s, model %s has no physics collision shapes set", O.ObjectName(), O.ObjectNameVisual() )/*+ make_string("\n object dump: \n") + dbg_object_full_dump_string( &O )*/  );
+
+	VERIFY2( _valid( O.ObjectXFORM() ), make_string<const char*>( "create physics shell: object matrix is not valid" ) /*+ make_string("\n object dump: \n") + dbg_object_full_dump_string( &O )*/ );
+
+	VERIFY2(valid_pos( O.ObjectXFORM().c ),  dbg_valide_pos_string( O.ObjectXFORM().c, &O, "create physics shell" ).c_str());
 }
 
-bool can_create_phys_shell(string1024& reason, IPhysicsShellHolder& O)
+bool 	can_create_phys_shell( string1024 &reason, IPhysicsShellHolder& O )
 {
-	xr_strcpy(reason, "ok");
+	xr_strcpy(reason, "ok" );
 	bool result = true;
-	IKinematics* K = O.ObjectKinematics();
-	if (!K)
+	IKinematics* K		=O.ObjectKinematics();
+	if(!K)
 	{
-		xr_strcpy(reason, make_string<const char*>("Can not create physics shell for object %s, model %s is not skeleton", O.ObjectName(), O.ObjectNameVisual()));
+		xr_strcpy( reason, make_string<const char*>( "Can not create physics shell for object %s, model %s is not skeleton", O.ObjectName(), O.ObjectNameVisual() ));
 		return false;
 	}
-	if (!has_physics_collision_shapes(*K))
+	if(!has_physics_collision_shapes( *K ))
 	{
-		xr_strcpy(reason, make_string<const char*>("Can not create physics shell for object %s, model %s has no physics collision shapes set", O.ObjectName(), O.ObjectNameVisual()));
+		xr_strcpy( reason, make_string<const char*>( "Can not create physics shell for object %s, model %s has no physics collision shapes set", O.ObjectName(), O.ObjectNameVisual() ));
 		return false;
 	}
-	if (!_valid(O.ObjectXFORM()))
+	if(!_valid( O.ObjectXFORM() ))
 	{
-		xr_strcpy(reason, make_string<const char*>("create physics shell: object matrix is not valid"));
+		xr_strcpy( reason, make_string<const char*>( "create physics shell: object matrix is not valid" ));
 		return false;
 	}
-	if (!valid_pos(O.ObjectXFORM().c))
+	if(!valid_pos( O.ObjectXFORM().c ))
 	{
 #ifdef	DEBUG
-		xr_strcpy(reason, dbg_valide_pos_string(O.ObjectXFORM().c, &O, "create physics shell").c_str());
+		xr_strcpy( reason, dbg_valide_pos_string( O.ObjectXFORM().c, &O, "create physics shell" ).c_str() );
 #else
-		xr_strcpy(reason, make_string<const char*>("~ create physics shell: object position is not valid, or missing 'level.cform', or the level is not loaded."));
+        xr_strcpy(reason, make_string<const char*>("~ create physics shell: object position is not valid, or missing 'level.cform', or the level is not loaded."));
 #endif
 		return false;
 	}
 	return result;
 }
 
-void StaticEnvironmentCB(bool& do_colide, bool bo1, dContact& c, SGameMtl* material_1, SGameMtl* material_2)
-{
-	dJointID contact_joint = dJointCreateContact(0, ContactGroup, &c);
 
-	if (bo1)
+
+
+
+float NonElasticCollisionEnergy( CPhysicsElement *e1, CPhysicsElement *e2, const Fvector &norm)// norm - from 2 to 1
+{
+	VERIFY( e1 );
+	VERIFY( e2 );
+	dBodyID b1 = static_cast<CPHElement*> (e1)->get_body();
+	VERIFY(b1);
+	dBodyID b2 = static_cast<CPHElement*> (e2)->get_body();
+	VERIFY(b2);
+	return E_NL( b1, b2, cast_fp( norm ) );
+}
+
+
+void	StaticEnvironmentCB ( bool& do_colide, bool bo1, dContact& c, SGameMtl* material_1, SGameMtl* material_2 )
+{
+	dJointID contact_joint	= dJointCreateContact(0, ContactGroup, &c);
+
+	if(bo1)
 	{
 		((CPHIsland*)(retrieveGeomUserData(c.geom.g1)->callback_data))->DActiveIsland()->ConnectJoint(contact_joint);
-		dJointAttach(contact_joint, dGeomGetBody(c.geom.g1), 0);
+		dJointAttach			(contact_joint, dGeomGetBody(c.geom.g1), 0);
 	}
 	else
 	{
 		((CPHIsland*)(retrieveGeomUserData(c.geom.g2)->callback_data))->DActiveIsland()->ConnectJoint(contact_joint);
-		dJointAttach(contact_joint, 0, dGeomGetBody(c.geom.g2));
+		dJointAttach			(contact_joint, 0, dGeomGetBody(c.geom.g2));
 	}
-	do_colide = false;
+	do_colide=false;
 }

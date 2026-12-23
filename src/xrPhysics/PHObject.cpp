@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "Physics.h"
 #include "PHObject.h"
 #include "PHWorld.h"
@@ -13,12 +13,12 @@ extern CPHWorld* ph_world;
 
 CPHObject::CPHObject()
 {
-	ISpatialOwner::spatial_create(g_SpatialSpacePhysic, this, ESPATIAL_TYPE::PHYSIC);
+	ISpatialOwner::spatial_create(g_SpatialSpacePhysic, this, STYPE_PHYSIC);
 
 	m_flags.flags	=	0;
 	m_island.Init	();
 	m_check_count	=0;
-	m_flags.set(fl_collision_disable,false);
+	m_flags.set(fl_collision_disable,FALSE);
 	CPHCollideValidator::InitObject	(*this);
 }
 
@@ -30,7 +30,7 @@ void CPHObject::activate()
 	if(m_flags.test(st_recently_deactivated))remove_from_recently_deactivated();
 	ph_world->AddObject(this);
 	vis_update_activate();
-	m_flags.set(st_activated,true);
+	m_flags.set(st_activated,TRUE);
 }
 
 void CPHObject::EnableObject(CPHObject* obj)
@@ -42,9 +42,9 @@ void CPHObject::deactivate()
 {
 	if(!m_flags.test(st_activated))return;
 	VERIFY2(m_island.IsActive(),"can not do it during processing");
-	ph_world->RemoveObject(this);
+	ph_world->RemoveObject(PH_OBJECT_I(this));
 	vis_update_deactivate();
-	m_flags.set(st_activated,false);
+	m_flags.set(st_activated,FALSE);
 }
 
 void CPHObject::put_in_recently_deactivated()
@@ -52,15 +52,15 @@ void CPHObject::put_in_recently_deactivated()
 	VERIFY(!m_flags.test(st_activated)&&!m_flags.test(st_freezed));
 	if(m_flags.test(st_recently_deactivated))return;
 	m_check_count=u8(ph_console::ph_tri_clear_disable_count);
-	m_flags.set(st_recently_deactivated,true);
+	m_flags.set(st_recently_deactivated,TRUE);
 	ph_world->AddRecentlyDisabled(this);
 }
 void CPHObject::remove_from_recently_deactivated()
 {
 	if(!m_flags.test(st_recently_deactivated))return;
 	m_check_count=0;
-	m_flags.set(st_recently_deactivated,false);
-	ph_world->RemoveFromRecentlyDisabled(this);
+	m_flags.set(st_recently_deactivated,FALSE);
+	ph_world->RemoveFromRecentlyDisabled(PH_OBJECT_I(this));
 }
 void CPHObject::check_recently_deactivated()
 {
@@ -74,7 +74,7 @@ void CPHObject::spatial_move()
 {
 	get_spatial_params();
 	ISpatialOwner::spatial_move();
-	m_flags.set(st_dirty,true);
+	m_flags.set(st_dirty,TRUE);
 }
 
 void CPHObject::Collide()
@@ -93,7 +93,7 @@ void CPHObject::Collide()
 			float	magnitude = dir.magnitude();
 			if (magnitude < EPS) continue;
 			dir.mul(1.f / magnitude);
-			g_SpatialSpacePhysic->q_ray(ph_world->r_spatial, 0, ESPATIAL_TYPE::PHYSIC, *from, dir, magnitude);//|ISpatial_DB::O_ONLYFIRST
+			g_SpatialSpacePhysic->q_ray(ph_world->r_spatial, 0, STYPE_PHYSIC, *from, dir, magnitude);//|ISpatial_DB::O_ONLYFIRST
 #ifdef DEBUG
 			if (debug_output().ph_dbg_draw_mask().test(phDbgDrawRayMotions))
 			{
@@ -120,12 +120,12 @@ void CPHObject::Collide()
 	CollideDynamics					();
 ///////////////////////////////
 	if(CPHCollideValidator::DoCollideStatic(*this) && !m_flags.test(fl_collision_disable)) CollideStatic(dSpacedGeom(),this);
-	m_flags.set(st_dirty,false);
+	m_flags.set(st_dirty,FALSE);
 }
 
 void CPHObject::CollideDynamics()
 {
-	g_SpatialSpacePhysic->q_box(ph_world->r_spatial, 0, ESPATIAL_TYPE::PHYSIC, SpatialComponent->sphere.P, AABB);
+	g_SpatialSpacePhysic->q_box(ph_world->r_spatial, 0, STYPE_PHYSIC, SpatialComponent->spatial.sphere.P, AABB);
 	qResultVec& result = ph_world->r_spatial;
 	qResultIt i = result.begin(), e = result.end();
 	for (; i != e; ++i) {
@@ -197,15 +197,15 @@ bool		CPHObject::	DoCollideObj	()
 void CPHObject::FreezeContent()
 {
 	R_ASSERT(!m_flags.test(st_freezed));
-	m_flags.set(st_freezed,true);
-	m_flags.set(st_activated,false);
+	m_flags.set(st_freezed,TRUE);
+	m_flags.set(st_activated,FALSE);
 	vis_update_deactivate();
 }
 void CPHObject::UnFreezeContent()
 {
 	R_ASSERT(m_flags.test(st_freezed));
-	m_flags.set(st_freezed,false);
-	m_flags.set(st_activated,true);
+	m_flags.set(st_freezed,FALSE);
+	m_flags.set(st_activated,TRUE);
 	vis_update_activate();
 }
 
@@ -213,29 +213,29 @@ void CPHObject::spatial_register()
 {
 	get_spatial_params();
 	ISpatialOwner::spatial_register();
-	m_flags.set(st_dirty,true);
+	m_flags.set(st_dirty,TRUE);
 }
 
 void CPHObject::collision_disable()
 {
 	spatial_unregister();
-	m_flags.set(fl_collision_disable,true);
+	m_flags.set(fl_collision_disable,TRUE);
 }
 void CPHObject::collision_enable()
 {
 	spatial_register();
-	m_flags.set(fl_collision_disable,false);
+	m_flags.set(fl_collision_disable,FALSE);
 }
 
 void CPHObject::collision_dynamic_enable()
 {
 	spatial_register();
-	m_flags.set(fl_collision_disable_dynamic, false);
+	m_flags.set(fl_collision_disable_dynamic, FALSE);
 }
 void CPHObject::collision_dynamic_disable()
 {
 	spatial_unregister();
-	m_flags.set(fl_collision_disable_dynamic, true);
+	m_flags.set(fl_collision_disable_dynamic, TRUE);
 }
 
 void CPHObject::Freeze()

@@ -28,8 +28,6 @@ inline void aimers::base::fill_bones	(
 
 	u16 const root_bone_id				= m_kinematics.LL_GetBoneRoot();
 	CBoneInstance& root_bone			= m_kinematics.LL_GetBoneInstance(root_bone_id);
-	const auto CallbackType = root_bone.callback_type();
-	const bool Overwrite = root_bone.callback_overwrite();
 	auto callback				= root_bone.callback();
 	void* callback_params				= root_bone.callback_param();
 
@@ -44,7 +42,7 @@ inline void aimers::base::fill_bones	(
 			u32 const blend_count		= m_animated.LL_PartBlendsCount(i);
 			for (u32 j=0; j<blend_count; ++j) {
 				CBlend* const blend		= m_animated.LL_PartBlend(i, j);
-				CBlend* const new_blend	= m_animated.LL_PlayCycle( i, blend->motionID, true, 0, 0, channel_id );
+				CBlend* const new_blend	= m_animated.LL_PlayCycle( i, blend->motionID, TRUE, 0, 0, channel_id );
 				VERIFY				(new_blend);
 				*new_blend				= *blend;
 				new_blend->channel		= channel_id;
@@ -64,8 +62,8 @@ inline void aimers::base::fill_bones	(
 		u32 const*						e = bones + bone_count0;
 		for ( ; i != e; ++i) {
 			VERIFY						( *i < bone_count1 );
-			// Sample the cover pose with the temporary parent callbacks, before live pose corrections.
-			m_kinematics.Bone_GetAnimPos(local_bones[*i], bones_ids[*i], channel_mask, false);
+			//m_kinematics.Bone_GetAnimPos( local_bones[*i], bones_ids[*i], channel_mask, false );
+			m_kinematics.LL_GetBoneLocalTransform(bones_ids[*i], local_bones[*i]);
 			VERIFY						( _valid(local_bones[*i]) );
 			VERIFY						( _valid(m_start_transform) );
 			global_bones[*i].mul_43		( m_start_transform, local_bones[*i] );
@@ -76,5 +74,5 @@ inline void aimers::base::fill_bones	(
 	for (u16 i=0; i<MAX_PARTS; ++i)
 		m_animated.LL_CloseCycle		( i, channel_mask );
 
-	root_bone.set_callback(CallbackType, callback, callback_params, Overwrite);
+	root_bone.set_callback				( bctCustom, callback, callback_params );
 }

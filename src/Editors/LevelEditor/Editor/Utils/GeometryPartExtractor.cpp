@@ -316,7 +316,7 @@ bool SBPart::Export	(IWriter& F, u8 infl)
         SJointIKData 	ik_data;
         ik_data.Reset	();
         ik_data.type	= jtNone;
-        ik_data.ik_flags.set(SJointIKData::flBreakable,true);
+        ik_data.ik_flags.set(SJointIKData::flBreakable,TRUE);
         ik_data.Export	(F);
 
         Fvector rot={0,0,0};
@@ -378,7 +378,7 @@ void CGeomPartExtractor::Clear		()
     m_Parts.clear	();
     m_Adjs.clear	();
 }
-bool CGeomPartExtractor::Process()
+BOOL CGeomPartExtractor::Process()
 {
     // make adjacement
     {
@@ -409,6 +409,6 @@ bool CGeomPartExtractor::Process()
         }
 	    UI->ProgressEnd(pb);
     }
-    return true;
+    return TRUE;
 }
 

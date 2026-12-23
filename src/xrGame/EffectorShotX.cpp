@@ -18,9 +18,9 @@ CCameraShotEffectorX::~CCameraShotEffectorX	()
 {
 }
 
-bool CCameraShotEffectorX::ProcessCam(SCamEffectorInfo& info)
+BOOL CCameraShotEffectorX::ProcessCam(SCamEffectorInfo& info)
 {
-	return true;
+	return TRUE;
 };
 
 void CCameraShotEffectorX::GetDeltaAngle	(Fvector& delta_angle)

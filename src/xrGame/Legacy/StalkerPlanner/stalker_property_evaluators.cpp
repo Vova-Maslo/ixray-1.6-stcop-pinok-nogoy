@@ -22,6 +22,7 @@
 #include "enemy_manager.h"
 #include "danger_manager.h"
 #include "ai_space.h"
+#include "ai/stalker/ai_stalker.h"
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "alife_human_brain.h"
 #include "Actor.h"
@@ -32,22 +33,27 @@
 #include "agent_member_manager.h"
 #include "cover_point.h"
 #include "level_graph.h"
+#include "cover_point.h"
+#include "level_graph.h"
 #include "stalker_animation_manager.h"
 #include "Weapon.h"
 
 using namespace StalkerDecisionSpace;
+
+typedef CStalkerPropertyEvaluator::_value_type _value_type;
+
 const float wounded_enemy_reached_distance	= 3.f;
 
 //////////////////////////////////////////////////////////////////////////
 // CStalkerPropertyEvaluatorALife
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorALife::CStalkerPropertyEvaluatorALife	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorALife::CStalkerPropertyEvaluatorALife	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorALife::evaluate	()
+_value_type CStalkerPropertyEvaluatorALife::evaluate	()
 {
 	return			(!!ai().get_alife());
 }
@@ -56,12 +62,12 @@ bool CStalkerPropertyEvaluatorALife::evaluate	()
 // CStalkerPropertyEvaluatorAlive
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorAlive::CStalkerPropertyEvaluatorAlive	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorAlive::CStalkerPropertyEvaluatorAlive	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorAlive::evaluate	()
+_value_type CStalkerPropertyEvaluatorAlive::evaluate	()
 {
 	return			(!!object().g_Alive());
 }
@@ -70,12 +76,12 @@ bool CStalkerPropertyEvaluatorAlive::evaluate	()
 // CStalkerPropertyEvaluatorItems
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorItems::CStalkerPropertyEvaluatorItems	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorItems::CStalkerPropertyEvaluatorItems	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorItems::evaluate	()
+_value_type CStalkerPropertyEvaluatorItems::evaluate	()
 {
 	return			(!!m_object->memory().item().selected());
 }
@@ -86,7 +92,7 @@ bool CStalkerPropertyEvaluatorItems::evaluate	()
 
 CStalkerPropertyEvaluatorEnemies::CStalkerPropertyEvaluatorEnemies	(
 	CAI_Stalker *object, 
-	const char* evaluator_name, 
+	LPCSTR evaluator_name, 
 	u32 time_to_wait,
 	const bool *dont_wait
 ) : 
@@ -96,7 +102,7 @@ CStalkerPropertyEvaluatorEnemies::CStalkerPropertyEvaluatorEnemies	(
 	m_dont_wait		= dont_wait;
 }
 
-bool CStalkerPropertyEvaluatorEnemies::evaluate	()
+_value_type CStalkerPropertyEvaluatorEnemies::evaluate	()
 {
 	if (m_object->memory().enemy().selected())
 		return			(true);
@@ -114,12 +120,12 @@ bool CStalkerPropertyEvaluatorEnemies::evaluate	()
 // CStalkerPropertyEvaluatorSeeEnemy
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorSeeEnemy::CStalkerPropertyEvaluatorSeeEnemy	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorSeeEnemy::CStalkerPropertyEvaluatorSeeEnemy	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorSeeEnemy::evaluate	()
+_value_type CStalkerPropertyEvaluatorSeeEnemy::evaluate	()
 {
 	return				(m_object->memory().enemy().selected() ? m_object->memory().visual().visible_now(m_object->memory().enemy().selected()) : false);
 }
@@ -128,24 +134,22 @@ bool CStalkerPropertyEvaluatorSeeEnemy::evaluate	()
 // CStalkerPropertyEvaluatorEnemySeeMe
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorEnemySeeMe::CStalkerPropertyEvaluatorEnemySeeMe	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorEnemySeeMe::CStalkerPropertyEvaluatorEnemySeeMe	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorEnemySeeMe::evaluate	()
+_value_type CStalkerPropertyEvaluatorEnemySeeMe::evaluate	()
 {
 	const CEntityAlive		*enemy = m_object->memory().enemy().selected();
 	if (!enemy)
 		return				(false);
 
-	CEntityAlive* cast_enemy = const_cast<CEntityAlive*>(enemy);
-
-	const CCreature	*enemy_monster = cast_enemy != nullptr ? cast_enemy->cast_creature() : nullptr;
+	const CCustomMonster	*enemy_monster = smart_cast<const CCustomMonster*>(enemy);
 	if (enemy_monster)
 		return				(enemy_monster->memory().visual().visible_now(m_object));
 
-	const CActor* actor = cast_enemy != nullptr ? cast_enemy->cast_actor () : nullptr;
+	const CActor			*actor = smart_cast<const CActor*>(enemy);
 	if (actor)
 		return				(actor->memory().visual().visible_now(m_object));
 
@@ -156,12 +160,12 @@ bool CStalkerPropertyEvaluatorEnemySeeMe::evaluate	()
 // CStalkerPropertyEvaluatorItemToKill
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorItemToKill::CStalkerPropertyEvaluatorItemToKill	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorItemToKill::CStalkerPropertyEvaluatorItemToKill	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorItemToKill::evaluate	()
+_value_type CStalkerPropertyEvaluatorItemToKill::evaluate	()
 {
 	return				(!!m_object->item_to_kill());
 }
@@ -170,12 +174,12 @@ bool CStalkerPropertyEvaluatorItemToKill::evaluate	()
 // CStalkerPropertyEvaluatorItemCanKill
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorItemCanKill::CStalkerPropertyEvaluatorItemCanKill	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorItemCanKill::CStalkerPropertyEvaluatorItemCanKill	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorItemCanKill::evaluate	()
+_value_type CStalkerPropertyEvaluatorItemCanKill::evaluate	()
 {
 	return				(m_object->item_can_kill());
 }
@@ -184,12 +188,12 @@ bool CStalkerPropertyEvaluatorItemCanKill::evaluate	()
 // CStalkerPropertyEvaluatorFoundItemToKill
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorFoundItemToKill::CStalkerPropertyEvaluatorFoundItemToKill	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorFoundItemToKill::CStalkerPropertyEvaluatorFoundItemToKill	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorFoundItemToKill::evaluate	()
+_value_type CStalkerPropertyEvaluatorFoundItemToKill::evaluate	()
 {
 	return				(m_object->remember_item_to_kill());
 }
@@ -198,12 +202,12 @@ bool CStalkerPropertyEvaluatorFoundItemToKill::evaluate	()
 // CStalkerPropertyEvaluatorFoundAmmo
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorFoundAmmo::CStalkerPropertyEvaluatorFoundAmmo	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorFoundAmmo::CStalkerPropertyEvaluatorFoundAmmo	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorFoundAmmo::evaluate	()
+_value_type CStalkerPropertyEvaluatorFoundAmmo::evaluate	()
 {
 	return				(m_object->remember_ammo());
 }
@@ -212,12 +216,12 @@ bool CStalkerPropertyEvaluatorFoundAmmo::evaluate	()
 // CStalkerPropertyEvaluatorReadyToKillSmartCover
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorReadyToKillSmartCover::CStalkerPropertyEvaluatorReadyToKillSmartCover	(CAI_Stalker *object, const char* evaluator_name, u32 min_ammo_count) :
+CStalkerPropertyEvaluatorReadyToKillSmartCover::CStalkerPropertyEvaluatorReadyToKillSmartCover	(CAI_Stalker *object, LPCSTR evaluator_name, u32 min_ammo_count) :
 	inherited		(object, evaluator_name, min_ammo_count)
 {
 }
 
-bool CStalkerPropertyEvaluatorReadyToKillSmartCover::evaluate	()
+_value_type CStalkerPropertyEvaluatorReadyToKillSmartCover::evaluate	()
 {
 	if (m_object->movement().current_params().cover() && !m_object->movement().current_params().cover()->can_fire())
 		return		(true);
@@ -229,13 +233,13 @@ bool CStalkerPropertyEvaluatorReadyToKillSmartCover::evaluate	()
 // CStalkerPropertyEvaluatorReadyToKill
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorReadyToKill::CStalkerPropertyEvaluatorReadyToKill	(CAI_Stalker *object, const char* evaluator_name, u32 min_ammo_count) :
+CStalkerPropertyEvaluatorReadyToKill::CStalkerPropertyEvaluatorReadyToKill	(CAI_Stalker *object, LPCSTR evaluator_name, u32 min_ammo_count) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name),
 	m_min_ammo_count(min_ammo_count)
 {
 }
 
-bool CStalkerPropertyEvaluatorReadyToKill::evaluate	()
+_value_type CStalkerPropertyEvaluatorReadyToKill::evaluate	()
 {
 	if (!m_object->ready_to_kill())
 		return		(false);
@@ -246,9 +250,8 @@ bool CStalkerPropertyEvaluatorReadyToKill::evaluate	()
 	if (!m_object->best_weapon())
 		return (false);
 
-	CWeapon& best_weapon = *m_object->best_weapon()->cast_weapon();
-	if (best_weapon.GetAmmoElapsed() <= (int)m_min_ammo_count)
-	{
+	CWeapon&		best_weapon = smart_cast<CWeapon&>(*m_object->best_weapon());
+	if (best_weapon.GetAmmoElapsed() <= (int)m_min_ammo_count) {
 		if (best_weapon.GetAmmoMagSize() <= (int)m_min_ammo_count)
 			return	(best_weapon.GetState() != CWeapon::eReload);
 		else
@@ -262,12 +265,12 @@ bool CStalkerPropertyEvaluatorReadyToKill::evaluate	()
 // CStalkerPropertyEvaluatorReadyToDetour
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorReadyToDetour::CStalkerPropertyEvaluatorReadyToDetour	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorReadyToDetour::CStalkerPropertyEvaluatorReadyToDetour	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorReadyToDetour::evaluate	()
+_value_type CStalkerPropertyEvaluatorReadyToDetour::evaluate	()
 {
 	return				(m_object->ready_to_detour());
 }
@@ -276,12 +279,12 @@ bool CStalkerPropertyEvaluatorReadyToDetour::evaluate	()
 // CStalkerPropertyEvaluatorAnomaly
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorAnomaly::CStalkerPropertyEvaluatorAnomaly	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorAnomaly::CStalkerPropertyEvaluatorAnomaly	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorAnomaly::evaluate	()
+_value_type CStalkerPropertyEvaluatorAnomaly::evaluate	()
 {
 	if (!m_object->undetected_anomaly())
 		return			(false);
@@ -297,12 +300,12 @@ bool CStalkerPropertyEvaluatorAnomaly::evaluate	()
 // CStalkerPropertyEvaluatorInsideAnomaly
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorInsideAnomaly::CStalkerPropertyEvaluatorInsideAnomaly	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorInsideAnomaly::CStalkerPropertyEvaluatorInsideAnomaly	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorInsideAnomaly::evaluate	()
+_value_type CStalkerPropertyEvaluatorInsideAnomaly::evaluate	()
 {
 	if (!m_object->inside_anomaly())
 		return			(false);
@@ -318,12 +321,12 @@ bool CStalkerPropertyEvaluatorInsideAnomaly::evaluate	()
 // CStalkerPropertyEvaluatorPanic
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorPanic::CStalkerPropertyEvaluatorPanic	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorPanic::CStalkerPropertyEvaluatorPanic	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited			(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorPanic::evaluate	()
+_value_type CStalkerPropertyEvaluatorPanic::evaluate	()
 {
 	if (object().animation().global_selector())
 		return			(false);
@@ -336,19 +339,17 @@ bool CStalkerPropertyEvaluatorPanic::evaluate	()
 // CStalkerPropertyEvaluatorSmartTerrainTask
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorSmartTerrainTask::CStalkerPropertyEvaluatorSmartTerrainTask	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorSmartTerrainTask::CStalkerPropertyEvaluatorSmartTerrainTask	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited			(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorSmartTerrainTask::evaluate	()
+_value_type CStalkerPropertyEvaluatorSmartTerrainTask::evaluate	()
 {
 	if (!ai().get_alife())
 		return			(false);
 
-	CSE_ALifeDynamicObject* object = ai().alife().objects().object(m_object->ID(), true);
-
-	CSE_ALifeHumanAbstract* stalker = object != nullptr ? object->cast_human_abstract() : nullptr;
+	CSE_ALifeHumanAbstract		*stalker = smart_cast<CSE_ALifeHumanAbstract*>(ai().alife().objects().object(m_object->ID(), true));
 	if (!stalker)
 		return					(false);
 
@@ -362,12 +363,12 @@ bool CStalkerPropertyEvaluatorSmartTerrainTask::evaluate	()
 // CStalkerPropertyEvaluatorEnemyReached
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorEnemyReached::CStalkerPropertyEvaluatorEnemyReached	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorEnemyReached::CStalkerPropertyEvaluatorEnemyReached	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorEnemyReached::evaluate	()
+_value_type CStalkerPropertyEvaluatorEnemyReached::evaluate	()
 {
 	const CEntityAlive			*enemy = object().memory().enemy().selected();
 	if (!enemy)
@@ -384,12 +385,12 @@ bool CStalkerPropertyEvaluatorEnemyReached::evaluate	()
 // CStalkerPropertyEvaluatorPlayerOnThePath
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorPlayerOnThePath::CStalkerPropertyEvaluatorPlayerOnThePath	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorPlayerOnThePath::CStalkerPropertyEvaluatorPlayerOnThePath	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorPlayerOnThePath::evaluate	()
+_value_type CStalkerPropertyEvaluatorPlayerOnThePath::evaluate	()
 {
 	const CEntityAlive			*enemy = object().memory().enemy().selected();
 	if (!enemy)
@@ -408,20 +409,18 @@ bool CStalkerPropertyEvaluatorPlayerOnThePath::evaluate	()
 // CStalkerPropertyEvaluatorEnemyCriticallyWounded
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorEnemyCriticallyWounded::CStalkerPropertyEvaluatorEnemyCriticallyWounded	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorEnemyCriticallyWounded::CStalkerPropertyEvaluatorEnemyCriticallyWounded	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited		(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorEnemyCriticallyWounded::evaluate	()
+_value_type CStalkerPropertyEvaluatorEnemyCriticallyWounded::evaluate	()
 {
 	const CEntityAlive			*enemy = object().memory().enemy().selected();
 	if (!enemy)
 		return					(false);
 
-	CEntityAlive* cast_enemy = const_cast<CEntityAlive*>(enemy);
-
-	const CAI_Stalker* enemy_stalker = cast_enemy != nullptr ? cast_enemy->cast_stalker() : nullptr;
+	const CAI_Stalker			*enemy_stalker = smart_cast<const CAI_Stalker*>(enemy);
 	if (!enemy_stalker)
 		return					(false);
 
@@ -432,12 +431,12 @@ bool CStalkerPropertyEvaluatorEnemyCriticallyWounded::evaluate	()
 // CStalkerPropertyEvaluatorShouldThrowGrenade
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorShouldThrowGrenade::CStalkerPropertyEvaluatorShouldThrowGrenade	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorShouldThrowGrenade::CStalkerPropertyEvaluatorShouldThrowGrenade	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited					(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorShouldThrowGrenade::evaluate	()
+_value_type CStalkerPropertyEvaluatorShouldThrowGrenade::evaluate	()
 {
 #if 0
 	return						(false);
@@ -502,12 +501,12 @@ bool CStalkerPropertyEvaluatorShouldThrowGrenade::evaluate	()
 // CStalkerPropertyEvaluatorTooFarToKillEnemy
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorTooFarToKillEnemy::CStalkerPropertyEvaluatorTooFarToKillEnemy	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorTooFarToKillEnemy::CStalkerPropertyEvaluatorTooFarToKillEnemy	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited					(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorTooFarToKillEnemy::evaluate	()
+_value_type CStalkerPropertyEvaluatorTooFarToKillEnemy::evaluate	()
 {
 	if (!object().memory().enemy().selected())
 		return					(false);
@@ -523,12 +522,12 @@ bool CStalkerPropertyEvaluatorTooFarToKillEnemy::evaluate	()
 // CStalkerPropertyEvaluatorLowCover
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerPropertyEvaluatorLowCover::CStalkerPropertyEvaluatorLowCover	(CAI_Stalker *object, const char* evaluator_name) :
+CStalkerPropertyEvaluatorLowCover::CStalkerPropertyEvaluatorLowCover	(CAI_Stalker *object, LPCSTR evaluator_name) :
 	inherited					(object ? object->lua_game_object() : 0,evaluator_name)
 {
 }
 
-bool CStalkerPropertyEvaluatorLowCover::evaluate	()
+_value_type CStalkerPropertyEvaluatorLowCover::evaluate	()
 {
 	return						(false);
 

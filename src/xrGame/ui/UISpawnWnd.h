@@ -16,7 +16,7 @@ typedef enum{
 	TEAM_MENU_AUTOSELECT
 } ETEAMMENU_BTN;
 
-class CUISpawnWnd final : public CUIDialogWnd
+class CUISpawnWnd: public CUIDialogWnd
 {
 private:
 	typedef CUIDialogWnd inherited;

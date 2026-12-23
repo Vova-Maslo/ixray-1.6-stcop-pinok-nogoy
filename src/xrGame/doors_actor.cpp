@@ -44,7 +44,7 @@ void actor::on_door_destroy			( door& door )
 	::on_door_destroy				( m_closed_doors, door );
 }
 
-const char* actor::get_name				( ) const
+pcstr actor::get_name				( ) const
 {
 	return							m_object.cName().c_str();
 }
@@ -52,9 +52,6 @@ const char* actor::get_name				( ) const
 //Alundaio: add the ability to get lua game object
 CScriptGameObject* actor::lua_game_object() const
 {
-	if (m_object.getDestroy())
-		return nullptr;
-
 	return m_object.lua_game_object();
 }
 //Alundaio: END
@@ -165,7 +162,7 @@ void actor::process_doors			(
 }
 
 #ifdef DEBUG
-bool g_debug_doors = 1;
+BOOL g_debug_doors = 1;
 #endif // #ifdef DEBUG
 
 bool actor::add_new_door			(

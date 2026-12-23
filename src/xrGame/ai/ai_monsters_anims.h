@@ -7,70 +7,55 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
+
 #include "../../Include/xrRender/KinematicsAnimated.h"
 #include "../ai_debug.h"
-#include "AnimationNames.h"
 
 using ANIM_VECTOR = xr_vector<MotionID>;
 using ANIM_IT = ANIM_VECTOR::iterator;
 
-class CAniVector 
-{
-public:
-	ANIM_VECTOR A;
-	void Load(IKinematicsAnimated* Kinematics, const char* BaseName, bool PreserveIndices = false);
-};
-
-template <CStalkerAnimationNames::ECollectionType CollectionType>
-class CAniFVector
-{
+class CAniVector {
 public:
 	ANIM_VECTOR		A;
 
-	IC void Load(IKinematicsAnimated* Kinematics, const char* BaseName)
+			void	Load	(IKinematicsAnimated *tpKinematics, LPCSTR caBaseName);
+};
+
+template <LPCSTR caBaseNames[]> class CAniFVector {
+public:
+	ANIM_VECTOR		A;
+
+	IC	void		Load(IKinematicsAnimated *tpKinematics, LPCSTR caBaseName)
 	{
-		A.clear();
-		const auto& Names = GAnimationNames.GetCollection(CollectionType);
-		A.resize(Names.size());
-
-		string256 Buffer;
-
-		for (u32 i = 0; i < Names.size(); ++i)
+		A.clear			();
+		string256		S;
+		int j = 0;
+		for (; caBaseNames[j]; ++j);
+		A.resize		(j);
+		for (int i=0; i<j; ++i) 
 		{
-			xr_strconcat(Buffer, BaseName, *Names[i]);
-			A[i] = Kinematics->ID_Cycle_Safe(Buffer);
+			xr_strconcat(S,caBaseName,caBaseNames[i]);
+			A[i]		= tpKinematics->ID_Cycle_Safe(S);
+#ifdef DEBUG
+			if (A[i] && psAI_Flags.test(aiAnimation))
+				Msg		("* Loaded animation %s",S);
+#endif
 		}
 	}
 };
 
-template <class TYPE_NAME, CStalkerAnimationNames::ECollectionType CollectionType>
-class CAniCollection
-{
+template <class TYPE_NAME, LPCSTR caBaseNames[]> class CAniCollection {
 public:
-	xr_vector<TYPE_NAME> A;
+	xr_vector<TYPE_NAME>	A;
 
-	IC void Load(IKinematicsAnimated* Kinematics, const char* BaseName)
+	IC	void		Load(IKinematicsAnimated *tpKinematics, LPCSTR caBaseName)
 	{
-		A.clear();
-		const auto& Names = GAnimationNames.GetCollection(CollectionType);
-		A.resize(Names.size());
-
-		string256 Buffer;
-
-		for (u32 i = 0; i < Names.size(); ++i)
-		{
-			xr_strconcat(Buffer, BaseName, *Names[i]);
-			if constexpr (CollectionType == CStalkerAnimationNames::ECollectionType::WeaponAction)
-			{
-				// Draw and holster select random variants. Other suffixes identify specific phases.
-				using Action = CStalkerAnimationNames::WeaponAction;
-				const auto Type = static_cast<Action>(i);
-				A[i].Load(Kinematics, Buffer, Type != Action::Draw && Type != Action::Holster);
-			}
-			else
-			{
-				A[i].Load(Kinematics, Buffer);
-			}
-		}
+		A.clear		();
+		string256	S;
+		int j = 0;
+		for (; caBaseNames[j]; ++j);
+		A.resize	(j);
+		for (int i=0; i<j; ++i)
+			A[i].Load	(tpKinematics, xr_strconcat(S,caBaseName,caBaseNames[i]));
 	}
 };

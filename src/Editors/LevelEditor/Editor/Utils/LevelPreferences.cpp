@@ -1,146 +1,114 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "LevelPreferences.h"
 #include "ContentView.h"
 
 #include "../xrECore/Editor/UILogForm.h"
 
-template<typename T>
-T GetSafe(const nlohmann::json& j, const char* key, T& Out)
-{
-	if (!j.is_object())
-	{
-		return Out;
-	}
-
-	auto it = j.find(key);
-	if (it == j.end() || it->is_null())
-	{
-		return Out;
-	}
-
-	try
-	{
-		if constexpr (std::is_same_v<T, xr_string>)
-		{
-			Out = it->get<std::string>().c_str();
-		}
-		else if constexpr (std::is_same_v<T, shared_str>)
-		{
-			Out = it->get<std::string>().c_str();
-		}
-		else if constexpr (std::is_same_v<std::remove_cvref_t<T>, char*>)
-		{
-			auto OutTemp = it->get<std::string>();
-			xr_strcpy(Out, OutTemp.c_str());
-		}
-		else
-		{
-			Out = it->get<T>();
-		}
-	}
-	catch (...)
-	{
-	}
-
-	return Out;
-}
-
-const nlohmann::json* GetObjectSafe(const nlohmann::json& j, const char* key)
-{
-	if (!j.is_object())
-	{
-		return nullptr;
-	}
-
-	auto it = j.find(key);
-	if (it == j.end() || !it->is_object())
-	{
-		return nullptr;
-	}
-
-	return &(*it);
-}
-
 void CLevelPreferences::Load()
 {
-	if (JSONData.is_discarded() || JSONData.is_null())
+	inherited::Load		();
+
+	OpenObjectList = JSONData["windows"]["object_list"];
+	OpenProperties = JSONData["windows"]["properties"];
+	OpenWorldProperties = JSONData["windows"]["world_properties"];
+	
+	if (JSONData.contains("Compilers Path") && JSONData["Compilers Path"].contains("xrLC"))
 	{
-		Msg("Invalid JSON data");
-		return;
+		Compiler_xrLC = ((std::string)JSONData["Compilers Path"]["xrLC"]).c_str();
 	}
 
-	inherited::Load();
-
-	if (const auto* windows = GetObjectSafe(JSONData, "windows"))
+	if (JSONData.contains("Compilers Path") && JSONData["Compilers Path"].contains("xrAI"))
 	{
-		GetSafe(*windows, "object_list", OpenObjectList);
-		GetSafe(*windows, "properties", OpenProperties);
-		GetSafe(*windows, "world_properties", OpenWorldProperties);
-		GetSafe(*windows, "snap_list", OpenSnapList);
-		GetSafe(*windows, "light_anim", OpenLightAnim);
-
-		GetSafe(*windows, "log_clear_in_pie", UILogForm::bClearInPIE);
+		Compiler_xrAI = ((std::string)JSONData["Compilers Path"]["xrAI"]).c_str();
 	}
 
-	if (const auto* comp = GetObjectSafe(JSONData, "Compilers Path"))
+	if (JSONData.contains("Compilers Path") && JSONData["Compilers Path"].contains("xrDO"))
 	{
-		GetSafe(*comp, "xrLC", Compiler_xrLC);
-		GetSafe(*comp, "xrAI", Compiler_xrAI);
-		GetSafe(*comp, "xrDO", Compiler_xrDO);
+		Compiler_xrDO = ((std::string)JSONData["Compilers Path"]["xrDO"]).c_str();
 	}
 
-	if (const auto* cb = GetObjectSafe(JSONData, "ContentBrowser"))
+	if (JSONData.contains("PIE") && JSONData["PIE"].contains("ArtPos"))
 	{
-		GetSafe(*cb, "CurPath", GContentView->CurrentDir);
+		PIEArtSpawnPos = JSONData["PIE"]["ArtPos"];
+	}
 
-		if (!std::filesystem::exists(xr_path(GContentView->CurrentDir)))
+	if (JSONData.contains("LibaryEditor") && JSONData["LibaryEditor"].contains("Preview"))
+	{
+		PreviewRenderLibrary = JSONData["LibaryEditor"]["Preview"];
+	}
+
+	if (JSONData["windows"].contains("snap_list"))
+	{
+		OpenSnapList = JSONData["windows"]["snap_list"];
+	}
+
+	if (JSONData["windows"].contains("log_clear_in_pie"))
+	{
+		UILogForm::bClearInPIE = JSONData["windows"]["log_clear_in_pie"];
+	}
+
+	if (JSONData["windows"].contains("light_anim"))
+	{
+		OpenLightAnim = JSONData["windows"]["light_anim"];
+	}
+
+	if (JSONData["ContentBrowser"].contains("CurPath"))
+	{
+		GContentView->CurrentDir = JSONData["ContentBrowser"]["CurPath"];
+		if (!std::filesystem::exists(GContentView->CurrentDir.c_str()))
 		{
 			GContentView->CurrentDir = GContentView->RootDir;
 		}
+	}
 
-		GetSafe(*cb, "ViewMode", GContentView->ViewMode);
-		GetSafe(*cb, "ISEPath", GContentView->VirtualPath);
-		GetSafe(*cb, "IsSpawnElement", GContentView->IsSpawnElement);
+	if (JSONData["ContentBrowser"].contains("ViewMode"))
+	{
+		GContentView->ViewMode = JSONData["ContentBrowser"]["ViewMode"];
+	}
 
+	if (JSONData["ContentBrowser"].contains("ISEPath"))
+	{
+		GContentView->VirtualPath = JSONData["ContentBrowser"]["ISEPath"];
 		if (GContentView->IsSpawnElement)
 		{
 			GContentView->RescanISEDirectory(GContentView->VirtualPath);
 		}
 	}
-
-	if (const auto* pie = GetObjectSafe(JSONData, "PIE"))
+	
+	if (JSONData.contains("gizmo") && JSONData["gizmo"].contains("matrixmode"))
 	{
-		GetSafe(*pie, "ArtPos", PIEArtSpawnPos);
+		imManipulator.MatrixMode = JSONData["gizmo"]["matrixmode"];
 	}
 
-	if (const auto* gizmo = GetObjectSafe(JSONData, "gizmo"))
+	if (JSONData["ContentBrowser"].contains("IsSpawnElement"))
 	{
-		GetSafe(*gizmo, "matrixmode", imManipulator.MatrixMode);
+		GContentView->IsSpawnElement = JSONData["ContentBrowser"]["IsSpawnElement"];
 	}
 
-	if (const auto* targets = GetObjectSafe(JSONData, "targets"))
+	if (JSONData.contains("Scene"))
 	{
-		for (auto it = Scene->FirstTool(); it != Scene->LastTool(); ++it)
+		if (JSONData["Scene"].contains("ValidNames"))
 		{
-			if (!it->second || it->first == OBJCLASS_DUMMY)
-			{
-				continue;
-			}
-
-			u32 flags;
-			if (GetSafe(*targets, it->second->ClassName(), flags))
-			{
-				it->second->m_EditFlags.flags = flags;
-			}
+			Scene->IsValidateDublicateNames = JSONData["Scene"]["ValidNames"];
+		}
+		if (JSONData["Scene"].contains("ValidLod"))
+		{
+			Scene->IsValidateDublicateNames = JSONData["Scene"]["ValidLod"];
+		}
+		if (JSONData["Scene"].contains("ValidMake"))
+		{
+			Scene->IsValidateDublicateNames = JSONData["Scene"]["ValidMake"];
 		}
 	}
 
-	if (const auto* scene = GetObjectSafe(JSONData, "Scene"))
+	SceneToolsMapPairIt _I 	= Scene->FirstTool();
+	SceneToolsMapPairIt _E 	= Scene->LastTool();
+	for (; _I != _E; _I++)
 	{
-		GetSafe(*scene, "ValidNames", Scene->IsValidateDublicateNames);
-		GetSafe(*scene, "ValidLod", Scene->IsValidateLODs);
-		GetSafe(*scene, "ValidMake", Scene->IsValidateAtMake);
-		GetSafe(*scene, "AIMapDefaultLegacy", Scene->IsAIMapDefaultLegacy);
+		if (_I->second && (_I->first != OBJCLASS_DUMMY) && JSONData["targets"].contains(_I->second->ClassName()))
+		{
+			_I->second->m_EditFlags.flags = JSONData["targets"][_I->second->ClassName()];
+		}
 	}
 }
 
@@ -170,7 +138,6 @@ void CLevelPreferences::Save()
 	JSONData["Scene"]["ValidMake"] = Scene->IsValidateAtMake;
 	JSONData["Scene"]["ValidLod"] = Scene->IsValidateLODs;
 	JSONData["Scene"]["ValidNames"] = Scene->IsValidateDublicateNames;
-	JSONData["Scene"]["AIMapDefaultLegacy"] = Scene->IsAIMapDefaultLegacy;
 
 	SceneToolsMapPairIt _I 	= Scene->FirstTool();
 	SceneToolsMapPairIt _E 	= Scene->LastTool();

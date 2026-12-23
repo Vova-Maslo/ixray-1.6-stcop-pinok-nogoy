@@ -11,7 +11,7 @@
 #define CUSTOMOBJECT_CHUNK_MOTION_PARAM	0xF908
 
 
-CCustomObject::CCustomObject(LPVOID data, const char* name)
+CCustomObject::CCustomObject(LPVOID data, LPCSTR name)
 {
 	save_id				= 0;
     FClassID 			= OBJCLASS_DUMMY;
@@ -22,7 +22,7 @@ CCustomObject::CCustomObject(LPVOID data, const char* name)
     m_RT_Flags.assign	(flRT_Valid|flRT_Visible);
     m_pOwnerObject		= 0;
     ResetTransform		();
-    m_RT_Flags.set		(flRT_UpdateTransform,true);
+    m_RT_Flags.set		(flRT_UpdateTransform,TRUE);
     m_Motion			= NULL;
     m_MotionParams 		= NULL;
 
@@ -54,7 +54,7 @@ bool CCustomObject::IsRender()
 void CCustomObject::OnUpdateTransform()
 {
 
-	m_RT_Flags.set			(flRT_UpdateTransform,false);
+	m_RT_Flags.set			(flRT_UpdateTransform,FALSE);
     // update transform matrix
 
 	FTransformR.setXYZi		(-GetRotation().x, -GetRotation().y, -GetRotation().z);
@@ -73,7 +73,7 @@ void CCustomObject::Select( int flag )
 {
     if (m_RT_Flags.is(flRT_Visible) && (!!m_RT_Flags.is(flRT_Selected) != flag))
     {
-        m_RT_Flags.set(flRT_Selected, (flag == -1) ? (m_RT_Flags.is(flRT_Selected) ? false : true) : flag);
+        m_RT_Flags.set(flRT_Selected, (flag == -1) ? (m_RT_Flags.is(flRT_Selected) ? FALSE : TRUE) : flag);
         //UI->RedrawScene		();
         ExecCommand(COMMAND_UPDATE_PROPERTIES);
 
@@ -84,29 +84,29 @@ void CCustomObject::Select( int flag )
     }
 }
 
-void CCustomObject::Show( bool flag )
+void CCustomObject::Show( BOOL flag )
 {
 	m_RT_Flags.set	   	(flRT_Visible,flag);
 
     if (!m_RT_Flags.is(flRT_Visible)) 
-    	m_RT_Flags.set(flRT_Selected, false);
+    	m_RT_Flags.set(flRT_Selected, FALSE);
         
     UI->RedrawScene();
 };
 
-void CCustomObject::Lock( bool flag )
+void CCustomObject::Lock( BOOL flag )
 {
-	m_RT_Flags.set(flRT_Locked, flag);
+    m_CO_Flags.set		(flRT_Locked,flag);
 }
 
-bool   CCustomObject::Editable() const 
+BOOL   CCustomObject::Editable() const 
 {
-	bool b1 = m_CO_Flags.is(flObjectInGroup);
-    bool b2 = m_CO_Flags.is(flObjectInGroupUnique);
+	BOOL b1 = m_CO_Flags.is(flObjectInGroup);
+    BOOL b2 = m_CO_Flags.is(flObjectInGroupUnique);
 	return !b1 || (b1&&b2);
 }
 
-bool  CCustomObject::LoadLTX(CInifile& ini, const char* sect_name)
+bool  CCustomObject::LoadLTX(CInifile& ini, LPCSTR sect_name)
 {
     u32 flags = ini.r_u32(sect_name, "co_flags");
     m_CO_Flags.assign(flags);
@@ -128,7 +128,7 @@ bool  CCustomObject::LoadLTX(CInifile& ini, const char* sect_name)
     // object motion
     if (m_CO_Flags.is(flMotion))
     {
-    	m_CO_Flags.set(flMotion, false);
+    	m_CO_Flags.set(flMotion, FALSE);
 //    	R_ASSERT		(0);
 /*
     	VERIFY			(m_Motion);
@@ -150,8 +150,6 @@ bool CCustomObject::LoadStream(IReader& F)
         R_ASSERT(F.find_chunk(CUSTOMOBJECT_CHUNK_NAME));
         F.r_stringZ		(FName);
     }
-
-	m_RT_Flags.set(flRT_Locked, F.find_chunk(CUSTOMOBJECT_CHUNK_LOCK) == sizeof(u16) && F.r_u16() != 0);
 
 	if(F.find_chunk(CUSTOMOBJECT_CHUNK_TRANSFORM))
     {
@@ -184,7 +182,7 @@ bool CCustomObject::LoadStream(IReader& F)
 	return true;
 }
 
-void CCustomObject::SaveLTX(CInifile& ini, const char* sect_name)
+void CCustomObject::SaveLTX(CInifile& ini, LPCSTR sect_name)
 {
 	ini.w_u32		(sect_name, "co_flags", m_CO_Flags.get());
     ini.w_u32		(sect_name, "rt_flags", m_RT_Flags.get());
@@ -221,14 +219,6 @@ void CCustomObject::SaveStream(IWriter& F)
 	F.w_stringZ		(FName);
 	F.close_chunk	();
 
-	// Binary undo snapshots do not store the full runtime flags.
-	if (Locked())
-	{
-		F.open_chunk(CUSTOMOBJECT_CHUNK_LOCK);
-		F.w_u16(1);
-		F.close_chunk();
-	}
-
 	F.open_chunk	(CUSTOMOBJECT_CHUNK_TRANSFORM);
     F.w_fvector3 	(FPosition);
     F.w_fvector3 	(FRotation);
@@ -254,7 +244,13 @@ void CCustomObject::OnFrame()
     if (m_Motion) 			AnimationOnFrame();
 	if (m_RT_Flags.is(flRT_UpdateTransform)) OnUpdateTransform();
     if(m_CO_Flags.test(flObjectInGroup) && m_pOwnerObject==NULL)
-		m_CO_Flags.set(flObjectInGroup, false);
+		m_CO_Flags.set(flObjectInGroup, FALSE);
+}
+
+void CCustomObject::RenderRoot(int priority, bool strictB2F)
+{
+	if(FParentTools->IsVisible())
+		Render(priority, strictB2F);
 }
 
 void CCustomObject::Render(int priority, bool strictB2F)

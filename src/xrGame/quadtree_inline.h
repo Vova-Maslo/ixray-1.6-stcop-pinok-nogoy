@@ -15,7 +15,7 @@ TEMPLATE_SPECIALIZATION
 IC	CSQuadTree::CQuadTree		(const Fbox &box, float min_cell_size, u32 max_node_count, u32 max_list_item_count)
 {
 	m_leaf_count		= 0;
-	m_radius			= std::max(box.max.x - box.min.x, box.max.z - box.min.z)*.5f;
+	m_radius			= _max(box.max.x - box.min.x, box.max.z - box.min.z)*.5f;
 	m_center.add		(box.min,box.max);
 	m_center.mul		(.5f);
 
@@ -166,8 +166,8 @@ IC	void CSQuadTree::nearest	(const Fvector &position, float radius, xr_vector<_o
 	Fvector			next_center = center;
 	u32				index = neighbour_index(position,next_center,distance);
 	VERIFY			(index < 4);
-	if (std::abs(position.z - center.z) < radius) {
-		if (std::abs(position.x - center.x) < radius) {
+	if (_abs(position.z - center.z) < radius) {
+		if (_abs(position.x - center.x) < radius) {
 			if (_sqr(position.z - center.z) + _sqr(position.x - center.x) < _sqr(radius)) {
 				nearest	(position,radius,objects,node->m_neighbours[0],next_center.set(center.x - distance,center.y,center.z - distance),distance,depth + 1);
 				nearest	(position,radius,objects,node->m_neighbours[1],next_center.set(center.x - distance,center.y,center.z + distance),distance,depth + 1);
@@ -196,39 +196,31 @@ IC	void CSQuadTree::nearest	(const Fvector &position, float radius, xr_vector<_o
 
 			return;
 		}
-		else
-		{
-			nearest(position, radius, objects, node->m_neighbours[index], next_center, distance, depth + 1);
-
+		else {
+			nearest		(position,radius,objects,node->m_neighbours[index],next_center,distance,depth + 1);
+			
 			if (position.z > center.z) {
 				if (index & 1)
-					nearest(position, radius, objects, node->m_neighbours[index == 1 ? 0 : 2], next_center.set(center.x + (index == 1 ? -1 : 1) * distance, center.y, center.z - distance), distance, depth + 1);
+					nearest	(position,radius,objects,node->m_neighbours[index == 1 ? 0 : 2],next_center.set(center.x + (index == 1 ? -1 : 1)*distance,center.y,center.z - distance),distance,depth + 1);
 			}
-			else if (!(index & 1))
-			{
-				nearest(position, radius, objects, node->m_neighbours[!index ? 1 : 3], next_center.set(center.x + (!index ? -1 : 1) * distance, center.y, center.z + distance), distance, depth + 1);
-			}
+			else
+				if (!(index & 1))
+					nearest	(position,radius,objects,node->m_neighbours[!index ? 1 : 3],next_center.set(center.x + (!index ? -1 : 1)*distance,center.y,center.z + distance),distance,depth + 1);
+
 			return;
 		}
 	}
-	else
-	{
-		nearest(position, radius, objects, node->m_neighbours[index], next_center, distance, depth + 1);
+	else {
+		nearest			(position,radius,objects,node->m_neighbours[index],next_center,distance,depth + 1);
 
-		if (std::abs(position.x - center.x) < radius)
-		{
-			if (position.x > center.x)
-			{
+		if (_abs(position.x - center.x) < radius)
+			if (position.x > center.x) {
 				if (index > 1)
-				{
-					nearest(position, radius, objects, node->m_neighbours[index == 2 ? 0 : 1], next_center.set(center.x - distance, center.y, center.z + (index == 2 ? -1 : 1) * distance), distance, depth + 1);
-				}
+					nearest	(position,radius,objects,node->m_neighbours[index == 2 ? 0 : 1],next_center.set(center.x - distance,center.y,center.z + (index == 2 ? -1 : 1)*distance),distance,depth + 1);
 			}
-			else if (index < 2)
-			{
-				nearest(position, radius, objects, node->m_neighbours[!index ? 2 : 3], next_center.set(center.x + distance, center.y, center.z + (!index ? -1 : 1) * distance), distance, depth + 1);
-			}
-		}
+			else
+				if (index < 2)
+					nearest	(position,radius,objects,node->m_neighbours[!index ? 2 : 3],next_center.set(center.x + distance,center.y,center.z + (!index ? -1 : 1)*distance),distance,depth + 1);
 	}
 }
 

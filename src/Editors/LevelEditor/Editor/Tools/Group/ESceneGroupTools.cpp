@@ -48,13 +48,13 @@ void ESceneGroupTool::UngroupObjects(bool bUndo)
 }
 
 
-bool  ESceneGroupTool::_RemoveObject(CCustomObject* object)
+BOOL  ESceneGroupTool::_RemoveObject(CCustomObject* object)
 {
 	inherited::_RemoveObject(object);
 
     CGroupObject* go 	= smart_cast<CGroupObject*>(object); 
     go->Clear1          ();
-    return              true;
+    return              TRUE;
 }
 
 void ESceneGroupTool::GroupObjects(bool bUndo)
@@ -147,7 +147,7 @@ void ESceneGroupTool::AlignToObject()
 }
 
 
-CCustomObject* ESceneGroupTool::CreateObject(LPVOID data, const char* name)
+CCustomObject* ESceneGroupTool::CreateObject(LPVOID data, LPCSTR name)
 {
 	CCustomObject* O	= new CGroupObject(data, name);
     O->FParentTools		= this;
@@ -243,7 +243,7 @@ void ESceneGroupTool::SaveSelectedObject()
 }
 
 
-void ESceneGroupTool::SetCurrentObject(const char* nm)
+void ESceneGroupTool::SetCurrentObject(LPCSTR nm)
 {
 	m_CurrentObject				= nm;
 /*	TfraGroup* frame			=(TfraGroup*)pFrame;
@@ -276,7 +276,7 @@ void ESceneGroupTool::MakeThumbnail()
         // save render params
         Flags32 old_flag			= psDeviceFlags;
         // set render params
-        psDeviceFlags.set			(rsStatistic|rsDrawGrid,false);
+        psDeviceFlags.set			(rsStatistic|rsDrawGrid,FALSE);
 
         U32Vec pixels;
         u32 w=512,h=512;

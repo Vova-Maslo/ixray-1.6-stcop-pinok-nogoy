@@ -1,5 +1,4 @@
 #pragma once
-#include "UIListNavigation.h"
 #include <fswatcher/filewatch.hpp>
 
 #include "ThmProperties.h"
@@ -45,13 +44,6 @@ private:
 		bool SetText{ false };
 	};
 
-	struct FolderNode
-	{
-		xr_string Name;
-		xr_string FullPath;
-		xr_vector<FolderNode> Children;
-	};
-
 	enum class EViewMode
 	{
 		Tile,
@@ -81,15 +73,7 @@ public:
 
 	void RemoveCustomIcon(const xr_string&);
 	void LoadCustomIcons();
-
 private:
-	void CollectAllFolder();
-	void DrawFolderNode(FolderNode& Node);
-	void SelectFolder(const FolderNode& Node);
-	UIListNavigation::Rows<FolderNode*> FolderNavigation;
-	UIListNavigation::Rows<xr_path> FileNavigation;
-	void DrawFolderTree();
-	void DrawLayout();
 	bool DrawItem(const FileOptData& FilePath, size_t& HorBtnIter, const size_t IterCount);
 	bool DrawItemHelper(xr_path& FilePath, xr_string& FileName, const CContentView::FileOptData& InitFileName, CContentView::IconData* IconPtr, bool isSelected);
 	bool DrawItemN(const FileOptData& FilePath, size_t& HorBtnIter, const size_t IterCount);
@@ -166,8 +150,6 @@ private:
 
 	CUIThmProperties ThmPropWnd;
 	xr_vector<xr_string> GameDialogs;
-	xr_vector<xr_string> DirCollection;
-	FolderNode Root{ "root" };
 };
 
 extern CContentView* GContentView;

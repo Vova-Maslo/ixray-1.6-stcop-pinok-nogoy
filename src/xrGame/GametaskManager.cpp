@@ -18,7 +18,12 @@
 #include <malloc.h>
 #pragma warning(pop)
 
-shared_str g_active_task_id[eTaskTypeCount];
+shared_str g_active_task_id[eTaskTypeCount] =
+{
+	g_active_task_no_task___internal,
+	g_active_task_no_task___internal,
+	g_active_task_no_task___internal
+};
 
 struct FindTaskByID{
 	shared_str	id;
@@ -43,12 +48,15 @@ CGameTaskManager::CGameTaskManager()
 	m_gametasks_wrapper			= new CGameTaskWrapper();
 	m_gametasks_wrapper->registry().init(0);// actor's id
 	m_flags.zero				();
-	m_flags.set					(eChanged, true);
+	m_flags.set					(eChanged, TRUE);
 	m_gametasks					= nullptr;
 
 	for (auto& taskId : g_active_task_id)
 	{
-		if (taskId.size())
+		if (!taskId.size())
+			taskId = g_active_task_no_task___internal;
+
+		if (taskId != g_active_task_no_task___internal)
 		{
 			CGameTask* t = HasGameTask(taskId, true);
 			if (t)
@@ -87,16 +95,6 @@ CGameTask* CGameTaskManager::HasGameTask(const shared_str& id, bool only_inproce
 	return 0;
 }
 
-CGameTask* CGameTaskManager::GiveGameTaskToActor(const shared_str& id,
-	u32 timeToComplete, bool bCheckExisting /*= true*/, u32 timer_ttl /*= 0*/)
-{
-	if (bCheckExisting && HasGameTask(id, false))
-		return nullptr;
-	CGameTask* t = new CGameTask(id);
-
-	return GiveGameTaskToActor(t, timeToComplete, bCheckExisting, timer_ttl);
-}
-
 CGameTask*	CGameTaskManager::GiveGameTaskToActor(CGameTask* t, u32 timeToComplete, bool bCheckExisting, u32 timer_ttl)
 {
 	t->CommitScriptHelperContents	();
@@ -107,43 +105,16 @@ CGameTask*	CGameTaskManager::GiveGameTaskToActor(CGameTask* t, u32 timeToComplet
 		return nullptr;
 	}
 
-	m_flags.set						(eChanged, true);
+	m_flags.set						(eChanged, TRUE);
 
-	SGameTaskKey& key = GetGameTasks().emplace_back(t->m_ID);
-	key.setGameTask(t);
+	GetGameTasks().push_back		(SGameTaskKey(t->m_ID) );
+	GetGameTasks().back().setGameTask(t);
 	t->m_ReceiveTime				= Level().GetGameTime();
 	t->m_TimeToComplete				= t->m_ReceiveTime + timeToComplete * 1000; //ms
 	t->m_timer_finish				= t->m_ReceiveTime + timer_ttl      * 1000; //ms
 
 	std::stable_sort				(GetGameTasks().begin(), GetGameTasks().end(), task_prio_pred);
-	
-	ARTICLE_VECTOR& article_vector = Actor()->encyclopedia_registry->registry().objects();
 
-
-	SGameTaskObjective	*obj = nullptr;
-	for (u32 i = 0; i < t->GetObjectivesCount(); ++i) 
-	{
-		obj = &t->Objective(i);
-		if(obj->m_article_id.size())
-		{
-			FindArticleByIDPred pred(obj->m_article_id);
-			if( std::find_if(article_vector.begin(), article_vector.end(), pred) == article_vector.end() )
-			{
-				CEncyclopediaArticle article;
-				article.Load(obj->m_article_id);
-				article_vector.push_back(ARTICLE_DATA(obj->m_article_id, Level().GetGameTime(), article.data()->articleType));
-			}
-		}
-
-		if(obj->m_map_object_id!=u16(-1) && obj->m_map_location.size() && obj->m_def_location_enabled)
-		{
-			CMapLocation* ml =	Level().MapManager().AddMapLocation(obj->m_map_location, obj->m_map_object_id);
-			if(obj->m_map_hint.size())	
-				ml->SetHint(obj->m_map_hint);
-			ml->DisablePointer			();
-			ml->SetSerializable			(true);
-		}
-	}
 	t->OnArrived					();
 
 	if (!m_flags.test(eMultipleTasks))
@@ -151,7 +122,7 @@ CGameTask*	CGameTaskManager::GiveGameTaskToActor(CGameTask* t, u32 timeToComplet
 	else
 	{
 		const ETaskType taskType = t->GetTaskType();
-		CGameTask* activeTask = ActiveTask(taskType);
+		CGameTask* activeTask = ActiveTask(t->GetTaskType());
 		if (taskType == eTaskTypeStoryline || taskType == eTaskTypeAdditional)
 		{
 			if ((activeTask == nullptr) || (activeTask->m_priority < t->m_priority))
@@ -162,11 +133,9 @@ CGameTask*	CGameTaskManager::GiveGameTaskToActor(CGameTask* t, u32 timeToComplet
 	}
 
 	//установить флажок необходимости прочтения тасков в PDA
-	if (CurrentGameUI())
-	{
+	if ( CurrentGameUI() )
 		CurrentGameUI()->UpdatePda();
-		CurrentGameUI()->PdaMenu()->PdaContentsChanged(pda_section::quests);
-	}
+
 	t->ChangeStateCallback();
 
 	return t;
@@ -177,111 +146,32 @@ void CGameTaskManager::test_groid()
 	int a = 0;
 }
 
-void CGameTaskManager::SetTaskState(CGameTask* t, ETaskState state, u16 objective_id /*= ROOT_TASK_OBJECTIVE*/)
+void CGameTaskManager::SetTaskState(CGameTask* t, ETaskState state)
 {
 	PROF_EVENT("CGameTaskManager::SetTaskState");
-	m_flags.set						(eChanged, true);
+	m_flags.set						(eChanged, TRUE);
 
     ETaskType type = eTaskTypeStoryline;
     if (m_flags.test(eMultipleTasks))
         type = t->GetTaskType();
-	
-	auto releaseMapLocation = [this, t, state, objective_id](SGameTaskObjective& o)
-	{
-		if ((state != eTaskStateFail) && (state != eTaskStateCompleted))
-			return;
 
-		CMapLocation* ml = o.SGameTaskObjective::LinkedMapLocation();
-		if (!ml)
-			return;
+    t->SetTaskState(state);
 
-		// A spot is shared by every objective with the same type and object, so keep it for the task that still uses it
-		if (CGameTask* user = FindMapLocationUser(ml, objective_id == ROOT_TASK_OBJECTIVE ? t : nullptr, &o))
-		{
-			ml->m_owner_task_id = user->m_ID;
-			if (o.m_linked_map_location == ml)
-				o.m_linked_map_location = nullptr;
-		}
-		else
-		{
-			Level().MapManager().RemoveMapLocation(o.m_map_location, o.m_map_object_id);
-		}
-
-		o.m_map_location = nullptr;
-		o.m_map_object_id = u16(-1);
-	};
-
-	if (objective_id == ROOT_TASK_OBJECTIVE)
-	{
-		for (u16 i = 0; i < t->GetObjectivesCount(); ++i)
-			releaseMapLocation(t->Objective(i));
-	}
-	else
-	{
-		releaseMapLocation(t->Objective(objective_id));
-	}
-    t->SetTaskState(state, objective_id);
-
-    const bool isRoot      = objective_id == ROOT_TASK_OBJECTIVE;
-    const bool isActiveObj = t->ActiveObjectiveIdx() == objective_id;
-
-	CGameTask* pActiveTask = ActiveTask();
-    if ((pActiveTask && ((isRoot || !t->HasObjectiveInProgress()) && ActiveTask() == t)))
+    if (ActiveTask(type) == t)
     {
-		g_active_task_id[type] = "";
-    }
-	else if (isRoot && !t->HasObjectiveInProgress())
-	{
-		// we must be sure that we clear current task and our current task was completed fully
-		if (g_active_task_id[type] == t->m_ID)
-		{
-			g_active_task_id[type] = "";
-
-			// sadly we can't obtain active task since we finished it off
-			if (!pActiveTask)
-			{
-				vGameTasks& tasks = GetGameTasks();
-
-				for (SGameTaskKey& task : tasks)
-				{
-					if (task.getGameTask())
-					{
-						CGameTask* pTask = task.getGameTask();
-
-						bool isAvaiable = pTask->HasObjectiveInProgress();
-
-						if (isAvaiable)
-						{
-							SetActiveTask(pTask);
-							break;
-						}
-					}
-				}
-			}
-		}
-	}
-    else if (!isRoot && isActiveObj && objective_id != t->GetObjectivesCount(true))
-    { // not last objective
-        t->SetActiveObjective(objective_id + 1);
+        //SetActiveTask	("", t->GetTaskType());
+        g_active_task_id[type] = "";
     }
 
-	if (CurrentGameUI())
-	{
+	if ( CurrentGameUI() )
 		CurrentGameUI()->UpdatePda();
-		CurrentGameUI()->PdaMenu()->PdaContentsChanged(pda_section::quests);
-	}
 }
 
-void CGameTaskManager::SetTaskState(const shared_str& id, ETaskState state, u16 objective_id /*= ROOT_TASK_OBJECTIVE*/)
+void CGameTaskManager::SetTaskState(const shared_str& id, ETaskState state)
 {
-	const bool objectiveSpecified = objective_id != ROOT_TASK_OBJECTIVE;
-	CGameTask* t = HasGameTask(id, objectiveSpecified);
-	if (!t)
-	{
-		Msg("! actor does not has task [%s]%s", *id, objectiveSpecified ? "" : " or it is completed");
-		return;
-	}
-	SetTaskState(t, state, objective_id);
+	CGameTask* t				= HasGameTask(id, true);
+	if (nullptr==t)				{Msg("actor does not has task [%s] or it is completed", *id);	return;}
+	SetTaskState				(t, state);
 }
 
 void CGameTaskManager::UpdateTasks						()
@@ -297,49 +187,33 @@ void CGameTaskManager::UpdateTasks						()
 		return;
 
 	
-    {
-        typedef buffer_vector<SGameTaskKey> Tasks;
-        Tasks tasks(
-            _alloca(GetGameTasks().size() * sizeof(SGameTaskKey)), GetGameTasks().size(), GetGameTasks().begin(), GetGameTasks().end());
+	const vGameTasks& vTasks = GetGameTasks();
 
-        for (const SGameTaskKey& taskKey : tasks)
-        {
-            CGameTask* const t = taskKey.getGameTask();
-            if (t->GetTaskState() != eTaskStateInProgress)
-                continue;
-
-            const auto objectives = t->GetObjectivesCount();
-            for (u16 i = 0; i < objectives; ++i)
-            {
-                SGameTaskObjective& obj = t->Objective(i);
-                if (obj.GetTaskState() != eTaskStateInProgress)
-                    continue;
-
-                ETaskState const state = obj.UpdateState();
-
-                if ((state == eTaskStateFail) || (state == eTaskStateCompleted))
-                    SetTaskState(t, state, i);
-            }
-        }
-    }
-	
-	CMapLocation* userNavigationLocation = Level().MapManager().GetActiveUserNavigationLocation();
-	if (userNavigationLocation)
+	for (const SGameTaskKey& task : vTasks)
 	{
-		userNavigationLocation->EnablePointer();
-	}
-	else
-	{
-		for (int i = 0; i < eTaskTypeCount; ++i)
+		CGameTask* const pGameTask = task.getGameTask();
+
+		if (pGameTask)
 		{
-			CGameTask* activeTask = ActiveTask(static_cast<ETaskType>(i));
-			if (activeTask)
-			{
-				SGameTaskObjective obj = activeTask->ActiveObjective();
-				CMapLocation* ml = obj.LinkedMapLocation();
-				if (ml && !ml->PointerEnabled())
-					ml->EnablePointer();
-			}
+			if (pGameTask->GetTaskState() != eTaskStateInProgress)
+				continue;
+
+			const ETaskState state = pGameTask->UpdateState();
+
+			if ((state == eTaskStateFail) || (state == eTaskStateCompleted))
+				SetTaskState(pGameTask, state);
+		}
+	}
+	
+
+	for (int i = 0; i < eTaskTypeCount; ++i)
+	{
+		CGameTask* activeTask = ActiveTask(static_cast<ETaskType>(i));
+		if (activeTask)
+		{
+			CMapLocation* ml = activeTask->LinkedMapLocation();
+			if (ml && !ml->PointerEnabled())
+				ml->EnablePointer();
 		}
 	}
 
@@ -352,71 +226,18 @@ void CGameTaskManager::UpdateActiveTask()
 {
 	std::stable_sort			(GetGameTasks().begin(), GetGameTasks().end(), task_prio_pred);
 
-	bool bHasSpotPointer						= false;
+    for (u32 i = eTaskTypeStoryline; i < eTaskTypeCount; ++i)
+    {
+        CGameTask* activeTask = ActiveTask(static_cast<ETaskType>(i));
+        if (!activeTask)
+        {
+            CGameTask* frontTask = IterateGet(nullptr, eTaskStateInProgress, static_cast<ETaskType>(i), true);
+            if (frontTask)
+                SetActiveTask(frontTask);
+        }
+    }
 
-	for (u32 tType = eTaskTypeStoryline; tType < eTaskTypeCount; ++tType)
-	{
-		CGameTask* activeTask = ActiveTask(static_cast<ETaskType>(tType));
-		if (!activeTask)
-		{
-			CGameTask* frontTask = IterateGet(nullptr, eTaskStateInProgress, static_cast<ETaskType>(tType), true);
-			if (frontTask)
-				SetActiveTask(frontTask);
-		}
-		else
-		{
-			if (activeTask->Objective(0).GetTaskState() != eTaskStateInProgress)
-				continue;
-
-			for (u32 i = 0; i < activeTask->GetObjectivesCount(); ++i)
-			{
-				SGameTaskObjective& obj = activeTask->Objective(i);
-
-				if (i == 0)
-					continue;
-
-				//1-st enable hidden locations
-				if ((!obj.m_def_location_enabled) &&
-					(obj.GetTaskState() == eTaskStateInProgress) &&
-					(activeTask->Objective(i - 1).GetTaskState() == eTaskStateCompleted))
-				{
-					if (obj.m_map_object_id != u16(-1) && *obj.m_map_location)
-					{
-						CMapLocation* ml = Level().MapManager().AddMapLocation(obj.m_map_location, obj.m_map_object_id);
-						if (obj.m_map_hint.size())
-							ml->SetHint(obj.m_map_hint);
-						ml->DisablePointer();
-						ml->SetSerializable(true);
-					}
-				}
-				bHasSpotPointer = bHasSpotPointer || (ActiveObjective() == &activeTask->Objective(i));
-			}
-		}
-	}
-	// highlight new spot pointer
-	if( !bHasSpotPointer )
-	{
-		bool bDone								=false;
-		for (u32 tType = eTaskTypeStoryline; tType < eTaskTypeCount; ++tType)
-		{
-			CGameTask* activeTask = ActiveTask(static_cast<ETaskType>(tType));
-			
-			if(!activeTask || activeTask->Objective(0).GetTaskState()!=eTaskStateInProgress)
-				continue;
-			
-			for(u16 i = 0; (i < activeTask->GetObjectivesCount())&&(!bDone) ;++i)
-			{
-				if( (i == 0) || (activeTask->Objective(i).GetTaskState() != eTaskStateInProgress) )
-					continue;
-				
-				SetActiveTask					(activeTask);
-				activeTask->SetActiveObjective	(i);
-				bDone						= true;
-			}
-		}
-	}
-
-	m_flags.set					(eChanged, false);
+	m_flags.set					(eChanged, FALSE);
 	m_actual_frame				= Device.dwFrame;
 }
 
@@ -429,6 +250,9 @@ CGameTask* CGameTaskManager::ActiveTask(ETaskType type)
 	shared_str& t_id = g_active_task_id[t];
 
 	if (!t_id.size())
+		t_id = g_active_task_no_task___internal;
+
+	if (t_id == g_active_task_no_task___internal)
 		return nullptr;
 
 	return HasGameTask(t_id, true);
@@ -441,11 +265,11 @@ void CGameTaskManager::SetActiveTask(const shared_str& id, ETaskType type)
 		t = type;
 
 	g_active_task_id[t] = id;
-	m_flags.set(eChanged, true);
+	m_flags.set(eChanged, TRUE);
 	m_read = true;
 }*/
 
-void CGameTaskManager::SetActiveTask(CGameTask* task, u16 objective_id)
+void CGameTaskManager::SetActiveTask(CGameTask* task)
 {
     VERIFY(task);
     if (task)
@@ -455,24 +279,9 @@ void CGameTaskManager::SetActiveTask(CGameTask* task, u16 objective_id)
             type = task->GetTaskType();
 
         g_active_task_id[type] = task->m_ID;
-        task->SetActiveObjective(objective_id);
-
-
-		Level().MapManager().DisableAllPointers();
-		if (ActiveObjective() && !Level().MapManager().HasActiveUserNavigationLocation())
-		{
-			CMapLocation* ml = ActiveObjective()->LinkedMapLocation();
-			if (ml)
-				ml->EnablePointer();
-		}
-        m_flags.set(eChanged, true);
+        m_flags.set(eChanged, TRUE);
         task->m_read = true;
     }
-}
-
-void CGameTaskManager::SetActiveTask(CGameTask* task)
-{
-	SetActiveTask(task, task->ActiveObjectiveIdx());
 }
 
 CUIMapWnd* GetMapWnd();
@@ -486,20 +295,6 @@ void CGameTaskManager::MapLocationRelcase(CMapLocation* ml)
 	CGameTask* gt = HasGameTask(ml, false);
 	if(gt)
 		gt->RemoveMapLocations(true);
-
-	for (SGameTaskKey& key : GetGameTasks())
-	{
-		CGameTask* task = key.getGameTask();
-		if (!task)
-			continue;
-
-		for (u16 i = 0; i < task->GetObjectivesCount(); ++i)
-		{
-			SGameTaskObjective& obj = task->Objective(i);
-			if (obj.m_linked_map_location == ml)
-				obj.m_linked_map_location = nullptr;
-		}
-	}
 }
 
 CGameTask* CGameTaskManager::HasGameTask(const CMapLocation* ml, bool only_inprocess)
@@ -516,30 +311,6 @@ CGameTask* CGameTaskManager::HasGameTask(const CMapLocation* ml, bool only_inpro
 				continue;
 
 			return gt;
-		}
-	}
-	return nullptr;
-}
-
-CGameTask* CGameTaskManager::FindMapLocationUser(const CMapLocation* ml, const CGameTask* excluded, const SGameTaskObjective* Released)
-{
-	if (!ml)
-		return nullptr;
-
-	for (SGameTaskKey& key : GetGameTasks())
-	{
-		CGameTask* gt = key.getGameTask();
-		if (!gt || gt == excluded || gt->GetTaskState() != eTaskStateInProgress)
-			continue;
-
-		for (u16 i = 0; i < gt->GetObjectivesCount(); ++i)
-		{
-			const SGameTaskObjective& obj = gt->Objective(i);
-			if (&obj == Released || obj.GetTaskState() != eTaskStateInProgress || obj.m_map_object_id != ml->ObjectID() || obj.m_map_location.size() == 0)
-				continue;
-
-			if (Level().MapManager().GetMapLocation(obj.m_map_location, obj.m_map_object_id) == ml)
-				return gt;
 		}
 	}
 	return nullptr;
@@ -618,14 +389,14 @@ u32 CGameTaskManager::GetTaskCount(ETaskState state, ETaskType type)
 	return res;
 }
 
-constexpr const char* sTaskStates[] = 
+constexpr pcstr sTaskStates[] = 
 { 
 	"TaskStateFail", 
 	"TaskStateInProgress", 
 	"TaskStateCompleted", 
 	"TaskStateDummy" 
 };
-constexpr const char* sTaskTypes[] = 
+constexpr pcstr sTaskTypes[] = 
 { 
 	"TaskTypeStoryline", 
 	"TaskTypeAdditional", 
@@ -655,17 +426,10 @@ void CGameTaskManager::script_register(lua_State* pState)
 			[
 				// register class
 				luabind::class_<CGameTaskManager>("game_task_manager")
-					.def("give_task", (CGameTask* (CGameTaskManager::*)(CGameTask*, u32, bool, u32))(&CGameTaskManager::GiveGameTaskToActor)),
+					.def("give_task", &CGameTaskManager::GiveGameTaskToActor),
 
 				// register globals
 				luabind::def("get_game_task_manager", get_task_manager)
 			];
 	}
-}
-
-SGameTaskObjective* CGameTaskManager::ActiveObjective()
-{
-	CGameTask* t = ActiveTask();
-
-	return (t) ? &t->ActiveObjective() : nullptr;
 }

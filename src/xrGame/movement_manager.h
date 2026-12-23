@@ -11,19 +11,23 @@
 #include "ai_monster_space.h"
 #include "graph_engine_space.h"
 #include "game_graph_space.h"
-#include "movement_manager_space.h"
-#include "detail_path_manager_space.h"
 
-template 
-<
+namespace MovementManager {
+	enum EPathType;
+};
+
+namespace DetailPathManager {
+	enum EDetailPathType;
+};
+
+template <
 	typename _Graph,
 	typename _VertexEvaluator,
 	typename _vertex_id_type
 >
 class CBaseLocationSelector;
 
-template 
-<
+template <
 	typename _Graph,
 	typename _VertexEvaluator,
 	typename _vertex_id_type,
@@ -31,21 +35,25 @@ template
 >
 class CBasePathManager;
 
-template 
-<
+template <
 	typename _dist_type,
 	typename _index_type,
 	typename _iteration_type
 >
 struct SVertexType;
 
-template 
-<
+template <
 	typename _dist_type,
 	typename _index_type,
 	typename _iteration_type
 >
 struct SBaseParameters;
+
+template <
+	typename _dist_type,
+	typename _index_type,
+	typename _iteration_type
+>
 struct SGameVertex;
 
 class CEnemyLocationPredictor;
@@ -56,7 +64,7 @@ class CGameGraph;
 class CLevelGraph;
 class CRestrictedObject;
 class CLocationManager;
-class CCreature;
+class CCustomMonster;
 
 namespace steering_behaviour { class manager; }
 
@@ -67,8 +75,8 @@ namespace DetailPathManager {
 class CLevelPathBuilder;
 class CDetailPathBuilder;
 
-class CMovementManager 
-{
+class CMovementManager {
+private:
 	friend class CLevelPathBuilder;
 	friend class CDetailPathBuilder;
 
@@ -77,16 +85,25 @@ protected:
 	typedef MovementManager::EPathType			EPathType;
 	typedef DetailPathManager::STravelPathPoint	CTravelPathPoint;
 	typedef GraphEngineSpace::CBaseParameters 	CBaseParameters;
+	typedef GraphEngineSpace::CGameVertexParams	CGameVertexParams;
 
 	typedef CBaseLocationSelector<
 				IGameGraph,
-				SGameVertex,
+				SGameVertex<
+					float,
+					u32,
+					u32
+				>,
 				u32
 			>		CGameLocationSelector;
 
 	typedef CBasePathManager<
 				IGameGraph,
-				SGameVertex,
+				SGameVertex<
+					float,
+					u32,
+					u32
+				>,
 				u32,
 				u32
 			>		CGamePathManager;
@@ -122,8 +139,12 @@ private:
 		
 		ePathStateDummy = u32(-1),
 	};
+
 protected:
-	xr_vector<ISpatialShared>	m_nearest_objects;
+	typedef xr_vector<CObject*>	NEAREST_OBJECTS;
+
+protected:
+	NEAREST_OBJECTS			m_nearest_objects;
 
 protected:
 	float					m_speed;
@@ -133,9 +154,6 @@ public:
 
 protected:
 	bool					m_path_actuality;
-	bool					m_extrapolate_path;
-	bool					m_build_at_once;
-	bool					m_wait_for_distributed_computation;
 
 private:
 	EPathState				m_path_state;
@@ -143,9 +161,12 @@ private:
 	bool					m_enabled;
 	Fvector					m_on_disable_object_position;
 	float					m_old_desirable_speed;
+	bool					m_extrapolate_path;
+	bool					m_build_at_once;
+	bool					m_wait_for_distributed_computation;
 
 public:
-	SGameVertex				*m_base_game_selector;
+	CGameVertexParams		*m_base_game_selector;
 	CBaseParameters			*m_base_level_selector;
 	CGameLocationSelector	*m_game_location_selector;
 	CGamePathManager		*m_game_path_manager;
@@ -156,7 +177,7 @@ public:
 	CLocationManager		*m_location_manager;
 	CLevelPathBuilder		*m_level_path_builder;
 	CDetailPathBuilder		*m_detail_path_builder;
-	CCreature			*m_object;
+	CCustomMonster			*m_object;
 
 private:
 			void	process_game_path		();
@@ -172,12 +193,12 @@ protected:
 
 public:
 
-					CMovementManager		(CCreature *object);
+					CMovementManager		(CCustomMonster *object);
 	virtual			~CMovementManager		();
-	virtual void	Load					(const char* caSection);
+	virtual void	Load					(LPCSTR caSection);
 	virtual void	reinit					();
-	virtual void	reload					(const char* caSection);
-	virtual bool	net_Spawn				(CSE_Abstract* data);
+	virtual void	reload					(LPCSTR caSection);
+	virtual BOOL	net_Spawn				(CSE_Abstract* data);
 	virtual void	net_Destroy				();
 	virtual	void	on_frame				(CPHMovementControl *movement_control, Fvector &dest_position);
 	IC		bool	actual					() const;
@@ -215,12 +236,12 @@ public:
 			bool	distance_to_destination_greater	(const float &distance_to_check) const;
 
 	IC		bool	wait_for_distributed_computation			() const;
-	virtual	bool	can_use_distributed_computations			() const;
+	virtual	bool	can_use_distributed_computations				(u32 option) const;
 			
 			void	clear_path				();
 
 public:
-	IC		SGameVertex				*base_game_params			() const;
+	IC		CGameVertexParams		*base_game_params			() const;
 	IC		CBaseParameters			*base_level_params			() const;
 	IC		CGameLocationSelector	&game_selector				() const;
 	IC		CGamePathManager		&game_path					() const;
@@ -229,7 +250,7 @@ public:
 	IC		CPatrolPathManager		&patrol						() const;
 	IC		CRestrictedObject		&restrictions				() const;
 	IC		CLocationManager		&locations					() const;
-	IC		CCreature			&object						() const;
+	IC		CCustomMonster			&object						() const;
 	IC		CLevelPathBuilder		&level_path_builder			() const;
 	IC		CDetailPathBuilder		&detail_path_builder		() const;
 
@@ -238,10 +259,6 @@ public:
 
 protected:
 			bool					move_along_path				() const;
-	virtual float LimitTravelSpeed(CPHMovementControl&, const Fvector&, float Speed) const
-	{
-		return Speed;
-	}
 
 protected:
 			Fvector					path_position				(const float &time_to_check);
@@ -253,7 +270,6 @@ protected:
 
 public:
 	virtual	void					build_level_path			();
-	virtual bool PrepareLevelPathRetry() { return false; }
 
 private:
 			void					show_game_path_info			();
@@ -266,4 +282,3 @@ public:
 };
 
 #include "movement_manager_inline.h"
-

@@ -48,10 +48,10 @@ game_cl_CaptureTheArtefact::game_cl_CaptureTheArtefact()
 	m_game_ui = nullptr;
 	spawn_cost = -10000;
 
-	m_bTeamSelected = false;
-	m_bSkinSelected = false;
-	m_bReadMapDesc = false;
-	m_winnerTeamShowed = false;
+	m_bTeamSelected = FALSE;
+	m_bSkinSelected = FALSE;
+	m_bReadMapDesc = FALSE;
+	m_winnerTeamShowed = FALSE;
 	
 	m_curReinforcementTime = 0;
 	m_maxReinforcementTime = 0;
@@ -135,7 +135,7 @@ void game_cl_CaptureTheArtefact::shedule_Update(u32 dt)
 						{
 							m_game_ui->ShowMapDesc	();
 							GetActiveVoting			();
-							m_bReadMapDesc			= true;
+							m_bReadMapDesc			= TRUE;
 						}
 
 						UpdateMoneyIndicator();
@@ -175,6 +175,14 @@ void game_cl_CaptureTheArtefact::shedule_Update(u32 dt)
 					UpdateWarmupTime(current_time);
 					UpdateTimeLimit(current_time);
 				}
+				/*if (Level().CurrentControlEntity()){
+						CGameObject* GO = smart_cast<CGameObject*>(Level().CurrentControlEntity());
+						Msg("---I'm ready (ID = %d) sending player ready packet !!!", GO->ID());
+						NET_Packet			P;
+						GO->u_EventGen		(P,GE_GAME_EVENT,GO->ID()	);
+						P.w_u16(GAME_EVENT_PLAYER_READY);
+						GO->u_EventSend			(P);
+				}*/
 			}break;
 		case GAME_PHASE_PENDING:
 			{
@@ -182,7 +190,7 @@ void game_cl_CaptureTheArtefact::shedule_Update(u32 dt)
 				{
 					m_game_ui->ShowTeamPanels(true);
 				}
-				m_winnerTeamShowed = false;
+				m_winnerTeamShowed = FALSE;
 			}break;
 		case GAME_PHASE_PLAYER_SCORES:
 			{
@@ -198,7 +206,7 @@ void game_cl_CaptureTheArtefact::shedule_Update(u32 dt)
 						PlaySndMessage(ID_TEAM2_WIN);
 						m_captions_manager.SetWinnerTeam(etBlueTeam);
 					}
-					m_winnerTeamShowed = true;
+					m_winnerTeamShowed = TRUE;
 				}
 			}break;
 		default:
@@ -529,10 +537,10 @@ void game_cl_CaptureTheArtefact::LoadSndMessages()
 	LoadSndMessage("dm_snd_messages", "countdown_1", ID_COUNTDOWN_1);
 }
 
-bool game_cl_CaptureTheArtefact::CanCallBuyMenu()
+BOOL game_cl_CaptureTheArtefact::CanCallBuyMenu()
 {
 	if (!is_buy_menu_ready())
-		return false;
+		return FALSE;
 
 	if (!local_player->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD))
 	{
@@ -540,18 +548,18 @@ bool game_cl_CaptureTheArtefact::CanCallBuyMenu()
 	}
 	if (local_player->team == etSpectatorsTeam)
 	{
-		return false;
+		return FALSE;
 	}
-	return true;
+	return TRUE;
 }
 
-bool game_cl_CaptureTheArtefact::CanCallInventoryMenu()
+BOOL game_cl_CaptureTheArtefact::CanCallInventoryMenu()
 {
 	if (local_player->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD))
 	{
-		return false;
+		return FALSE;
 	}
-	return true;
+	return TRUE;
 }
 
 void game_cl_CaptureTheArtefact::OnPlayerEnterBase()
@@ -660,22 +668,25 @@ void game_cl_CaptureTheArtefact::OnGameMenuRespond_ChangeSkin(NET_Packet& P)
 {
 	s8 NewSkin = P.r_s8();
 	local_player->skin				= NewSkin;
-	m_bSkinSelected					= true;
-	m_bSpectatorSelected			= false;
+	m_bSkinSelected					= TRUE;
+	m_bSpectatorSelected			= FALSE;
 	Msg("* player [%s][%d] changed skin to %d", local_player->getName(), local_player->GameID, local_player->skin);
 	//SpawnMe();
 }
 
 void game_cl_CaptureTheArtefact::SpawnMe()
 {
-	CActor* currActor = Level().CurrentControlEntity() != nullptr ? Level().CurrentControlEntity()->cast_actor() : nullptr;
+	CActor*			currActor	= smart_cast<CActor*>(Level().CurrentControlEntity());
 	if (!currActor)
 		return;
+
+	/*CGameObject*	go = smart_cast<CGameObject*>(curr);
+	VERIFY			(go);*/
 
 	NET_Packet		packet;
 	currActor->u_EventGen	(packet, GE_GAME_EVENT, currActor->ID());
 	packet.w_u16	(GAME_EVENT_PLAYER_READY);
-	currActor->u_EventSend	(packet, net_flags(true, true));
+	currActor->u_EventSend	(packet, net_flags(TRUE, TRUE));
 	//sendedSpawnMe = true;
 }
 
@@ -684,7 +695,7 @@ void game_cl_CaptureTheArtefact::OnGameMenuRespond_ChangeTeam(NET_Packet& P)
 {
 	u8 newTeam = P.r_u8();
 	local_player->team = newTeam;
-	m_bTeamSelected = true;
+	m_bTeamSelected = TRUE;
 	VERIFY(local_player);
 	Msg("* player [%s][%d] changed team to %d", local_player->getName(), local_player->GameID, local_player->team);
 	/*shared_str const & teamSection = GetLocalPlayerTeamSection();
@@ -793,13 +804,26 @@ void game_cl_CaptureTheArtefact::OnSpawn(CObject* pObj)
 	if (g_dedicated_server)
 		return;
 
-	CArtefact *pArtefact = pObj != nullptr ? pObj->cast_artefact() : nullptr;
+	CArtefact *pArtefact = smart_cast<CArtefact*>(pObj);
 	if (pArtefact)
 	{
 		Level().MapManager().AddMapLocation(ARTEFACT_NEUTRAL, pObj->ID())->EnablePointer();
+		/*if (OnServer()) // huck :( - server logic must be ONLY ON SERVER !!!
+		{
+			if (GetGreenArtefactID() == pArtefact->ID())
+			{
+				pArtefact->MoveTo(GetGreenArtefactRPoint());
+			} else if (GetBlueArtefactID() == pArtefact->ID())
+			{
+				pArtefact->MoveTo(GetBlueArtefactRPoint());
+			} else
+			{
+				VERIFY2(false, "unknown artefact in game");
+			}
+		}*/
 		return;
 	}
-	CActor *pActor = pObj != nullptr ? pObj->cast_actor() : nullptr;
+	CActor *pActor = smart_cast<CActor*>(pObj);
 	if (pActor && local_player)
 	{
 		game_PlayerState *ps = GetPlayerByGameID(pActor->ID());
@@ -820,7 +844,7 @@ void game_cl_CaptureTheArtefact::OnSpawn(CObject* pObj)
 			}
 		}
 	}
-	if (pObj != nullptr && pObj->cast_weapon() != nullptr)
+	if (smart_cast<CWeapon*>(pObj))
 	{
 		if (pObj->H_Parent())
 		{
@@ -840,7 +864,7 @@ void game_cl_CaptureTheArtefact::SetInvinciblePlayer(u16 const gameId, bool cons
 	if (!pObject)
 		return;
 
-	if (pObject->cast_actor() == nullptr)
+	if (!smart_cast<CActor*>(pObject))
 		return;
 
 	CActor* pActor		= static_cast<CActor*>		(pObject);
@@ -935,7 +959,7 @@ bool game_cl_CaptureTheArtefact::OnKeyboardPress(int key)
 				}break;
 			case kINVENTORY:
 				{
-					if ( m_game_ui->GetActiveInventoryWindow() )
+					if ( m_game_ui->ActorMenu().IsShown() )
 					{
 						m_game_ui->HideActorMenu();
 					}
@@ -976,29 +1000,29 @@ bool game_cl_CaptureTheArtefact::OnKeyboardRelease(int key)
 	return false;
 }
 
-bool game_cl_CaptureTheArtefact::CanCallTeamSelectMenu			()
+BOOL game_cl_CaptureTheArtefact::CanCallTeamSelectMenu			()
 {
 	VERIFY2(local_player, "local player not initialized");
 	if (Phase() != GAME_PHASE_INPROGRESS)
 	{
-		return false;
+		return FALSE;
 	}
 	if (m_game_ui->IsTeamSelectShown())
 	{
-		return false;
+		return FALSE;
 	};
 
 	/*if (pCurBuyMenu && pCurBuyMenu->IsShown())
 	{
-		return false;
+		return FALSE;
 	};
 	if (pCurSkinMenu && pCurSkinMenu->IsShown())
 	{
-		return false;
+		return FALSE;
 	};
 
 	m_game_ui->m_pUITeamSelectWnd->SetCurTeam(ModifyTeam(local_player->team));*/
-	return true;	
+	return TRUE;	
 };
 
 bool game_cl_CaptureTheArtefact::CanBeReady()
@@ -1063,7 +1087,7 @@ void game_cl_CaptureTheArtefact::OnBuySpawnMenu_Ok		()
 	if (!curr)
 		return;
 
-	CGameObject*	go = curr->cast_game_object();
+	CGameObject*	go = smart_cast<CGameObject*>(curr);
 	NET_Packet		packet;
 	go->u_EventGen	(packet, GE_GAME_EVENT, go->ID());
 	packet.w_u16	(GAME_EVENT_PLAYER_BUY_SPAWN);
@@ -1073,8 +1097,8 @@ void game_cl_CaptureTheArtefact::OnBuySpawnMenu_Ok		()
 
 void game_cl_CaptureTheArtefact::OnSpectatorSelect()
 {
-	m_bTeamSelected = false;
-	m_bSkinSelected = false;
+	m_bTeamSelected = FALSE;
+	m_bSkinSelected = FALSE;
 	inherited::OnSpectatorSelect();
 }
 
@@ -1395,10 +1419,10 @@ void game_cl_CaptureTheArtefact::OnTeamSelect(int Team)
 		//P.w_u32			(0);
 		u_EventSend(P);
 		//-----------------------------------------------------------------
-		m_bSkinSelected = false;
+		m_bSkinSelected = FALSE;
 	};
 	//-----------------------------------------------------------------
-	m_bTeamSelected = true;	
+	m_bTeamSelected = TRUE;	
 }
 
 void game_cl_CaptureTheArtefact::OnSkinMenuBack()
@@ -1519,11 +1543,11 @@ void game_cl_CaptureTheArtefact::OnRender()
 			if (!pObject)
 				continue;
 
-			if (!pObject || pObject->cast_actor() == nullptr)
+			if (!pObject || !smart_cast<CActor*>(pObject))
 				continue;
 
 			VERIFY(pObject);
-			CActor* pActor = pObject->cast_actor();
+			CActor* pActor = smart_cast<CActor*>(pObject);
 			VERIFY(pActor); 
 			Fvector IPos = pTS->IndicatorPos;
 
@@ -1545,7 +1569,7 @@ void game_cl_CaptureTheArtefact::OnRender()
 				VERIFY(ps->getName());
 				string64 upper_name;
 				xr_strcpy(upper_name, ps->getName());
-				strupr(upper_name);
+				_strupr_s(upper_name);
 				pActor->RenderText(upper_name, IPos, &dup, PLAYER_NAME_COLOR);
 			}
 			if (m_bFriendlyIndicators)
@@ -1600,7 +1624,7 @@ char* game_cl_CaptureTheArtefact::getTeamSection(int Team)
 #endif
 }
 
-const char*	game_cl_CaptureTheArtefact::GetGameScore(string32&	score_dest)
+LPCSTR	game_cl_CaptureTheArtefact::GetGameScore(string32&	score_dest)
 {
 	xr_sprintf(score_dest, "[%d:%d]", greenTeamScore, blueTeamScore);
 	return score_dest;

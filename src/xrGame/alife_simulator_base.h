@@ -11,9 +11,7 @@
 #include "random32.h"
 #include "alife_space.h"
 #include "game_graph_space.h"
-#include "../xrServerEntities/object_interfaces.h"
-
-#include <optional>
+#include "object_interfaces.h"
 
 class xrServer;
 class CALifeSimulatorHeader;
@@ -32,12 +30,6 @@ class CSE_ALifeObject;
 class CSE_ALifeDynamicObject;
 class CSE_ALifeGroupAbstract;
 class CSE_ALifeCreatureAbstract;
-
-struct WeaponSpawnAddons
-{
-	u8 Flags = 0;
-	u8 ScopeIndex = 0;
-};
 
 class CALifeSimulatorBase : 
 	public IPureDestroyableObject
@@ -79,7 +71,7 @@ public:
 	IC		CALifeRegistryContainer				&registry					() const;
 
 public:
-												CALifeSimulatorBase			(xrServer *server, const char* section);
+												CALifeSimulatorBase			(xrServer *server, LPCSTR section);
 	virtual										~CALifeSimulatorBase		();
 	virtual	void								destroy						();
 	IC		bool								initialized					() const;
@@ -101,7 +93,7 @@ public:
 
 protected:
 			void								unload						();
-	virtual	void								reload						(const char* section);
+	virtual	void								reload						(LPCSTR section);
 	IC		void								setup_command_line			(shared_str *command_line);
 			void								assign_death_position		(CSE_ALifeCreatureAbstract *tpALifeCreatureAbstract, GameGraph::_GRAPH_ID tGraphID,	CSE_ALifeSchedulable *tpALifeSchedulable = 0);
 	virtual void								setup_simulator				(CSE_ALifeObject *object) = 0;
@@ -113,7 +105,7 @@ public:
 			void								create						(CSE_ALifeDynamicObject	*&object, CSE_ALifeDynamicObject *spawn_object,	const ALife::_SPAWN_ID &spawn_id);
 			void								create						(CSE_ALifeObject		*object);
 			CSE_Abstract						*create						(CSE_ALifeGroupAbstract	*object, CSE_ALifeDynamicObject	*j);
-			CSE_Abstract						*spawn_item					(const char* section,		const Fvector &position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration = true, WeaponSpawnAddons Addons = {}, std::optional<u8> MagazineAmmoType = {});
+			CSE_Abstract						*spawn_item					(LPCSTR section,		const Fvector &position, u32 level_vertex_id, GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration = true);
 			void								append_item_vector			(ALife::OBJECT_VECTOR	&tObjectVector,	ALife::ITEM_P_VECTOR &tItemList);
 			shared_str							level_name					() const;
 			void								on_death					(CSE_Abstract *killed, CSE_Abstract *killer);

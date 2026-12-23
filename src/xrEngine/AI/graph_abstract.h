@@ -15,14 +15,14 @@
 template <
 	typename _data_type = xr_empty,
 	typename _edge_weight_type = float,
-	typename __vertex_id_type = u32,
+	typename _vertex_id_type = u32,
 	typename _edge_data_type = xr_empty
 >
 class CGraphAbstract {
 public:
 	typedef CVertex<
 		_data_type,
-		__vertex_id_type,
+		_vertex_id_type,
 		CGraphAbstract
 	>												CVertex;
 
@@ -33,7 +33,7 @@ public:
 	>												CEdge;
 
 public:
-	typedef xr_map<__vertex_id_type,CVertex*>		VERTICES;
+	typedef xr_map<_vertex_id_type,CVertex*>		VERTICES;
 	typedef typename CVertex::EDGES					EDGES;
 
 public:
@@ -41,7 +41,7 @@ public:
 	typedef typename VERTICES::iterator				vertex_iterator;
 	typedef typename EDGES::const_iterator			const_iterator;
 	typedef typename EDGES::iterator				iterator;
-	typedef __vertex_id_type						_vertex_id_type;
+	typedef _vertex_id_type							_vertex_id_type;
 
 private:
 	VERTICES					m_vertices;
@@ -50,7 +50,6 @@ private:
 public:
 	IC									CGraphAbstract	();
 	virtual								~CGraphAbstract	();
-	IC		bool						Search			(_vertex_id_type start_vertex_id, _vertex_id_type dest_vertex_id,xr_vector<_vertex_id_type>& OutPath, _edge_weight_type MaxRange = type_max(_edge_weight_type), u32 MaxIterationCount = 0xFFFFFFFF,u32 MaxVisitedNodeCount = 0xFFFFFFFF, _edge_weight_type* LastCost = nullptr) const;
 	IC		bool						operator==		(const CGraphAbstract &obj) const;
 	IC		void						clear			();
 	IC		void						add_vertex		(const _data_type &data, const _vertex_id_type &vertex_id);
@@ -85,31 +84,5 @@ public:
 	virtual void						save			(IWriter &stream);
 	virtual void						load			(IReader &stream);
 };
-
-template <typename _data_type, typename _edge_weight_type, typename _vertex_id_type, typename _edge_data_type>
-IC void delete_abstract_data(const CGraphAbstract<_data_type, _edge_weight_type, _vertex_id_type, _edge_data_type>& graph_)
-{
-	using Graph = CGraphAbstract<_data_type, _edge_weight_type, _vertex_id_type, _edge_data_type>;
-
-	Graph& graph = const_cast<Graph&>(graph_);
-
-	using Vertices = typename Graph::VERTICES;
-	using Edges = typename Graph::EDGES;
-
-	Vertices& verts = graph.vertices();
-
-	for (auto vi = verts.begin(); vi != verts.end(); ++vi)
-	{
-		auto vert = (*vi).second;
-		delete_data(vert->data());
-
-		Edges& edges = const_cast<Edges&>(vert->edges());
-		for (auto ei = edges.begin(); ei != edges.end(); ++ei)
-		{
-			auto& edge = (*ei);
-			delete_data(edge.data());
-		}
-	}
-}
 
 #include "graph_abstract_inline.h"

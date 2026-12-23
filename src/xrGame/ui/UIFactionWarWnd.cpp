@@ -5,30 +5,28 @@
 //	Description : UI Faction War window class implementation
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "UIFactionWarWnd.h"
-#include "../../xrEngine/xr_input.h"
+
 #include "../../xrUI/UIXmlInit.h"
 #include "../../xrUI/Widgets/UIProgressBar.h"
 #include "../../xrUI/Widgets/UIFrameLineWnd.h"
 #include "../../xrUI/UIHelper.h"
-#include "../../xrUI/UICursor.h"
+
 #include "FactionState.h"
 #include "UIPdaWnd.h"
 #include "UICharacterInfo.h"
-#include "PdaConstants.h"
-#include "PdaScriptBridge.h"
 
 #include "../Actor.h"
 #include "../ai_space.h"
 #include "../../xrScripts/script_engine.h"
 
+#define PDA_FACTION_WAR_XML		"pda_fraction_war.xml"
+
 CUIFactionWarWnd::CUIFactionWarWnd()
 {
 	Reset();
-	ActionRepeaters()->Register(this, kUI_LEFT);
-	ActionRepeaters()->Register(this, kUI_RIGHT);
 }
 
 CUIFactionWarWnd::~CUIFactionWarWnd()
@@ -57,7 +55,7 @@ void CUIFactionWarWnd::Reset()
 void CUIFactionWarWnd::Init()
 {
 	CUIXml xml;
-	xml.Load( CONFIG_PATH, UI_PATH, PdaXml::FactionWar );
+	xml.Load( CONFIG_PATH, UI_PATH, PDA_FACTION_WAR_XML );
 
 	CUIXmlInit::InitWindow( xml, "main_wnd", 0, this );
 
@@ -71,17 +69,18 @@ void CUIFactionWarWnd::Init()
         m_center_background2 = UIHelper::CreateStatic(xml, "center_background", this);
 
 	m_target_static			= UIHelper::CreateStatic( xml, "target_static", this );
-	m_target_caption		= UIHelper::CreateStatic( xml, "target_caption", this );
+	m_target_caption		= UIHelper::CreateTextWnd( xml, "target_caption", this );
+	//m_target_caption->SetElipsis( 1, 0 );
 	m_tc_pos				= m_target_caption->GetWndPos();
 
-	m_target_desc			= UIHelper::CreateStatic( xml, "target_decs", this );
+	m_target_desc			= UIHelper::CreateTextWnd( xml, "target_decs", this );
 	m_td_pos				= m_target_desc->GetWndPos();
 
 	m_state_static			= UIHelper::CreateStatic( xml, "state_static", this );
 	
 	m_our_icon				= UIHelper::CreateStatic( xml, "static_our_icon", this );
 	m_our_icon_over			= UIHelper::CreateStatic( xml, "static_our_icon_over", this );
-	m_our_name				= UIHelper::CreateStatic( xml, "static_our_name", this );
+	m_our_name				= UIHelper::CreateTextWnd( xml, "static_our_name", this );
 	m_st_our_frac_info		= UIHelper::CreateStatic( xml, "static_our_frac_info", this );
 	m_st_our_mem_count		= UIHelper::CreateStatic( xml, "static_our_mem_count", this );
 	m_st_our_resource		= UIHelper::CreateStatic( xml, "static_our_resource", this );
@@ -92,7 +91,7 @@ void CUIFactionWarWnd::Init()
 
 	m_enemy_icon			= UIHelper::CreateStatic( xml, "static_enemy_icon", this );
 	m_enemy_icon_over		= UIHelper::CreateStatic( xml, "static_enemy_icon_over", this );
-	m_enemy_name			= UIHelper::CreateStatic( xml, "static_enemy_name", this );
+	m_enemy_name			= UIHelper::CreateTextWnd( xml, "static_enemy_name", this );
 	m_st_enemy_frac_info	= UIHelper::CreateStatic( xml, "static_enemy_frac_info", this );
 	m_st_enemy_mem_count	= UIHelper::CreateStatic( xml, "static_enemy_mem_count", this );
 	m_st_enemy_resource		= UIHelper::CreateStatic( xml, "static_enemy_resource", this );
@@ -119,10 +118,9 @@ void CUIFactionWarWnd::Init()
 
 	for ( u8 i = 0; i < max_war_state; ++i )
 	{
-		UIWarState* state = new UIWarState();
-		state->InitXML(xml, "static_vs_state", m_war_states_parent);
-		state->set_hint_wnd(hint_wnd);
-		m_war_state.push_back(state);
+		m_war_state[i] = new UIWarState();
+		m_war_state[i]->InitXML( xml, "static_vs_state", m_war_states_parent );
+		m_war_state[i]->set_hint_wnd( hint_wnd );
 	}
 	
 	float dx = xml.ReadAttribFlt( "static_vs_state", 0, "dx" );
@@ -162,13 +160,16 @@ void CUIFactionWarWnd::Init()
 	}
 	int delay = xml.ReadAttribInt( "main_wnd", 0, "update_delay", 3000 );
 	m_update_delay = (0 < delay)? (u32)delay : 0;
-	m_gamepad_legend = UIHelper::CreateGamepadLegend(xml, "gamepad_legend", this, false);
 }
 
 void CUIFactionWarWnd::ShowInfo( bool status )
 {
+//	m_target_static->Show( status );
+//	m_target_caption->Show( status );
+//	m_target_desc->Show( status );
 	m_state_static->Show( status );
 
+//	m_static_line1->Show( status );
 	m_static_line2->Show( status );
 	m_static_line3->Show( status );
 	m_static_line4->Show( status );
@@ -227,10 +228,6 @@ void CUIFactionWarWnd::Show( bool status )
 void CUIFactionWarWnd::Update()
 {
 	inherited::Update();
-	if (CUIFrameWindow* frame = m_war_state[m_current_window]->m_frame_selected)
-	{
-		frame->Show(pInput->GetControllerMode());
-	}
 	if ( !IsShown() )
 	{
 		Reset();
@@ -250,6 +247,25 @@ bool CUIFactionWarWnd::InitFactions()
 		return false;
 	}
 	
+	
+	/*
+	shared_str const& actor_team = Actor()->CharacterInfo().Community().id();
+
+	LPCSTR vs_teams  = pSettings->r_string( "actor_communities", actor_team.c_str() );
+	if ( _GetItemCount( vs_teams ) != 2 )
+	{
+		return false;
+	}
+	u32   size_temp   = (xr_strlen(vs_teams) + 1) * sizeof(char);
+	char*  our_fract   = (char*)_alloca( size_temp );
+	char*  enemy_fract = (char*)_alloca( size_temp );
+	_GetItem( vs_teams, 0, our_fract );
+	_GetItem( vs_teams, 1, enemy_fract );
+
+	if ( xr_strlen(our_fract) == 0 || xr_strlen(enemy_fract) == 0 )
+	{
+		return false;
+	}*/
 	m_our_faction.set_faction_id2( our );
 	m_enemy_faction.set_faction_id2( enemy );
 
@@ -268,9 +284,7 @@ void CUIFactionWarWnd::UpdateInfo()
 				return;
 			}
 			else
-			{
-				R_ASSERT2(0, "Actor`s faction is unknown!");
-			}
+			R_ASSERT2( 0, "Actor`s faction is unknown!" );
 		}
 	}
 	m_max_member_count = get_max_member_count();
@@ -334,17 +348,17 @@ void CUIFactionWarWnd::UpdateWarStates( FactionState const& faction )
 	pos = m_war_states_parent->GetWndPos();
 
 	float sx = 0.0f;
-	m_factions_count = 0;
+	u8 cnt = 0;
 	for ( u8 i = 0; i < max_war_state; ++i )
 	{
 		if ( !m_war_state[i]->UpdateInfo( faction.get_war_state(i), faction.get_war_state_hint(i) ) )
 		{
 			break; // for i
 		}
-		++m_factions_count;
+		++cnt;
 		sx += m_war_state[i]->GetWndSize().x + m_war_states_dx;
 	}
-	if ( m_factions_count == 0 )
+	if ( cnt == 0 )
 	{
 		m_war_states_parent->SetWndPos( pos );
 		return;
@@ -361,7 +375,7 @@ void CUIFactionWarWnd::set_amount_our_bonus( int value )
 	{
 		m_our_bonuces[i]->TextItemControl()->SetTextColor( color_rgba( 255, 255, 255, 70) );
 	}
-	constexpr u32 cr = color_rgba( 0, 255, 0, 255);
+	u32 cr = color_rgba( 0, 255, 0, 255);
 	for ( int i = 0; i < value; ++i )
 	{
 		m_our_bonuces[i]->TextItemControl()->SetTextColor( cr );
@@ -374,7 +388,7 @@ void CUIFactionWarWnd::set_amount_enemy_bonus( int value )
 	{
 		m_enemy_bonuces[i]->TextItemControl()->SetTextColor( color_rgba( 255, 255, 255, 70) );
 	}
-	constexpr u32 cr = color_rgba( 0, 255, 0, 255);
+	u32 cr = color_rgba( 0, 255, 0, 255);
 	for ( int i = 0; i < value; ++i )
 	{
 		m_enemy_bonuces[i]->TextItemControl()->SetTextColor( cr );
@@ -384,163 +398,22 @@ void CUIFactionWarWnd::set_amount_enemy_bonus( int value )
 // -------------------------------------------------------------------------------------------------
 int CUIFactionWarWnd::get_max_member_count()
 {
-	int value = 100;
-	PdaScriptBridge::TryCall(PdaScript::GetMaxMemberCount, value);
-	return value;
+	luabind::functor<int>	funct;
+	R_ASSERT( ai().script_engine().functor( "pda.get_max_member_count", funct ) );
+	return funct();
 }
 
 float CUIFactionWarWnd::get_max_resource()
 {
-	float value = 100.0f;
-	PdaScriptBridge::TryCall(PdaScript::GetMaxResource, value);
-	return value;
+	luabind::functor<float>	funct;
+	R_ASSERT( ai().script_engine().functor( "pda.get_max_resource", funct ) );
+	return funct();
 }
 
 float CUIFactionWarWnd::get_max_power()
 {
-	float value = 100.0f;
-	PdaScriptBridge::TryCall(PdaScript::GetMaxPower, value);
-	return value;
+	luabind::functor<float>	funct;
+	R_ASSERT( ai().script_engine().functor( "pda.get_max_power", funct ) );
+	return funct();
 }
 
-bool CUIFactionWarWnd::OnGamepadKeyAction(int id, EUIMessages gamepad_action)
-{
-	if (WINDOW_KEY_PRESSED == gamepad_action)
-	{
-		bool currentWindowShown = m_war_state[m_current_window]->IsShown();
-		if (currentWindowShown)
-		{
-			switch (get_binded_action(id, agUIGeneral))
-			{
-				case kUI_LEFT:
-					if (!any_binded_key_for_action_pressed_c(kUI_RIGHT))
-					{
-						TurnLeft(true);
-					}
-					ActionRepeaters()->SetActionStarted(this, kUI_LEFT);
-					return true;
-				case kUI_RIGHT:
-					if (!any_binded_key_for_action_pressed_c(kUI_LEFT))
-					{
-						TurnRight(true);
-					}
-					ActionRepeaters()->SetActionStarted(this, kUI_RIGHT);
-					return true;
-				case kUI_HINT:
-					Fvector2 pos;
-					m_war_state[m_current_window]->GetAbsolutePos(pos);
-					pos.add(m_war_state[m_current_window]->GetWndSize());
-					UI().GetUICursor().SetUICursorPosition(pos);
-
-					m_war_state[m_current_window]->ToggleHint();
-					return true;
-			}
-		}
-	}
-
-	return inherited::OnGamepadKeyAction(id, gamepad_action);
-}
-
-bool CUIFactionWarWnd::OnGamepadKeyHold(int id)
-{
-	switch (get_binded_action(id, agUIGeneral))
-	{
-		case kUI_LEFT:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kUI_LEFT) && !any_binded_key_for_action_pressed_c(kUI_RIGHT))
-			{
-				TurnLeft();
-			}
-			return true;
-		}
-		case kUI_RIGHT:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kUI_RIGHT) && !any_binded_key_for_action_pressed_c(kUI_LEFT))
-			{
-				TurnRight();
-			}
-			return true;
-		}
-	}
-	return inherited::OnGamepadKeyHold(id);
-}
-
-void CUIFactionWarWnd::TurnLeft(bool loop)
-{
-	bool showHint = m_war_state[m_current_window]->get_hint_wnd()->is_visible();
-	u8 nextWindow = m_current_window - 1;
-	if (nextWindow == u8(-1))
-	{
-		if (loop)
-		{
-			nextWindow = m_factions_count - 1;
-		}
-		else
-		{
-			return;
-		}
-	}
-
-	if (showHint)
-	{
-		m_war_state[m_current_window]->ToggleHint();
-	}
-	if (CUIFrameWindow* frame = m_war_state[m_current_window]->m_frame_selected)
-	{
-		frame->Show(false);
-	}
-	m_current_window = nextWindow;
-	if (showHint)
-	{
-		Fvector2 pos;
-		m_war_state[m_current_window]->GetAbsolutePos(pos);
-		pos.add(m_war_state[m_current_window]->GetWndSize());
-		UI().GetUICursor().SetUICursorPosition(pos);
-
-		m_war_state[m_current_window]->ToggleHint();
-	}
-	if (CUIFrameWindow* frame = m_war_state[m_current_window]->m_frame_selected)
-	{
-		frame->Show(true);
-	}
-}
-
-void CUIFactionWarWnd::TurnRight(bool loop)
-{
-	bool showHint = m_war_state[m_current_window]->get_hint_wnd()->is_visible();
-	u8 nextWindow = m_current_window + 1;
-	if (nextWindow >= m_factions_count)
-	{
-		if (loop)
-		{
-			nextWindow = 0;
-		}
-		else
-		{
-			return;
-		}
-	}
-
-	if (showHint)
-	{
-		m_war_state[m_current_window]->ToggleHint();
-	}
-	if (CUIFrameWindow* frame = m_war_state[m_current_window]->m_frame_selected)
-	{
-		frame->Show(false);
-	}
-	m_current_window = nextWindow;
-	if (showHint)
-	{
-		Fvector2 pos;
-		m_war_state[m_current_window]->GetAbsolutePos(pos);
-		pos.add(m_war_state[m_current_window]->GetWndSize());
-		UI().GetUICursor().SetUICursorPosition(pos);
-
-		m_war_state[m_current_window]->ToggleHint();
-	}
-	if (CUIFrameWindow* frame = m_war_state[m_current_window]->m_frame_selected)
-	{
-		frame->Show(true);
-	}
-}

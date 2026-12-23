@@ -5,7 +5,7 @@
 //	Description : UI Faction War state class implementation
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 
 #include "FactionState.h"
@@ -36,13 +36,15 @@ FactionState::FactionState():
 	ResetStates();
 }
 
-FactionState::FactionState( shared_str const& id ) :
-	FactionState()
+FactionState::FactionState( shared_str const& id )
 {
+	this->FactionState::FactionState();
 	set_faction_id2( id );
 }
 
-FactionState::~FactionState() = default;
+FactionState::~FactionState()
+{
+}
 
 void FactionState::ResetStates()
 {

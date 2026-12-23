@@ -6,17 +6,17 @@
 using namespace luabind;
 #pragma optimize("s",on)
 
-const char* get_addon_name_script(CAddonManager::AddonInfo info)
+LPCSTR get_addon_name_script(CAddonManager::AddonInfo info)
 {
 	return info.AddonName.c_str();
 }
 
-const char* get_addon_script_init(CAddonManager::AddonInfo info)
+LPCSTR get_addon_script_init(CAddonManager::AddonInfo info)
 {
 	return info.ScriptInit.c_str();
 }
 
-const char* get_addon_entry_script(CAddonManager::AddonInfo info)
+LPCSTR get_addon_entry_script(CAddonManager::AddonInfo info)
 {
 	return info.EntryDir.c_str();
 }

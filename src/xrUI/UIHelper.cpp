@@ -17,92 +17,44 @@
 #include "Widgets/UICheckButton.h"
 #include "Widgets/UIHint.h"
 #include "Widgets/UIEditBox.h"
-#include "Widgets/UITrackBar.h"
-#include "Widgets/UIScrollView.h"
-#include "Widgets/UIStackPanel.h"
-#include "Widgets/UIGamepadLegend.h"
 
-CUI3dStatic* UIHelper::Create3dStatic( CUIXml& xml, const char* ui_path, CUIWindow* parent, bool critical, int node_index )
+CUIStatic* UIHelper::CreateStatic( CUIXml& xml, LPCSTR ui_path, CUIWindow* parent )
 {
-    // If it's not critical element, then don't crash if it doesn't exist
-    if (!critical && !xml.NavigateToNode(ui_path, node_index))
-        return nullptr;
-
-    auto ui = new CUI3dStatic();
-    if (!CUIXmlInit::InitStatic(xml, ui_path, node_index, ui, critical))
-    {
-        R_ASSERT4(!critical, "Failed to create 3D static", ui_path, xml.m_xml_file_name);
-        xr_delete(ui);
-    }
-    else if (parent)
-    {
-        parent->AttachChild(ui);
-        ui->SetAutoDelete(true);
-    }
-    return ui;
-}
-
-CUIStatic* UIHelper::CreateStatic( CUIXml& xml, const char* ui_path, CUIWindow* parent, bool critical, int node_index )
-{
-    // If it's not critical element, then don't crash if it doesn't exist
-    if (!critical && !xml.NavigateToNode(ui_path, node_index))
-        return nullptr;
-
-    auto ui = new CUIStatic();
-    if (!CUIXmlInit::InitStatic(xml, ui_path, node_index, ui, critical))
-    {
-        R_ASSERT4(!critical, "Failed to create static", ui_path, xml.m_xml_file_name);
-        xr_delete(ui);
-    }
-    else if (parent)
-    {
-        parent->AttachChild(ui);
-        ui->SetAutoDelete(true);
-    }
-    return ui;
-}
-
-CUIStackPanel* UIHelper::CreateStackPanel(CUIXml& xml, const char* ui_path, CUIWindow* parent, bool critical)
-{
-	// If it's not critical element, then don't crash if it doesn't exist
-	if (!critical && !xml.NavigateToNode(ui_path, 0))
-		return nullptr;
-
-	auto ui = new CUIStackPanel();
-	if (!CUIXmlInit::InitStackPanel(xml, ui_path, 0, ui, critical))
+	CUIStatic* ui			= new CUIStatic();
+	if(parent)
 	{
-		R_ASSERT4(!critical, "Failed to create stack panel", ui_path, xml.m_xml_file_name);
-		xr_delete(ui);
+		parent->AttachChild	( ui );
+		ui->SetAutoDelete	( true );
 	}
-	else if (parent)
+	CUIXmlInit::InitStatic	( xml, ui_path, 0, ui );
+	return ui;
+}
+
+CUIStackPanel* UIHelper::CreateStackPanel(CUIXml& xml, LPCSTR ui_path, CUIWindow* parent)
+{
+	CUIStackPanel* ui = new CUIStackPanel;
+	if (parent)
 	{
 		parent->AttachChild(ui);
 		ui->SetAutoDelete(true);
 	}
+	CUIXmlInit::InitStackPanel(xml, ui_path, 0, ui);
 	return ui;
 }
 
-CUIGamepadLegend* UIHelper::CreateGamepadLegend(CUIXml& xml, const char* ui_path, CUIWindow* parent, bool critical)
+CUITextWnd* UIHelper::CreateTextWnd( CUIXml& xml, LPCSTR ui_path, CUIWindow* parent )
 {
-	// If it's not critical element, then don't crash if it doesn't exist
-	if (!critical && !xml.NavigateToNode(ui_path, 0))
-		return nullptr;
-
-	auto ui = new CUIGamepadLegend();
-	if (!CUIXmlInit::InitGamepadLegend(xml, ui_path, 0, ui, critical))
+	CUITextWnd* ui			= new CUITextWnd();
+	if(parent)
 	{
-		R_ASSERT4(!critical, "Failed to create gamepad legend", ui_path, xml.m_xml_file_name);
-		xr_delete(ui);
+		parent->AttachChild	( ui );
+		ui->SetAutoDelete	( true );
 	}
-	else if (parent)
-	{
-		parent->AttachChild(ui);
-		ui->SetAutoDelete(true);
-	}
+	CUIXmlInit::InitTextWnd	( xml, ui_path, 0, ui );
 	return ui;
 }
 
-CUIEditBox* UIHelper::CreateEditBox( CUIXml& xml, const char* ui_path, CUIWindow* parent )
+CUIEditBox* UIHelper::CreateEditBox( CUIXml& xml, LPCSTR ui_path, CUIWindow* parent )
 {
 	CUIEditBox* ui			= new CUIEditBox();
 	if(parent)
@@ -114,29 +66,16 @@ CUIEditBox* UIHelper::CreateEditBox( CUIXml& xml, const char* ui_path, CUIWindow
 	return ui;
 }
 
-CUIProgressBar* UIHelper::CreateProgressBar( CUIXml& xml, const char* ui_path, CUIWindow* parent, bool critical )
+CUIProgressBar* UIHelper::CreateProgressBar( CUIXml& xml, LPCSTR ui_path, CUIWindow* parent )
 {
-	// If it's not critical element, then don't crash if it doesn't exist
-	if (!critical && !xml.NavigateToNode(ui_path, 0))
-	{
-		return nullptr;
-	}
-
-	CUIProgressBar* ui = new CUIProgressBar();
-	if (!CUIXmlInit::InitProgressBar(xml, ui_path, 0, ui, critical))
-	{
-		R_ASSERT4(!critical, "Failed to create progress bar", ui_path, xml.m_xml_file_name);
-		xr_delete(ui);
-	}
-	else if (parent)
-	{
-		parent->AttachChild(ui);
-		ui->SetAutoDelete(true);
-	}
+	CUIProgressBar* ui			= new CUIProgressBar();
+	parent->AttachChild			( ui );
+	ui->SetAutoDelete			( true );
+	CUIXmlInit::InitProgressBar ( xml, ui_path, 0, ui );
 	return ui;
 }
 
-CUIProgressShape* UIHelper::CreateProgressShape(CUIXml& xml, const char* ui_path, CUIWindow* parent)
+CUIProgressShape* UIHelper::CreateProgressShape(CUIXml& xml, LPCSTR ui_path, CUIWindow* parent)
 {
 	CUIProgressShape* ui = new CUIProgressShape();
 	parent->AttachChild(ui);
@@ -145,7 +84,7 @@ CUIProgressShape* UIHelper::CreateProgressShape(CUIXml& xml, const char* ui_path
 	return ui;
 }
 
-CUIFrameLineWnd* UIHelper::CreateFrameLine(CUIXml& xml, const char* ui_path, CUIWindow* parent, bool critical)
+CUIFrameLineWnd* UIHelper::CreateFrameLine(CUIXml& xml, LPCSTR ui_path, CUIWindow* parent, bool critical)
 {
     // If it's not critical element, then don't crash if it doesn't exist
     if (!critical && !xml.NavigateToNode(ui_path, 0))
@@ -154,7 +93,7 @@ CUIFrameLineWnd* UIHelper::CreateFrameLine(CUIXml& xml, const char* ui_path, CUI
     auto ui = new CUIFrameLineWnd();
     if (!CUIXmlInit::InitFrameLine(xml, ui_path, 0, ui, critical))
     {
-        R_ASSERT4(!critical, "Failed to create frame line", ui_path, xml.m_xml_file_name);
+        R_ASSERT2(!critical, "Failed to create frame line");
         xr_delete(ui);
     }
     else if (parent)
@@ -165,7 +104,7 @@ CUIFrameLineWnd* UIHelper::CreateFrameLine(CUIXml& xml, const char* ui_path, CUI
     return ui;
 }
 
-CUIFrameWindow* UIHelper::CreateFrameWindow(CUIXml& xml, const char* ui_path, CUIWindow* parent, bool critical)
+CUIFrameWindow* UIHelper::CreateFrameWindow(CUIXml& xml, LPCSTR ui_path, CUIWindow* parent, bool critical)
 {
 	// If it's not critical element, then don't crash if it doesn't exist
 	if (!critical && !xml.NavigateToNode(ui_path, 0))
@@ -174,7 +113,7 @@ CUIFrameWindow* UIHelper::CreateFrameWindow(CUIXml& xml, const char* ui_path, CU
 	auto ui = new CUIFrameWindow();
 	if (!CUIXmlInit::InitFrameWindow(xml, ui_path, 0, ui, critical))
 	{
-		R_ASSERT4(!critical, "Failed to create frame window", ui_path, xml.m_xml_file_name);
+		R_ASSERT2(!critical, "Failed to create frame window");
 		xr_delete(ui);
 	}
 	else if (parent)
@@ -185,7 +124,7 @@ CUIFrameWindow* UIHelper::CreateFrameWindow(CUIXml& xml, const char* ui_path, CU
 	return ui;
 }
 
-CUI3tButton* UIHelper::Create3tButton( CUIXml& xml, const char* ui_path, CUIWindow* parent )
+CUI3tButton* UIHelper::Create3tButton( CUIXml& xml, LPCSTR ui_path, CUIWindow* parent )
 {
 	CUI3tButton* ui				= new CUI3tButton();
 	parent->AttachChild			( ui );
@@ -194,7 +133,7 @@ CUI3tButton* UIHelper::Create3tButton( CUIXml& xml, const char* ui_path, CUIWind
 	return ui;
 }
 
-CUICheckButton* UIHelper::CreateCheck( CUIXml& xml, const char* ui_path, CUIWindow* parent )
+CUICheckButton* UIHelper::CreateCheck( CUIXml& xml, LPCSTR ui_path, CUIWindow* parent )
 {
 	CUICheckButton* ui			= new CUICheckButton();
 	parent->AttachChild			( ui );
@@ -203,42 +142,10 @@ CUICheckButton* UIHelper::CreateCheck( CUIXml& xml, const char* ui_path, CUIWind
 	return ui;
 }
 
-UIHint* UIHelper::CreateHint( CUIXml& xml, const char* ui_path)
+UIHint* UIHelper::CreateHint( CUIXml& xml, LPCSTR ui_path)
 {
 	UIHint* ui					= new UIHint();
 	ui->SetAutoDelete			( true );
 	ui->init_from_xml			( xml, ui_path );
 	return ui;
-}
-
-CUITrackBar* UIHelper::CreateTrackBar( CUIXml& xml, const char* ui_path, CUIWindow* parent )
-{
-	CUITrackBar* ui			= new CUITrackBar();
-	if(parent)
-	{
-		parent->AttachChild	( ui );
-		ui->SetAutoDelete	( true );
-	}
-	CUIXmlInit::InitTrackBar( xml, ui_path, 0, ui );
-	return ui;
-}
-
-CUIScrollView* UIHelper::CreateScrollView( CUIXml& xml, const char* ui_path, CUIWindow* parent, bool critical )
-{
-    // If it's not critical element, then don't crash if it doesn't exist
-    if (!critical && !xml.NavigateToNode(ui_path, 0))
-        return nullptr;
-
-    auto ui = new CUIScrollView();
-    if (!CUIXmlInit::InitScrollView(xml, ui_path, 0, ui, critical))
-    {
-        R_ASSERT4(!critical, "Failed to create scroll view", ui_path, xml.m_xml_file_name);
-        xr_delete(ui);
-    }
-    else if (parent)
-    {
-        parent->AttachChild(ui);
-        ui->SetAutoDelete(true);
-    }
-    return ui;
 }

@@ -1,6 +1,14 @@
 #include "stdafx.h"
 #include "UIListWnd.h"
+//.#include "uiscrollbar.h"
 #include "UIFrameLineWnd.h"
+
+//#define ACTIVE_BACKGROUND			"ui\\ui_pop_up_active_back"
+//#define ACTIVE_BACKGROUND_WIDTH	16
+//#define ACTIVE_BACKGROUND_HEIGHT	16
+
+// разделитель для интерактивных строк в листе
+static const char cSeparatorChar = '%';
 
 CUIListWnd::CUIListWnd()
 {
@@ -32,36 +40,30 @@ CUIListWnd::~CUIListWnd()
     xr_delete(m_ActiveBackgroundFrame);
 }
 
-bool CUIListWnd::_initListScrollBar(Fvector2 size)
+/*
+void CUIListWnd::Init(float x, float y, float width, float height)
 {
-    const Fvector2 scrollPos = Fvector2().set(size.x, 0.0f);
-    const char* profile = m_scrollbar_profile.size() ? *m_scrollbar_profile : nullptr;
-    const char* profileName = (profile && profile[0]) ? profile : "default";
-
-    if (!CUIScrollBar::InitForProfile(*m_ScrollBar, scrollPos, size.y, false, profileName))
-    {
-        return false;
-    }
-
-    m_ScrollBar->SetWndPos(Fvector2().set(size.x - m_ScrollBar->GetWidth(), 0.0f));
-    return true;
-}
+	Init(x, y, width, height, m_iItemHeight);
+}*/
 
 void CUIListWnd::InitListWnd(Fvector2 pos, Fvector2 size, float item_height)
 {
     inherited::SetWndPos(pos);
     inherited::SetWndSize(size);
 
+    //добавить полосу прокрутки
     m_ScrollBar = new CUIScrollBar();
     m_ScrollBar->SetAutoDelete(true);
     AttachChild(m_ScrollBar);
 
-    if (!_initListScrollBar(size))
-    {
-        DetachChild(m_ScrollBar);
-        m_ScrollBar = nullptr;
-        return;
-    }
+    if (!!m_scrollbar_profile)
+        m_ScrollBar->InitScrollBar(Fvector2().set(size.x, 0.0f), size.y, false, *m_scrollbar_profile);
+    else
+        m_ScrollBar->InitScrollBar(Fvector2().set(size.x, 0.0f), size.y, false);
+
+
+    m_ScrollBar->SetWndPos(Fvector2().set(m_ScrollBar->GetWndPos().x - m_ScrollBar->GetWidth(),
+                                          m_ScrollBar->GetWndPos().y));
 
     SetItemWidth(size.x - m_ScrollBar->GetWidth());
 
@@ -78,42 +80,14 @@ void CUIListWnd::InitListWnd(Fvector2 pos, Fvector2 size, float item_height)
     m_ScrollBar->Show(false);
     m_ScrollBar->Enable(false);
 
+    /*
+        m_StaticActiveBackground.Init(ACTIVE_BACKGROUND,"hud\\default", 0,0,alNone);
+        m_StaticActiveBackground.SetTile(iFloor(m_iItemWidth/ACTIVE_BACKGROUND_WIDTH), 
+                                         iFloor(m_iItemHeight/ACTIVE_BACKGROUND_HEIGHT),
+                                         fmod(m_iItemWidth,float(ACTIVE_BACKGROUND_WIDTH)), 
+                                         fmod(m_iItemHeight,float(ACTIVE_BACKGROUND_HEIGHT)));
+    */
     UpdateList();
-}
-
-bool CUIListWnd::ReinitScrollBar()
-{
-    if (!m_ScrollBar || GetWndSize().y <= 0.0f)
-    {
-        return false;
-    }
-
-    const int scrollPos = m_ScrollBar->GetScrollPos();
-    const int firstShownIndex = m_iFirstShownIndex;
-    const Fvector2 size = GetWndSize();
-
-    DetachChild(m_ScrollBar);
-    m_ScrollBar = nullptr;
-
-    m_ScrollBar = new CUIScrollBar();
-    m_ScrollBar->SetAutoDelete(true);
-    AttachChild(m_ScrollBar);
-
-    if (!_initListScrollBar(size))
-    {
-        DetachChild(m_ScrollBar);
-        m_ScrollBar = nullptr;
-        return false;
-    }
-
-    SetItemWidth(size.x - m_ScrollBar->GetWidth());
-    m_iFirstShownIndex = firstShownIndex;
-    SyncScrollRangeFromItems();
-    m_ScrollBar->SetScrollPos(scrollPos);
-    m_iFirstShownIndex = m_ScrollBar->GetScrollPos();
-    UpdateScrollBar();
-
-    return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -133,6 +107,13 @@ void CUIListWnd::SetHeight(float height)
 void CUIListWnd::SetWidth(float width)
 {
     inherited::SetWidth(width);
+    /*
+        m_StaticActiveBackground.SetTile(iFloor(GetWidth()/ACTIVE_BACKGROUND_WIDTH), 
+                                         iFloor(m_iItemHeight/ACTIVE_BACKGROUND_HEIGHT),
+                                         fmod(GetWidth(),float(ACTIVE_BACKGROUND_WIDTH)), 
+                                         fmod(float(m_iItemHeight),float(ACTIVE_BACKGROUND_HEIGHT))
+                                         );
+    */
 }
 
 void CUIListWnd::RemoveItem(int index)
@@ -153,7 +134,15 @@ void CUIListWnd::RemoveItem(int index)
 
     UpdateList();
 
-    SyncScrollRangeFromItems();
+    //обновить полосу прокрутки
+    if (m_ItemList.size() > 0)
+        m_ScrollBar->SetRange(0, s16(m_ItemList.size() - 1));
+    else
+        m_ScrollBar->SetRange(0, 0);
+
+    m_ScrollBar->SetPageSize((m_iRowNum < (int)m_ItemList.size()) ? m_iRowNum : (int)m_ItemList.size());
+    m_ScrollBar->SetScrollPos(s16(m_iFirstShownIndex));
+    m_ScrollBar->Refresh();
 
     //перенумеровать индексы заново
     int i = 0;
@@ -211,7 +200,11 @@ void CUIListWnd::RemoveAll()
     UpdateList();
     Reset();
 
-    SyncScrollRangeFromItems();
+    //обновить полосу прокрутки
+    m_ScrollBar->SetRange(0, 0);
+    m_ScrollBar->SetPageSize(1);
+    m_ScrollBar->SetScrollPos(s16(m_iFirstShownIndex));
+
     UpdateScrollBar();
 }
 
@@ -230,7 +223,7 @@ void CUIListWnd::UpdateList()
 
     //спрятать все элементы до участка 
     //отображающейся в данный момент
-    for (int i = 0; i < std::min((int)m_ItemList.size(), m_iFirstShownIndex); ++i, ++it)
+    for (int i = 0; i < _min(m_ItemList.size(), m_iFirstShownIndex); ++i, ++it)
     {
         (*it)->Show(false);
     }
@@ -238,7 +231,7 @@ void CUIListWnd::UpdateList()
 
     //показать текущий список
     for (int i = m_iFirstShownIndex;
-         i < std::min((int)m_ItemList.size(), m_iFirstShownIndex + m_iRowNum + 1);
+         i < _min(m_ItemList.size(), m_iFirstShownIndex + m_iRowNum + 1);
          ++i, ++it)
     {
         Frect rect_to_set;
@@ -534,9 +527,11 @@ bool CUIListWnd::OnMouseAction(float x, float y, EUIMessages mouse_action)
     case WINDOW_MOUSE_WHEEL_DOWN:
         m_ScrollBar->TryScrollInc();
         return true;
+        break;
     case WINDOW_MOUSE_WHEEL_UP:
         m_ScrollBar->TryScrollDec();
         return true;
+        break;
     }
 
     return inherited::OnMouseAction(x, y, mouse_action);
@@ -549,23 +544,7 @@ bool CUIListWnd::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 
 //////////////////////////////////////////////////////////////////////////
 
-void CUIListWnd::SyncScrollRangeFromItems()
-{
-    if (m_ItemList.size() > 0)
-    {
-        m_ScrollBar->SetRange(0, s16(m_ItemList.size() - 1));
-    }
-    else
-    {
-        m_ScrollBar->SetRange(0, 0);
-    }
-
-    m_ScrollBar->SetPageSize((m_iRowNum < (int)m_ItemList.size()) ? m_iRowNum : (int)m_ItemList.size());
-    m_ScrollBar->SetScrollPos(s16(m_iFirstShownIndex));
-    m_ScrollBar->SyncThumbFromScrollPos();
-}
-
-void CUIListWnd::UpdateScrollBarVisibility()
+void CUIListWnd::UpdateScrollBar()
 {
     if (m_bAlwaysShowScroll_enable)
     {
@@ -574,18 +553,9 @@ void CUIListWnd::UpdateScrollBarVisibility()
     }
 
     if ((int)m_ItemList.size() <= m_ScrollBar->GetPageSize())
-    {
         m_ScrollBar->Show(false);
-    }
     else
-    {
         m_ScrollBar->Show(true);
-    }
-}
-
-void CUIListWnd::UpdateScrollBar()
-{
-    UpdateScrollBarVisibility();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -630,7 +600,7 @@ void CUIListWnd::ScrollToPos(int position)
     if (IsScrollBarEnabled())
     {
         int pos = position;
-        clamp(pos, m_ScrollBar->GetMinRange(), (m_ScrollBar->GetMaxRange() - m_ScrollBar->GetPageSize() + 1));
+        clamp(pos, m_ScrollBar->GetMinRange(), (m_ScrollBar->GetMaxRange() - m_ScrollBar->GetPageSize() / + 1));
         m_ScrollBar->SetScrollPos(pos);
         m_iFirstShownIndex = m_ScrollBar->GetScrollPos();
         UpdateList();
@@ -727,104 +697,4 @@ void CUIListWnd::destroy_active_back()
 {
     if (!m_bShowSelectedItem && !m_bActiveBackground)
         xr_delete(m_ActiveBackgroundFrame);
-}
-
-bool CUIListWnd::NextItem(bool selectOnly, bool loop)
-{
-	if (m_ItemList.empty())
-	{
-		return false;
-	}
-
-	int nextIdx = GetSelectedItem() + 1;
-	if (nextIdx > m_ItemList.size() - 1)
-	{
-        if (loop)
-        {
-            nextIdx = 0;
-            ScrollToBegin();
-        }
-        else
-        {
-            return false;
-        }
-	}
-	SetSelectedItem(nextIdx);
-    CUIListItem* pListItem = GetItem(GetSelectedItem());
-    pListItem->SetHighlightText(true);
-    pListItem->SendMessage(this, LIST_ITEM_SELECT, 0);
-    m_iSelectedItemGroupID = pListItem->GetGroupID();
-    if (!selectOnly)
-	{
-        GetMessageTarget()->SendMessage(this, LIST_ITEM_CLICKED, pListItem);
-    }
-
-    int pos = GetSelectedItem();
-	pos -= m_iRowNum/2;
-	if (pos < 0)
-		pos = 0;
-
-    m_ScrollBar->SetScrollPos(pos);
-    m_iFirstShownIndex = m_ScrollBar->GetScrollPos();
-    UpdateList();
-    return true;
-}
-
-bool CUIListWnd::PrevItem(bool selectOnly, bool loop)
-{
-    if (m_ItemList.empty())
-    {
-        return false;
-    }
-
-    int nextIdx = GetSelectedItem() - 1;
-    if (nextIdx < 0)
-    {
-        if (loop)
-        {
-            nextIdx = m_ItemList.size() - 1;
-            ScrollToEnd();
-        }
-        else
-        {
-            return false;
-        }
-    }
-    SetSelectedItem(nextIdx);
-    CUIListItem* pListItem = GetItem(GetSelectedItem());
-    pListItem->SetHighlightText(true);
-    pListItem->SendMessage(this, LIST_ITEM_SELECT, 0);
-    m_iSelectedItemGroupID = pListItem->GetGroupID();
-    if (!selectOnly)
-    {
-        GetMessageTarget()->SendMessage(this, LIST_ITEM_CLICKED, pListItem);
-    }
-
-    int pos = GetSelectedItem();
-    pos -= m_iRowNum / 2;
-    if (pos < 0)
-        pos = 0;
-
-    m_ScrollBar->SetScrollPos(pos);
-    m_iFirstShownIndex = m_ScrollBar->GetScrollPos();
-    UpdateList();
-    return true;
-}
-
-void CUIListWnd::ScrollToSelection()
-{
-    const int itemCount = m_ItemList.size();
-    const int minIdxToScroll = m_iRowNum / 2;
-    if (m_iSelectedItem >= minIdxToScroll)
-    {
-        if (itemCount > m_iRowNum)
-        {
-            int scrollToIdx = m_iSelectedItem - minIdxToScroll;
-            ScrollToPos(std::min(scrollToIdx, itemCount - m_iRowNum));
-        }
-    }
-    else
-    {
-        ScrollToPos(0);
-    }
 }

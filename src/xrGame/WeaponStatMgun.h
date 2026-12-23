@@ -4,20 +4,19 @@
 #include "ShootingObject.h"
 #include "PhysicsShellHolder.h"
 #include "HudSound.h"
-#include "../Include/xrRender/animation_motion.h"
 class CCartridge;
 class CCameraBase;
 
 #define DESIRED_DIR 1
 
-class CWeaponStatMgun final : public CPhysicsShellHolder, 
-	public CHolderCustom,
-	public CShootingObject
+class CWeaponStatMgun:	public CPhysicsShellHolder, 
+						public CHolderCustom,
+						public CShootingObject
 {
 private:
-	using inheritedPH = CPhysicsShellHolder;
-	using inheritedHolder = CHolderCustom;
-	using inheritedShooting = CShootingObject;
+	typedef CPhysicsShellHolder inheritedPH;
+	typedef CHolderCustom		inheritedHolder;
+	typedef CShootingObject		inheritedShooting;
 
 private:
 	CCameraBase*			camera;
@@ -27,51 +26,20 @@ private:
 	void					SetBoneCallbacks	();
 	void					ResetBoneCallbacks	();
 
-	class GunnerPose
-	{
-		MotionID Aim[3][11];
-		MotionID Attack[3];
-		int Cell = -1;
-		int Burst = 0;
-		float Recoil = 0.f;
-		bool Firing = false;
-		u16 Waist = BI_NONE;
-		u16 Hands[2] = {BI_NONE, BI_NONE};
-		float Lean = 0.f;
-		float Grip = 0.f;
-		static void _BCL Tilt(CBoneInstance* Bone);
-
-	public:
-		IRenderVisual* Model = nullptr;
-		Fmatrix Transform;
-		bool Visible = false;
-
-		~GunnerPose() { Reset(); }
-		void Load(CActor& Actor);
-		void Reset();
-		void Update(const Fmatrix& Mount, const Fvector& Pivot, float Yaw, float Pitch, bool Shooting);
-	};
-
-	GunnerPose Gunner;
-	bool FreeLook();
-	CCameraBase* UpdateOperatorCamera();
-
 	HUD_SOUND_COLLECTION_LAYERED m_sounds_layered;
 
 //casts
 public:
-	virtual CHolderCustom*	cast_holder_custom	() override		{return this;}
-	virtual CGameObject*	cast_game_object	() override		{return this;}
-	virtual CPhysicsShellHolder* cast_physics_shell_holder() { return this; }
+	virtual CHolderCustom	*cast_holder_custom	()				{return this;}
 
 //general
 public:
 							CWeaponStatMgun		();
 	virtual					~CWeaponStatMgun	();
 
-	virtual void			Load				(const char* section);
+	virtual void			Load				(LPCSTR section);
 
-	virtual bool			net_Spawn			(CSE_Abstract* DC);
+	virtual BOOL			net_Spawn			(CSE_Abstract* DC);
 	virtual void			net_Destroy			();
 	virtual void			net_Export			(NET_Packet& P);	// export to server
 	virtual void			net_Import			(NET_Packet& P);	// import from server
@@ -106,10 +74,6 @@ private:
 	float 					m_overheat_threshold;
 	shared_str				m_overheat_particles;
 	xr_shared_ptr<CParticlesObject>		p_overheat;
-
-	float					m_vibration_time = 0.1f;
-	float					m_vibration_factor_left = 1.0f;
-	float					m_vibration_factor_right = 1.0f;
 protected:
 	void					UpdateBarrelDir		();
 	virtual const Fvector&	get_CurrentFirePoint();
@@ -127,11 +91,7 @@ protected:
 //HolderCustom
 public:
 	virtual bool			Use					(const Fvector& pos,const Fvector& dir,const Fvector& foot_pos) {return !Owner();};
-	virtual void			OnGamepadAxisMove	(int id, Fvector2 value);
-	virtual void			OnGyroscopeMove		(Fvector3 value);
 	virtual void			OnMouseMove			(int x, int y);
-	virtual void			OnGamepadKeyPress	(int id){};
-	virtual void			OnGamepadKeyRelease	(int id){};
 	virtual void			OnKeyboardPress		(int dik);
 	virtual void			OnKeyboardRelease	(int dik);
 	virtual void			OnKeyboardHold		(int dik);

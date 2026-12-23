@@ -6,13 +6,13 @@
 
 #ifndef DOORS_DOOR_H_INCLUDED
 #define DOORS_DOOR_H_INCLUDED
-#include "doors.h"
+
 class CPhysicObject;
 
-namespace doors
-{
+namespace doors {
 
 class actor;
+enum door_state;
 
 class door {
 public:
@@ -23,7 +23,7 @@ public:
 	void				change_state		( actor* initiator, door_state state );
 	void 				on_change_state		( door_state const state );
 #ifdef DEBUG
-	const char*				get_name			( ) const;
+	LPCSTR				get_name			( ) const;
 	shared_str			get_initiators_ids	( ) const;
 	bool				check_initiator		( actor const* initiator ) const;
 #endif // #ifdef DEBUG
@@ -32,7 +32,7 @@ public:
 	void				unlock				( );
 
 	Fvector const&		position			( ) const;
-	Fmatrix				get_matrix			( ) const;
+	Fmatrix const&		get_matrix			( ) const;
 	Fvector const&		get_vector			( door_state state ) const;
 	bool				is_locked			( door_state state ) const;
 	bool				is_blocked			( door_state state, CObject* Initiator = nullptr) const;
@@ -53,7 +53,6 @@ private:
 	door_state			m_previous_state;
 	door_state			m_target_state;
 	Fvector				m_registered_position;
-	float				FloorOffset;
 	bool				m_locked;
 }; // class door
 

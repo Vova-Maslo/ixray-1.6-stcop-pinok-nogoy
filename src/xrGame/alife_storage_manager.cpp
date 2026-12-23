@@ -27,16 +27,20 @@ XRCORE_API string_path g_bug_report_file;
 
 using namespace ALife;
 
+extern string_path g_last_saved_game;
+
 CALifeStorageManager::~CALifeStorageManager()
 {
 }
 
-void CALifeStorageManager::save(const char* save_name_no_check, bool update_name)
+void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 {
-	const char* game_saves_path		= FS.get_path("$game_saves$")->m_Path;
+	LPCSTR game_saves_path		= FS.get_path("$game_saves$")->m_Path;
 
 	string_path					save_name;
 	strncpy_s					(save_name, sizeof(save_name), save_name_no_check, sizeof(save_name)-5-xr_strlen(IXRAY_DEF_SAVE_EXTENSION)-xr_strlen(game_saves_path));
+
+	xr_strcpy(g_last_saved_game, save_name);
 
 	string_path					saveBackup;
 	xr_strcpy					(saveBackup,m_save_name);
@@ -57,7 +61,7 @@ void CALifeStorageManager::save(const char* save_name_no_check, bool update_name
 	luabind::functor<void> funct1;
 	if (ai().script_engine().functor("alife_storage_manager.CALifeStorageManager_before_save", funct1))
 	{
-		funct1((const char*)m_save_name);
+		funct1((LPCSTR)m_save_name);
 	}
 
 	u32 source_count;
@@ -66,12 +70,6 @@ void CALifeStorageManager::save(const char* save_name_no_check, bool update_name
 	{
 		CMemoryWriter stream;
 		header().save(stream);
-		{
-			stream.open_chunk(MARSHAL_CHUNK_DATA);
-			stream.w_u32(marshal_save_data.size());
-			stream.w(marshal_save_data.data(), marshal_save_data.size());
-			stream.close_chunk();
-		}
 		time_manager().save(stream);
 		spawns().save(stream);
 		objects().save(stream);
@@ -87,7 +85,7 @@ void CALifeStorageManager::save(const char* save_name_no_check, bool update_name
 	string_path temp;
 	FS.update_path(temp, "$game_saves$", m_save_name);
 	IWriter* writer = FS.w_open(temp);
-	writer->w_u32(CSavedGameWrapper::SaveFormatId());
+	writer->w_u32(u32(-1));
 	writer->w_u32(ALIFE_VERSION);
 
 	writer->w_u32(source_count);
@@ -101,27 +99,25 @@ void CALifeStorageManager::save(const char* save_name_no_check, bool update_name
 #endif // DEBUG
 
 	// To get the savegame fname to make our own custom save states
+	luabind::functor<void> funct2;
+	if (ai().script_engine().functor("alife_storage_manager.CALifeStorageManager_before_save", funct2))
+	{
+		funct2((LPCSTR)m_save_name);
+	}
+
+	// To get the savegame fname to make our own custom save states
 	luabind::functor<void> funct3;
 	if (ai().script_engine().functor("alife_storage_manager.CALifeStorageManager_after_save", funct3))
 	{
-		funct3((const char*)m_save_name);
+		funct3((LPCSTR)m_save_name);
 	}
 
 	if (!update_name)
 		xr_strcpy					(m_save_name,saveBackup);
 }
 
-void CALifeStorageManager::load(void* buffer, const u32& buffer_size, const char* file_name)
+void CALifeStorageManager::load(void* buffer, const u32& buffer_size, LPCSTR file_name)
 {
-	IReader source(buffer, buffer_size);
-	header().load(source);
-	
-	if (auto MarshalChunk = source.open_chunk(MARSHAL_CHUNK_DATA); MarshalChunk)
-	{
-		marshal_save_data.resize(MarshalChunk->r_u32());
-		std::memcpy(marshal_save_data.data(), MarshalChunk->pointer(), marshal_save_data.size());
-	}
-	
 	// So we can get the fname to make our own custom save states
 	luabind::functor<void> funct;
 	ai().script_engine().functor("alife_storage_manager.CALifeStorageManager_load", funct);
@@ -130,6 +126,8 @@ void CALifeStorageManager::load(void* buffer, const u32& buffer_size, const char
 		funct(file_name);
 	}
 
+	IReader source(buffer, buffer_size);
+	header().load(source);
 	time_manager().load(source);
 	spawns().load(source, file_name);
 	graph().on_load();
@@ -160,9 +158,9 @@ void CALifeStorageManager::load(void* buffer, const u32& buffer_size, const char
 	Level().autosave_manager().on_game_loaded();
 }
 
-bool CALifeStorageManager::load(const char* save_name_no_check)
+bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 {
-	const char* game_saves_path		= FS.get_path("$game_saves$")->m_Path;
+	LPCSTR game_saves_path		= FS.get_path("$game_saves$")->m_Path;
 
 	string_path					save_name;
 	strncpy_s					(save_name, sizeof(save_name), save_name_no_check, sizeof(save_name)-5-xr_strlen(IXRAY_DEF_SAVE_EXTENSION)-xr_strlen(game_saves_path));
@@ -187,7 +185,11 @@ bool CALifeStorageManager::load(const char* save_name_no_check)
 	string_path file_name;
 	FS.update_path(file_name, "$game_saves$", m_save_name);
 
+	xr_strcpy(g_last_saved_game, save_name);
 	xr_strcpy(g_bug_report_file, file_name);
+
+	xr_strcpy					(g_last_saved_game, save_name);
+	xr_strcpy					(g_bug_report_file, file_name);
 
     IReader* stream = FS.r_open(file_name);
     if (!stream)
@@ -197,7 +199,7 @@ bool CALifeStorageManager::load(const char* save_name_no_check)
         return false;
     }
 
-	constexpr const char* mismatch = "Saved game version mismatch or saved game is corrupted";
+	constexpr pcstr mismatch = "Saved game version mismatch or saved game is corrupted";
 	const bool gameSaveIsValid = CSavedGameWrapper::valid_saved_game(*stream);
 	VERIFY3(gameSaveIsValid, mismatch, file_name);
 

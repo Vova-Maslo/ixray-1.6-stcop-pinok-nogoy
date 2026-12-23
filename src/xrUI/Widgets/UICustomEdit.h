@@ -2,7 +2,12 @@
 #pragma once
 
 #include "UIStatic.h"
-#include "../xrEngine/line_edit_control.h"
+
+namespace text_editor
+{
+	class ENGINE_API line_edit_control;
+	enum init_mode;
+};
 
 class UI_API CUICustomEdit : 
 	public CUIStatic
@@ -14,7 +19,7 @@ public:
 					CUICustomEdit	();
 	virtual			~CUICustomEdit	();
 
-			void	Init			(u32 max_char_count, bool number_only_mode = false, bool read_mode = false, bool fn_mode = false, bool Utf8 = false );
+			void	Init			(u32 max_char_count, bool number_only_mode = false, bool read_mode = false, bool fn_mode = false );
 		
 	virtual void	InitCustomEdit	(Fvector2 pos, Fvector2 size);
 	virtual void	SendMessage		(CUIWindow* pWnd, s16 msg, void* pData = NULL);
@@ -32,13 +37,12 @@ public:
 			void	SetNextFocusCapturer(CUICustomEdit* next_capturer) { m_next_focus_capturer = next_capturer; };
 	
 			void	ClearText		();
-	virtual	void	SetText			(const char* str);
-	virtual const char*	GetText			()	const;
+	virtual	void	SetText			(LPCSTR str);
+	virtual LPCSTR	GetText			()	const;
 
 	virtual void	Enable			(bool status);
 			
 			void	SetPasswordMode	(bool mode = true);
-			void	SetPlaceholder	(const char* stId, bool blink = false);
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 	virtual CUIStatic* ui_cast_static() { return this; }
@@ -46,7 +50,6 @@ public:
 protected:
 			void				Register_callbacks();
 
-			void SetInputFocus(bool Focused);
 			void  	nothing();
 			void  	press_escape();
 			void  	press_commit();
@@ -69,5 +72,4 @@ protected:
 	bool	m_read_mode;
 
 	CUICustomEdit*	m_next_focus_capturer;
-	CUIStatic*		m_pPlaceholder;
 };

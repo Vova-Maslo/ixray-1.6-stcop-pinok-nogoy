@@ -30,7 +30,7 @@ void CScriptObject::reinit				()
 	CGameObject::reinit				();
 }
 
-bool CScriptObject::net_Spawn			(CSE_Abstract* DC)
+BOOL CScriptObject::net_Spawn			(CSE_Abstract* DC)
 {
 	return	(
 		CGameObject::net_Spawn(DC) &&
@@ -44,9 +44,9 @@ void CScriptObject::net_Destroy			()
 	CScriptEntity::net_Destroy		();
 }
 
-bool CScriptObject::UsedAI_Locations	()
+BOOL CScriptObject::UsedAI_Locations	()
 {
-	return							(false);
+	return							(FALSE);
 }
 
 void CScriptObject::shedule_Update		(u32 DT)

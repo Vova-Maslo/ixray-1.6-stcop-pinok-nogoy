@@ -9,7 +9,7 @@
 #include "StdAfx.h"
 #include "item_manager.h"
 #include "inventory_item.h"
-#include "Creature.h"
+#include "CustomMonster.h"
 #include "ai_object_location.h"
 #include "level_graph.h"
 #include "restricted_object.h"
@@ -19,7 +19,7 @@
 #include "stalker_movement_manager_smart_cover.h"
 #include "restricted_object.h"
 
-CItemManager::CItemManager			(CCreature *object)
+CItemManager::CItemManager			(CCustomMonster *object)
 {
 	VERIFY					(object);
 	m_object				= object;
@@ -40,9 +40,8 @@ bool CItemManager::useful			(const CGameObject *object) const
 	if (!object->getEnabled())
 		return false;
 
-	// FX: χηνυ
-	//if (!&object->ai_location())
-	//	return false;
+	if (!&object->ai_location())
+		return false;
 
 	if (!inherited::is_useful(object))
 		return false;

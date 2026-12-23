@@ -20,7 +20,7 @@
 #define SOUND_CHUNK_GAME_PARAMS			0x1008
 
 
-ESoundSource::ESoundSource(LPVOID data, const char* name)
+ESoundSource::ESoundSource(LPVOID data, LPCSTR name)
 	:CCustomObject(data,name)
 {
 	Construct(data);
@@ -40,7 +40,7 @@ void ESoundSource::Construct(LPVOID data)
 	m_Params.max_ai_distance= 300.f;
 	m_Params.position.set	(0,0,0);
 
-	m_Flags.set				(flLooped,true);
+	m_Flags.set				(flLooped,TRUE);
 	m_Command				= stNothing; 
 	m_RandomPause.set		(0.f,0.f);
 	m_ActiveTime.set		(0.f,0.f);
@@ -104,7 +104,7 @@ bool ESoundSource::RayPick(float& distance, const Fvector& start, const Fvector&
 	return false;
 }
 
-bool ESoundSource::LoadLTX(CInifile& ini, const char* sect_name)
+bool ESoundSource::LoadLTX(CInifile& ini, LPCSTR sect_name)
 {
 	u32 version =  ini.r_u32(sect_name, "version");
 
@@ -146,7 +146,7 @@ bool ESoundSource::LoadLTX(CInifile& ini, const char* sect_name)
 	return true;
 }
 
-void ESoundSource::SaveLTX(CInifile& ini, const char* sect_name)
+void ESoundSource::SaveLTX(CInifile& ini, LPCSTR sect_name)
 {
 	inherited::SaveLTX	(ini, sect_name);
 
@@ -277,7 +277,7 @@ void ESoundSource::SaveStream(IWriter& F)
 
 void ESoundSource::OnChangeWAV	(PropValue* prop)
 {
-	bool bPlay 		= m_Source.is_playing();
+	BOOL bPlay 		= !!m_Source._feedback();
 	ResetSource		();
 	if (bPlay) 		Play();
 }
@@ -299,7 +299,7 @@ void ESoundSource::OnControlClick(ButtonValue* V, bool& bModif, bool& bSafe)
 	bModif = false;
 }
 
-void ESoundSource::FillProp(const char* pref, PropItemVec& values)
+void ESoundSource::FillProp(LPCSTR pref, PropItemVec& values)
 {
 	inherited::FillProp			(pref,values);
 	ButtonValue* B;
@@ -313,11 +313,11 @@ void ESoundSource::FillProp(const char* pref, PropItemVec& values)
 	V=PHelper().CreateFloat		(values,PrepareKey(pref,"Source\\Volume"),		&m_Params.volume,			0.0f,1.f);
 	V->OnChangeEvent.bind		(this,&ESoundSource::OnChangeSource);
 	V=PHelper().CreateFloat		(values,PrepareKey(pref,"Source\\Min dist"),	&m_Params.min_distance,		0.1f, 1000.f, 0.1f, 1);
-	V->Owner()->Enable			(false);
+	V->Owner()->Enable			(FALSE);
 	V=PHelper().CreateFloat		(values,PrepareKey(pref,"Source\\Max dist"),	&m_Params.max_distance,		0.1f, 1000.f, 0.1f, 1);
-	V->Owner()->Enable			(false);
+	V->Owner()->Enable			(FALSE);
 	V=PHelper().CreateFloat		(values,PrepareKey(pref,"Source\\Max ai dist"),	&m_Params.max_ai_distance,	0.1f, 1000.f, 0.1f, 1);
-	V->Owner()->Enable			(false);
+	V->Owner()->Enable			(FALSE);
 	PHelper().CreateCaption		(values,PrepareKey(pref,"Game\\Active time\\Hint"),	"Zero - play sound looped round the clock.");
 	PHelper().CreateTime		(values,PrepareKey(pref,"Game\\Active time\\From"),	&m_ActiveTime.x);
 	PHelper().CreateTime		(values,PrepareKey(pref,"Game\\Active time\\To"),	&m_ActiveTime.y);
@@ -348,22 +348,22 @@ void ESoundSource::OnFrame()
 		m_Source.play		(0,m_Flags.is(flLooped));
 		m_Source.set_params	(&m_Params);
 		m_Command			= stNothing; 
-		m_Flags.set			(flPlaying,true);
+		m_Flags.set			(flPlaying,TRUE);
 	break;
 	case stStop: 
 		m_Source.stop		();
 		m_Command			= stNothing; 
-		m_Flags.set			(flPlaying,false);
-		m_Flags.set			(flSimulating,false);
+		m_Flags.set			(flPlaying,FALSE);
+		m_Flags.set			(flSimulating,FALSE);
 	break;
 	case stSimulate:
 	{
-		m_Flags.set(flSimulating, true);
+		m_Flags.set(flSimulating, TRUE);
 		if ((fis_zero(m_ActiveTime.x) && fis_zero(m_ActiveTime.y)) ||
 			((g_pGamePersistent->Environment().GetGameTime() > m_ActiveTime.x) &&
 			 (g_pGamePersistent->Environment().GetGameTime() < m_ActiveTime.y)))
 		{
-			if (!m_Source.is_playing())
+			if (0 == m_Source._feedback())
 			{
 				if (fis_zero(m_RandomPause.x) && fis_zero(m_RandomPause.y))
 				{
@@ -401,7 +401,7 @@ void ESoundSource::OnFrame()
 		}
 		else
 		{
-			if (m_Source.is_playing())
+			if (0 != m_Source._feedback())
 				m_Source.stop_deffered();
 		}
 	}
@@ -425,7 +425,7 @@ void ESoundSource::ResetSource()
 	m_Source.set_params(&m_Params);
 }
 
-void ESoundSource::SetSourceWAV(const char* fname)
+void ESoundSource::SetSourceWAV(LPCSTR fname)
 {
 	m_WAVName		= fname;
 	ResetSource		();

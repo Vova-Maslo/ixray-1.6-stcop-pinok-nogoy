@@ -5,7 +5,7 @@ UISpawnTool::UISpawnTool()
 	m_selPercent = 100;
 	m_Current = nullptr;
 	m_SpawnList = new UIItemListForm();
-	m_SpawnList->SetOnItemFocusedEvent({this, &UISpawnTool::OnItemFocused});
+	m_SpawnList->SetOnItemFocusedEvent(TOnILItemFocused(this, &UISpawnTool::OnItemFocused));
 	RefreshList();
 	m_AttachObject = false;
 }
@@ -17,56 +17,53 @@ UISpawnTool::~UISpawnTool()
 
 void UISpawnTool::Draw()
 {
-	const float ItemSpacingX = ImGui::GetStyle().ItemInnerSpacing.x;
-	const float TableRowHeight = XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::TableRowHeight);
-
-	if (XRay::ImGui::BeginDarkChild("ObjectToolsBorder", { 0, 0 }, ImGuiChildFlags_AutoResizeY))
+	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
+	if (ImGui::TreeNode("Reference Select"))
 	{
-		ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 0.f);
-
-		if (XRay::ImGui::BeginExpand("Reference Select"))
+		ImGui::Unindent(ImGui::GetTreeNodeToLabelSpacing());
 		{
-			if (XRay::ImGui::BeginTable("##objecttools_refselect", 4, ImGuiTableFlags_BordersInner | ImGuiTableFlags_RowBg))
-			{
-												ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed);					ImGui::TableSetupColumn("-", ImGuiTableColumnFlags_WidthFixed);													ImGui::TableSetupColumn("--", ImGuiTableColumnFlags_WidthFixed);												ImGui::TableSetupColumn("--", ImGuiTableColumnFlags_WidthStretch);
-				XRay::ImGui::TableNextRow();	XRay::ImGui::TableNextColumn();	XRay::ImGui::TextFramed("Select by Current: ");		XRay::ImGui::TableNextColumn();		if (XRay::ImGui::Button(" +", { GUIManager->ScaleByDpi(24.f), 0})) { SelByRefObject(true); }		XRay::ImGui::TableNextColumn();		if (XRay::ImGui::Button(" -", { GUIManager->ScaleByDpi(24.f), 0})) { SelByRefObject(false); }
-				XRay::ImGui::TableNextRow();	XRay::ImGui::TableNextColumn();	XRay::ImGui::TextFramed("Select by Selected: ");	XRay::ImGui::TableNextColumn();		if (XRay::ImGui::Button("=%", { GUIManager->ScaleByDpi(24.f), 0})) { MultiSelByRefObject(true); }	XRay::ImGui::TableNextColumn();		if (XRay::ImGui::Button("+%", { GUIManager->ScaleByDpi(24.f), 0})) { MultiSelByRefObject(false); }	XRay::ImGui::TableNextColumn();		ImGui::SetNextItemWidth(-TableRowHeight); ImGui::DragFloat("%", &m_selPercent, 1, 0, 100, "%.1f");
-				XRay::ImGui::EndTable();
-			}
-
-			XRay::ImGui::EndExpand();
+			ImGui::Text("Select by Current: "); ImGui::SameLine(); if (ImGui::Button(" +")) { SelByRefObject(true); } ImGui::SameLine(); if (ImGui::Button(" -")) { SelByRefObject(false); }
+			ImGui::Text("Select by Selected:"); ImGui::SameLine(); if (ImGui::Button("=%")) { MultiSelByRefObject(true); } ImGui::SameLine(); if (ImGui::Button("+%")) { MultiSelByRefObject(false); } ImGui::SameLine(); ImGui::SetNextItemWidth(-ImGui::GetTextLineHeight() - 8); ImGui::DragFloat("%", &m_selPercent, 1, 0, 100, "%.1f");
 		}
-
-		ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-		if (XRay::ImGui::BeginExpand("Commands"))
+		ImGui::Separator();
+		ImGui::Indent(ImGui::GetTreeNodeToLabelSpacing());
+		ImGui::TreePop();
+	} 
+	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
+	if (ImGui::TreeNode("Commands"))
+	{
+		ImGui::Unindent(ImGui::GetTreeNodeToLabelSpacing());
 		{
-			float size = (ImGui::GetContentRegionAvail().x - ItemSpacingX) / 2;
-			if (XRay::ImGui::ToggleButton("Attach Object...", m_AttachObject, { size, 0 })) {
-				if (m_AttachObject) ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
-			}
-			ImGui::SameLine(0, ItemSpacingX);
-			if (ImGui::Button("Detach Object", { size, 0 })) {
-				ObjectList lst;
-				if (Scene->GetQueryObjects(lst, OBJCLASS_SPAWNPOINT, 1, 1, 0)) {
-					for (ObjectIt it = lst.begin(); it != lst.end(); it++) {
-						CSpawnPoint* O = smart_cast<CSpawnPoint*>(*it); R_ASSERT(O);
-						O->DetachObject();
+			float size = float(ImGui::CalcItemWidth());
+			{
+				if (ImGui::Checkbox("Attach Object...", &m_AttachObject))
+				{
+					if (m_AttachObject) ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
+				}
+				ImGui::SameLine(0, 10);
+				if (ImGui::Button("Detach Object", ImVec2(-1, 0)))
+				{
+					ObjectList lst;
+					if (Scene->GetQueryObjects(lst, OBJCLASS_SPAWNPOINT, 1, 1, 0)) {
+						for (ObjectIt it = lst.begin(); it != lst.end(); it++) {
+							CSpawnPoint* O = smart_cast<CSpawnPoint*>(*it); R_ASSERT(O);
+							O->DetachObject();
+						}
 					}
 				}
+
 			}
-
-			XRay::ImGui::EndExpand();
 		}
-
-		ImGui::PopStyleVar(); // IndentSpacing
-
-		XRay::ImGui::EndDarkChild();
+		ImGui::Indent(ImGui::GetTreeNodeToLabelSpacing());
+		ImGui::TreePop();
 	}
+	ImGui::Separator();
+	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
 }
 
 void UISpawnTool::DrawObjectsList()
 {
-	if (ImGui::Begin("Edit Group Items"))
+	if (ImGui::Begin("Edit group items"))
 	{
 		m_SpawnList->Draw();
 	}
@@ -77,7 +74,7 @@ void UISpawnTool::DrawObjectsList()
 void UISpawnTool::SelByRefObject(bool flag)
 {
 	ObjectList objlist;
-	const char* N = Current();
+	LPCSTR N = Current();
 	if (N) {
 		ObjectIt _F = Scene->FirstObj(OBJCLASS_SPAWNPOINT);
 		ObjectIt _E = Scene->LastObj(OBJCLASS_SPAWNPOINT);
@@ -95,7 +92,7 @@ void UISpawnTool::MultiSelByRefObject(bool clear_prev)
 	LPU32Vec 	sellist;
 	if (Scene->GetQueryObjects(objlist, OBJCLASS_SPAWNPOINT, 1, 1, -1)) {
 		for (ObjectIt it = objlist.begin(); it != objlist.end(); it++) {
-			const char* N = ((CSpawnPoint*)*it)->RefName();
+			LPCSTR N = ((CSpawnPoint*)*it)->RefName();
 			ObjectIt _F = Scene->FirstObj(OBJCLASS_SPAWNPOINT);
 			ObjectIt _E = Scene->LastObj(OBJCLASS_SPAWNPOINT);
 			for (; _F != _E; _F++) {
@@ -130,18 +127,17 @@ void UISpawnTool::RefreshList()
 	ListItemsVec items;
 	LHelper().CreateItem(items, RPOINT_CHOOSE_NAME, 0, 0, 0);
 	LHelper().CreateItem(items, ENVMOD_CHOOSE_NAME, 0, 0, 0);
-	CInifile::Root& sections = pSettings->sections();
-	for (CInifile::Sect& sect : sections)
-	{
-		shared_str& sect_name = sect.Name;
-		const char* val;
-		if (sect.line_exist("$spawn", &val))
+	CInifile::Root& data = ((CInifile*)pSettings)->sections();
+	for (CInifile::RootIt it = data.begin(); it != data.end(); it++) {
+		LPCSTR val;
+		if ((*it)->line_exist("$spawn", &val))
 		{
-			shared_str caption = pSettings->r_string_wb(sect_name, "$spawn");
+			shared_str caption = pSettings->r_string_wb((*it)->Name, "$spawn");
+			shared_str sect = (*it)->Name;
 			if (caption.size())
 			{
-				ListItem* I = LHelper().CreateItem(items, caption.c_str(), 0, ListItem::flDrawThumbnail, (LPVOID)sect_name.c_str());
-				//m_caption_to_sect[caption] = sect_name;
+				ListItem* I = LHelper().CreateItem(items, caption.c_str(), 0, ListItem::flDrawThumbnail, (LPVOID) * (*it)->Name);
+				//m_caption_to_sect[caption] = sect;
 			}
 		}
 	}
@@ -180,7 +176,7 @@ void UISpawnTool::OnItemFocused(ListItem* item)
 		else if (strcmp(item->Key(), ENVMOD_CHOOSE_NAME) == 0)
 			m_Current = ENVMOD_CHOOSE_NAME;
 		else
-			m_Current = (const char*)item->m_Object;
+			m_Current = (LPCSTR)item->m_Object;
 	}
 	ExecCommand(COMMAND_RENDER_FOCUS);
 }

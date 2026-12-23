@@ -1,5 +1,8 @@
 #pragma once
 
+#include <json/json.hpp>
+using json = nlohmann::json;
+
 //---------------------------------------------------------------------------
 // refs
 class UIPropertiesForm;
@@ -18,13 +21,6 @@ enum{
 	epoDeffLoadRB		= (1<<9),
 	epoDeffLoadCF		= (1<<10),
 	epoSelectInGroup    = (1<<11),
-};
-
-enum class ESmoothGroup
-{
-	Normals,
-	Edges,
-	Other
 };
 
 class ECORE_API CCustomPreferences:
@@ -49,10 +45,10 @@ public:
 	float			cam_fly_alt;
 	float			cam_sens_rot;
 	float			cam_sens_move;
-	ESmoothGroup    SmoothGroup = ESmoothGroup::Edges;
+	bool            IsEdgeSmooth = true;
 
-	bool			ShowAxisButtons = false;
-	bool			ShowOldCameraButtons = false;
+	BOOL			ShowAxisButtons = false;
+	BOOL			ShowOldCameraButtons = false;
 
 
 	// tools mouse
@@ -60,11 +56,11 @@ public:
 	float			tools_sens_move;
 	float			tools_sens_scale;
 
-	bool			bMoreStats = false;
+	BOOL			bMoreStats = false;
 
 	// box pick
-	bool			bp_lim_depth;
-	bool			bp_cull;
+	BOOL			bp_lim_depth;
+	BOOL			bp_cull;
 	float			bp_depth_tolerance;
 	// snap
 	float			snap_angle;
@@ -116,8 +112,8 @@ public:				// User declarations
 	void 			LoadConfig			();
 	void 			SaveConfig			();
 	
-	void 			AppendRecentFile	(const char* name);
-	const char* 			FirstRecentFile		(){return scene_recent_list.empty()?"":scene_recent_list.front().c_str();}
+	void 			AppendRecentFile	(LPCSTR name);
+	LPCSTR 			FirstRecentFile		(){return scene_recent_list.empty()?"":scene_recent_list.front().c_str();}
 };
 //---------------------------------------------------------------------------
 #define R_FLOAT_SAFE(S,L,D)	I->line_exist(S,L)?I->r_float(S,L):D;

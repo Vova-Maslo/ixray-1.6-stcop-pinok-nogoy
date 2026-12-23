@@ -26,20 +26,20 @@ void CUIListItem::InitListItem(Fvector2 pos, Fvector2 size)
     inherited::SetWndSize(size);
 }
 
-void CUIListItem::InitTexture(const char* tex_name)
+void CUIListItem::InitTexture(pcstr tex_name)
 {
     CUIButton::InitTexture(tex_name);
     SetTextX(m_UIStaticItem.GetTextureRect().width());
 }
 
+/*
+void CUIListItem::Init(const char* str, float x, float y, float width, float height)
+{
+    Init(x,y,width, height);
+    SetTextST(str);	
+}*/
+
 bool CUIListItem::IsHighlightText()
 {
     return CursorOverWindow();
-}
-
-void CUIListItem::SetSelected(bool b)
-{
-    CUISelectable::SetSelected(b);
-
-    MarkSelected(b);
 }

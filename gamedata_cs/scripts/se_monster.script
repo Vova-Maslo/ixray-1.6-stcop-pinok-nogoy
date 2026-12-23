@@ -41,16 +41,8 @@ function se_monster:get_ini()
 end
 
 --------------------
-local function force_online_for_combat(monster)
-	if not monster.sim_forced_online or not monster.attack_position then
-		return monster.sim_forced_online
-	end
-	local range = alife():switch_distance()
-	return monster.position:distance_to_sqr(monster.attack_position) <= range * range
-end
-
 function se_monster:can_switch_offline()
-	if force_online_for_combat(self) then
+	if self.sim_forced_online == true then
 		return false
 	end
 
@@ -62,7 +54,7 @@ function se_monster:can_switch_offline()
 end
 --------------------
 function se_monster:can_switch_online()
-	if force_online_for_combat(self) then
+	if self.sim_forced_online == true then
 		return true
 	end
 
@@ -192,7 +184,7 @@ end
 --------------------
 function se_monster:on_unregister()
 	local strn_id = self:smart_terrain_id()
-	if strn_id ~= alife_const.invalid_object_id then
+	if strn_id ~= 65535 then
 		local smart = alife():object(strn_id)
 		if smart ~= nil then
 			smart:unregister_npc(self)

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "UIScriptWnd.h"
 #include "object_broker.h"
@@ -18,7 +18,7 @@ void CUIDialogWndEx::Register			(CUIWindow* pChild)
 	pChild->SetMessageTarget(this);
 }
 
-void CUIDialogWndEx::Register(CUIWindow* pChild, const char* name)
+void CUIDialogWndEx::Register(CUIWindow* pChild, LPCSTR name)
 {
 	pChild->SetWindowName(name);
 	pChild->SetMessageTarget(this);
@@ -38,7 +38,7 @@ void CUIDialogWndEx::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
 //		(*it)->m_cpp_callback(pData);
 }
 
-bool CUIDialogWndEx::Load(const char* xml_name)
+bool CUIDialogWndEx::Load(LPCSTR xml_name)
 {
 	return true;
 }
@@ -49,7 +49,7 @@ SCallbackInfo*	CUIDialogWndEx::NewCallback ()
 	return m_callbacks.back();
 }
 
-void CUIDialogWndEx::AddCallback (const char* control_id, s16 evt, const luabind::functor<void> &functor, const luabind::object &object)
+void CUIDialogWndEx::AddCallback (LPCSTR control_id, s16 evt, const luabind::functor<void> &functor, const luabind::object &object)
 {
 	SCallbackInfo* c	= NewCallback ();
 	c->m_callback.set	(functor,object);

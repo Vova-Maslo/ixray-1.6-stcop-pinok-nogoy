@@ -1,27 +1,26 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "monster_aura.h"
 #include "basemonster/base_monster.h"
 #include "../../Actor.h"
 #include "../../ActorEffector.h"
-#include "../../ActorStateEffects/ActorStateEffects.h"
 //#include "../../HudSound.h"
 
 namespace detail
 {
-	static const char* const	s_pp_effector_name_string	=	"_pp_effector_name";
-	static const char* const	s_pp_highest_at_string		=	"_pp_highest_at";
-	static const char* const	s_linear_factor_string		=	"_linear_factor";
-	static const char* const	s_quadratic_factor_string	=	"_quadratic_factor";
-	static const char* const	s_max_power_string			=	"_max_power";
-	static const char* const	s_max_distance_string		=	"_max_distance";
-	static const char* const	s_sound_string				=	"_sound";
-	static const char* const	s_detect_sound_string		=	"_detect_sound";
-	static const char* const	s_enable_for_dead_string	=	"_enable_for_dead";
+	static pcstr const	s_pp_effector_name_string	=	"_pp_effector_name";
+	static pcstr const	s_pp_highest_at_string		=	"_pp_highest_at";
+	static pcstr const	s_linear_factor_string		=	"_linear_factor";
+	static pcstr const	s_quadratic_factor_string	=	"_quadratic_factor";
+	static pcstr const	s_max_power_string			=	"_max_power";
+	static pcstr const	s_max_distance_string		=	"_max_distance";
+	static pcstr const	s_sound_string				=	"_sound";
+	static pcstr const	s_detect_sound_string		=	"_detect_sound";
+	static pcstr const	s_enable_for_dead_string	=	"_enable_for_dead";
 
 } // namespace detail
 
-monster_aura::monster_aura (CBaseMonster* const object, const char* const name) 
-						: m_object(object), m_pp_effector_name(nullptr)
+monster_aura::monster_aura (CBaseMonster* const object, pcstr const name) 
+						: m_object(object), m_pp_effector_name(nullptr), m_pp_index(0)
 {
 	xr_strcpy							(m_name, sizeof(m_name), name); 
 	m_detect_snd_time	=	0.0f;
@@ -34,7 +33,7 @@ monster_aura::~monster_aura ()
 	remove_pp_effector();
 }
 
-float   monster_aura::override_if_debug(const char* var_name, float const value) const
+float   monster_aura::override_if_debug(pcstr var_name, float const value) const
 {
 #ifdef DEBUG
 	string256 full_var_name;
@@ -76,7 +75,7 @@ float   monster_aura::calculate () const
 	return								(power < max_power) ? power : max_power;
 }
 
-void   monster_aura::load_from_ini (CInifile const* ini, const char* const section, bool enable_for_dead_default)
+void   monster_aura::load_from_ini (CInifile const* ini, pcstr const section, bool enable_for_dead_default)
 {
 	using namespace						::detail;
 	string256 pp_effector_name_string	= {};
@@ -113,8 +112,8 @@ void   monster_aura::load_from_ini (CInifile const* ini, const char* const secti
 	m_max_power						=	READ_IF_EXISTS(ini, r_float, section, max_power_string, 0.f);
 	m_max_distance					=	READ_IF_EXISTS(ini, r_float, section, max_distance_string, 0.f);
 	m_enable_for_dead				=	!!READ_IF_EXISTS(ini, r_bool, section, enable_for_dead_string, enable_for_dead_default);
-	const char* const sound_name			=	READ_IF_EXISTS(ini, r_string, section, sound_string, nullptr);
-	const char* const detect_sound_name	=	READ_IF_EXISTS(ini, r_string, section, detect_sound_string, nullptr);
+	pcstr const sound_name			=	READ_IF_EXISTS(ini, r_string, section, sound_string, nullptr);
+	pcstr const detect_sound_name	=	READ_IF_EXISTS(ini, r_string, section, detect_sound_string, nullptr);
 
 	if(sound_name)
 		m_sound.create					(sound_name, st_Effect, sg_SourceType);
@@ -138,21 +137,14 @@ bool   monster_aura::check_work_condition () const
 
 void   monster_aura::remove_pp_effector ()
 {
-	if ( m_pp_effector_name && m_pp_effector_name[0] )
+	if ( m_pp_index != 0 && Actor() )
 	{
-		CActorAuraPostEffectsBalancer::UnregisterEffect	(post_effect_type(), m_object->ID(), m_pp_effector_name);
+		RemoveEffector					(Actor(), m_pp_index);
+		m_pp_index					=	0;
 
 		m_sound.stop					();
 		m_detect_sound.stop				();
 	}
-}
-
-EAuraPostEffectType   monster_aura::post_effect_type () const
-{
-	if ( !xr_strcmp(m_name, "psy") )		return EAuraPostEffectType::Psi;
-	if ( !xr_strcmp(m_name, "fire") )		return EAuraPostEffectType::Fire;
-	if ( !xr_strcmp(m_name, "radiation") )	return EAuraPostEffectType::Radiation;
-	return EAuraPostEffectType::Chemical;
 }
 
 float   monster_aura::get_post_process_factor () const
@@ -183,10 +175,6 @@ void   monster_aura::play_detector_sound()
 		if(m_detect_snd_time > cur_period)
 		{
 			m_detect_sound.play_at_pos		(Actor(), Fvector().set(0.f, 1.f, 0.f), sm_2D);
-			if (ActorStateEffects* StateEffects = Actor()->GetStateEffects())
-			{
-				StateEffects->OnGeigerClick(1.0f - distance / m_max_distance);
-			}
 			m_detect_snd_time = 0.0f;
 		} 
 		else
@@ -210,12 +198,12 @@ void   monster_aura::update_schedule ()
 
 	float const pp_factor			=	get_post_process_factor();
 
-	if ( !m_sound.is_playing() )
+	if ( !m_sound._feedback() )
 	{
 		m_sound.play_at_pos				(Actor(), Fvector().set(0.f, 1.f, 0.f), sm_Looped | sm_2D);
 	} 
 
-	if ( m_sound.is_playing() )
+	if ( m_sound._feedback() )
 	{
 		m_sound.set_volume				(pp_factor);
 	}
@@ -227,18 +215,16 @@ void   monster_aura::update_schedule ()
 
 	if ( pp_factor > 0.01f )
 	{
-		CActorAuraPostEffectsBalancer::RegisterEffect	(
-			monster_aura::post_effect_type	(),
-			pp_factor,
-			m_object->ID						(),
-			m_max_distance,
-			m_pp_effector_name					);
+		if ( !m_pp_index )
+		{
+			m_pp_index				=	Actor()->Cameras().RequestPPEffectorId();
+			AddEffector					(Actor(), m_pp_index, m_pp_effector_name, 
+										GET_KOEFF_FUNC(this, &monster_aura::get_post_process_factor));
+		}
 	}
-	else
+	else if ( m_pp_index != 0 )
 	{
-		CActorAuraPostEffectsBalancer::UnregisterEffect	(
-			monster_aura::post_effect_type	(),
-			m_object->ID						(),
-			m_pp_effector_name					);
+		RemoveEffector					(Actor(), m_pp_index);
+		m_pp_index					=	0;
 	}
 }

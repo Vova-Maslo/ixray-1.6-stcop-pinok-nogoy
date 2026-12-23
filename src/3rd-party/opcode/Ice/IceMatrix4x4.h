@@ -200,7 +200,7 @@
 									}
 
 		//! Checks matrix validity
-		inline_	bool				IsValid()		const
+		inline_	BOOL				IsValid()		const
 									{
 										for(udword j=0;j<4;j++)
 										{

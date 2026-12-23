@@ -9,7 +9,7 @@
 
 #include "game_object_space.h"
 
-void interactive_motion_diagnostic( const char* message, const MotionID &m, CPhysicsShell *s )
+void interactive_motion_diagnostic( LPCSTR message, const MotionID &m, CPhysicsShell *s )
 {
 #ifdef	DEBUG
 	if(!death_anim_debug)
@@ -20,7 +20,7 @@ void interactive_motion_diagnostic( const char* message, const MotionID &m, CPhy
 	VERIFY( KA );
 	CPhysicsShellHolder* O = smart_cast<CPhysicsShellHolder*>(s->get_ElementByStoreOrder( 0 )->PhysicsRefObject());
 	VERIFY( O );
-	const char* motion_name = KA->LL_MotionDefName_dbg( m ).first;
+	LPCSTR motion_name = KA->LL_MotionDefName_dbg( m ).first;
 	Msg( "death anims - interactive_motion:- %s, motion: %s, obj: %s, model:  %s ", message, motion_name, O->cName().c_str(), O->cNameVisual().c_str());
 #endif
 }
@@ -47,7 +47,7 @@ void	interactive_motion::destroy	( )
 	
 	flags.assign( 0 );
 }
-void interactive_motion::setup( const char* m, CPhysicsShell *s, float angle_ )
+void interactive_motion::setup( LPCSTR m, CPhysicsShell *s, float angle_ )
 {
 	VERIFY( m );
 	VERIFY( s );
@@ -75,7 +75,7 @@ void interactive_motion::setup( const MotionID &m, CPhysicsShell *s, float _angl
 	interactive_motion_diagnostic( "started", m, s );
 
 	shell = s;
-	flags.set( fl_use_death_motion, true );
+	flags.set( fl_use_death_motion, TRUE );
 
 }
 
@@ -92,14 +92,14 @@ void	interactive_motion::shell_setup				( )
 void interactive_motion::anim_callback( CBlend *B )
 {
 	VERIFY( B->CallbackParam );
-	( (interactive_motion*) ( B->CallbackParam ) )->flags.set( fl_switch_dm_toragdoll, true );
+	( (interactive_motion*) ( B->CallbackParam ) )->flags.set( fl_switch_dm_toragdoll, TRUE );
 }
 
 void interactive_motion::play( )
 {
 	VERIFY( shell );
 	VERIFY( motion.valid() );
-	smart_cast<IKinematicsAnimated*>( shell->PKinematics( ) )->PlayCycle( motion, true, anim_callback, this );
+	smart_cast<IKinematicsAnimated*>( shell->PKinematics( ) )->PlayCycle( motion, TRUE, anim_callback, this );
 	state_start( );
 }
 
@@ -109,16 +109,16 @@ void interactive_motion::state_start( )
 {
 	VERIFY( shell );
 	shell_setup( );
-	flags.set( fl_started, true );
+	flags.set( fl_started, TRUE );
 }
 
 void	interactive_motion::state_end( )
 {
 	VERIFY( shell );
-	flags.set( fl_switch_dm_toragdoll, false );
-	flags.set( fl_use_death_motion, false );
+	flags.set( fl_switch_dm_toragdoll, FALSE );
+	flags.set( fl_use_death_motion, FALSE );
 
-	flags.set( fl_started, false );
+	flags.set( fl_started, FALSE );
 
 }
 
@@ -150,7 +150,7 @@ void	interactive_motion::switch_to_free( )
 	IKinematics *K  = shell->PKinematics( );
 	VERIFY( K );
 	K->CalculateBones_Invalidate( );
-	K->CalculateBones( true );
+	K->CalculateBones( TRUE );
 
 }
 

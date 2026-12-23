@@ -1,18 +1,21 @@
+// IInputReceiver.h: interface for the IInputReceiver class.
+//
+//////////////////////////////////////////////////////////////////////
+
+#ifndef IINPUTRECEIVERH
+#define IINPUTRECEIVERH
 #pragma once
 
-class ENGINE_API IInputReceiver
+class ENGINE_API	IInputReceiver
 {
 public:
-	virtual ~IInputReceiver() = default;
-
 	void			IR_GetLastMouseDelta			(Ivector2& p);
 	void			IR_GetMousePosScreen			(Ivector2& p);
 	void			IR_GetMousePosReal				(Ivector2 &p);
 	void			IR_GetMousePosIndependent		(Fvector2 &f);
 	void			IR_GetMousePosIndependentCrop	(Fvector2 &f);
-	bool			IR_GetKeyState					(int dik);
-	bool			IR_GetGamepadKeyState			(int id);
-	bool			IR_GetBtnState					(int btn);
+	BOOL			IR_GetKeyState					(int dik);
+	BOOL			IR_GetBtnState					(int btn);
 	void			IR_Capture						(void);
 	void			IR_Release						(void);
 
@@ -32,19 +35,11 @@ public:
     virtual void	IR_GamepadUpdateStick           (int id, Fvector2 value) {};
     virtual void	IR_GamepadKeyPress              (int id) {};
     virtual void	IR_GamepadKeyRelease            (int id) {};
-	virtual void	IR_GamepadKeyHold				(int id) {};
-	virtual void	IR_OnGyroscopeMove				(Fvector3 value)	{};
-	virtual void	IR_OnTouchpadMove				(Fvector2 value)	{};
 };
 
 ENGINE_API extern float			psMouseSens;
+ENGINE_API extern float			psMouseUISens;
 ENGINE_API extern float			psMouseSensScale;
-ENGINE_API extern bool			psMouseInvert;
+ENGINE_API extern Flags32		psMouseInvert;
 
-ENGINE_API extern float			psGamepadSens;
-ENGINE_API extern bool			psGamepadInvert;
-
-ENGINE_API extern bool			psGyroscopeInvertX;
-ENGINE_API extern bool			psGyroscopeInvertY;
-
-ENGINE_API extern float			psTouchpadSens;
+#endif

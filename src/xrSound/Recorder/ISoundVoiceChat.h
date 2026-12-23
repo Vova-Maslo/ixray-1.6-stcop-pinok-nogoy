@@ -6,7 +6,6 @@
 class ISoundVoiceChat
 {
 public:
-	virtual ~ISoundVoiceChat() = default;
 	virtual ISoundRecorder* CreateRecorder(IVoicePacketSender* sender) = 0;
 	virtual IStreamPlayer* CreateStreamPlayer() = 0;
 	virtual void DestroySoundPlayer(IStreamPlayer* player) = 0;

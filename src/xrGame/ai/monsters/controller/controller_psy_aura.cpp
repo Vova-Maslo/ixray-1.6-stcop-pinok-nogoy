@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "controller_psy_aura.h"
 #include "controller.h"
 #include "../../../Actor.h"
@@ -16,15 +16,9 @@ CPPEffectorControllerAura::CPPEffectorControllerAura(const SPPInfo &ppi, u32 tim
 	m_snd_left.clone		(snd_left,st_Effect,sg_SourceType);	
 	m_snd_right.clone		(snd_right,st_Effect,sg_SourceType);	
 
-#ifdef IXR_HYPESOUND
-	m_snd_left.play	(Actor(), sm_2D);
-	m_snd_left.set_panning(1.0, 0.0);
-	m_snd_right.play	(Actor(), sm_2D);
-	m_snd_right.set_panning(0.0, 1.0);
-#else
-	m_snd_left.play_at_pos	(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_2D);
-	m_snd_right.play_at_pos	(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_2D);
-#endif
+	m_snd_left.play_at_pos	(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_Looped | sm_2D);
+	m_snd_right.play_at_pos	(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_Looped | sm_2D);
+
 }
 
 void CPPEffectorControllerAura::switch_off()
@@ -34,7 +28,7 @@ void CPPEffectorControllerAura::switch_off()
 }
 
 
-bool CPPEffectorControllerAura::update()
+BOOL CPPEffectorControllerAura::update()
 {
 	// update factor
 	if (m_effector_state == eStatePermanent) {
@@ -47,31 +41,23 @@ bool CPPEffectorControllerAura::update()
 			m_effector_state	= eStatePermanent;
 			m_factor			= 1.f;
 		} else if (m_factor < 0) {
-			if (m_snd_left.is_playing())		m_snd_left.stop();
-			if (m_snd_right.is_playing())	m_snd_right.stop();
+			if (m_snd_left._feedback())		m_snd_left.stop();
+			if (m_snd_right._feedback())	m_snd_right.stop();
 		
-			return false;
+			return FALSE;
 		}
 	}
 
 	// start new or play again?
-	if (!m_snd_left.is_playing() && !m_snd_right.is_playing() && !g_pGamePersistent->m_pMainMenu->IsActive()) 
-	{
-#ifdef IXR_HYPESOUND
-		m_snd_left.play(Actor(), sm_2D);
-		m_snd_left.set_panning(1.0, 0.0);
-		m_snd_right.play(Actor(), sm_2D);
-		m_snd_right.set_panning(0.0, 1.0);
-#else
-		m_snd_left.play_at_pos(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_2D);
-		m_snd_right.play_at_pos(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_2D);
-#endif
+	if (!m_snd_left._feedback() && !m_snd_right._feedback()) {
+		m_snd_left.play_at_pos	(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_Looped | sm_2D);
+		m_snd_right.play_at_pos	(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_Looped | sm_2D);
 	} 
 
-	if (m_snd_left.is_playing())	m_snd_left.set_volume	(m_factor);
-	if (m_snd_right.is_playing())	m_snd_right.set_volume	(m_factor);
+	if (m_snd_left._feedback())		m_snd_left.set_volume	(m_factor);
+	if (m_snd_right._feedback())	m_snd_right.set_volume	(m_factor);
 
-	return true;
+	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -83,38 +69,6 @@ bool CPPEffectorControllerAura::update()
 #define FAKE_MAX_ADD_DIST	90.f
 #define FAKE_MIN_ADD_DIST	20.f
 
-void CControllerAura::activate()
-{
-	if (m_active)
-		return;
-
-	m_active = true;
-	CActorAuraPostEffectsBalancer::RegisterEffect	(
-		EAuraPostEffectType::Psi, 1.f, m_object->ID(), aura_radius, m_pp_section);
-
-#ifdef IXR_HYPESOUND
-	aura_sound.left.play	(Actor(), sm_2D);
-	aura_sound.left.set_panning	(1.0, 0.0);
-	aura_sound.right.play	(Actor(), sm_2D);
-	aura_sound.right.set_panning	(0.0, 1.0);
-#else
-	aura_sound.left.play_at_pos(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_2D);
-	aura_sound.right.play_at_pos(Actor(), Fvector().set(-1.f, 0.f, 1.f), sm_2D);
-#endif
-}
-
-void CControllerAura::deactivate()
-{
-	if (!m_active)
-		return;
-
-	m_active = false;
-	CActorAuraPostEffectsBalancer::UnregisterEffect	(
-		EAuraPostEffectType::Psi, m_object->ID(), m_pp_section);
-
-	if (aura_sound.left.is_playing())	aura_sound.left.stop();
-	if (aura_sound.right.is_playing())	aura_sound.right.stop();
-}
 
 void CControllerAura::update_schedule()
 {
@@ -128,18 +82,25 @@ void CControllerAura::update_schedule()
 		// first time? 
 		if (m_time_fake_aura == 0) {
 			m_time_fake_aura = time() + 5000 + Random.randI(FAKE_AURA_DELAY);
-			deactivate();
+			
+			if (active()) {
+				m_effector->switch_off	();
+				m_effector				= 0;
+			}
 		} else {
-			if (m_active) {
+			if (active()) {
 				// check to stop
 				if (m_time_fake_aura < time())  {
-					deactivate();
+					m_effector->switch_off	();
+					m_effector				= 0;
 					m_time_fake_aura		= time() + 5000 + Random.randI(FAKE_AURA_DELAY);
 				}
 			} else {
 				// check to start
 				if (m_time_fake_aura < time())  {
-					activate();
+					m_effector = new CPPEffectorControllerAura	(m_state, 5000, aura_sound.left, aura_sound.right);
+					Actor()->Cameras().AddPPEffector				(m_effector);
+
 					m_time_fake_aura		= time() + 5000 + Random.randI(FAKE_AURA_DURATION);
 				}
 			}
@@ -149,22 +110,27 @@ void CControllerAura::update_schedule()
 
 		bool need_be_active		= (dist_to_actor < aura_radius);
 
-		if (m_active) {
-			if (!need_be_active) {
-				deactivate();
-				m_hit_state				= eNone;
+		if (active()) 
+		{
+			if (!need_be_active) 
+			{
+				m_effector->switch_off	();
+				m_effector			=	0;
 			}
-		} else {
-			if (need_be_active) {
-				activate();
-				m_hit_state			= eEffectoring;
-				m_time_started		= time();
+		} 
+		else 
+		{
+			if ( need_be_active )
+			{
+				// create effector
+				m_effector = new CPPEffectorControllerAura	(m_state, 5000, aura_sound.left, aura_sound.right);
+				Actor()->Cameras().AddPPEffector				(m_effector);
+				m_time_started		=	time();
 			}
 		}
-		
 	}
 
-	if (m_active) {
+	if (active()) {
 		CEffectorCam* ce = Actor()->Cameras().GetCamEffector((ECamEffectorType)effControllerAura2);
 		if(!ce) AddEffector(Actor(), effControllerAura2, "effector_controller_aura2", 0.15f);
 	}else{
@@ -176,42 +142,24 @@ void CControllerAura::update_schedule()
 
 void CControllerAura::update_frame()
 {
-	if (m_hit_state == eNone) return;
-
-	switch (m_hit_state){
-		case eEffectoring: 
-			if (m_time_started + m_pmt_hit_delay < time()) {
-				// launch effector
-				AddEffector		(Actor(), effControllerAura, "effector_controller_aura");
-				m_hit_state		= eHit;
-				m_time_started	= time();
-			}
-			break;
-		case eHit: 
-			if (m_time_started + m_pmt_pp_hit_delay < time()) {
-				m_object->Hit_Psy	(Actor(), aura_damage);
-				m_hit_state			= eEffectoring;
-			}
-			break;
-	}
 }
 
 void CControllerAura::on_death()
 {
-	deactivate();
-	m_hit_state = eNone;
+	if (active()) {
+		m_effector->switch_off	();
+		m_effector				= 0;
+	}
 }
 
-void CControllerAura::load(const char* section)
+void CControllerAura::load(LPCSTR section)
 {
-	m_pp_section			= pSettings->r_string(section,"aura_effector");
-	inherited::load				(*m_pp_section);
+	inherited::load				(pSettings->r_string(section,"aura_effector"));
 	
 	aura_sound.left.create		(pSettings->r_string(section,"PsyAura_SoundLeftPath"),st_Effect,sg_SourceType);
 	aura_sound.right.create		(pSettings->r_string(section,"PsyAura_SoundRightPath"),st_Effect,sg_SourceType);
 
 	aura_radius					= READ_IF_EXISTS(pSettings,r_float,section,"PsyAura_Radius", 40.f);
-	aura_damage					= READ_IF_EXISTS(pSettings,r_float,section,"PsyAura_Damage", 0.02f);
 
 	m_time_fake_aura			= 0;
 
@@ -221,10 +169,6 @@ void CControllerAura::load(const char* section)
 	m_fake_min_add_dist			= READ_IF_EXISTS(pSettings,r_float,section,"PsyAura_Fake_MinAddDist", 20.f);
 
 	m_time_started				= 0;
-	m_hit_state					= eNone;
-
-	m_pmt_hit_delay				= READ_IF_EXISTS(pSettings,r_u32,section,"PsyAura_HitDelay", 1000);
-	m_pmt_pp_hit_delay			= READ_IF_EXISTS(pSettings,r_u32,section,"PsyAura_PPHitDelay", 300);
 }
 
 

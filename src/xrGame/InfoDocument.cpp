@@ -19,9 +19,9 @@ CInfoDocument::~CInfoDocument(void)
 }
 
 
-bool CInfoDocument::net_Spawn(CSE_Abstract* DC) 
+BOOL CInfoDocument::net_Spawn(CSE_Abstract* DC) 
 {
-	bool					res = inherited::net_Spawn(DC);
+	BOOL					res = inherited::net_Spawn(DC);
 
 	CSE_Abstract			*l_tpAbstract = static_cast<CSE_Abstract*>(DC);
 	CSE_ALifeItemDocument	*l_tpALifeItemDocument = smart_cast<CSE_ALifeItemDocument*>(l_tpAbstract);
@@ -32,7 +32,7 @@ bool CInfoDocument::net_Spawn(CSE_Abstract* DC)
 	return					(res);
 }
 
-void CInfoDocument::Load(const char* section) 
+void CInfoDocument::Load(LPCSTR section) 
 {
 	inherited::Load(section);
 }
@@ -59,7 +59,7 @@ void CInfoDocument::OnH_A_Chield()
 	
 	//передать информацию содержащуюся в документе
 	//объекту, который поднял документ
-	CInventoryOwner* pInvOwner = H_Parent() != nullptr ? H_Parent()->cast_inventory_owner() : nullptr;
+	CInventoryOwner* pInvOwner = smart_cast<CInventoryOwner*>(H_Parent());
 	if(!pInvOwner) return;
 	
 	//создать и отправить пакет о получении новой информации

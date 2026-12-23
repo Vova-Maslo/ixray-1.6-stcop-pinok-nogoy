@@ -1,17 +1,12 @@
 #pragma once
 
-#include <thread>
-
 class XRCORE_API CAppInfo
 {
 public:
 	SDL_Window* Window = nullptr;
-#ifdef IXR_WINDOWS
-	bool IsLaunchedViaWineOrProton = false;
-#endif
 
-	std::thread::id MainThread;
-	std::thread::id SecondaryThread;
+	ThreadID MainThread = 0;
+	ThreadID SecondaryThread = 0;
  
 
 public:

@@ -8,6 +8,7 @@
 #include "xrServer.h"
 #include "ai_space.h"
 #include "game_sv_event_queue.h"
+#include "../xrEngine/XR_IOConsole.h"
 #include "../xrEngine/xr_ioc_cmd.h"
 #include "../xrEngine/string_table.h"
 #include "object_broker.h"
@@ -15,10 +16,12 @@
 #include "debug_renderer.h"
 #include "xrGameSpyServer.h"
 
+ENGINE_API	bool g_dedicated_server;
+
 #define			MAPROT_LIST_NAME		"maprot_list.ltx"
 string_path		MAPROT_LIST		= "";
-bool	net_sv_control_hit	= false		;
-bool	g_bCollectStatisticData = true;
+BOOL	net_sv_control_hit	= FALSE		;
+BOOL	g_bCollectStatisticData = TRUE;
 //-----------------------------------------------------------------
 u32		g_sv_base_dwRPointFreezeTime	= 0;
 int		g_sv_base_iVotingEnabled		= 0x00ff;
@@ -43,13 +46,13 @@ game_PlayerState*	game_sv_GameState::get_id					(ClientID id)
 	else				return C->ps;
 }
 
-const char*				game_sv_GameState::get_name_id				(ClientID id)							
+LPCSTR				game_sv_GameState::get_name_id				(ClientID id)							
 {
 	xrClientData*	C	= (xrClientData*)m_server->ID_to_client	(id);
 	return C == nullptr ? nullptr : C->ps->getName();
 }
 
-const char*				game_sv_GameState::get_player_name_id				(ClientID id)								
+LPCSTR				game_sv_GameState::get_player_name_id				(ClientID id)								
 {
 	xrClientData* xrCData	=	m_server->ID_to_client(id);
 	return xrCData == nullptr ? "unknown" : xrCData->ps->getName();
@@ -166,7 +169,7 @@ xr_vector<u16>*		game_sv_GameState::get_children				(ClientID id)
 	return	&(E->children);
 }
 
-s32					game_sv_GameState::get_option_i				(const char* lst, const char* name, s32 def)
+s32					game_sv_GameState::get_option_i				(LPCSTR lst, LPCSTR name, s32 def)
 {
 	string64		op;
 	xr_strconcat(op,"/",name,"=");
@@ -174,11 +177,11 @@ s32					game_sv_GameState::get_option_i				(const char* lst, const char* name, s
 	else				return def;
 }
 
-float					game_sv_GameState::get_option_f				(const char* lst, const char* name, float def)
+float					game_sv_GameState::get_option_f				(LPCSTR lst, LPCSTR name, float def)
 {
 	string64		op;
 	xr_strconcat(op,"/",name,"=");
-	const char*			found =	strstr(lst,op);
+	LPCSTR			found =	strstr(lst,op);
 
 	if (found)
 	{	
@@ -190,18 +193,17 @@ float					game_sv_GameState::get_option_f				(const char* lst, const char* name,
 		return def;
 }
 
-const char*			game_sv_GameState::get_option_s				(const char* lst, const char* name, const char* def)
+string64&			game_sv_GameState::get_option_s				(LPCSTR lst, LPCSTR name, LPCSTR def)
 {
 	static string64	ret;
-	ret[0] = 0;
 
 	string64		op;
 	xr_strconcat(op,"/",name,"=");
-	const char*			start	= strstr(lst,op);
+	LPCSTR			start	= strstr(lst,op);
 	if (start)		
 	{
-		const char*			begin	= start + xr_strlen(op); 
-		sscanf			(begin, "%63[^/]",ret);
+		LPCSTR			begin	= start + xr_strlen(op); 
+		sscanf			(begin, "%[^/]",ret);
 	}
 	else			
 	{
@@ -212,7 +214,7 @@ const char*			game_sv_GameState::get_option_s				(const char* lst, const char* n
 }
 void				game_sv_GameState::signal_Syncronize		()
 {
-	sv_force_sync	= true;
+	sv_force_sync	= TRUE;
 }
 
 // Network
@@ -257,7 +259,7 @@ struct player_exporter
 			curr_ps->setFlag(GAME_PLAYER_FLAG_LOCAL);
 
 		p_to_send->w_clientID	(client->ID);
-		curr_ps->net_Export		(*p_to_send, true);
+		curr_ps->net_Export		(*p_to_send, TRUE);
 		curr_ps->flags__		= tmp_flags;
 	}
 };
@@ -420,7 +422,7 @@ void game_sv_GameState::Create					(shared_str &options)
 	// loading scripts
 	ai().script_engine().remove_script_process(ScriptEngine::eScriptProcessorGame);
 	string_path					S;
-	FS.update_path(S, _game_config_, "script.ltx");
+	FS.update_path(S, "$game_config$", "script.ltx");
 	CInifile* l_tpIniFile = new CInifile(S);
 	R_ASSERT(l_tpIniFile);
 
@@ -441,12 +443,12 @@ void game_sv_GameState::Create					(shared_str &options)
 //	pTmp->Execute				(Console->ConfigFile);
 //	xr_delete					(pTmp);
 	//---------------------------------------------------------------------
-	const char*		svcfg_ltx_name = "-svcfg ";
+	LPCSTR		svcfg_ltx_name = "-svcfg ";
 	if (strstr(Core.Params, svcfg_ltx_name))
 	{
 		string_path svcfg_name = "";
 		int		sz = xr_strlen(svcfg_ltx_name);
-		sscanf		(strstr(Core.Params,svcfg_ltx_name)+sz,"%519[^ ] ",svcfg_name);
+		sscanf		(strstr(Core.Params,svcfg_ltx_name)+sz,"%[^ ] ",svcfg_name);
 //		if (FS.exist(svcfg_name))
 		{
 			Console->ExecuteScript(svcfg_name);
@@ -565,7 +567,7 @@ void				game_sv_GameState::SetPointFreezed		(RPoint* rp)
 	rp->TimeToUnfreeze	= Level().timeServer() + g_sv_base_dwRPointFreezeTime;
 }
 
-CSE_Abstract*		game_sv_GameState::spawn_begin				(const char* N)
+CSE_Abstract*		game_sv_GameState::spawn_begin				(LPCSTR N)
 {
 	CSE_Abstract*	A	=   F_entity_Create(N);	R_ASSERT(A);	// create SE
 	A->s_name			=   N;							// ltx-def
@@ -582,7 +584,7 @@ CSE_Abstract*		game_sv_GameState::spawn_end				(CSE_Abstract* E, ClientID id)
 {
 	NET_Packet						P;
 	u16								skip_header;
-	E->Spawn_Write					(P,true);
+	E->Spawn_Write					(P,TRUE);
 	P.r_begin						(skip_header);
 	CSE_Abstract* N = m_server->Process_spawn	(P,id);
 	F_entity_Destroy				(E);
@@ -660,10 +662,8 @@ game_sv_GameState::~game_sv_GameState()
 {
 	ai().script_engine().remove_script_process(ScriptEngine::eScriptProcessorGame);
 	xr_delete(m_event_queue);
-	if (m_alife_simulator)
-	{
-		delete_data(m_alife_simulator);
-	}
+	delete_data(m_alife_simulator);
+
 	SaveMapList();
 
 	m_pMapRotation_List.clear();
@@ -749,7 +749,7 @@ void game_sv_GameState::OnEvent (NET_Packet &tNetPacket, u16 type, u32 time, Cli
 			}
 
 			OnHit(id_src, id_dest, tNetPacket);
-			m_server->SendBroadcast		(BroadcastCID,tNetPacket,net_flags(true,true));
+			m_server->SendBroadcast		(BroadcastCID,tNetPacket,net_flags(TRUE,TRUE));
 		}break;
 	case GAME_EVENT_CREATE_CLIENT:
 		{
@@ -757,7 +757,7 @@ void game_sv_GameState::OnEvent (NET_Packet &tNetPacket, u16 type, u32 time, Cli
 			VERIFY2(CL, "bad create client message GAME_EVENT_CREATE_CLIENT");
 			if ( CL == nullptr ) { break; }
 			
-			CL->flags.bConnected		= true;
+			CL->flags.bConnected		= TRUE;
 			m_server->AttachNewClient	(CL);
 		}break;
 	case GAME_EVENT_PLAYER_AUTH:
@@ -928,7 +928,7 @@ public:
 		return false;
 	}
 private:
-	EventDeleteForClientPredicate& operator = (EventDeleteForClientPredicate const& copy) = delete;
+	EventDeleteForClientPredicate& operator = (EventDeleteForClientPredicate const & copy) {}
 	ClientID const m_client_id;
 };//class EventDeleteForClientPredicate
 
@@ -980,7 +980,7 @@ void game_sv_GameState::remove_all_restrictions	(NET_Packet &packet, u16 id)
 {
 }
 
-void game_sv_GameState::MapRotation_AddMap(const char* MapName, const char* MapVer)
+void game_sv_GameState::MapRotation_AddMap(LPCSTR MapName, LPCSTR MapVer)
 {
 	SMapRot R;
 	R.map_name = MapName;
@@ -1067,26 +1067,32 @@ shared_str game_sv_GameState::level_name		(const shared_str &server_options) con
 	return parse_level_name(server_options);
 }
 
-const char* default_map_version	= "1.0";
-const char* map_ver_string		= "ver=";
+LPCSTR default_map_version	= "1.0";
+LPCSTR map_ver_string		= "ver=";
 
 shared_str game_sv_GameState::parse_level_version			(const shared_str &server_options)
 {
-	const char* Options = server_options.c_str();
-	const char* VersionOption = Options ? strstr(Options, "/ver=") : nullptr;
-	if (!VersionOption)
+	const char* map_ver = strstr(server_options.c_str(), map_ver_string);
+	string128	result_version;
+	if (map_ver)
 	{
-		return default_map_version;
+		map_ver += strlen(map_ver_string);
+		if (strchr(map_ver, '/'))
+			strncpy_s(result_version, map_ver, strchr(map_ver, '/') - map_ver);
+		else
+			xr_strcpy(result_version, map_ver);
+	} else
+	{
+		xr_strcpy(result_version, default_map_version);
 	}
-
-	xr_string Version;
-	return _GetItem(VersionOption + sizeof("/ver=") - 1, 0, Version, '/', "", false);
+	return shared_str(result_version);
 }
 
 shared_str game_sv_GameState::parse_level_name(const shared_str &server_options)
 {
-	xr_string LevelName;
-	return _GetItem(*server_options, 0, LevelName, '/');
+	string64			l_name = "";
+	VERIFY				(_GetItemCount(*server_options,'/'));
+	return				(_GetItem(*server_options,0,l_name,'/'));
 }
 
 void game_sv_GameState::on_death	(CSE_Abstract *e_dest, CSE_Abstract *e_src)
@@ -1184,8 +1190,8 @@ void		game_sv_GameState::OnRender				()
 #endif
 //  [7/5/2005]
 
-bool	game_sv_GameState::IsVotingEnabled			()	{return g_sv_base_iVotingEnabled != 0;};
-bool	game_sv_GameState::IsVotingEnabled			(u16 flag) {return (g_sv_base_iVotingEnabled&flag) != 0;};
+BOOL	game_sv_GameState::IsVotingEnabled			()	{return g_sv_base_iVotingEnabled != 0;};
+BOOL	game_sv_GameState::IsVotingEnabled			(u16 flag) {return (g_sv_base_iVotingEnabled&flag) != 0;};
 
 class NameSearcherPredicate
 {

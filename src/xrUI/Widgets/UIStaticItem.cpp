@@ -24,34 +24,19 @@ CUIStaticItem::CUIStaticItem()
 
 void CUIStaticItem::ResetHeadingPivot()
 {
-	uFlags.set(flValidHeadingPivot, false); 
-	uFlags.set(flFixedLTWhileHeading,false);
+	uFlags.set(flValidHeadingPivot, FALSE); 
+	uFlags.set(flFixedLTWhileHeading,FALSE);
 }
 
 void CUIStaticItem::SetHeadingPivot(const Fvector2& p, const Fvector2& offset, bool fixedLT)		
 {
 	vHeadingPivot=p; 
 	vHeadingOffset=offset; 
-	uFlags.set(flValidHeadingPivot, true); 
+	uFlags.set(flValidHeadingPivot, TRUE); 
 	if(fixedLT)
-		uFlags.set(flFixedLTWhileHeading,true);
+		uFlags.set(flFixedLTWhileHeading,TRUE);
 	else
-		uFlags.set(flFixedLTWhileHeading,false);
-}
-
-u32 CUIStaticItem::ColorAt(float X, float Y, const Fvector2& LT, const Fvector2& RB) const
-{
-	if (!HasGradient)
-	{
-		return dwColor;
-	}
-	const float Span = GradientVertical ? RB.y - LT.y : RB.x - LT.x;
-	const float T = fis_zero(Span) ? 0.f : clampr((GradientVertical ? Y - LT.y : X - LT.x) / Span, 0.f, 1.f);
-	const auto Channel = [T](u32 Value, float Factor)
-	{
-		return u32(clampr(float(Value) * (1.f + (Factor - 1.f) * T), 0.f, 255.f));
-	};
-	return color_rgba(Channel(color_get_R(dwColor), GradientFactor.x), Channel(color_get_G(dwColor), GradientFactor.y), Channel(color_get_B(dwColor), GradientFactor.z), color_get_A(dwColor));
+		uFlags.set(flFixedLTWhileHeading,FALSE);
 }
 
 void CUIStaticItem::RenderInternal(const Fvector2& in_pos)
@@ -112,15 +97,11 @@ void CUIStaticItem::RenderInternal(const Fvector2& in_pos)
 
 	if (R && R->size())
 	{
-		const auto PushVertex = [&](const auto& Vertex)
-		{
-			UIRender->PushPoint(Vertex.pt.x, Vertex.pt.y, 0, ColorAt(Vertex.pt.x, Vertex.pt.y, LTp, RBp), Vertex.uv.x, Vertex.uv.y);
-		};
 		for (u32 k=0; k<R->size()-2; ++k)
 		{
-			PushVertex((*R)[0]);
-			PushVertex((*R)[k+1]);
-			PushVertex((*R)[k+2]);
+			UIRender->PushPoint((*R)[0+0].pt.x, (*R)[0+0].pt.y,	0, dwColor, (*R)[0+0].uv.x, (*R)[0+0].uv.y);
+			UIRender->PushPoint((*R)[k+1].pt.x, (*R)[k+1].pt.y,	0, dwColor, (*R)[k+1].uv.x, (*R)[k+1].uv.y);
+			UIRender->PushPoint((*R)[k+2].pt.x, (*R)[k+2].pt.y,	0, dwColor, (*R)[k+2].uv.x, (*R)[k+2].uv.y);
 		}
 	}
 }
@@ -139,12 +120,12 @@ void CUIStaticItem::RenderInternal(float angle)
 	if(!uFlags.test(flValidTextureRect))
 		SetTextureRect(Frect().set(0,0,ts.x,ts.y));
 
-	Fvector2 pivot,offset,SZ;
-	SZ.set(vSize);
+	Fvector2							pivot,offset,SZ;
+	SZ.set								(vSize);
 
 
-	float cosA = std::cos(angle);
-	float sinA = std::sin(angle);
+	float cosA							= _cos(angle);
+	float sinA							= _sin(angle);
 
 	// Rotation
 	if( !uFlags.test(flValidHeadingPivot) )	
@@ -152,12 +133,12 @@ void CUIStaticItem::RenderInternal(float angle)
 	else								
 		pivot.set(vHeadingPivot.x, vHeadingPivot.y);
 
-	offset.set(vPos);
-	offset.add(vHeadingOffset);
+	offset.set							(vPos);
+	offset.add							(vHeadingOffset);
 
-	Fvector2 LTt,RBt;
-	LTt.set(TextureRect.x1/ts.x+hp.x, TextureRect.y1/ts.y+hp.y);
-	RBt.set(TextureRect.x2/ts.x+hp.x, TextureRect.y2/ts.y+hp.y);
+	Fvector2							LTt,RBt;
+	LTt.set								(TextureRect.x1/ts.x+hp.x, TextureRect.y1/ts.y+hp.y);
+	RBt.set								(TextureRect.x2/ts.x+hp.x, TextureRect.y2/ts.y+hp.y);
 
 	float kx =	UI().get_current_kx();
 
@@ -219,26 +200,21 @@ void CUIStaticItem::Render(float angle)
 }
 
 
-void CUIStaticItem::CreateShader(const char* tex, const char* sh)
+void CUIStaticItem::CreateShader(LPCSTR tex, LPCSTR sh)
 {
 	hShader->create(sh,tex);
 
 #ifdef DEBUG
 	dbg_tex_name = tex;
 #endif
-	uFlags.set(flValidSize, false);
-	uFlags.set(flValidTextureRect, false);
+	uFlags.set(flValidSize, FALSE);
+	uFlags.set(flValidTextureRect, FALSE);
 }
 
 
-void CUIStaticItem::SetShader(const ui_shader& sh)
+void CUIStaticItem::Init(LPCSTR tex, LPCSTR sh, float left, float top)
 {
-	hShader = sh;
-}
-
-void CUIStaticItem::Init(const char* tex, const char* sh, float left, float top)
-{
-	uFlags.set		(flValidSize, false);
+	uFlags.set		(flValidSize, FALSE);
 	CreateShader	(tex,sh);
 	SetPos			(left,top);
 }

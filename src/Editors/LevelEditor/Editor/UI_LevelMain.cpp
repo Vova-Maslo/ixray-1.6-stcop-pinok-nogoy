@@ -27,79 +27,66 @@ CCommandVar CLevelTool::CommandChangeTarget(CCommandVar p1, CCommandVar p2)
 	{
 		SetTarget(p1, p2);
 		ExecCommand(COMMAND_UPDATE_PROPERTIES);
-		return true;
+		return TRUE;
 	}
-	return false;
+	return FALSE;
+}
+
+CCommandVar CLevelTool::CommandShowObjectList(CCommandVar p1, CCommandVar p2)
+{
+	if (LUI->GetEState()==esEditScene) ShowObjectList();
+	return TRUE;
 }
 
 // Main commands
-CCommandVar CommandShowObjectList(CCommandVar, CCommandVar)
-{
-	if (UIObjectList::IsOpen())
-	{
-		UIObjectList::Close();
-	}
-	else
-	{
-		UIObjectList::Show();
-	}
-	return true;
-}
-
-CCommandVar CommandFileMenu(CCommandVar, CCommandVar)
-{
-	LUI->FileMenuRequested = true;
-	return true;
-}
-
 CCommandVar CommandLibraryEditor(CCommandVar p1, CCommandVar p2)
 {
 	UIEditLibrary::Show();
 
-	return true;
+	return TRUE;
 }
 
 CCommandVar CommandLAnimEditor(CCommandVar p1, CCommandVar p2)
 {
 	UIEditLightAnim::Show();
-	return true;
+	return TRUE;
 }
 
 CCommandVar CommandLoadCustomIcons(CCommandVar p1, CCommandVar p2)
 {
 	GContentView->LoadCustomIcons();
-	return true;
+	return TRUE;
 }
 
 CCommandVar CommandRemoveCustomIcon(CCommandVar p1, CCommandVar p2)
 {
 	GContentView->RemoveCustomIcon(p1);
-	return true;
+	return TRUE;
 }
 
 CCommandVar CLevelTool::CommandEnableTarget(CCommandVar p1, CCommandVar p2)
 {
 	ESceneToolBase* M = Scene->GetTool(p1);
 	VERIFY(M);
-	bool res = false;
+	BOOL res = FALSE;
 	if (p2)
 	{
-		res = ExecCommand(COMMAND_LOAD_LEVEL_PART, M->FClassID, true);
+		res = ExecCommand(COMMAND_LOAD_LEVEL_PART, M->FClassID, TRUE);
 		if (res)
-			M->m_EditFlags.set(ESceneToolBase::flEnable, true);
+			M->m_EditFlags.set(ESceneToolBase::flEnable, TRUE);
 	}
 	else
 	{
 		if (!Scene->IfModified())
 		{
-			M->m_EditFlags.set(ESceneToolBase::flEnable, true);
-			res = false;
+			M->m_EditFlags.set(ESceneToolBase::flEnable, TRUE);
+			res = FALSE;
 		}
 		else
 		{
-			res = ExecCommand(COMMAND_UNLOAD_LEVEL_PART, M->FClassID, true);
+			res = ExecCommand(COMMAND_UNLOAD_LEVEL_PART, M->FClassID, TRUE);
 			if (res)
-				M->m_EditFlags.set(ESceneToolBase::flEnable, false);
+				M->m_EditFlags.set(ESceneToolBase::flEnable, FALSE);
 		}
 		if (res)
 			ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_SCENEOBJECT);
@@ -112,23 +99,23 @@ CCommandVar CLevelTool::CommandShowTarget(CCommandVar p1, CCommandVar p2)
 {
 	ESceneToolBase* M 	= Scene->GetTool(p1);
 	if(p2)
-		M->m_EditFlags.set(ESceneToolBase::flVisible,true);
+		M->m_EditFlags.set(ESceneToolBase::flVisible,TRUE);
 	else
-		M->m_EditFlags.set(ESceneToolBase::flVisible,false);
+		M->m_EditFlags.set(ESceneToolBase::flVisible,FALSE);
 		
-	return true;
+	return TRUE;
 }
 
 CCommandVar CLevelTool::CommandReadonlyTarget(CCommandVar p1, CCommandVar p2)
 {
 	ESceneToolBase* M = Scene->GetTool(p1); VERIFY(M);
-	bool res = true;
+	BOOL res = TRUE;
 	if (p2)
 	{
 		if (!Scene->IfModified())
 		{
-			M->m_EditFlags.set(ESceneToolBase::flForceReadonly, false);
-			res = false;
+			M->m_EditFlags.set(ESceneToolBase::flForceReadonly, FALSE);
+			res = FALSE;
 		}
 	}
 	if (res)
@@ -156,26 +143,28 @@ CCommandVar CLevelTool::CommandMultiRenameObjects(CCommandVar p1, CCommandVar p2
 	{
 		ELog.DlgMsg			( mtError, "Scene sharing violation" );
 	}
-	return 					false;
+	return 					FALSE;
 }
 CCommandVar CommandLoadLevelPart(CCommandVar p1, CCommandVar p2)
 {
 	xr_string temp_fn	= LTools->m_LastFileName.c_str();
 	if (!temp_fn.empty())
 		return			Scene->LoadLevelPart(temp_fn.c_str(),p1);
-	return				true;
+	return				TRUE;
 }
 CCommandVar CommandUnloadLevelPart(CCommandVar p1, CCommandVar p2)
 {
 	xr_string temp_fn	= LTools->m_LastFileName.c_str();
 	if (!temp_fn.empty())
 		return			Scene->UnloadLevelPart(temp_fn.c_str(),p1);
-	return				true;
+	return				TRUE;
 }
+
+static xr_task_group LoaderEvent;
 
 CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
 {
-	LUI->LoaderEvent.wait();
+	LoaderEvent.wait();
 
 	if (!Scene->locked())
 	{
@@ -188,20 +177,11 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
 		else
 		{
 			xr_string temp_fn = p1;
-
-			if (IsUTF8(temp_fn.c_str()))
-			{
-				temp_fn = Platform::UTF8_to_CP1251(temp_fn);
-			}
-
 			xr_strlwr(temp_fn);
 
 			if (!Scene->IfModified())
-				return false;
+				return FALSE;
 
-			// Level loading creates D3D9 state blocks and Lua shaders. Keep it on the
-			// render thread so neither can be changed concurrently with a frame.
-			Device.secondary_tasks.wait();
 			UI->SetStatus("Level loading...");
 			ExecCommand(COMMAND_CLEAR);
 			FS.TryLoad(temp_fn.c_str());
@@ -213,146 +193,146 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
 			FS.r_close(R);
 			LTools->m_LastFileName = temp_fn.c_str();
 
-			bool Result = is_ltx ? Scene->LoadLTX(temp_fn.c_str(), false) : Scene->Load(temp_fn.c_str(), false);
+			LoaderEvent.run
+			(
+				[temp_fn, is_ltx]
+				{
+					bool Result = (is_ltx) ? Scene->LoadLTX(temp_fn.c_str(), false) : Scene->Load(temp_fn.c_str(), false);
 
-			if (Result)
-			{
-				UI->ResetStatus();
-				Scene->UndoClear();
+					if (Result)
+					{
+						UI->ResetStatus();
+						Scene->UndoClear();
 
-				bool bk1 = Scene->m_RTFlags.test(EScene::flRT_Unsaved);
-				bool bk2 = Scene->m_RTFlags.test(EScene::flRT_Modified);
+						BOOL bk1 = Scene->m_RTFlags.test(EScene::flRT_Unsaved);
+						BOOL bk2 = Scene->m_RTFlags.test(EScene::flRT_Modified);
 
-				Scene->UndoSave();
+						Scene->UndoSave();
 
-				Scene->m_RTFlags.set(EScene::flRT_Unsaved, bk1);
-				Scene->m_RTFlags.set(EScene::flRT_Modified, bk2);
+						Scene->m_RTFlags.set(EScene::flRT_Unsaved, bk1);
+						Scene->m_RTFlags.set(EScene::flRT_Modified, bk2);
 
-				ExecCommand(COMMAND_CLEAN_LIBRARY);
-				ExecCommand(COMMAND_CHANGE_ACTION, etaSelect);
-				EPrefs->AppendRecentFile(temp_fn.c_str());
-			}
-			else
-			{
-				ELog.DlgMsg(mtError, "Can't load map '%s'", temp_fn.c_str());
-				LTools->m_LastFileName = "";
-			}
-			// update props
-			ExecCommand(COMMAND_UPDATE_PROPERTIES);
-			UI->RedrawScene();
+						ExecCommand(COMMAND_CLEAN_LIBRARY);
+						ExecCommand(COMMAND_UPDATE_CAPTION);
+						ExecCommand(COMMAND_CHANGE_ACTION, etaSelect);
+						EPrefs->AppendRecentFile(temp_fn.c_str());
+					}
+					else
+					{
+						ELog.DlgMsg(mtError, "Can't load map '%s'", temp_fn.c_str());
+						LTools->m_LastFileName = "";
+					}
+					// update props
+					ExecCommand(COMMAND_UPDATE_PROPERTIES);
+					UI->RedrawScene();
+				}
+			);
 		}
 
-		return true;
+		return TRUE;
 	}
 	else
 	{
 		ELog.DlgMsg(mtError, "Scene sharing violation");
-		return false;
+		return FALSE;
 	}
-	return true;
+	return TRUE;
 }
 
 CCommandVar CommandSaveBackup(CCommandVar p1, CCommandVar p2)
 {
-	LUI->LoaderEvent.wait();
+	LoaderEvent.wait();
 
 	string_path 	fn;
 	xr_strconcat(fn,Core.CompName,"_",Core.UserName,"_backup.level");
 	FS.update_path	(fn,_maps_,fn);
 	return 			ExecCommand(COMMAND_SAVE,xr_string(fn));
 }
-
 CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
 {
-	LUI->LoaderEvent.wait();
+	LoaderEvent.wait();
 
-	if (!Scene->locked())
+	if( !Scene->locked() )
 	{
-		if (p2 == 1)
+		if (p2==1)
 		{
-			xr_string temp_fn = LTools->m_LastFileName.c_str();
-			if (EFS.GetSaveName(_maps_, temp_fn))
-			{
-				return ExecCommand(COMMAND_SAVE, temp_fn, 66);
-			}
-
-			return false;
-		}
-		else
-		{
+			xr_string temp_fn	= LTools->m_LastFileName.c_str();
+			if (EFS.GetSaveName	( _maps_, temp_fn ))
+				return 			ExecCommand(COMMAND_SAVE,temp_fn, 66);
+			else
+				return          FALSE;
+		}else{
 			if (p1.IsInteger())
-			{
-				return ExecCommand(COMMAND_SAVE, xr_string(LTools->m_LastFileName.c_str()), 0);
-			}
-
-			xr_string temp_fn = xr_string(p1);
+				return 			ExecCommand(COMMAND_SAVE,xr_string(LTools->m_LastFileName.c_str()),0);
+				
+			xr_string temp_fn	= xr_string(p1);
 			if (temp_fn.empty())
 			{
-				return ExecCommand(COMMAND_SAVE, temp_fn, 1);
+				return 			ExecCommand(COMMAND_SAVE,temp_fn,1);
 			}
 			else
 			{
 				xr_strlwr(temp_fn);
 
 				UI->SetStatus("Level saving...");
-				Scene->SaveLTX(temp_fn.c_str(), false, (p2 == 66));
+					Scene->SaveLTX(temp_fn.c_str(), false, (p2 == 66));
 
-				UI->ResetStatus();
+				UI->ResetStatus	();
 				// set new name
-				if (0 != xr_strcmp(Tools->m_LastFileName.c_str(), temp_fn.c_str()))
+				if (0!=xr_strcmp(Tools->m_LastFileName.c_str(),temp_fn.c_str()))
 				{
-					Tools->m_LastFileName = temp_fn.c_str();
+					Tools->m_LastFileName 	= temp_fn.c_str();
 				}
+				ExecCommand		(COMMAND_UPDATE_CAPTION);
 				EPrefs->AppendRecentFile(temp_fn.c_str());
-				return 			true;
+				return 			TRUE;
 			}
 		}
-	}
-	else
-	{
-		ELog.DlgMsg(mtError, "Scene sharing violation");
-		return				false;
+	} else {
+		ELog.DlgMsg			( mtError, "Scene sharing violation" );
+		return				FALSE;
 	}
 }
 
 CCommandVar CommandClear(CCommandVar p1, CCommandVar p2)
 {
-	LUI->LoaderEvent.wait();
+	LoaderEvent.wait();
 
 	if( !Scene->locked() )
 	{
 		Scene->Stop();
 		
 		if (!Scene->IfModified()) 
-			return true;
+			return TRUE;
 		UI->CurrentView().m_Camera.Reset	();
 		Scene->Reset			();
 		Scene->m_LevelOp.Reset	();
 		Tools->m_LastFileName 		= "";
 		LTools->m_LastSelectionName = "";
 		Scene->UndoClear		();
+		ExecCommand				(COMMAND_UPDATE_CAPTION);
 		ExecCommand				(COMMAND_CHANGE_TARGET,OBJCLASS_SCENEOBJECT);
 		ExecCommand				(COMMAND_CHANGE_ACTION,etaSelect,estDefault);
 		ExecCommand				(COMMAND_UPDATE_PROPERTIES,1);
 		Scene->UndoSave			();
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return					false;
+		return					FALSE;
 	}
 }
 CCommandVar CommandLoadFirstRecent(CCommandVar p1, CCommandVar p2)
 {
 	if (EPrefs->FirstRecentFile())
 		return 					ExecCommand(COMMAND_LOAD,xr_string(EPrefs->FirstRecentFile()));
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandClearDebugDraw(CCommandVar p1, CCommandVar p2)
 {
 	Tools->ClearDebugDraw		();
 	UI->RedrawScene				();
-	return 						true;
+	return 						TRUE;
 }
 
 #include "Utils/ClipMaker.h"
@@ -379,7 +359,7 @@ CCommandVar CommandShowClipEditor(CCommandVar p1, CCommandVar p2)
 			}
 		}
 		if(!CO)
-			return true;
+			return TRUE;
 			
 		CSpawnPoint* sp = smart_cast<CSpawnPoint*>(CO);
 
@@ -390,7 +370,7 @@ CCommandVar CommandShowClipEditor(CCommandVar p1, CCommandVar p2)
 			UI->Push(g_clip_maker);
 		}
 	}
-	return 							true;
+	return 							TRUE;
 }
 
 CCommandVar CommandImportXrAICompilerError(CCommandVar p1, CCommandVar p2)
@@ -401,7 +381,7 @@ CCommandVar CommandImportXrAICompilerError(CCommandVar p1, CCommandVar p2)
 		Scene->LoadXrAICompilerError(fn.c_str());
 	}
 	UI->RedrawScene();
-	return true;
+	return TRUE;
 }
 
 CCommandVar CommandImportCompilerError(CCommandVar p1, CCommandVar p2)
@@ -411,7 +391,7 @@ CCommandVar CommandImportCompilerError(CCommandVar p1, CCommandVar p2)
 		Scene->LoadCompilerError(fn.c_str());
 	}
 	UI->RedrawScene		();
-	return true;
+	return TRUE;
 }
 CCommandVar CommandExportCompilerError(CCommandVar p1, CCommandVar p2)
 {
@@ -419,26 +399,26 @@ CCommandVar CommandExportCompilerError(CCommandVar p1, CCommandVar p2)
 	if(EFS.GetSaveName("$logs$", fn, NULL, 0)){
 		Scene->SaveCompilerError(fn.c_str());
 	}
-	return true;
+	return TRUE;
 }
 CCommandVar CommandValidateScene(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->Validate	(true,true,true,true,true,true);
-		return 			true;
+		return 			TRUE;
 	} else {
 		ELog.DlgMsg		( mtError, "Scene sharing violation" );
-		return 			false;
+		return 			FALSE;
 	}
 }
 CCommandVar CommandCleanLibrary(CCommandVar p1, CCommandVar p2)
 {
 	if ( !Scene->locked() ){
 		Lib.CleanLibrary();
-		return 			true;
+		return 			TRUE;
 	}else{
 		ELog.DlgMsg		(mtError, "Scene must be empty before refreshing library!");
-		return 			false;
+		return 			FALSE;
 	}
 }
 
@@ -462,7 +442,7 @@ CCommandVar CommandReloadObjects(CCommandVar p1, CCommandVar p2)
 		_S->ReloadReferences();
 	}
 
-	return 				true;
+	return 				TRUE;
 }
 
 CCommandVar CommandCut(CCommandVar p1, CCommandVar p2)
@@ -472,23 +452,23 @@ CCommandVar CommandCut(CCommandVar p1, CCommandVar p2)
 	   /* fraLeftBar->miPaste->Enabled = true;
 		fraLeftBar->miPaste2->Enabled = true;*/
 		Scene->UndoSave	();
-		return 			true;
+		return 			TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return 			false;
+		return 			FALSE;
 	}
-	return false;
+	return FALSE;
 }
 CCommandVar CommandCopy(CCommandVar p1, CCommandVar p2)
 {
 	  if( !Scene->locked() ){
 		Scene->CopySelection(LTools->CurrentClassID());
-		return 			true;
+		return 			TRUE;
 	} else {
 		ELog.DlgMsg		( mtError, "Scene sharing violation" );
-		return 			false;
+		return 			FALSE;
 	}
-	return false;
+	return FALSE;
 }
 
 CCommandVar CommandPaste(CCommandVar p1, CCommandVar p2)
@@ -496,12 +476,12 @@ CCommandVar CommandPaste(CCommandVar p1, CCommandVar p2)
 	if( !Scene->locked() ){
 		Scene->PasteSelection();
 		Scene->UndoSave	();
-		return 			true;
+		return 			TRUE;
 	} else {
 		ELog.DlgMsg		( mtError, "Scene sharing violation" );
-		return  		false;
+		return  		FALSE;
 	}
-	return false;
+	return FALSE;
 }
 
 CCommandVar CommandDuplicate(CCommandVar p1, CCommandVar p2)
@@ -509,13 +489,13 @@ CCommandVar CommandDuplicate(CCommandVar p1, CCommandVar p2)
     if (!Scene->locked()) {
 		Scene->DuplicateSelection(LTools->CurrentClassID());
         Scene->UndoSave();
-        return 			true;
+        return 			TRUE;
     }
     else {
         ELog.DlgMsg(mtError, "Scene sharing violation");
-        return 			false;
+        return 			FALSE;
     }
-    return false;
+    return FALSE;
 }
 
 CCommandVar CommandLoadSelection(CCommandVar p1, CCommandVar p2)
@@ -525,7 +505,7 @@ CCommandVar CommandLoadSelection(CCommandVar p1, CCommandVar p2)
 		xr_string fn			= LTools->m_LastSelectionName;
 		if( EFS.GetOpenName(_maps_, fn ) )
 		{
-			const char* maps_path	= FS.get_path(_maps_)->m_Path;
+			LPCSTR maps_path	= FS.get_path(_maps_)->m_Path;
 			if (fn.c_str()==strstr(fn.c_str(),maps_path))
 				LTools->m_LastSelectionName = fn.c_str()+xr_strlen(maps_path);
 			UI->SetStatus		("Fragment loading...");
@@ -537,30 +517,30 @@ CCommandVar CommandLoadSelection(CCommandVar p1, CCommandVar p2)
 			ExecCommand			(COMMAND_CHANGE_ACTION,etaSelect);
 			ExecCommand			(COMMAND_UPDATE_PROPERTIES);
 			UI->RedrawScene		();
-			return 				true;
+			return 				TRUE;
 		}               	
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
 	}
-	return false;
+	return FALSE;
 }        
 CCommandVar CommandSaveSelection(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		xr_string fn			= LTools->m_LastSelectionName;
 		if( EFS.GetSaveName		( _maps_, fn ) ){
-			const char* maps_path	= FS.get_path(_maps_)->m_Path;
+			LPCSTR maps_path	= FS.get_path(_maps_)->m_Path;
 			if (fn.c_str()==strstr(fn.c_str(),maps_path))
 				LTools->m_LastSelectionName = fn.c_str()+xr_strlen(maps_path);
 			UI->SetStatus		("Fragment saving...");
 			Scene->SaveSelection(LTools->CurrentClassID(),fn.c_str());
 			UI->ResetStatus		();
-			return 				true;
+			return 				TRUE;
 		}
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
 	}
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandUndo(CCommandVar p1, CCommandVar p2)
@@ -575,14 +555,14 @@ CCommandVar CommandUndo(CCommandVar p1, CCommandVar p2)
 		{
 			LTools->Reset();
 			ExecCommand(COMMAND_CHANGE_ACTION, etaSelect);
-			return true;
+			return TRUE;
 		}
 	}
 	else
 	{
 		ELog.DlgMsg(mtError, "Scene sharing violation");
 	}
-	return false;
+	return FALSE;
 }
 
 CCommandVar CommandRedo(CCommandVar p1, CCommandVar p2)
@@ -597,80 +577,80 @@ CCommandVar CommandRedo(CCommandVar p1, CCommandVar p2)
 		{
 			LTools->Reset();
 			ExecCommand(COMMAND_CHANGE_ACTION, etaSelect);
-			return true;
+			return TRUE;
 		}
 	}
 	else
 	{
 		ELog.DlgMsg(mtError, "Scene sharing violation");
 	}
-	return false;
+	return FALSE;
 }
 
 CCommandVar CommandClearSceneSummary(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->ClearSummaryInfo	();
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandCollectSceneSummary(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->CollectSummaryInfo();
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandShowSceneSummary(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->ShowSummaryInfo();
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandExportSceneSummary(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->ExportSummaryInfo(xr_string(p1).c_str());
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 
 CCommandVar CommandSceneHighlightTexture(CCommandVar p1, CCommandVar p2)
 {
-	if (!Scene->locked())
-	{
-		UIChooseForm::SelectItem(smTexture, 1);
-		return true;
+	/*if( !Scene->locked() ){
+		LPCSTR new_val 		 	= 0;
+		if (TfrmChoseItem::SelectItem(smTexture,new_val,1)){
+			Scene->HighlightTexture(new_val,false,0,0,false);
+			return 				TRUE;
+		}
+	} else {
+		ELog.DlgMsg( mtError, "Scene sharing violation" );
 	}
-	else
-	{
-		ELog.DlgMsg(mtError, "Scene sharing violation");
-	}
-
-	return false;
+	return 						FALSE;*/
+	return FALSE;
 }
 
 CCommandVar CommandOptions(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		ExecCommand				(COMMAND_SHOW_PROPERTIES, p1, p2);
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 
@@ -680,13 +660,14 @@ CCommandVar CommandBuild(CCommandVar p1, CCommandVar p2)
 	{
 		if (mrYes == ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to build level?"))
 		{
-			LUI->LoaderEvent.wait();
+			LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LoaderEvent.run
 			(
 				[]()
 				{
 					Builder.Compile(false);
+
 				}
 			);
 
@@ -697,9 +678,20 @@ CCommandVar CommandBuild(CCommandVar p1, CCommandVar p2)
 	{
 		ELog.DlgMsg(mtError, "Scene sharing violation");
 	}
-	return false;
+	return FALSE;
 }
 
+CCommandVar CommandUpdateGizmo(CCommandVar p1, CCommandVar p2)
+{
+	// LTools->GetGimzo()->bApplyUpdatePos = true;
+	return FALSE;
+}
+CCommandVar CommandMakeGizmo(CCommandVar p1, CCommandVar p2)
+{
+	// auto GizmoPtr = LTools->GetGimzo();
+	// GizmoPtr->bApplyChangePos = !GizmoPtr->bApplyChangePos;
+	return FALSE;
+}
 CCommandVar CommandMakeAIMap(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
@@ -708,7 +700,7 @@ CCommandVar CommandMakeAIMap(CCommandVar p1, CCommandVar p2)
 	}else{
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
 	}
-	return 						false;
+	return 						FALSE;
 }
 CCommandVar CommandMakeAIMapLegacy(CCommandVar p1, CCommandVar p2)
 {
@@ -718,7 +710,7 @@ CCommandVar CommandMakeAIMapLegacy(CCommandVar p1, CCommandVar p2)
 	}else{
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
 	}
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandMakeGame(CCommandVar p1, CCommandVar p2)
@@ -727,9 +719,9 @@ CCommandVar CommandMakeGame(CCommandVar p1, CCommandVar p2)
 	{
 		if (mrYes == ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to export game?"))
 		{
-			LUI->LoaderEvent.wait();
+			LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LoaderEvent.run
 			(
 				[]()
 				{
@@ -743,7 +735,7 @@ CCommandVar CommandMakeGame(CCommandVar p1, CCommandVar p2)
 	else {
 		ELog.DlgMsg(mtError, "Scene sharing violation");
 	}
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandMakePuddles(CCommandVar p1, CCommandVar p2)
@@ -752,9 +744,9 @@ CCommandVar CommandMakePuddles(CCommandVar p1, CCommandVar p2)
 	{
 		if (mrYes == ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to export puddles?"))
 		{
-			LUI->LoaderEvent.wait();
+			LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LoaderEvent.run
 			(
 				[]()
 				{
@@ -768,7 +760,7 @@ CCommandVar CommandMakePuddles(CCommandVar p1, CCommandVar p2)
 	else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
 	}
-	return false;
+	return FALSE;
 }
 
 CCommandVar CommandMakeDetails(CCommandVar p1, CCommandVar p2)
@@ -777,9 +769,9 @@ CCommandVar CommandMakeDetails(CCommandVar p1, CCommandVar p2)
 	{
 		if (mrYes == ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to export details?"))
 		{
-			LUI->LoaderEvent.wait();
+			LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LoaderEvent.run
 			(
 				[]()
 				{
@@ -794,7 +786,7 @@ CCommandVar CommandMakeDetails(CCommandVar p1, CCommandVar p2)
 	{
 		ELog.DlgMsg(mtError, "Scene sharing violation");
 	}
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandMakeHOM(CCommandVar p1, CCommandVar p2)
@@ -803,9 +795,9 @@ CCommandVar CommandMakeHOM(CCommandVar p1, CCommandVar p2)
 	{
 		if (mrYes == ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to export HOM?"))
 		{
-			LUI->LoaderEvent.wait();
+			LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LoaderEvent.run
 			(
 				[]()
 				{
@@ -820,7 +812,7 @@ CCommandVar CommandMakeHOM(CCommandVar p1, CCommandVar p2)
 	{
 		ELog.DlgMsg(mtError, "Scene sharing violation");
 	}
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandMakeSOM(CCommandVar p1, CCommandVar p2)
@@ -829,9 +821,9 @@ CCommandVar CommandMakeSOM(CCommandVar p1, CCommandVar p2)
 	{
 		if (mrYes == ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to export Sound Occlusion Model?"))
 		{
-			LUI->LoaderEvent.wait();
+			LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LoaderEvent.run
 			(
 				[]()
 				{
@@ -845,39 +837,39 @@ CCommandVar CommandMakeSOM(CCommandVar p1, CCommandVar p2)
 	else {
 		ELog.DlgMsg(mtError, "Scene sharing violation");
 	}
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandInvertSelectionAll(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->InvertSelection	(LTools->CurrentClassID());
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
 	}
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandSelectAll(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->SelectObjects	(true,LTools->CurrentClassID());
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
 	}
-	return 						false;
+	return 						FALSE;
 }
 
 CCommandVar CommandDeselectAll(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->SelectObjects	(false,LTools->CurrentClassID());
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 
@@ -886,10 +878,10 @@ CCommandVar CommandDeleteSelection(CCommandVar p1, CCommandVar p2)
 	if( !Scene->locked() ){
 		Scene->RemoveSelection	( LTools->CurrentClassID() );
 		Scene->UndoSave			();
-		return					true;
+		return					TRUE;
 	} else {
 		ELog.DlgMsg( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 
@@ -899,10 +891,10 @@ CCommandVar CommandHideUnsel(CCommandVar p1, CCommandVar p2)
 		Scene->ShowObjects		( false, LTools->CurrentClassID(), true, false );
 		Scene->UndoSave			();
 		ExecCommand				(COMMAND_UPDATE_PROPERTIES);
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg				( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandHideSel(CCommandVar p1, CCommandVar p2)
@@ -911,10 +903,10 @@ CCommandVar CommandHideSel(CCommandVar p1, CCommandVar p2)
 		Scene->ShowObjects		( bool(p1), LTools->CurrentClassID(), true, true );
 		Scene->UndoSave			();
 		ExecCommand				(COMMAND_UPDATE_PROPERTIES);
-		return 					true;
+		return 					TRUE;
 	} else {
 		ELog.DlgMsg				( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 
@@ -943,7 +935,7 @@ CCommandVar CommandCreateShapeSphere(CCommandVar p1, CCommandVar p2)
 		ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_SHAPE);
 	}
 
-	return true;
+	return TRUE;
 }
 
 CCommandVar CommandCreateShapeBox(CCommandVar p1, CCommandVar p2)
@@ -970,7 +962,7 @@ CCommandVar CommandCreateShapeBox(CCommandVar p1, CCommandVar p2)
 		Scene->AppendObject(obj);
 		ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_SHAPE);
 	}
-	return true;
+	return TRUE;
 }
 
 CCommandVar CommandHideAll(CCommandVar p1, CCommandVar p2)
@@ -979,10 +971,10 @@ CCommandVar CommandHideAll(CCommandVar p1, CCommandVar p2)
 		Scene->ShowObjects		( bool(p1), LTools->CurrentClassID(), false );
 		Scene->UndoSave			();
 		ExecCommand				(COMMAND_UPDATE_PROPERTIES);
-		return 					true;
+		return 					TRUE;
 	}else{
 		ELog.DlgMsg				( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandLockAll(CCommandVar p1, CCommandVar p2)
@@ -990,10 +982,10 @@ CCommandVar CommandLockAll(CCommandVar p1, CCommandVar p2)
     if( !Scene->locked() ){
         Scene->LockObjects		(bool(p1),LTools->CurrentClassID(),false);
         Scene->UndoSave			();
-	    return 					true;
+	    return 					TRUE;
     }else{
         ELog.DlgMsg				( mtError, "Scene sharing violation" );
-	    return 					false;
+	    return 					FALSE;
     }
 }
 CCommandVar CommandLockSel(CCommandVar p1, CCommandVar p2)
@@ -1001,10 +993,10 @@ CCommandVar CommandLockSel(CCommandVar p1, CCommandVar p2)
     if( !Scene->locked() ){
         Scene->LockObjects		(bool(p1),LTools->CurrentClassID(),true,true);
         Scene->UndoSave			();
-	    return 					true;
+	    return 					TRUE;
     }else{
         ELog.DlgMsg				( mtError, "Scene sharing violation" );
-	    return 					false;
+	    return 					FALSE;
     }
 }
 CCommandVar CommandLockUnsel(CCommandVar p1, CCommandVar p2)
@@ -1012,87 +1004,110 @@ CCommandVar CommandLockUnsel(CCommandVar p1, CCommandVar p2)
     if( !Scene->locked() ){
         Scene->LockObjects		(bool(p1),LTools->CurrentClassID(),true,false);
         Scene->UndoSave			();
-        return					true;
+        return					TRUE;
    }else{
         ELog.DlgMsg				( mtError, "Scene sharing violation" );                   
-	    return 					false;
+	    return 					FALSE;
     }
 }
 CCommandVar CommandSetSnapObjects(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->SetSnapList		();
-		return 					true;
+		return 					TRUE;
 	}else{
 		ELog.DlgMsg				( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandAddSelSnapObjects(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->AddSelToSnapList	();
-		return 					true;
+		return 					TRUE;
 	}else{
 		ELog.DlgMsg				( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandDelSelSnapObjects(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->DelSelFromSnapList();
-		return 					true;
+		return 					TRUE;
 	}else{
 		ELog.DlgMsg				( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandClearSnapObjects(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->ClearSnapList	(true);
-		return 					true;
+		return 					TRUE;
 	}else{
 		ELog.DlgMsg				( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
 CCommandVar CommandSelectSnapObjects(CCommandVar p1, CCommandVar p2)
 {
 	if( !Scene->locked() ){
 		Scene->SelectSnapList	();
-		return 					true;
+		return 					TRUE;
 	}else{
 		ELog.DlgMsg				( mtError, "Scene sharing violation" );
-		return 					false;
+		return 					FALSE;
 	}
 }
+CCommandVar CommandRefreshSnapObjects(CCommandVar p1, CCommandVar p2)
+{
+ //   fraLeftBar->UpdateSnapList();
+	return 						TRUE;
+}
+/*
+CCommandVar CommandRefreshSoundEnvs(CCommandVar p1, CCommandVar p2)
+{
+	::Sound->refresh_env_library();
+	return 						TRUE;
+//		::Sound->_restart();
+}
+*/
 
 CCommandVar CommandRefreshSoundEnvGeometry(CCommandVar p1, CCommandVar p2)
 {
 	LSndLib->RefreshEnvGeometry();
-	return 						true;
+	return 						TRUE;
 }
 CCommandVar CommandShowContextMenu(CCommandVar p1, CCommandVar p2)
 {
-	LUI->ShowContextMenu(p1);
-	return true;
+	LUI->ShowContextMenu		(p1);
+	return 						TRUE;
 }
 
+CCommandVar CommandUpdateToolBar(CCommandVar p1, CCommandVar p2)
+{
+ /*   fraLeftBar->UpdateBar		();*/
+	return 						TRUE;
+}
+CCommandVar CommandUpdateCaption(CCommandVar p1, CCommandVar p2)
+{
+  /*  frmMain->UpdateCaption		();*/
+	return 						TRUE;
+}
 //------
 CCommandVar CommandCreateSoundLib(CCommandVar p1, CCommandVar p2)
 {
 	SndLib						= new CLevelSoundManager();
 	LSndLib = (CLevelSoundManager*)SndLib;
-	return 						true;
+	return 						TRUE;
 }
 
-extern bool ai_map_shown;
+extern BOOL ai_map_shown;
 CCommandVar CommandToggleAiMapVisibility(CCommandVar p1, CCommandVar p2)
 {
 	ai_map_shown 				= !ai_map_shown;
-	return 						true;
+	return 						TRUE;
 }
 
 void CLevelMain::RegisterCommands()
@@ -1123,9 +1138,8 @@ void CLevelMain::RegisterCommands()
 	REGISTER_CMD_C	    (COMMAND_READONLY_TARGET,          	LTools,CLevelTool::CommandReadonlyTarget);
 	REGISTER_CMD_C	    (COMMAND_MULTI_RENAME_OBJECTS,     	LTools,CLevelTool::CommandMultiRenameObjects);
 
+	REGISTER_CMD_CE	    (COMMAND_SHOW_OBJECTLIST,           "Scene\\Show Object List",		LTools,CLevelTool::CommandShowObjectList, false);
 	// common
-	REGISTER_CMD_SE(COMMAND_SHOW_OBJECTLIST, "Windows\\Object List", CommandShowObjectList, false);
-	REGISTER_CMD_SE(COMMAND_FILE_MENU, "File\\Open Menu", CommandFileMenu, true);
 	REGISTER_CMD_S	    (COMMAND_LIBRARY_EDITOR,           	CommandLibraryEditor);
 	REGISTER_CMD_S	    (COMMAND_LANIM_EDITOR,            	CommandLAnimEditor);
 	REGISTER_CMD_S		(COMMAND_LOAD_LEVEL_PART,			CommandLoadLevelPart);
@@ -1164,6 +1178,8 @@ void CLevelMain::RegisterCommands()
 	REGISTER_CMD_SE	    (COMMAND_MAKE_PUDDLES,             	"Compile\\Make Puddles",	    CommandMakePuddles,false);
 	REGISTER_CMD_SE	    (COMMAND_MAKE_AIMAP,              	"Compile\\Make AI Map",	        CommandMakeAIMap,false);
 	REGISTER_CMD_SE	    (COMMAND_MAKE_AIMAP_LEGACY,        	"Compile\\Make AI Map Legacy",  CommandMakeAIMapLegacy,false);
+	REGISTER_CMD_SE	    (COMMAND_MOVE_GIZMO,              	"Gizmo\\Set at camera",	        CommandMakeGizmo,false);
+	REGISTER_CMD_SE	    (COMMAND_UPDATE_GIZMO,             	"Gizmo\\Update at camera",	    CommandUpdateGizmo,false);
 	REGISTER_CMD_SE	    (COMMAND_MAKE_DETAILS,              "Compile\\Make Details",        CommandMakeDetails,false);
 	REGISTER_CMD_SE	    (COMMAND_MAKE_HOM,              	"Compile\\Make HOM",	        CommandMakeHOM,false);
 	REGISTER_CMD_SE	    (COMMAND_MAKE_SOM,              	"Compile\\Make SOM",	        CommandMakeSOM,false);
@@ -1184,10 +1200,14 @@ void CLevelMain::RegisterCommands()
 	REGISTER_CMD_S	    (COMMAND_DEL_SEL_SNAP_OBJECTS,      CommandDelSelSnapObjects);
 	REGISTER_CMD_S	    (COMMAND_CLEAR_SNAP_OBJECTS,        CommandClearSnapObjects);
 	REGISTER_CMD_S	    (COMMAND_SELECT_SNAP_OBJECTS,       CommandSelectSnapObjects);
+	REGISTER_CMD_S	    (COMMAND_REFRESH_SNAP_OBJECTS,      CommandRefreshSnapObjects);
+//	REGISTER_CMD_S	    (COMMAND_REFRESH_SOUND_ENVS,        CommandRefreshSoundEnvs);
 	REGISTER_CMD_S	    (COMMAND_ICON_LOAD, CommandLoadCustomIcons);
 	REGISTER_CMD_S	    (COMMAND_ICON_REMOVE, CommandRemoveCustomIcon);
 	REGISTER_CMD_S	    (COMMAND_REFRESH_SOUND_ENV_GEOMETRY,CommandRefreshSoundEnvGeometry);
 	REGISTER_CMD_S	    (COMMAND_SHOWCONTEXTMENU,           CommandShowContextMenu);
+	REGISTER_CMD_S	    (COMMAND_UPDATE_TOOLBAR,            CommandUpdateToolBar);
+	REGISTER_CMD_S	    (COMMAND_UPDATE_CAPTION,            CommandUpdateCaption);
 	REGISTER_CMD_S	    (COMMAND_CREATE_SOUND_LIB,          CommandCreateSoundLib);
 	REGISTER_CMD_SE	    (COMMAND_TOGGLE_AIMAP_VISIBILITY,   "Visibility\\Toggle AI-Map",			CommandToggleAiMapVisibility,true);
 	REGISTER_CMD_S	    (COMMAND_SHOW_CLIP_EDITOR,			CommandShowClipEditor);
@@ -1364,6 +1384,7 @@ bool CLevelMain::PickGround(Fvector& hitpoint, const Fvector& start, const Fvect
 
 }
 
+
 bool CLevelMain::SelectionFrustum(CFrustum& frustum)
 {
 	VERIFY(m_bReady);
@@ -1377,10 +1398,10 @@ bool CLevelMain::SelectionFrustum(CFrustum& frustum)
 
 	if(!(x1!=x2&&y1!=y2)) return false;
 
-	pt[0].set(std::min(x1,x2),std::min(y1,y2));
-	pt[1].set(std::max(x1,x2),std::min(y1,y2));
-	pt[2].set(std::max(x1,x2),std::max(y1,y2));
-	pt[3].set(std::min(x1,x2),std::max(y1,y2));
+	pt[0].set(_min(x1,x2),_min(y1,y2));
+	pt[1].set(_max(x1,x2),_min(y1,y2));
+	pt[2].set(_max(x1,x2),_max(y1,y2));
+	pt[3].set(_min(x1,x2),_max(y1,y2));
 
 	SRayPickInfo pinf;
 	for (int i=0; i<4; i++){
@@ -1420,24 +1441,47 @@ void CLevelMain::RealUpdateScene()
 	}
 }
 
+
+
 void CLevelMain::ShowContextMenu(int cls)
 {
 	VERIFY(m_bReady);
+   /* POINT pt;
+	GetCursorPos(&pt);
+	fraLeftBar->miProperties->Enabled = false;
+	if (Scene->SelectionCount( true, cls )) fraLeftBar->miProperties->Enabled = true;
+	RedrawScene(true);
+	fraLeftBar->pmObjectContext->TrackButton = tbRightButton;
+	fraLeftBar->pmObjectContext->Popup(pt.x,pt.y);*/
 }
+
+
+
+
+
+
+// Common
 
 void CLevelMain::ResetStatus()
 {
-	SetProgressStatus("");
+	VERIFY(m_bReady);
+  /*  if (fraBottomBar->paStatus->Caption!=""){
+		fraBottomBar->paStatus->Caption=""; fraBottomBar->paStatus->Repaint();
+	}*/
 }
-
-void CLevelMain::SetStatus(const char* s, bool bOutLog)
+void CLevelMain::SetStatus(LPCSTR s, bool bOutLog)
 {
 	VERIFY(m_bReady);
 
 	if (bOutLog && s && s[0])
 		ELog.Msg(mtInformation, s);
 
-	SetProgressStatus(s);
+	UI->ProgressStatusName = s;
+}
+void CLevelMain::ProgressDraw()
+{
+	inherited::ProgressDraw();
+	//fraBottomBar->RedrawBar();
 }
 
 void CLevelMain::RealQuit()
@@ -1445,10 +1489,6 @@ void CLevelMain::RealQuit()
 	//frmMain->Close();
 }
 
-void CLevelMain::ProgressDraw()
-{
-	inherited::ProgressDraw();
-}
 
 void CLevelMain::SaveSettings(nlohmann::json& js)
 {

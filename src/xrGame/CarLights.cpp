@@ -34,7 +34,7 @@ void SCarLight::Init(CCarLights* holder)
 	m_holder=holder;
 }
 
-void SCarLight::ParseDefinitions(const char* section)
+void SCarLight::ParseDefinitions(LPCSTR section)
 {
 
 	light_render			= ::Render->light_create();
@@ -45,7 +45,7 @@ void SCarLight::ParseDefinitions(const char* section)
 	//	time2hide				= 0;
 
 	// set bone id
-	IKinematics*			pKinematics=PKinematics(m_holder->PCar()->Visual());
+	IKinematics*			pKinematics=smart_cast<IKinematics*>(m_holder->PCar()->Visual());
 	CInifile* ini		=	pKinematics->LL_UserData();
 	
 	Fcolor					clr;
@@ -64,7 +64,7 @@ void SCarLight::ParseDefinitions(const char* section)
 	bone_id	= pKinematics->LL_BoneID(ini->r_string(section,"bone"));
 	glow_render ->set_active(false);
 	light_render->set_active(false);
-	pKinematics->LL_SetBoneVisible(bone_id,false,true);
+	pKinematics->LL_SetBoneVisible(bone_id,FALSE,TRUE);
 
 	//lanim					= LALib.FindItem(ini->r_string(section,"animator"));
 	
@@ -87,10 +87,10 @@ void SCarLight::TurnOn()
 {
 	VERIFY(!physics_world()->Processing());
 	if(isOn()) return;
-	IKinematics* K=PKinematics(m_holder->PCar()->Visual());
-	K->LL_SetBoneVisible(bone_id,true,true);
+	IKinematics* K=smart_cast<IKinematics*>(m_holder->PCar()->Visual());
+	K->LL_SetBoneVisible(bone_id,TRUE,TRUE);
 	K->CalculateBones_Invalidate	();
-	K->CalculateBones(true);	
+	K->CalculateBones(TRUE);	
 	glow_render ->set_active(true);
 	light_render->set_active(true);
 	Update();
@@ -102,7 +102,7 @@ void SCarLight::TurnOff()
 	if(!isOn()) return;
  	glow_render ->set_active(false);
 	light_render->set_active(false);
-	PKinematics(m_holder->PCar()->Visual())->LL_SetBoneVisible(bone_id,false,true);
+	smart_cast<IKinematics*>(m_holder->PCar()->Visual())->LL_SetBoneVisible(bone_id,FALSE,TRUE);
 }
 
 bool SCarLight::isOn()
@@ -117,7 +117,7 @@ void SCarLight::Update()
 	VERIFY(!physics_world()->Processing());
 	if(!isOn()) return;
 	CCar* pcar=m_holder->PCar();
-	CBoneInstance& BI = PKinematics(pcar->Visual())->LL_GetBoneInstance(bone_id);
+	CBoneInstance& BI = smart_cast<IKinematics*>(pcar->Visual())->LL_GetBoneInstance(bone_id);
 	Fmatrix M;
 	M.mul(pcar->XFORM(),BI.mTransform);
 	light_render->set_rotation	(M.k,M.i);
@@ -139,9 +139,9 @@ void CCarLights::Init(CCar* pcar)
 
 void CCarLights::ParseDefinitions()
 {
-	CInifile* ini= PKinematics(m_pcar->Visual())->LL_UserData();
+	CInifile* ini= smart_cast<IKinematics*>(m_pcar->Visual())->LL_UserData();
 	if(!ini->section_exist("lights")) return;
-	const char* S=  ini->r_string("lights","headlights");
+	LPCSTR S=  ini->r_string("lights","headlights");
 	string64					S1;
 	int count =					_GetItemCount(S);
 	for (int i=0 ;i<count; ++i) 

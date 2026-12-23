@@ -1,8 +1,12 @@
-#pragma once
-#include "../../Public/VIMP_Processor.h"
+//---------------------------------------------------------------------------
 
+#ifndef ExportObjectOGFH
+#define ExportObjectOGFH
+
+#include "PropSlimTools.h"
+//---------------------------------------------------------------------------
 const int clpOGFMX = 48, clpOGFMY=16, clpOGFMZ=48;
-
+//---------------------------------------------------------------------------
 // refs
 class CEditableObject;
 class CEditableMesh;
@@ -29,16 +33,16 @@ struct SOGFVert{
   		N.set	(n);
         UV.set	(uv);
 	}
-	bool	similar_pos(SOGFVert& V)
+	BOOL	similar_pos(SOGFVert& V)
 	{
         return P.similar(V.P,EPS_L);
     }
-	bool	similar(SOGFVert& V)
+	BOOL	similar(SOGFVert& V)
 	{
-        if (!P.similar	(V.P,EPS_L))	return false;
-        if (!UV.similar	(V.UV,EPS_S))	return false;
-		if (!N.similar	(V.N,EPS_L))	return false;
-		return true;
+        if (!P.similar	(V.P,EPS_L))	return FALSE;
+        if (!UV.similar	(V.UV,EPS_S))	return FALSE;
+		if (!N.similar	(V.N,EPS_L))	return FALSE;
+		return TRUE;
 	}
 };
 
@@ -173,7 +177,9 @@ class ECORE_API CExportObjectOGF
 public:
 			CExportObjectOGF	(CEditableObject* object);
 			~CExportObjectOGF	();
-    bool    Export				(IWriter& F, bool gen_tb=true, CEditableMesh* mesh= nullptr);
+    bool    Export				(IWriter& F, bool gen_tb=true, CEditableMesh* mesh=NULL);
     bool    ExportAsSimple		(IWriter& F);
-    bool	ExportAsWavefrontOBJ(IWriter& F, const char* fn);
+    bool	ExportAsWavefrontOBJ(IWriter& F, LPCSTR fn);
 };
+
+#endif

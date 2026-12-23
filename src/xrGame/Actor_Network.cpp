@@ -1,8 +1,6 @@
 #include "StdAfx.h"
 #include "pch_script.h"
 #include "Actor.h"
-#include "ai/monsters/controller/controller.h"
-#include "CActorAuraPostEffectsBalancer.h"
 #include "HUDManager.h"
 #include "Actor_Flags.h"
 #include "Inventory.h"
@@ -13,7 +11,7 @@
 #include "CameraFirstEye.h"
 
 #include "ActorEffector.h"
-#include "ui/UIArtefactPanel.h"
+
 #include "../xrPhysics/IPHWorld.h"
 #include "../xrPhysics/ActorCameraCollision.h"
 #include "Level.h"
@@ -29,15 +27,11 @@
 #include "WeaponMagazined.h"
 #include "WeaponKnife.h"
 #include "CustomOutfit.h"
-#include "ActorHelmet.h"
-#include "Torch.h"
-#include "player_hud.h"
 
 #include "actor_anim_defs.h"
 
 #include "UIGameCustom.h"
 #include "ui/UIPdaWnd.h"
-#include "ui/UITalkWnd.h"
 #include "ui/UITaskWnd.h"
 
 #include "map_manager.h"
@@ -49,11 +43,10 @@
 #include "holder_custom.h"
 #include "actor_memory.h"
 #include "actor_statistic_mgr.h"
-#include "ParticlesObject.h"
+#include "CharacterPhysicsSupport.h"
 #include "game_cl_base_weapon_usage_statistic.h"
 #include "../xrEngine/xr_collide_form.h"
 #include "actor_mp_client.h"
-#include "ActorStateEffects/ActorStateEffects.h"
 #ifdef DEBUG
 #	include "debug_renderer.h"
 #	include "../xrPhysics/phvalide.h"
@@ -62,10 +55,7 @@
 int			g_cl_InterpolationType		= 0;
 u32			g_cl_InterpolationMaxPoints = 0;
 int			g_dwInputUpdateDelta		= 20;
-bool		net_cl_inputguaranteed		= false;
-int g_start_game_vertex_id = 0;
-shared_str g_start_position_smart = nullptr;
-Fvector g_start_position {};
+BOOL		net_cl_inputguaranteed		= FALSE;
 CActor* g_actor = nullptr;
 CActor* g_actor_single = nullptr;
 
@@ -169,9 +159,12 @@ void CActor::net_Export	(NET_Packet& P)					// export to server
 	}
 }
 
-void w_vec_q8(NET_Packet& P, const Fvector& vec, const Fvector& min, const Fvector& max);
-void w_qt_q8(NET_Packet& P, const Fquaternion& q);
-
+static void w_vec_q8(NET_Packet& P,const Fvector& vec,const Fvector& min,const Fvector& max)
+{
+	P.w_float_q8(vec.x,min.x,max.x);
+	P.w_float_q8(vec.y,min.y,max.y);
+	P.w_float_q8(vec.z,min.z,max.z);
+}
 static void r_vec_q8(NET_Packet& P,Fvector& vec,const Fvector& min,const Fvector& max)
 {
 	P.r_float_q8(vec.x,min.x,max.x);
@@ -182,7 +175,28 @@ static void r_vec_q8(NET_Packet& P,Fvector& vec,const Fvector& min,const Fvector
 	clamp(vec.y,min.y,max.y);
 	clamp(vec.z,min.z,max.z);
 }
+static void w_qt_q8(NET_Packet& P,const Fquaternion& q)
+{
+	//Fvector Q;
+	//Q.set(q.x,q.y,q.z);
+	//if(q.w<0.f)	Q.invert();
+	//P.w_float_q8(Q.x,-1.f,1.f);
+	//P.w_float_q8(Q.y,-1.f,1.f);
+	//P.w_float_q8(Q.z,-1.f,1.f);
+	///////////////////////////////////////////////////
+	P.w_float_q8(q.x,-1.f,1.f);
+	P.w_float_q8(q.y,-1.f,1.f);
+	P.w_float_q8(q.z,-1.f,1.f);
+	P.w_float_q8(q.w,-1.f,1.f);
 
+	///////////////////////////////////////////
+
+
+	//P.w_float_q8(q.x,-1.f,1.f);
+	//P.w_float_q8(q.y,-1.f,1.f);
+	//P.w_float_q8(q.z,-1.f,1.f);
+	//P.w(sign())
+}
 static void r_qt_q8(NET_Packet& P,Fquaternion& q)
 {
 	//// x^2 + y^2 + z^2 + w^2 = 1
@@ -382,8 +396,8 @@ void CActor::net_Import_Base_proceed()
 {
 	if (g_Alive())
 	{
-		setVisible((bool)!HUDview());
-		setEnabled(true);
+		setVisible((BOOL)!HUDview());
+		setEnabled(TRUE);
 	};
 	//---------------------------------------------
 
@@ -406,6 +420,7 @@ void		CActor::net_Import_Physic			( NET_Packet& P)
 		{
 			SPHNetState state, stateL;
 			PHGetSyncItem(i)->get_State(state);
+//			stateL.net_Load(P, min, max);
 			r_vec_q8(P, stateL.position, min, max);
 			r_qt_q8(P, stateL.quaternion);
 			//---------------------------------------
@@ -480,13 +495,13 @@ void	CActor::net_Import_Physic_proceed	( )
 	CrPr_SetActivationStep(0);
 };
 
-bool CActor::net_Spawn(CSE_Abstract* DC)
+BOOL CActor::net_Spawn		(CSE_Abstract* DC)
 {
-	SavedEquipmentFlags = 0;
-	ResetCameraFocus();
 	m_holder_id				= ALife::_OBJECT_ID(-1);
+	m_feel_touch_characters = 0;
 	m_snd_noise			= 0.0f;
-
+	m_sndShockEffector	= nullptr;
+/*	m_followers			= nullptr;*/
 	if (m_pPhysicsShell)
 	{
 		m_pPhysicsShell->Deactivate();
@@ -502,13 +517,13 @@ bool CActor::net_Spawn(CSE_Abstract* DC)
 		{
 			if (!smart_cast<CActorMP*>(this))
 			{
-				E->s_flags.set(M_SPAWN_OBJECT_LOCAL, true);
-				E->s_flags.set(M_SPAWN_OBJECT_ASPLAYER, false);
+				E->s_flags.set(M_SPAWN_OBJECT_LOCAL, TRUE);
+				E->s_flags.set(M_SPAWN_OBJECT_ASPLAYER, FALSE);
 				
 				Msg("[Actor.cpp] single_actor_spawn");
 				g_actor = this;
 				g_actor_single = this;
-				GActorInterface = this;
+				g_pIGameActor = this;
 			}
 		}
 
@@ -516,13 +531,13 @@ bool CActor::net_Spawn(CSE_Abstract* DC)
 		{
 			if (smart_cast<CActorMP*>(this)) 
 			{
-				if (true == E->s_flags.test(M_SPAWN_OBJECT_LOCAL))
+				if (TRUE == E->s_flags.test(M_SPAWN_OBJECT_LOCAL))
 				{
-					if (true == E->s_flags.test(M_SPAWN_OBJECT_ASPLAYER))
+					if (TRUE == E->s_flags.test(M_SPAWN_OBJECT_ASPLAYER))
 					{
 						Msg("[Actor.cpp] mp_actor_spawn");
 						g_actor = this;
-						GActorInterface = this;
+						g_pIGameActor = this;
 
 						// St4lker0k765: Do not trigger actor spawn event if playing on vanilla game modes
 						if (g_pGamePersistent->GameType() == eGameIDFreeMP)
@@ -544,12 +559,12 @@ bool CActor::net_Spawn(CSE_Abstract* DC)
 	{
 		if (OnServer())
 		{
-			E->s_flags.set(M_SPAWN_OBJECT_LOCAL, true);
+			E->s_flags.set(M_SPAWN_OBJECT_LOCAL, TRUE);
 		}
 
-		if (true == E->s_flags.test(M_SPAWN_OBJECT_LOCAL) && true == E->s_flags.is(M_SPAWN_OBJECT_ASPLAYER))
+		if (TRUE == E->s_flags.test(M_SPAWN_OBJECT_LOCAL) && TRUE == E->s_flags.is(M_SPAWN_OBJECT_ASPLAYER))
 		{
-			GActorInterface = this;
+			g_pIGameActor = this;
 			g_actor = this;
 		}
 
@@ -557,6 +572,10 @@ bool CActor::net_Spawn(CSE_Abstract* DC)
 			g_actor_single = this;
 		}
 	}
+
+	VERIFY(m_pActorEffector == nullptr);
+
+	m_pActorEffector			= new CActorCameraManager();
 
 	// motions
 	m_bAnimTorsoPlayed			= false;
@@ -567,20 +586,18 @@ bool CActor::net_Spawn(CSE_Abstract* DC)
 	m_current_head.invalidate	();
 	//-------------------------------------
 	//  ,  
-	encyclopedia_registry->registry().init(ID());
 	game_news_registry->registry().init(ID());
 
 
-	if (!CInventoryOwner::net_Spawn(DC)) return false;
-	if (!inherited::net_Spawn(DC))	return false;
+	if (!CInventoryOwner::net_Spawn(DC)) return FALSE;
+	if (!inherited::net_Spawn(DC))	return FALSE;
 
 	CSE_ALifeTraderAbstract	 *pTA	= smart_cast<CSE_ALifeTraderAbstract*>(e);
 	set_money				(pTA->m_dwMoney, false);
 
-	m_ArtefactsOnBelt.clear();
-//.	if(	true == E->s_flags.test(M_SPAWN_OBJECT_LOCAL) && true == E->s_flags.is(M_SPAWN_OBJECT_ASPLAYER))
+//.	if(	TRUE == E->s_flags.test(M_SPAWN_OBJECT_LOCAL) && TRUE == E->s_flags.is(M_SPAWN_OBJECT_ASPLAYER))
 //.		CurrentGameUI()->UIMainIngameWnd->m_artefactPanel->InitIcons(m_ArtefactsOnBelt);
-
+		
 	if (ROS())
 	{
 		ROS()->force_mode(IRender_ObjectSpecific::TRACE_ALL);
@@ -619,20 +636,20 @@ bool CActor::net_Spawn(CSE_Abstract* DC)
 	//mstate_wishful			= 0;
 	//mstate_real				= 0;
 	//mstate_old				= 0;
-	m_bJumpKeyPressed		= false;
+	m_bJumpKeyPressed		= FALSE;
 //
 //	m_bJumpKeyPressed = ((mstate_wishful&mcJump)!=0);
 //		
 	NET_SavedAccel.set		(0,0,0);
-	NET_WasInterpolating	= true;
+	NET_WasInterpolating	= TRUE;
 
 	setEnabled				(E->s_flags.is(M_SPAWN_OBJECT_LOCAL));
 
-	Engine.Sheduler.Register	(this,true);
+	Engine.Sheduler.Register	(this,TRUE);
 
 	if (!IsGameTypeSingle())
 	{
-		setEnabled(true);
+		setEnabled(TRUE);
 	}
 
 	m_hit_slowmo = 0.f;
@@ -722,42 +739,20 @@ bool CActor::net_Spawn(CSE_Abstract* DC)
 		m_statistic_manager = new CActorStatisticMgr();
 	}
 
-	SpatialComponent->type |= ESPATIAL_TYPE::ACTOR;
 
-	if(GetfHealth()>0.f)
-		SpatialComponent->type |= ESPATIAL_TYPE::ACTOR_ALIVE;
-	else
-		SpatialComponent->type |= ESPATIAL_TYPE::ACTOR_DEAD;
-
-	SpatialComponent->type |= ESPATIAL_TYPE::REACTTOSOUND;
-
-	psHUD_Flags.set(HUD_WEAPON_RT,true);
-	psHUD_Flags.set(HUD_WEAPON_RT2,true);
+	SpatialComponent->spatial.type |=STYPE_REACTTOSOUND;
+	psHUD_Flags.set(HUD_WEAPON_RT,TRUE);
+	psHUD_Flags.set(HUD_WEAPON_RT2,TRUE);
 	
 	if (Level().IsDemoPlay() && OnClient())
 	{
-		setLocal(false);
+		setLocal(FALSE);
 	};
-	return					true;
+	return					TRUE;
 }
 
 void CActor::net_Destroy	()
 {
-	ResetActorControl();
-	SetControllerSuicideAllowed(true);
-	ControllerPreparingStartTime = 0;
-	ResetCameraFocus();
-	CActorAuraPostEffectsBalancer::clear_all	();
-
-	if (StateEffects)
-	{
-		StateEffects->Reset();
-	}
-
-	if (g_pGameLevel)
-	{
-		g_pGameLevel->SoundEvent_OnDestDestroy(this);
-	}
 	inherited::net_Destroy	();
 
 	if (m_holder_id != ALife::_OBJECT_ID(-1))
@@ -779,8 +774,7 @@ void CActor::net_Destroy	()
 	};
 	m_pPhysics_support->in_NetDestroy	();
 
-	DestroyComponent<TSndShockEffector>();
-
+	xr_delete		(m_sndShockEffector);
 	xr_delete		(pStatGraph);
 	xr_delete		(m_pActorEffector);
 	pCamBobbing		= nullptr;
@@ -794,24 +788,14 @@ void CActor::net_Destroy	()
 	processing_deactivate();
 	m_holder=nullptr;
 	m_holderID=u16(-1);
-
-	m_ArtefactsOnBelt.clear();
-
-	if (!g_dedicated_server)
-	{
-		if (CurrentGameUI()->UIMainIngameWnd->m_artefactPanel && Level().CurrentViewEntity() == this)
-		{
-			CurrentGameUI()->UIMainIngameWnd->m_artefactPanel->InitIcons(m_ArtefactsOnBelt);
-		}
-	}
-
+	
 	SetDefaultVisualOutfit(nullptr);
 
 
 	if (g_actor == this)
 	{
 		g_actor = nullptr;
-		GActorInterface = nullptr;
+		g_pIGameActor = nullptr;
 	}
 
 	Engine.Sheduler.Unregister	(this);
@@ -826,26 +810,15 @@ void CActor::net_Destroy	()
 
 void CActor::net_Relcase(CObject* O)
 {
-	ReleaseCameraFocusTarget(O);
 	VERIFY(O);
-	if (this == g_actor && !g_dedicated_server)
-	{
-		CInventoryOwner* Participant = O->cast_inventory_owner();
-		if (CUIGameCustom* UI = CurrentGameUI(); Participant && UI && UI->TalkMenu)
-		{
-			UI->TalkMenu->ReleaseParticipant(*Participant);
-		}
-	}
-	if (CController* Controller = smart_cast<CController*>(O))
-	{
-		std::erase(ActiveControllers, Controller);
-	}
 	CGameObject* GO = O->cast_game_object();
-	if (GO && m_pObjectWeLookingAt == GO)
-	{
-		ClearInteractionTarget();
+	if(GO&&m_pObjectWeLookingAt==GO){
+		m_pObjectWeLookingAt=nullptr;
 	}
-	CHolderCustom* HC = GO ? GO->cast_holder_custom() : nullptr;
+	CHolderCustom* HC= GO->cast_holder_custom();
+	if(HC&&HC==m_pVehicleWeLookingAt){
+		m_pVehicleWeLookingAt=nullptr;
+	}
 	if(HC&&HC==m_holder)
 	{
 		m_holder->detach_Actor();
@@ -857,12 +830,19 @@ void CActor::net_Relcase(CObject* O)
 		memory().remove_links(O);
 
 	m_pPhysics_support->in_NetRelcase(O);
-	HUD().net_Relcase(O);
+	HUD().net_Relcase	(O);
 
-	feel_touch_relcase(O);
+	if (OnClient() || IsGameTypeSingle())
+	{
+		auto Iter = std::find(q_nearest.begin(), q_nearest.end(), O);
+		if (Iter != q_nearest.end())
+		{
+			q_nearest.erase(Iter);
+		}
+	}
 }
 
-bool	CActor::net_Relevant		()				// relevant for export to server
+BOOL	CActor::net_Relevant		()				// relevant for export to server
 { 
 	if (OnServer())
 	{
@@ -874,7 +854,7 @@ bool	CActor::net_Relevant		()				// relevant for export to server
 	};
 };
 
-//пїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅ пїЅпїЅпїЅ
+//костыли для ног
 void CActor::Center(Fvector& C)	const
 {
 	VERIFY2(renderable.visual, *cName());
@@ -897,39 +877,12 @@ void	CActor::SetCallbacks()
 	u16 spine1_bone		= V->LL_BoneID("bip01_spine1");
 	u16 shoulder_bone	= V->LL_BoneID("bip01_spine2");
 	u16 head_bone		= V->LL_BoneID("bip01_head");
-	if (WorldTorso::IsConfigured())
-	{
-		const auto Bind = [&](const char* Name, BoneCallback Callback)
-		{
-			const u16 Id = V->LL_BoneID(Name);
-			if (Id != BI_NONE && !V->LL_GetBoneInstance(Id).callback())
-			{
-				V->LL_GetBoneInstance(Id).set_callback(bctCustom, Callback, this);
-			}
-		};
-		WorldAimShoulder = BI_NONE;
-		WorldAimRotation = zero_vel;
-		const u16 Left = V->LL_BoneID("bip01_l_clavicle");
-		const u16 Right = V->LL_BoneID("bip01_r_clavicle");
-		const auto Available = [&](u16 Id, BoneCallback Callback)
-		{
-			return Id != BI_NONE && (!V->LL_GetBoneInstance(Id).callback() || V->LL_GetBoneInstance(Id).callback() == Callback);
-		};
-		if (Available(Left, LeftClavicleCallback) && Available(Right, ClavicleCallback))
-		{
-			WorldAimShoulder = shoulder_bone;
-			Bind("bip01_l_clavicle", LeftClavicleCallback);
-			Bind("bip01_r_clavicle", ClavicleCallback);
-		}
-		Bind("bip01_r_hand", WristCallback);
-		Bind("bip01_r_finger0", ThumbCallback);
-	}
 	V->LL_GetBoneInstance(u16(spine0_bone)).set_callback	(bctCustom,Spin0Callback,this);
 	V->LL_GetBoneInstance(u16(spine1_bone)).set_callback	(bctCustom,Spin1Callback,this);
 	V->LL_GetBoneInstance(u16(shoulder_bone)).set_callback	(bctCustom,ShoulderCallback,this);
 	V->LL_GetBoneInstance(u16(head_bone)).set_callback		(bctCustom,HeadCallback,this);
 
-	//пїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅ пїЅпїЅпїЅ
+	//костыли для ног
 	V->LL_GetBoneInstance(V->LL_GetBoneRoot()).set_callback(bctCustom,
 		[](CBoneInstance* B)
 		{
@@ -964,20 +917,8 @@ void CActor::ResetCallbacks()
 	V->LL_GetBoneInstance(u16(spine1_bone)).reset_callback();
 	V->LL_GetBoneInstance(u16(shoulder_bone)).reset_callback();
 	V->LL_GetBoneInstance(u16(head_bone)).reset_callback();
-	for (const char* Name : {"bip01_r_hand", "bip01_r_finger0", "bip01_l_clavicle", "bip01_r_clavicle"})
-	{
-		const u16 Id = V->LL_BoneID(Name);
-		if (Id != BI_NONE)
-		{
-			auto& Bone = V->LL_GetBoneInstance(Id);
-			if (Bone.callback() == WristCallback || Bone.callback() == ThumbCallback || Bone.callback() == ClavicleCallback || Bone.callback() == LeftClavicleCallback)
-			{
-				Bone.reset_callback();
-			}
-		}
-	}
 
-	//пїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅ пїЅпїЅпїЅ
+	//костыли для ног
 	V->LL_GetBoneInstance(V->LL_GetBoneRoot()).reset_callback();
 	if (CCF_Skeleton* skeleton = smart_cast<CCF_Skeleton*>(CFORM()))
 		skeleton->CCF_SetCallback(nullptr, nullptr);
@@ -1011,10 +952,7 @@ void CActor::OnChangeVisual()
 	SetCallbacks();
 	m_anims->Create(V);
 	m_vehicle_anims->Create(V);
-
-	TDamageManager* DmgManager = GetComponent<TDamageManager>();
-	DmgManager->reload(*cNameSect(), "damage", pSettings);
-
+	CDamageManager::reload(*cNameSect(), "damage", pSettings);
 	//-------------------------------------------------------------------------------
 
 	IKinematics* kinematics = PKinematics(Visual());
@@ -1059,7 +997,7 @@ void	CActor::ChangeVisual			( shared_str NewVisual )
 
 	g_SetAnimation(mstate_real);
 	Visual()->dcast_PKinematics()->CalculateBones_Invalidate();
-	Visual()->dcast_PKinematics()->CalculateBones(true);
+	Visual()->dcast_PKinematics()->CalculateBones(TRUE);
 };
 
 void ACTOR_DEFS::net_update::lerp(ACTOR_DEFS::net_update& A, ACTOR_DEFS::net_update& B, float f)
@@ -1516,113 +1454,16 @@ ACTOR_DEFS::SMemoryPos*				CActor::FindMemoryPos (u32 Time)
 };
 */
 
-namespace
-{
-	enum EActorSaveFlags : u8
-	{
-		SaveOutBorder = 1 << 0,
-		SaveNightVision = 1 << 1,
-		SaveDeviceInHand = 1 << 2,
-		SaveTorch = 1 << 3,
-		SaveControllerSuicideBlocked = 1 << 4,
-		SaveEquipmentMask = SaveNightVision | SaveDeviceInHand | SaveTorch,
-	};
-}
-
-void CActor::RestoreSavedEquipment()
-{
-	if (Level().CurrentControlEntity() != this || !g_player_hud->m_need_reload ||
-		inventory().GetActiveSlot() != inventory().GetNextActiveSlot())
-	{
-		return;
-	}
-
-	const u8 EquipmentFlags = SavedEquipmentFlags;
-	SavedEquipmentFlags = 0;
-	if (!g_Alive())
-	{
-		return;
-	}
-
-	if (EquipmentFlags & SaveNightVision)
-	{
-		GetNightVisionEffector()->SwitchNightVision(true, false);
-	}
-
-	if (EquipmentFlags & SaveDeviceInHand)
-	{
-		if (CCustomDevice* DeviceItem = GetDevice(true); DeviceItem && DeviceItem->GetNextState() == CHUDState::eHidden)
-		{
-			DeviceItem->RequestActivation();
-		}
-	}
-
-	if (EquipmentFlags & SaveTorch)
-	{
-		PIItem Item = inventory().ItemFromSlot(TORCH_SLOT);
-		if (CTorch* Torch = Item ? Item->cast_torch() : nullptr)
-		{
-			if (!Torch->IsAllow() || Torch->GetLeftPowerValue() > 0.0f)
-			{
-				Torch->Switch(true);
-			}
-		}
-	}
-}
-
 void CActor::save(NET_Packet &output_packet)
 {
 	inherited::save(output_packet);
 	CInventoryOwner::save(output_packet);
-	// Bit zero is the original out-of-border value. Keep the rest of the actor record at the same offsets.
-	u8 SaveFlags = SavedEquipmentFlags | (m_bOutBorder ? SaveOutBorder : 0);
-	if (IsGameTypeSingle())
-	{
-		if (!IsControllerSuicideAllowed())
-		{
-			SaveFlags |= SaveControllerSuicideBlocked;
-		}
-
-		const CHelmet* Helmet = GetHelmet();
-		const CCustomOutfit* Outfit = GetOutfit();
-		// A standalone NVG already saves its own power state.
-		if (GetNightVisionEffector()->GetStatus() &&
-			((Helmet && Helmet->GetNV_Sect().size()) || (Outfit && Outfit->GetNV_Sect().size())))
-		{
-			SaveFlags |= SaveNightVision;
-		}
-
-		if (const CCustomDevice* DeviceItem = GetDevice(true))
-		{
-			const u8 NextState = DeviceItem->GetNextState();
-			if (DeviceItem->NeedActivation() || (NextState != CHUDState::eHidden && NextState != CHUDState::eHiding))
-			{
-				SaveFlags |= SaveDeviceInHand;
-			}
-		}
-
-		PIItem Item = inventory().ItemFromSlot(TORCH_SLOT);
-		if (const CTorch* Torch = Item ? Item->cast_torch() : nullptr; Torch && Torch->IsSwitched())
-		{
-			SaveFlags |= SaveTorch;
-		}
-	}
-	output_packet.w_u8(SaveFlags);
-	CUITaskWnd* task_wnd = HUD().GetGameUI()->PdaMenu()->pUITaskWnd;
-	if (task_wnd)
-	{
-		output_packet.w_u8(task_wnd->IsTreasuresEnabled() ? 1 : 0);
-		output_packet.w_u8(task_wnd->IsQuestNpcsEnabled() ? 1 : 0);
-		output_packet.w_u8(task_wnd->IsSecondaryTasksEnabled() ? 1 : 0);
-		output_packet.w_u8(task_wnd->IsPrimaryObjectsEnabled() ? 1 : 0);
-	}
-	else
-	{
-		output_packet.w_u8(1);
-		output_packet.w_u8(1);
-		output_packet.w_u8(1);
-		output_packet.w_u8(1);
-	}
+	output_packet.w_u8(u8(m_bOutBorder));
+	CUITaskWnd* task_wnd = HUD().GetGameUI()->PdaMenu().pUITaskWnd;
+	output_packet.w_u8(task_wnd->IsTreasuresEnabled() ? 1 : 0);
+	output_packet.w_u8(task_wnd->IsQuestNpcsEnabled() ? 1 : 0);
+	output_packet.w_u8(task_wnd->IsSecondaryTasksEnabled() ? 1 : 0);
+	output_packet.w_u8(task_wnd->IsPrimaryObjectsEnabled() ? 1 : 0);
 
 	cam_Active()->save(output_packet);
 	output_packet.w_u8(cam_active);
@@ -1632,43 +1473,21 @@ void CActor::save(NET_Packet &output_packet)
 	output_packet.w_stringZ(g_quick_use_slots[2]);
 	output_packet.w_stringZ(g_quick_use_slots[3]);
 
-	output_packet.w_u32(m_statMoneyEarned);
-	output_packet.w_u32(m_statMoneySpent);
-	output_packet.w_float(m_statDistanceMeters);
-	output_packet.w_u32(m_statHeadshots);
-	OnDeathStatSavedToGame();
-	output_packet.w_u32(m_statDeaths);
-	output_packet.w_u32(m_statHelpWounded);
-
-	//output_packet.w_u8(u8(m_inventory_disabled));
-	//output_packet.w_u8(u8(m_pda_disabled));
-	//output_packet.w_u8(u8(m_use_disabled));
+	output_packet.w_u8(u8(m_inventory_disabled));
+	output_packet.w_u8(u8(m_pda_disabled));
 }
 
 void CActor::load(IReader &input_packet)
 {
-	ResetCameraFocus();
 	inherited::load(input_packet);
 	CInventoryOwner::load(input_packet);
-	const u8 SaveFlags = input_packet.r_u8();
-	m_bOutBorder = (SaveFlags & SaveOutBorder) != 0;
-	SetControllerSuicideAllowed(!IsGameTypeSingle() || (SaveFlags & SaveControllerSuicideBlocked) == 0);
-	SavedEquipmentFlags = IsGameTypeSingle() ? (SaveFlags & SaveEquipmentMask) : 0;
-	CUITaskWnd* task_wnd = HUD().GetGameUI()->PdaMenu()->pUITaskWnd;
-	if (task_wnd)
-	{
-		task_wnd->TreasuresEnabled(!!input_packet.r_u8());
-		task_wnd->QuestNpcsEnabled(!!input_packet.r_u8());
-		task_wnd->SecondaryTasksEnabled(!!input_packet.r_u8());
-		task_wnd->PrimaryObjectsEnabled(!!input_packet.r_u8());
-	}
-	else
-	{
-		input_packet.r_u8();
-		input_packet.r_u8();
-		input_packet.r_u8();
-		input_packet.r_u8();
-	}
+	m_bOutBorder=!!(input_packet.r_u8());
+	CUITaskWnd* task_wnd = HUD().GetGameUI()->PdaMenu().pUITaskWnd;
+	task_wnd->TreasuresEnabled(!!input_packet.r_u8());
+	task_wnd->QuestNpcsEnabled(!!input_packet.r_u8());
+	task_wnd->SecondaryTasksEnabled(!!input_packet.r_u8());
+	task_wnd->PrimaryObjectsEnabled(!!input_packet.r_u8());
+
 	cam_Active()->load(input_packet);
 	cam_Set(EActorCameras(input_packet.r_u8()));
 
@@ -1679,30 +1498,8 @@ void CActor::load(IReader &input_packet)
 	input_packet.r_stringZ(g_quick_use_slots[2], sizeof(g_quick_use_slots[2]));
 	input_packet.r_stringZ(g_quick_use_slots[3], sizeof(g_quick_use_slots[3]));
 
-	constexpr u32 actorStatsBlockSize = sizeof(u32) * 5 + sizeof(float);
-	if (input_packet.tell() + actorStatsBlockSize <= input_packet.length())
-	{
-		m_statMoneyEarned = input_packet.r_u32();
-		m_statMoneySpent = input_packet.r_u32();
-		m_statDistanceMeters = input_packet.r_float();
-		m_statHeadshots = input_packet.r_u32();
-		OnDeathStatLoadedFromSave(input_packet.r_u32());
-		m_statHelpWounded = input_packet.r_u32();
-	}
-	else
-	{
-		m_statMoneyEarned = 0;
-		m_statMoneySpent = 0;
-		m_statDistanceMeters = 0.0f;
-		m_statHeadshots = 0;
-		OnDeathStatLoadedFromSave(0);
-		m_statHelpWounded = 0;
-	}
-	m_isMoneyStatInitialized = true;
-
-	//set_inventory_disabled(!!input_packet.r_u8());
-	//set_pda_disabled(!!input_packet.r_u8());
-	//set_use_disabled(!!input_packet.r_u8());
+	set_inventory_disabled(!!input_packet.r_u8());
+	set_pda_disabled(!!input_packet.r_u8());
 }
 
 #ifdef DEBUG
@@ -1967,7 +1764,7 @@ void	CActor::OnRender_Network()
 				half_dim.y = 0.1f;
 				half_dim.z = 0.1f;
 
-				constexpr u32 Color = color_rgba(255, 0, 0, 255);
+				u32 Color = color_rgba(255, 0, 0, 255);
 
 				Fmatrix M;
 				
@@ -1979,11 +1776,11 @@ void	CActor::OnRender_Network()
 				if (!PHGetSyncItem(u16(i))) continue;
 				PHGetSyncItem(u16(i))->get_State(state);
 
-				constexpr u32 Color1 = color_rgba(0, 255, 0, 255);
+				Color = color_rgba(0, 255, 0, 255);
 				M = Fidentity;
 				M.rotation(state.quaternion);
 				M.translate_add(state.position);
-				Level().debug_renderer().draw_obb				(M, half_dim, Color1);
+				Level().debug_renderer().draw_obb				(M, half_dim, Color);
 			};
 		}
 		else
@@ -2055,7 +1852,7 @@ void	CActor::OnRender_Network()
 					half_dim.y = 0.1f;
 					half_dim.z = 0.1f;
 
-					constexpr u32 Color = color_rgba(255, 0, 0, 255);
+					u32 Color = color_rgba(255, 0, 0, 255);
 					Level().debug_renderer().draw_obb				(M, half_dim, Color);
 				};	
 				Fvector LC, LS;
@@ -2092,9 +1889,9 @@ void CActor::net_Save(NET_Packet& P)
 #endif
 }
 
-bool CActor::net_SaveRelevant()
+BOOL CActor::net_SaveRelevant()
 {
-	return true;
+	return TRUE;
 }
 
 
@@ -2161,7 +1958,7 @@ void CActor::OnCriticalHitHealthLoss()
 	}	
 	//-------------------------------------------------------------------
 	SPECIAL_KILL_TYPE SpecialHit = SKT_NONE;
-	if (pLastHittingWeapon && pLastHittingWeapon->cast_weapon_knife() != nullptr)
+	if (pLastHittingWeapon->cast_weapon_knife() != nullptr)
 	{
 		SpecialHit = SKT_KNIFEKILL;
 	}
@@ -2170,7 +1967,7 @@ void CActor::OnCriticalHitHealthLoss()
 	{
 		if (m_s16LastHittedElement == m_head)
 		{
-			if (CWeaponMagazined* pWeaponMagazined = pLastHittingWeapon ? pLastHittingWeapon->cast_weapon_magazined() : nullptr)
+			if (CWeaponMagazined* pWeaponMagazined = pLastHittingWeapon->cast_weapon_magazined())
 			{
 				SpecialHit = SKT_HEADSHOT;
 				//-------------------------------
@@ -2228,12 +2025,11 @@ void				CActor::OnPlayHeadShotParticle (NET_Packet P)
 	P.r_vec3(HitPos);
 	//-----------------------------------
 	if (!m_sHeadShotParticle.size()) return;
-	Fmatrix pos;
-	TParticlesPlayer* PPlayer = GetOrCreateComponent<TParticlesPlayer>();
-	PPlayer->MakeXFORM(this,element,HitDir,HitPos,pos);
+	Fmatrix pos; 	
+	CParticlesPlayer::MakeXFORM(this,element,HitDir,HitPos,pos);
 
 	//  particles
-	xr_shared_ptr<CParticlesObject> ps = Particles::Details::Create(m_sHeadShotParticle.c_str(),true);
+	xr_shared_ptr<CParticlesObject> ps = Particles::Details::Create(m_sHeadShotParticle.c_str(),TRUE);
 
 	ps->UpdateParent(pos,Fvector().set(0.f,0.f,0.f));
 	GamePersistent().ps_needtoplay.push_back(ps);
@@ -2299,7 +2095,7 @@ bool CActor::InventoryAllowSprint()
 	return true;
 };
 
-bool CActor::BonePassBullet(u16 boneID)
+BOOL CActor::BonePassBullet(int boneID)
 {
 	if (IsGameTypeSingle())
 	{
@@ -2311,7 +2107,7 @@ bool CActor::BonePassBullet(u16 boneID)
 	{
 		IKinematics* V = PKinematics(Visual());
 		VERIFY(V);
-		CBoneInstance& bone_instance = V->LL_GetBoneInstance(boneID);
+		CBoneInstance& bone_instance = V->LL_GetBoneInstance(u16(boneID));
 		return (bone_instance.get_param(3) > 0.5f);
 	}
 

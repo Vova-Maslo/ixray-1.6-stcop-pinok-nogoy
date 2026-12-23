@@ -4,26 +4,22 @@
 #include "SoundManager.h"
 #include "../../../xrSound/stdafx.h"
 #include "../../../xrSound/SoundRender_Source.h"
-
-#include <ogg/ogg.h>
-#include <vorbis/vorbisfile.h>
-
 UISoundEditorForm *UISoundEditorForm::Form = nullptr;
 
 UISoundEditorForm::UISoundEditorForm()
 {
     m_ItemProps = new UIPropertiesForm();
     m_ItemList = new UIItemListForm();
-    m_ItemList->SetOnItemFocusedEvent({this, &UISoundEditorForm::OnItemsFocused});
+    m_ItemList->SetOnItemFocusedEvent(TOnILItemFocused(this, &UISoundEditorForm::OnItemsFocused));
     modif_map.clear();
     m_Flags.zero();
     InitItemList();
     if (!FS.can_write_to_alias(_sounds_))
     {
         Log("#!You don't have permisions to modify sounds.");
-        m_ItemProps->SetReadOnly(true);
-        m_Flags.set(flReadOnly, true);
-        bAutoPlay = true;
+        m_ItemProps->SetReadOnly(TRUE);
+        m_Flags.set(flReadOnly, TRUE);
+        bAutoPlay = TRUE;
     }
 }
 
@@ -117,25 +113,25 @@ void UISoundEditorForm::UpdateLib()
     if (modif_map.size()) 
     {
         AStringVec modif;
-        SndLib->SynchronizeSounds(true, true, true, &modif_map, nullptr);
+        SndLib->SynchronizeSounds(true, true, true, &modif_map, 0);
         SndLib->RefreshSounds(false, false);
         modif_map.clear();
     }
 }
 
-void UISoundEditorForm::AppendModif(const char* nm)
+void UISoundEditorForm::AppendModif(LPCSTR nm)
 {
     FS_File 		dest;
     string_path		fname;
     FS.update_path(fname, _sounds_, EFS.ChangeFileExt(nm, ".wav").c_str());
-    bool bFind = FS.file_find(fname, dest); R_ASSERT(bFind);
+    BOOL bFind = FS.file_find(fname, dest); R_ASSERT(bFind);
     modif_map.insert(dest);
 }
 
 void UISoundEditorForm::OnControlClick(ButtonValue* V, bool& bModif, bool& bSafe)
 {
     switch (V->btn_num) {
-    case 0: m_Snd.play(nullptr, sm_2D); 	break;
+    case 0: m_Snd.play(0, sm_2D); 	break;
     case 1: m_Snd.stop();			break;
     case 2: {
         bAutoPlay = !bAutoPlay;
@@ -197,7 +193,7 @@ void UISoundEditorForm::OnAttClick(ButtonValue* V, bool& bModif, bool& bSafe)
 void UISoundEditorForm::InitItemList()
 {
     FS_FileSet		sound_map;
-    SndLib->GetSounds(sound_map, true);
+    SndLib->GetSounds(sound_map, TRUE);
 
     ListItemsVec items;
 
@@ -215,28 +211,6 @@ void UISoundEditorForm::InitItemList()
     }
 
     m_ItemList->AssignItems(items/*, false, true*/);
-}
-
-float UISoundEditorForm::GetOGGDurationInSeconds(const char* filename)
-{
-    OggVorbis_File vf;
-    if (ov_fopen(filename, &vf) < 0)
-    {
-        Msg("! Error: not an Ogg Vorbis file: %s", filename);
-        return -1.0f;
-    }
-
-    // Длительность в секундах
-    double duration = ov_time_total(&vf, -1);
-
-    ov_clear(&vf);
-    return static_cast<float>(duration);
-}
-
-size_t UISoundEditorForm::GetFileSizeInBytes(const char* filename)
-{
-    time_t t = {};
-    return Platform::Stat(filename, t);
 }
 
 void UISoundEditorForm::OnItemsFocused(ListItem* item)
@@ -259,16 +233,15 @@ void UISoundEditorForm::OnItemsFocused(ListItem* item)
         }
     }
 
-    ButtonValue* B = nullptr;
+    ButtonValue* B = 0;
     if (m_THM_Current.size() == 1)
     {
         ESoundThumbnail* thm = m_THM_Current.back();
-        PlaySound(thm->SrcName());
+        u32 size = 0;
+        u32 time = 0;
+        PlaySound(thm->SrcName(), size, time);
 
-        string_path OggFilename;
-        FS.update_path(OggFilename, _game_sounds_, EFS.ChangeFileExt(thm->SrcName(), ".ogg").c_str());
-
-        CanvasValue* C = nullptr;
+        CanvasValue* C = 0;
         C = PHelper().CreateCanvas(props, "Attenuation", "", 64);
         C->tag = (size_t)this;
         C->OnDrawCanvasEvent.bind(this, &UISoundEditorForm::OnAttenuationDraw);
@@ -276,15 +249,9 @@ void UISoundEditorForm::OnItemsFocused(ListItem* item)
         B = PHelper().CreateButton(props, "Auto Att", "By Min,By Max", ButtonValue::flFirstOnly);
         B->OnBtnClickEvent.bind(this, &UISoundEditorForm::OnAttClick);
 
-        // NOTE: not supported in new sound
-        float FileTime = GetOGGDurationInSeconds(OggFilename);
-        size_t TotalSize = GetFileSizeInBytes(OggFilename);
-
-        PHelper().CreateCaption(props, "File Length", shared_str().printf("%.2f Kb", float(TotalSize) / 1024.f));
-        PHelper().CreateCaption(props, "Total Time", shared_str().printf("%.2f sec", FileTime));
-
-        if (!m_Flags.is(flReadOnly))
-        {
+        PHelper().CreateCaption(props, "File Length", shared_str().printf("%.2f Kb", float(size) / 1024.f));
+        PHelper().CreateCaption(props, "Total Time", shared_str().printf("%.2f sec", float(time) / 1000.f));
+        if (!m_Flags.is(flReadOnly)) {
             B = PHelper().CreateButton(props, "Control", "Play,Stop", ButtonValue::flFirstOnly);
             B->OnBtnClickEvent.bind(this, &UISoundEditorForm::OnControlClick);
         }
@@ -303,7 +270,7 @@ void UISoundEditorForm::OnItemsFocused(ListItem* item)
 
     m_ItemProps->AssignItems(props);
 }
-void UISoundEditorForm::PlaySound(const char* name)
+void UISoundEditorForm::PlaySound(LPCSTR name, u32& size, u32& time)
 {
     string_path fname;
     FS.update_path(fname, _game_sounds_, EFS.ChangeFileExt(name, ".ogg").c_str());
@@ -317,7 +284,10 @@ void UISoundEditorForm::PlaySound(const char* name)
         }
 
         m_Snd.create(FileName.c_str(), st_Effect, sg_Undefined);
-        m_Snd.play(nullptr, sm_2D);
+        m_Snd.play(0, sm_2D);
+        CSoundRender_Source* src = (CSoundRender_Source*)m_Snd._handle(); VERIFY(src);
+        size = F.size;
+        time = iFloor(src->fTimeTotal / 1000.0f);
         if (!bAutoPlay)		m_Snd.stop();
     }
 }
@@ -336,20 +306,20 @@ void UISoundEditorForm::OnAttenuationDraw(CanvasValue* sender)
         float y = floorf(bb); clamp(y, 0.f, HEIGHT);
         values[d - 1] = y;
     }
-    ImGui::PlotLines("##LinesSound", values, IM_ARRAYSIZE(values),0,nullptr,0, HEIGHT, ImVec2(0, HEIGHT), 4);
+    ImGui::PlotLines("##LinesSound", values, IM_ARRAYSIZE(values),0,0,0, HEIGHT, ImVec2(0, HEIGHT), 4);
 }
-ESoundThumbnail* UISoundEditorForm::FindUsedTHM(const char* name)
+ESoundThumbnail* UISoundEditorForm::FindUsedTHM(LPCSTR name)
 {
     for (THMIt it = m_THM_Used.begin(); it != m_THM_Used.end(); it++)
         if (0 == strcmp((*it)->SrcName(), name)) return *it;
-    return nullptr;
+    return 0;
 }
 
 void UISoundEditorForm::SaveUsedTHM()
 {
-    int m_age = time(nullptr);
+    int m_age = time(NULL);
     for (THMIt t_it = m_THM_Used.begin(); t_it != m_THM_Used.end(); t_it++)
-        (*t_it)->Save(m_age, nullptr);
+        (*t_it)->Save(m_age, 0);
 }
 
 void UISoundEditorForm::DestroyUsedTHM()

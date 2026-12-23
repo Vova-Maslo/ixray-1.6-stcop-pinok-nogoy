@@ -4,6 +4,7 @@
 #include "alife_space.h"
 #include "../xrScripts/script_export_space.h"
 #include "../xrCore/client_id.h"
+#include "game_sv_base_console_vars.h"
 #include "game_sv_event_queue.h"
 #include "game_sv_item_respawner.h"
 #include "../xrNetServer/NET_Server.h"
@@ -30,11 +31,9 @@ class CALifeSimulator;
 // eid_*	- means entity-id
 class GameEventQueue;
 
-class game_sv_mp;
-
-class game_sv_GameState : public game_GameState
+class	game_sv_GameState	: public game_GameState
 {
-	using inherited = game_GameState;
+	typedef game_GameState inherited;
 protected:
 	xrServer*						m_server;
 	
@@ -64,7 +63,7 @@ protected:
 public:
 #define		TEAM_COUNT 32
 
-	bool							sv_force_sync;
+	BOOL							sv_force_sync;
 	float							rpoints_MinDist [TEAM_COUNT];
 	xr_vector<RPoint>				rpoints	[TEAM_COUNT];
 
@@ -95,17 +94,17 @@ public:
 	virtual		void				OnRoundStart			();									// старт раунда
 	virtual		void				OnRoundEnd				();	//	round_end_reason			// конец раунда
 
-				void				MapRotation_AddMap		(const char* MapName, const char* MapVer);
+				void				MapRotation_AddMap		(LPCSTR MapName, LPCSTR MapVer);
 				void				MapRotation_ListMaps	();
 	virtual		bool				OnNextMap				()									{return false;}
 	virtual		void				OnPrevMap				()									{}
 	virtual		bool				SwitchToNextMap			()	{ return m_bMapNeedRotation; };
 	
-	virtual		bool				IsVotingEnabled			();
-	virtual		bool				IsVotingEnabled			(u16 flag);
+	virtual		BOOL				IsVotingEnabled			();
+	virtual		BOOL				IsVotingEnabled			(u16 flag);
 	virtual		bool				IsVotingActive			()	{ return false; };
 	virtual		void				SetVotingActive			( bool Active )	{ };
-	virtual		void				OnVoteStart				(const char* VoteCommand, ClientID sender)			{};
+	virtual		void				OnVoteStart				(LPCSTR VoteCommand, ClientID sender)			{};
 	virtual		void				OnVoteStop				()				{};
 
 public:
@@ -117,9 +116,9 @@ public:
 	//virtual		game_PlayerState*	get_it					(u32 it);
 	virtual		game_PlayerState*	get_id					(ClientID id);
 	
-	//virtual		const char*				get_name_it				(u32 it);
-	virtual		const char*				get_name_id				(ClientID id);								
-				const char*				get_player_name_id		(ClientID id);								
+	//virtual		LPCSTR				get_name_it				(u32 it);
+	virtual		LPCSTR				get_name_id				(ClientID id);								
+				LPCSTR				get_player_name_id		(ClientID id);								
 	virtual		u16					get_id_2_eid			(ClientID id);
 	//virtual		ClientID			get_it_2_id				(u32 it);*/
 	virtual		u32					get_players_count		();
@@ -137,25 +136,25 @@ public:
 #endif
 	
 	virtual		void				OnSwitchPhase			(u32 old_phase, u32 new_phase);	
-				CSE_Abstract*		spawn_begin				(const char* N);
+				CSE_Abstract*		spawn_begin				(LPCSTR N);
 				CSE_Abstract*		spawn_end				(CSE_Abstract* E, ClientID id);
 
 	// Utilities
-	float							get_option_f			(const char* lst, const char* name, float def = 0.0f);
-	s32								get_option_i			(const char* lst, const char* name, s32 def = 0);
-	const char*							get_option_s			(const char* lst, const char* name, const char* def = 0);
+	float							get_option_f			(LPCSTR lst, LPCSTR name, float def = 0.0f);
+	s32								get_option_i			(LPCSTR lst, LPCSTR name, s32 def = 0);
+	string64&						get_option_s			(LPCSTR lst, LPCSTR name, LPCSTR def = 0);
 	virtual		u32					get_alive_count			(u32 team);
 	virtual		xr_vector<u16>*		get_children			(ClientID id_who);
 	void							u_EventGen				(NET_Packet& P, u16 type, u16 dest	);
 	void							u_EventSend				(NET_Packet& P, u32 dwFlags = DPNSEND_GUARANTEED);
 
 	// Events
-	virtual		bool				OnPreCreate				(CSE_Abstract* E)				{return true;};
+	virtual		BOOL				OnPreCreate				(CSE_Abstract* E)				{return TRUE;};
 	virtual		void				OnCreate				(u16 id_who)					{};
 	virtual		void				OnPostCreate			(u16 id_who)					{};
-	virtual		bool				OnTouch					(u16 eid_who, u16 eid_target, bool bForced = false)	= 0;			// true=allow ownership, false=denied
+	virtual		BOOL				OnTouch					(u16 eid_who, u16 eid_target, BOOL bForced = FALSE)	= 0;			// TRUE=allow ownership, FALSE=denied
 	virtual		void				OnDetach				(u16 eid_who, u16 eid_target)	= 0;
-	virtual		bool				OnActivate				(u16 eid_who, u16 eid_target)	{return true;};
+	virtual		BOOL				OnActivate				(u16 eid_who, u16 eid_target)	{return TRUE;};
 
 	virtual		void				OnDestroyObject			(u16 eid_who);			
 
@@ -182,8 +181,8 @@ public:
 				void				CleanDelayedEventFor	(ClientID const & clientId);
 				void				CleanDelayedEvents		();
 
-	virtual		bool				isFriendlyFireEnabled	()	{return false;};
-	virtual		bool				CanHaveFriendlyFire		()	= 0;
+	virtual		BOOL				isFriendlyFireEnabled	()	{return FALSE;};
+	virtual		BOOL				CanHaveFriendlyFire		()	= 0;
 	virtual		void				teleport_object			(NET_Packet &packet, u16 id);
 	virtual		void				add_restriction			(NET_Packet &packet, u16 id);
 	virtual		void				remove_restriction		(NET_Packet &packet, u16 id);
@@ -200,18 +199,10 @@ public:
 	virtual		void				DumpOnlineStatistic		(){};
 				
 				bool				CheckNewPlayer			(xrClientData* CL);
-				DECLARE_SCRIPT_REGISTER_FUNCTION
 				
 	IC			CALifeSimulator		&alife					() const
 	{
 		VERIFY						(m_alife_simulator);
 		return						(*m_alife_simulator);
 	}
-
-	virtual game_sv_mp* cast_game_sv_mp() override { return nullptr; }
-	virtual game_sv_Deathmatch* cast_game_sv_deathmatch() override { return nullptr; }
-	virtual game_sv_TeamDeathmatch* cast_game_sv_teamdeathmatch() override { return nullptr; }
-	virtual game_sv_ArtefactHunt* cast_game_sv_artefacthunt() override { return nullptr; }
-	virtual game_sv_CaptureTheArtefact* cast_game_sv_capturetheartefact() override { return nullptr; }
-	virtual game_sv_Single* cast_game_sv_single() override { return nullptr; }
 };

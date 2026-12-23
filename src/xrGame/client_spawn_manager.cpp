@@ -69,12 +69,8 @@ void CClientSpawnManager::add				(ALife::_OBJECT_ID requesting_id, ALife::_OBJEC
 void CClientSpawnManager::remove			(REQUESTED_REGISTRY &registry, ALife::_OBJECT_ID requesting_id, ALife::_OBJECT_ID requested_id, bool no_warning)
 {
 	REQUESTED_REGISTRY::iterator	I = registry.find(requested_id);
-	if (I == registry.end())
-	{
-		if (!no_warning)
-		{
-			ai().script_engine().script_log	(eLuaMessageTypeError,"There is no spawn callback on object with id %d from object with id %d!",requesting_id,requested_id);
-		}
+	if (I == registry.end()) {
+		ai().script_engine().script_log	(eLuaMessageTypeError,"There is no spawn callback on object with id %d from object with id %d!",requesting_id,requested_id);
 		return;
 	}
 
@@ -119,7 +115,7 @@ void CClientSpawnManager::callback			(CSpawnCallback &spawn_callback, CObject *o
 	if (spawn_callback.m_object_callback)
 		spawn_callback.m_object_callback	(object);
 
-	CGameObject* game_object = object != nullptr ? object->cast_game_object() : nullptr;
+	CGameObject						*game_object = smart_cast<CGameObject*>(object);
 	CScriptGameObject				*script_game_object = !game_object ? 0 : game_object->lua_game_object();
 	(spawn_callback.m_callback)	(object->ID(),script_game_object);
 }
@@ -147,11 +143,11 @@ void CClientSpawnManager::merge_spawn_callbacks	(CSpawnCallback &new_callback, C
 
 const CClientSpawnManager::CSpawnCallback *CClientSpawnManager::callback(ALife::_OBJECT_ID requesting_id, ALife::_OBJECT_ID requested_id) const
 {
-	REQUEST_REGISTRY::const_iterator	I = m_registry.find(requesting_id);
+	REQUEST_REGISTRY::const_iterator	I = m_registry.find(requested_id);
 	if (I == m_registry.end())
 		return						(0);
 
-	REQUESTED_REGISTRY::const_iterator	i = (*I).second.find(requested_id);
+	REQUESTED_REGISTRY::const_iterator	i = (*I).second.find(requesting_id);
 	if (i == (*I).second.end())
 		return						(0);
 

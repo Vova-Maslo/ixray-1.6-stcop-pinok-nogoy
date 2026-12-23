@@ -81,12 +81,12 @@ void CSpaceRestrictionShape::fill_shape		(const CCF_Shape::shape_def &shape)
 			Fvector					temp;
 			for (int i=0; i<8; ++i) {
                 Q.transform_tiny	(temp,points[i]);
-				start.x				= std::min(start.x,temp.x);
-				start.y				= std::min(start.y,temp.y);
-				start.z				= std::min(start.z,temp.z);
-				dest.x				= std::max(dest.x,temp.x);
-				dest.y				= std::max(dest.y,temp.y);
-				dest.z				= std::max(dest.z,temp.z);
+				start.x				= _min(start.x,temp.x);
+				start.y				= _min(start.y,temp.y);
+				start.z				= _min(start.z,temp.z);
+				dest.x				= _max(dest.x,temp.x);
+				dest.y				= _max(dest.y,temp.y);
+				dest.z				= _max(dest.z,temp.z);
 			}
 			break;
 		}
@@ -132,7 +132,79 @@ void CSpaceRestrictionShape::build_border	()
 #ifdef DEBUG
 void CSpaceRestrictionShape::test_correctness	()
 {
-	m_correct = m_test_storage.empty() || IsInteriorConnected(m_test_storage.back());
+	m_correct					= true;
+	
+	if (m_test_storage.empty()) return;
+
+	// leave only unique nodes in m_test_storage
+	std::sort					(m_test_storage.begin(),m_test_storage.end());
+	m_test_storage.erase		(
+		std::unique(
+			m_test_storage.begin(),
+			m_test_storage.end()
+		),
+		m_test_storage.end()
+	);
+	
+	
+	// flood
+	ai().level_graph().set_mask		(border());
+
+	xr_vector<u32>					nodes;
+	ai().level_graph().Search(m_test_storage.back(), m_test_storage.back(), nodes,6000,0xFFFFFFFF,65530);
+	ai().level_graph().clear_mask	(border());
+	
+	// compare
+	m_correct						= (m_test_storage.size() == nodes.size());
+	
+
+
+	//////////////////////////////////////////////////////////////////////////
+	// SHOW NODES THAT NOT FLOODED
+	//////////////////////////////////////////////////////////////////////////
+	
+	//if (!m_correct && (xr_strcmp(*m_restrictor->cName(), "agr_factory_hold_restrictor") == 0)) {
+	//	bool flood_less = m_test_storage.size() > nodes.size();
+
+	//	Msg("NOT Correct restrictor: [%s], flood less = [%u] Dump unique nodes: ", *m_restrictor->cName(), flood_less);
+
+	//	xr_vector<u32>::iterator src_b, src_e, tgt_b, tgt_e;
+	//	
+	//	u32 index = 1;
+	//	if (m_test_storage.size() > nodes.size()) {
+	//		src_b = m_test_storage.begin();
+	//		src_e = m_test_storage.end();
+	//		tgt_b = nodes.begin();
+	//		tgt_e = nodes.end();
+	//	} else {
+	//		src_b = nodes.begin();
+	//		src_e = nodes.end();
+	//		tgt_b = m_test_storage.begin();
+	//		tgt_e = m_test_storage.end();
+	//	}
+	//	
+	//	xr_vector<u32>::iterator I = src_b;
+	//	xr_vector<u32>::iterator E = src_e;
+
+	//	for (; I != E; ++I) {
+	//		xr_vector<u32>::iterator II = tgt_b;
+	//		xr_vector<u32>::iterator EE = tgt_e;
+
+	//		bool b_found = false;				
+	//		for (; II != EE; ++II) {
+	//			if ((*I) == (*II)) {
+	//				b_found = true;
+	//				break;
+	//			}
+	//		}
+
+	//		if (!b_found) {
+	//			Msg("Node%u :: index[%u]:: position[%f,%f,%f]", index, (*I), VPUSH(ai().level_graph().vertex_position((*I))));
+	//			index ++;
+	//		}
+
+	//	}
+	//}
 }
 #endif
 

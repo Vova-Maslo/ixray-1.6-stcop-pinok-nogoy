@@ -26,6 +26,8 @@ class CPHObject:
 #ifdef DEBUG
 	friend struct SPHObjDBGDraw;
 #endif
+	DECLARE_PHLIST_ITEM(CPHObject)
+
 			Flags8	m_flags;
 
 			enum{
@@ -46,8 +48,6 @@ class CPHObject:
 			_flags<CLClassBits>	m_collide_class_bits;
 
 public:
-			DECLARE_PHLIST_ITEM(CPHObject)
-
 			enum ECastType
 			{
 					tpNotDefinite,
@@ -62,8 +62,8 @@ protected:
 	virtual		dGeomID			dSpacedGeom						()								=0;
 	virtual		void			get_spatial_params				()								=0;
 	virtual		void			spatial_register				()								;
-				void			SetRayMotions					()								{m_flags.set(fl_ray_motions,true);}
-				void			UnsetRayMotions					()								{m_flags.set(fl_ray_motions,false);}
+				void			SetRayMotions					()								{m_flags.set(fl_ray_motions,TRUE);}
+				void			UnsetRayMotions					()								{m_flags.set(fl_ray_motions,FALSE);}
 
 				void			SetPrefereExactIntegration		()								{m_island.SetPrefereExactIntegration();}
 
@@ -71,7 +71,7 @@ protected:
 
 				CPHObject*		SelfPointer						()								{return this;}
 public:
-	IC			bool			IsRayMotion						()								{return m_flags.test(fl_ray_motions);}
+	IC			BOOL			IsRayMotion						()								{return m_flags.test(fl_ray_motions);}
 				void			IslandReinit					()								{m_island.Unmerge();}
 				void			IslandStep						(dReal step)					{m_island.Step(step);}
 				void			MergeIsland						(CPHObject* obj)				{m_island.Merge(&obj->m_island);}
@@ -97,8 +97,8 @@ public:
 				void 			Freeze							()								;
 				void 			UnFreeze						()								;
 	IC			bool			IsFreezed			()											{return !!(m_flags.test(st_freezed));}
-				void			NetInterpolationON				()								{m_flags.set(st_net_interpolation,true);}
-				void			NetInterpolationOFF				()								{m_flags.set(st_net_interpolation,false);}
+				void			NetInterpolationON				()								{m_flags.set(st_net_interpolation,TRUE);}
+				void			NetInterpolationOFF				()								{m_flags.set(st_net_interpolation,TRUE);}
 				bool			NetInterpolation				()								{return !!(m_flags.test(st_net_interpolation));}
 	virtual		u16				get_elements_number				()								= 0;
 	virtual		CPHSynchronize	*get_element_sync				(u16 element)					= 0;		

@@ -1,6 +1,6 @@
 #pragma once
 
-class CUIOptConCom final {
+class CUIOptConCom {
 public:
 	void Init();
 	CUIOptConCom();

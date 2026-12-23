@@ -1,11 +1,11 @@
 #include "StdAfx.h"
 #include "Level.h"
 #include "xrServer_updates_compressor.h"
-#include "../xrCore/compression/ppmd/ppmd_compressor.h"
+#include "../xrCore/ppmd_compressor.h"
 #include "../xrServerEntities/object_broker.h"
 #include "xrMessages.h"
 
-bool		g_sv_write_updates_bin	= false;
+BOOL		g_sv_write_updates_bin	= FALSE;
 
 last_updates_cache::last_updates_cache()
 {

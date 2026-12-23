@@ -40,7 +40,7 @@ void ESceneAIMapTool::OnDeviceDestroy()
     m_RGeom.destroy();
 }
 
-bool ai_map_shown = true;
+BOOL ai_map_shown = TRUE;
 
 static const u32 block_size = 0x2000;
 void ESceneAIMapTool::OnRender(int priority, bool strictB2F)
@@ -48,23 +48,16 @@ void ESceneAIMapTool::OnRender(int priority, bool strictB2F)
     if (!IsLoaded)
         return;
 
-	if (m_Flags.is(flHideNodes) || !ai_map_shown)
-        return;
-
-    if (1==priority)
-    {
-        if (!strictB2F)
-        {
+	if (m_Flags.is(flHideNodes) || !ai_map_shown) return;
+    if (1==priority){
+        if (false==strictB2F){
             RCache.set_xform_world(Fidentity);
-			if (OBJCLASS_AIMAP==LTools->CurrentClassID())
-            {
+			if (OBJCLASS_AIMAP==LTools->CurrentClassID()){
 	            u32 clr = 0xffffc000;
 	            EDevice->SetShader	(EDevice->m_WireShader);
     	        DU_impl.DrawSelectionBoxB	(m_AIBBox,&clr);
             }
-
-            if (Valid())
-            {
+            if (Valid()){
                 // render nodes
                 EDevice->SetShader	(m_Shader);
                 EDevice->SetRS		(D3DRS_CULLMODE,		D3DCULL_NONE);
@@ -75,7 +68,8 @@ void ESceneAIMapTool::OnRender(int priority, bool strictB2F)
                 _VertexStream* Stream= &RCache.Vertex;
                 FVF::LIT* pv		= (FVF::LIT*)Stream->Lock(block_size,m_RGeom->vb_stride,vBase);
                 u32	cnt				= 0;
-
+//				EDevice->Statistic.TEST0.Begin();
+//				EDevice->Statistic.TEST2.Begin();
                 for (int x=rect.x1; x<=rect.x2; x++){
                     for (int z=rect.y1; z<=rect.y2; z++){
                         AINodeVec* nodes	= HashMap(x,z);
@@ -89,9 +83,9 @@ void ESceneAIMapTool::OnRender(int priority, bool strictB2F)
 
 								Fvector v;	v.set(N.Pos.x-st,N.Pos.y,N.Pos.z-st);
                                 float p_denom 	= N.Plane.n.dotproduct(DUP);
-                                float b			= (std::abs(p_denom)<EPS_S)?m_Params.fPatchSize: std::abs(N.Plane.classify(v) / p_denom);
+                                float b			= (_abs(p_denom)<EPS_S)?m_Params.fPatchSize:_abs(N.Plane.classify(v) / p_denom);
 							
-                                if (Render->ViewBase.testSphere_dirty(N.Pos, std::max(b,st))){
+                                if (Render->ViewBase.testSphere_dirty(N.Pos,_max(b,st))){
                                     u32 clr;
                                     if (N.flags.is(SAINode::flSelected))clr = 0xffffffff;
                                     else 								clr = N.flags.is(SAINode::flHLSelected)?0xff909090:0xff606060;
@@ -117,7 +111,7 @@ void ESceneAIMapTool::OnRender(int priority, bool strictB2F)
                                     
                                     if (cnt>=block_size-6){
                                         Stream->Unlock	(cnt,m_RGeom->vb_stride);
-                                        EDevice->DP		(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,m_RGeom,vBase,cnt/3);
+                                        EDevice->DP		(D3DPT_TRIANGLELIST,m_RGeom,vBase,cnt/3);
                                         pv 				= (FVF::LIT*)Stream->Lock(block_size,m_RGeom->vb_stride,vBase);
                                         cnt				= 0;
                                     }	
@@ -126,12 +120,18 @@ void ESceneAIMapTool::OnRender(int priority, bool strictB2F)
                         }
                     }
                 }
-
+//                EDevice->Statistic.TEST2.End();
+//                EDevice->Statistic.TEST0.End();
 				Stream->Unlock		(cnt,m_RGeom->vb_stride);
-                if (cnt) EDevice->DP	(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST,m_RGeom,vBase,cnt/3);
+                if (cnt) EDevice->DP	(D3DPT_TRIANGLELIST,m_RGeom,vBase,cnt/3);
                 EDevice->SetRS		(D3DRS_CULLMODE,		D3DCULL_CCW);
             }
-        }
+        }else{
+/*            // render snap
+            if (m_Flags.is(flDrawSnapObjects))
+                for(ObjectIt _F=m_SnapObjects.begin();_F!=m_SnapObjects.end();_F++) 
+                    if((*_F)->Visible()) ((CSceneObject*)(*_F))->RenderSelection(0x4046B646);
+*/        }
     }
 }
 

@@ -4,9 +4,8 @@
 
 #define REGISTRY_BASE HKEY_CURRENT_USER
 
-bool ReadRegistryValue(const char* rKeyName, DWORD rKeyType, void* value )
+bool	ReadRegistryValue(LPCSTR rKeyName, DWORD rKeyType, void* value )
 {	
-#ifdef IXR_WINDOWS
 	HKEY hKey = 0;	
 	long res = RegOpenKeyExA(REGISTRY_BASE, 
 		REGISTRY_PATH, 0, KEY_READ, &hKey);
@@ -52,13 +51,11 @@ bool ReadRegistryValue(const char* rKeyName, DWORD rKeyType, void* value )
 	}
 	
 	memcpy(value, rBuf, KeyValueSize);
-#endif
 	return true;
 };
 
-bool WriteRegistryValue(const char* rKeyName, DWORD rKeyType, const void* value)
+bool WriteRegistryValue(LPCSTR rKeyName, DWORD rKeyType, const void* value)
 {
-#ifdef IXR_WINDOWS
 	HKEY hKey;
 
 	long res = RegCreateKeyExA
@@ -105,42 +102,30 @@ bool WriteRegistryValue(const char* rKeyName, DWORD rKeyType, const void* value)
 	res = RegSetValueExA(hKey, rKeyName, 0, rKeyType, (LPBYTE)value, KeyValueSize);
 
 	if (hKey) RegCloseKey(hKey);
-#endif
 	return true;
 };
 
-bool	ReadRegistry_StrValue	(const char* rKeyName, char* value )
+bool	ReadRegistry_StrValue	(LPCSTR rKeyName, char* value )
 {
-#ifdef IXR_WINDOWS
 	return ReadRegistryValue(rKeyName, REG_SZ, value);
-#else
-	return true;
-#endif
 }
 
-void	WriteRegistry_StrValue	(const char* rKeyName, const char* value )
+void	WriteRegistry_StrValue	(LPCSTR rKeyName, const char* value )
 {
-#ifdef IXR_WINDOWS
 	WriteRegistryValue(rKeyName, REG_SZ, value);
-#endif
 }
 
-void	ReadRegistry_DWValue	(const char* rKeyName, DWORD& value )
+void	ReadRegistry_DWValue	(LPCSTR rKeyName, DWORD& value )
 {
-#ifdef IXR_WINDOWS
 	ReadRegistryValue(rKeyName, REG_DWORD, &value);
-#endif
 }
-void	WriteRegistry_DWValue	(const char* rKeyName, const DWORD& value )
+void	WriteRegistry_DWValue	(LPCSTR rKeyName, const DWORD& value )
 {
-#ifdef IXR_WINDOWS
 	WriteRegistryValue(rKeyName, REG_DWORD, &value);
-#endif
 }
 
-u32 const	ReadRegistry_BinaryValue	(const char* rKeyName, u8 * buffer_dest, u32 const buffer_size)
+u32 const	ReadRegistry_BinaryValue	(LPCSTR rKeyName, u8 * buffer_dest, u32 const buffer_size)
 {
-#ifdef IXR_WINDOWS
 	HKEY hKey = 0;	
 	long res = RegOpenKeyExA(REGISTRY_BASE, REGISTRY_PATH, 0, KEY_READ, &hKey);
 
@@ -167,14 +152,10 @@ u32 const	ReadRegistry_BinaryValue	(const char* rKeyName, u8 * buffer_dest, u32 
 	}
 	
 	return static_cast<u32>(tmp_buffer_size);
-#else
-	return 0;
-#endif
 }
 
-void	WriteRegistry_BinaryValue	(const char* rKeyName, u8 const * buffer_src, u32 const buffer_size)
+void	WriteRegistry_BinaryValue	(LPCSTR rKeyName, u8 const * buffer_src, u32 const buffer_size)
 {
-#ifdef IXR_WINDOWS
 	HKEY hKey;
 
 	long res = RegOpenKeyExA(REGISTRY_BASE, 
@@ -195,5 +176,4 @@ void	WriteRegistry_BinaryValue	(const char* rKeyName, u8 const * buffer_src, u32
 	res = RegSetValueExA(hKey, rKeyName, 0, REG_BINARY, buffer_src, buffer_size);
 
 	RegCloseKey(hKey);
-#endif
 }

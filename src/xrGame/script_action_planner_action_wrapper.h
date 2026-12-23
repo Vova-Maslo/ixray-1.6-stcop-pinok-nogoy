@@ -15,7 +15,7 @@ class CScriptGameObject;
 class CScriptActionPlannerActionWrapper : public CScriptActionPlannerAction, public luabind::wrap_base {
 	typedef CScriptActionPlannerAction inherited;
 public:
-	IC			 CScriptActionPlannerActionWrapper	(CScriptGameObject *object = 0, const char* action_name = "");
+	IC			 CScriptActionPlannerActionWrapper	(CScriptGameObject *object = 0, LPCSTR action_name = "");
 	virtual void				setup				(CScriptGameObject *object, CPropertyStorage *storage);
 	static	void				setup_static		(CScriptActionPlannerAction *action, CScriptGameObject *object, CPropertyStorage *storage);
 	virtual void				initialize			();
@@ -24,8 +24,8 @@ public:
 	static	void				execute_static		(CScriptActionPlannerAction *action);
 	virtual void				finalize			();
 	static	void				finalize_static		(CScriptActionPlannerAction *action);
-	virtual u16	weight				(const CSConditionState &condition0, const CSConditionState &condition1) const;
-	static	u16	weight_static		(CScriptActionPlannerAction *action, const CSConditionState &condition0, const CSConditionState &condition1);
+	virtual _edge_value_type	weight				(const CSConditionState &condition0, const CSConditionState &condition1) const;
+	static	_edge_value_type	weight_static		(CScriptActionPlannerAction *action, const CSConditionState &condition0, const CSConditionState &condition1);
 };
 
 #include "script_action_planner_action_wrapper_inline.h"

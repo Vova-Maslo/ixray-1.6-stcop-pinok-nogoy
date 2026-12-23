@@ -28,7 +28,6 @@
 #include "helicopter.h"
 #include "Car.h"
 #include "level_changer.h"
-#include "Weapon.h"
 
 class CWeapon;
 
@@ -38,7 +37,7 @@ class CWeapon;
 
 bool CScriptGameObject::is_body_turning() const
 {
-	CCreature* monster = object().cast_creature();
+	CCustomMonster* monster = object().cast_custom_monster();
 	if (monster == nullptr)
 	{
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,"CGameObject : cannot access class member is_turning!");
@@ -57,36 +56,36 @@ bool CScriptGameObject::is_body_turning() const
 ////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////
 
-u32	CScriptGameObject::add_sound(const char* prefix, u32 max_count, ESoundTypes type, u32 priority, u32 mask, u32 internal_type, const char* bone_name)
+u32	CScriptGameObject::add_sound(LPCSTR prefix, u32 max_count, ESoundTypes type, u32 priority, u32 mask, u32 internal_type, LPCSTR bone_name)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
-		return monster->sound().add(prefix, max_count, type, priority, mask, internal_type, bone_name, 0, true);
+		return monster->sound().add(prefix, max_count, type, priority, mask, internal_type, bone_name);
 	}
 
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CSoundPlayer : cannot access class member add!");
 	return 0;
 }
 
-u32	CScriptGameObject::add_combat_sound(const char* prefix, u32 max_count, ESoundTypes type, u32 priority, u32 mask, u32 internal_type, const char* bone_name)
+u32	CScriptGameObject::add_combat_sound(LPCSTR prefix, u32 max_count, ESoundTypes type, u32 priority, u32 mask, u32 internal_type, LPCSTR bone_name)
 {
 	if (CAI_Stalker* const stalker = object().cast_stalker())
 	{
-		return stalker->sound().add(prefix, max_count, type, priority, mask, internal_type, bone_name, new CStalkerSoundData(stalker), true);
+		return stalker->sound().add(prefix, max_count, type, priority, mask, internal_type, bone_name, new CStalkerSoundData(stalker));
 	}
 
 	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CSoundPlayer : cannot access class member add!");
 	return 0;
 }
 
-u32	CScriptGameObject::add_sound(const char* prefix, u32 max_count, ESoundTypes type, u32 priority, u32 mask, u32 internal_type)
+u32	CScriptGameObject::add_sound(LPCSTR prefix, u32 max_count, ESoundTypes type, u32 priority, u32 mask, u32 internal_type)
 {
 	return add_sound(prefix,max_count,type,priority,mask,internal_type,"bip01_head");
 }
 
 void CScriptGameObject::remove_sound(u32 internal_type)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->sound().remove(internal_type);
 	}
@@ -98,7 +97,7 @@ void CScriptGameObject::remove_sound(u32 internal_type)
 
 void CScriptGameObject::set_sound_mask(u32 sound_mask)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		if (CEntityAlive* entity_alive = monster->cast_entity_alive())
 		{
@@ -115,7 +114,7 @@ void CScriptGameObject::set_sound_mask(u32 sound_mask)
 
 void CScriptGameObject::play_sound(u32 internal_type)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->sound().play(internal_type);
 	}
@@ -127,7 +126,7 @@ void CScriptGameObject::play_sound(u32 internal_type)
 
 void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->sound().play(internal_type, max_start_time);
 	}
@@ -139,7 +138,7 @@ void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time)
 
 void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time, u32 min_start_time)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->sound().play(internal_type, max_start_time, min_start_time);
 	}
@@ -151,7 +150,7 @@ void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time, u32 mi
 
 void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time, u32 min_start_time, u32 max_stop_time)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->sound().play(internal_type, max_start_time, min_start_time, max_stop_time);
 	}
@@ -163,7 +162,7 @@ void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time, u32 mi
 
 void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time, u32 min_start_time, u32 max_stop_time, u32 min_stop_time)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->sound().play(internal_type, max_start_time, min_start_time, max_stop_time, min_stop_time);
 	}
@@ -175,7 +174,7 @@ void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time, u32 mi
 
 void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time, u32 min_start_time, u32 max_stop_time, u32 min_stop_time, u32 id)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		monster->sound().play(internal_type, max_start_time, min_start_time, max_stop_time, min_stop_time, id);
 	}
@@ -187,7 +186,7 @@ void CScriptGameObject::play_sound(u32 internal_type, u32 max_start_time, u32 mi
 
 int CScriptGameObject::active_sound_count(bool only_playing)
 {
-	if (CCreature* monster = object().cast_creature())
+	if (CCustomMonster* monster = object().cast_custom_monster())
 	{
 		return monster->sound().active_sound_count(only_playing);
 	}
@@ -199,22 +198,6 @@ int CScriptGameObject::active_sound_count(bool only_playing)
 int CScriptGameObject::active_sound_count()
 {
 	return active_sound_count(false);
-}
-
-int CScriptGameObject::active_sound_count_script(bool only_playing)
-{
-	if (CCreature* monster = object().cast_creature())
-	{
-		return monster->sound().active_sound_count_script(only_playing);
-	}
-
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CGameObject : cannot access class member active_sound_count_script!");
-	return -1;
-}
-
-int CScriptGameObject::active_sound_count_script()
-{
-	return active_sound_count_script(false);
 }
 
 bool CScriptGameObject::wounded() const
@@ -264,12 +247,12 @@ CSightParams CScriptGameObject::sight_params()
 
 bool CScriptGameObject::critically_wounded()
 {
-	if (CCreature* custom_monster = object().cast_creature())
+	if (CCustomMonster* custom_monster = object().cast_custom_monster())
 	{
 		return custom_monster->critically_wounded();
 	}
 
-	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CCreature : cannot access class member critically_wounded!");
+	ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError, "CCustomMonster : cannot access class member critically_wounded!");
 	return false;
 }
 
@@ -284,7 +267,7 @@ bool CScriptGameObject::IsInvBoxEmpty()
 	return false;
 }
 
-bool CScriptGameObject::inv_box_closed(bool status, const char* reason)
+bool CScriptGameObject::inv_box_closed(bool status, LPCSTR reason)
 {
 	if (CInventoryBox* ib = object().cast_inventory_box())
 	{
@@ -368,7 +351,7 @@ bool CScriptGameObject::is_level_changer_enabled()
 	return false;
 }
 
-void CScriptGameObject::set_level_changer_invitation(const char* str)
+void CScriptGameObject::set_level_changer_invitation(LPCSTR str)
 {
 	if (CLevelChanger* lch = object().cast_level_changer())
 	{
@@ -380,8 +363,14 @@ void CScriptGameObject::set_level_changer_invitation(const char* str)
 	}
 }
 
-void CScriptGameObject::start_particles(const char* pname, const char* bone)
+void CScriptGameObject::start_particles(LPCSTR pname, LPCSTR bone)
 {
+	CParticlesPlayer* PP = object().cast_particles_player();
+	if (PP == nullptr)
+	{
+		return;
+	}
+
 	IKinematics* K = PKinematics(object().Visual());
 	R_ASSERT(K);
 
@@ -390,8 +379,7 @@ void CScriptGameObject::start_particles(const char* pname, const char* bone)
 
 	if (K->LL_GetBoneVisible(play_bone))
 	{
-		TParticlesPlayer* PPlayer = object().GetOrCreateComponent<TParticlesPlayer>();
-		PPlayer->StartParticles(pname, play_bone, Fvector().set(0, 1, 0), 9999);
+		PP->StartParticles(pname, play_bone, Fvector().set(0, 1, 0), 9999);
 	}
 	else
 	{
@@ -399,8 +387,14 @@ void CScriptGameObject::start_particles(const char* pname, const char* bone)
 	}
 }
 
-void CScriptGameObject::stop_particles(const char* pname, const char* bone)
+void CScriptGameObject::stop_particles(LPCSTR pname, LPCSTR bone)
 {
+	CParticlesPlayer* PP = object().cast_particles_player();
+	if (PP == nullptr)
+	{
+		return;
+	}
+
 	IKinematics* K = PKinematics(object().Visual());
 	R_ASSERT(K);
 
@@ -409,8 +403,7 @@ void CScriptGameObject::stop_particles(const char* pname, const char* bone)
 
 	if (K->LL_GetBoneVisible(play_bone))
 	{
-		TParticlesPlayer* PPlayer = object().GetOrCreateComponent<TParticlesPlayer>();
-		PPlayer->StopParticles(9999, play_bone, true);
+		PP->StopParticles(9999, play_bone, true);
 	}
 	else
 	{
@@ -471,8 +464,8 @@ SPECIFIC_CAST(CScriptGameObject::cast_Silencer, CSilencer);
 SPECIFIC_CAST(CScriptGameObject::cast_GrenadeLauncher, CGrenadeLauncher);
 SPECIFIC_CAST(CScriptGameObject::cast_SpaceRestrictor, CSpaceRestrictor);
 SPECIFIC_CAST(CScriptGameObject::cast_Stalker, CAI_Stalker);
-SPECIFIC_CAST(CScriptGameObject::cast_CustomZone, CAnomalyZone);
-SPECIFIC_CAST(CScriptGameObject::cast_Monster, CCreature);
+SPECIFIC_CAST(CScriptGameObject::cast_CustomZone, CCustomZone);
+SPECIFIC_CAST(CScriptGameObject::cast_Monster, CCustomMonster);
 SPECIFIC_CAST(CScriptGameObject::cast_Explosive, CExplosive);
 SPECIFIC_CAST(CScriptGameObject::cast_ScriptZone, CScriptZone);
 //SPECIFIC_CAST(CScriptGameObject::cast_Projector, CProjector);
@@ -492,7 +485,6 @@ CFoodItem* CScriptGameObject::cast_FoodItem()
 
 SPECIFIC_CAST(CScriptGameObject::cast_Artefact, CArtefact);
 SPECIFIC_CAST(CScriptGameObject::cast_Ammo, CWeaponAmmo);
-SPECIFIC_CAST(CScriptGameObject::cast_Weapon, CWeapon);
 //SPECIFIC_CAST(CScriptGameObject::cast_Missile, CMissile);
 SPECIFIC_CAST(CScriptGameObject::cast_PhysicsShellHolder, CPhysicsShellHolder);
 //SPECIFIC_CAST(CScriptGameObject::cast_Grenade, CGrenade);

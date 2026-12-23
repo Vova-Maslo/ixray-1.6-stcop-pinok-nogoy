@@ -24,7 +24,7 @@
 #include <malloc.h>
 #pragma warning(pop)
 
-extern void	setup_location_types_line	(GameGraph::TERRAIN_VECTOR &m_vertex_types, const char* string);
+extern void	setup_location_types_line	(GameGraph::TERRAIN_VECTOR &m_vertex_types, LPCSTR string);
 
 CSE_ALifeItemWeapon *CSE_ALifeOnlineOfflineGroup::tpfGetBestWeapon		(ALife::EHitType &tHitType, float &fHitPower)
 {
@@ -53,7 +53,7 @@ bool CSE_ALifeOnlineOfflineGroup::need_update		(CSE_ALifeDynamicObject *object)
 
 void CSE_ALifeOnlineOfflineGroup::update	()
 {	
-	if (m_bOnline && !m_members.empty())
+	if (m_bOnline)
 	{
 		MEMBER* commander			= (*m_members.begin()).second;
 		o_Position					= commander->o_Position;
@@ -121,7 +121,7 @@ void CSE_ALifeOnlineOfflineGroup::register_member						(ALife::_OBJECT_ID member
 	m_tGraphID					= monster->m_tGraphID;
 	m_fGoingSpeed				= monster->m_fGoingSpeed;
 	m_fCurrentLevelGoingSpeed	= monster->m_fCurrentLevelGoingSpeed;
-	m_flags.set					(flUsedAI_Locations,true);
+	m_flags.set					(flUsedAI_Locations,TRUE);
 	alife().graph().update		(this);
 }
 
@@ -140,7 +140,7 @@ void CSE_ALifeOnlineOfflineGroup::unregister_member						(ALife::_OBJECT_ID memb
 	m_members.erase				(I);
 	
 	if (m_members.empty()) {
-		m_flags.set				(flUsedAI_Locations,false);
+		m_flags.set				(flUsedAI_Locations,FALSE);
 	}
 }
 
@@ -158,7 +158,7 @@ CSE_ALifeOnlineOfflineGroup::MEMBER *CSE_ALifeOnlineOfflineGroup::member(ALife::
 
 bool CSE_ALifeOnlineOfflineGroup::synchronize_location	()
 {	
-	if (m_bOnline && !m_members.empty()){
+	if (m_bOnline){
 		MEMBER					*member = (*m_members.begin()).second;
 		o_Position				= member->o_Position;
 		m_tNodeID				= member->m_tNodeID;
@@ -245,17 +245,8 @@ void CSE_ALifeOnlineOfflineGroup::switch_offline		()
 
 	if (!m_members.empty()) {
 		MEMBER					*member = (*m_members.begin()).second;
-		for (const auto& it : m_members)
-		{
-			if (it.second->m_bOnline)
-			{
-				member			= it.second;
-				break;
-			}
-		}
-
-		if (member->m_bOnline)
-			member->synchronize_location();
+		
+		member->synchronize_location();
 
 		o_Position				= member->o_Position;
 		m_tNodeID				= member->m_tNodeID;
@@ -291,7 +282,7 @@ void CSE_ALifeOnlineOfflineGroup::notify_on_member_death(MEMBER *member)
 void CSE_ALifeOnlineOfflineGroup::on_before_register	()
 {
 	m_tGraphID					= GameGraph::_GRAPH_ID(-1);
-	m_flags.set					(flUsedAI_Locations,false);
+	m_flags.set					(flUsedAI_Locations,FALSE);
 }
 
 void CSE_ALifeOnlineOfflineGroup::on_after_game_load	()
@@ -343,7 +334,7 @@ void CSE_ALifeOnlineOfflineGroup::clear_location_types		(){
 }
 
 
-void CSE_ALifeOnlineOfflineGroup::add_location_type		(const char* mask){
+void CSE_ALifeOnlineOfflineGroup::add_location_type		(LPCSTR mask){
 	setup_location_types_line(m_tpaTerrain, mask);	
 	MEMBERS::iterator			I = m_members.begin();
 	MEMBERS::iterator			E = m_members.end();

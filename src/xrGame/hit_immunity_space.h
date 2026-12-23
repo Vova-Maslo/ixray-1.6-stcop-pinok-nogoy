@@ -1,5 +1,5 @@
 #pragma once
 namespace HitImmunity
 {
-	using HitTypeSVec = FixedVector<float, ALife::eHitTypeMax>;
+	typedef	svector<float,ALife::eHitTypeMax> HitTypeSVec;
 };

@@ -9,24 +9,19 @@ UIFogVolTool::~UIFogVolTool()
 
 void UIFogVolTool::Draw()
 {
-	float ItemSpacingX = ImGui::GetStyle().ItemSpacing.x;
-
-	if (XRay::ImGui::BeginDarkChild("ObjectToolsBorder", { 0, 0 }, ImGuiChildFlags_AutoResizeY))
+	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
+	if (ImGui::TreeNode("Commands"))
 	{
-		ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 0.f);
-		ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-		if (XRay::ImGui::BeginExpand("Commands"))
+		ImGui::Unindent(ImGui::GetTreeNodeToLabelSpacing());
+		ImGui::PushItemWidth(-1);
+		float size = float(ImGui::CalcItemWidth());
 		{
-			float SizeX = (ImGui::GetContentRegionAvail().x - ItemSpacingX) / 2;
-			{
-				if (ImGui::Button("Group Selected", { SizeX, 0.f }))ParentTools->GroupSelected();
-				ImGui::SameLine(0, ItemSpacingX);
-				if (ImGui::Button("UnGroup Selected", { SizeX, 0.f }))ParentTools->UnGroupCurrent();
-			}
-			XRay::ImGui::EndExpand();
+			if (ImGui::Button("Group Selected", ImVec2(size / 2, 0)))ParentTools->GroupSelected();
+			ImGui::SameLine(0, 2);
+			if (ImGui::Button("UnGroup Selected", ImVec2(size / 2, 0)))ParentTools->UnGroupCurrent();
 		}
-		ImGui::PopStyleVar(); // IndentSpacing
 
-		XRay::ImGui::EndDarkChild();
+		ImGui::Indent(ImGui::GetTreeNodeToLabelSpacing());
+		ImGui::TreePop();
 	}
 }

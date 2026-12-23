@@ -1,370 +1,296 @@
 #include "StdAfx.h"
 #include "Actor.h"
+#include "Weapon.h"
+#include "MercuryBall.h"
 #include "Inventory.h"
-#include "InventoryWeaponSlotLayout.h"
-#include "AnomalyZone.h"
+#include "character_info.h"
+#include "../xrEngine/xr_level_controller.h"
+#include "UsableScriptObject.h"
+#include "CustomZone.h"
+#include "../xrEngine/GameMtlLib.h"
 #include "ui/UIMainIngameWnd.h"
 #include "UIGameCustom.h"
 #include "Grenade.h"
+#include "WeaponRPG7.h"
+#include "ExplosiveRocket.h"
+#include "game_cl_base.h"
+#include "Level.h"
+#include "clsid_game.h"
 #include "HUDManager.h"
-#include "HUDTarget.h"
-#include "../xrEngine/CameraBase.h"
-#include "PickupManager.h"
+
+
+void CActor::feel_touch_new				(CObject* O)
+{
+	if (!O || O->getDestroy()) return;
+	CGameObject* GO = O->cast_game_object(); if (!GO) return;
+	CPhysicsShellHolder* sh = GO->cast_physics_shell_holder();
+
+	if(sh&&sh->character_physics_support()) m_feel_touch_characters++;
+
+}
+
+void CActor::feel_touch_delete	(CObject* O)
+{
+	if (!O || O->getDestroy()) return;
+	CGameObject* GO = O->cast_game_object(); if (!GO) return;
+	CPhysicsShellHolder* sh = GO->cast_physics_shell_holder();
+
+	if(sh&&sh->character_physics_support()) m_feel_touch_characters--;
+}
+
+BOOL CActor::feel_touch_contact		(CObject *O)
+{
+	if (!O || O->getDestroy()) return (FALSE);
+	CGameObject* GO = O->cast_game_object(); if (!GO) return (FALSE);
+
+	CInventoryItem	*item = GO->cast_inventory_item();
+	CInventoryOwner	*inventory_owner = GO->cast_inventory_owner();
+
+	if (item && item->Useful() && !item->object().H_Parent()) 
+		return TRUE;
+
+	if(inventory_owner && inventory_owner != cast_inventory_owner())
+	{
+		//CPhysicsShellHolder* sh=smart_cast<CPhysicsShellHolder*>(O);
+		//if(sh&&sh->character_physics_support()) m_feel_touch_characters++;
+		return TRUE;
+	}
+
+	return		(FALSE);
+}
+
+BOOL CActor::feel_touch_on_contact	(CObject *O)
+{
+	if (!O || O->getDestroy()) return (FALSE);
+	CGameObject* GO = O->cast_game_object(); if (!GO) return (FALSE);
+
+	CCustomZone	*custom_zone = GO->cast_custom_zone();
+	if (!custom_zone)
+		return	(TRUE);
+
+	Fsphere		sphere;
+	Center		(sphere.P);
+	sphere.R	= 0.1f;
+	if (custom_zone->inside(sphere))
+		return	(TRUE);
+
+	return		(FALSE);
+}
+
 #include "ai/monsters/ai_monster_utils.h"
+#include "PickupManager.h"
 
-bool g_b_COD_PickUpMode = true;
+BOOL g_b_COD_PickUpMode = TRUE;
 
-namespace
+void CActor::PickupModeUpdate()
 {
-constexpr float PickupDistance = 2.2f;
-constexpr float PickupHorizontalDistance = 2.0f;
-}
+	if(!pPickup->GetPickupMode())
+		return; // kUSE key pressed
 
-bool CActor::IsInPickupReach(CObject& Target, const Fvector& PickupPoint, const Fvector& RayOrigin) const
-{
-	if (Target.cast_inventory_item())
-	{
-		return RayOrigin.distance_to_sqr(PickupPoint) < PickupDistance * PickupDistance &&
-			Position().distance_to_xz_sqr(PickupPoint) <= PickupHorizontalDistance * PickupHorizontalDistance;
-	}
-
-	constexpr float ReachSquared = 6.0f;
-	Fvector TorsoPosition = Position();
-	TorsoPosition.y += ACTOR_HEIGHT * 0.5f;
-	return TorsoPosition.distance_to_sqr(PickupPoint) < ReachSquared;
-}
-
-void CActor::feel_touch_new(CObject* O)
-{
-
-}
-
-void CActor::feel_touch_delete(CObject* O)
-{
-
-}
-
-bool CActor::feel_touch_contact(CObject* O)
-{
-	if (O == nullptr || O->getDestroy())
-	{
-		return false;
-	}
-
-	CGameObject* GO = O->cast_game_object();
-	if (GO == nullptr)
-	{
-		return false;
-	}
-
-	CInventoryItem* item = GO->cast_inventory_item();
-	CInventoryOwner* inventory_owner = GO->cast_inventory_owner();
-
-	if (item != nullptr && item->Useful() && item->object().H_Parent() == nullptr)
-	{
-		return true;
-	}
-
-	if (inventory_owner != nullptr && inventory_owner != cast_inventory_owner())
-	{
-		return true;
-	}
-
-	return false;
-}
-
-bool CActor::feel_touch_on_contact(CObject* O)
-{
-	if (O == nullptr || O->getDestroy())
-	{
-		return false;
-	}
-
-	CGameObject* GO = O->cast_game_object();
-	if (GO == nullptr)
-	{
-		return false;
-	}
-
-	CAnomalyZone* custom_zone = GO->cast_anomaly_zone();
-	if (custom_zone == nullptr)
-	{
-		return true;
-	}
-
-	// Probe vertically from feet to torso center so low ground zones (e.g., campfires) hit while standing.
-	constexpr float ProbeRadius = 0.1f;
-	constexpr float ProbeStep = 0.15f;
-
-	Fvector CenterPos;
-	Center(CenterPos);
-
-	Fsphere Sphere;
-	Sphere.P = CenterPos;
-	Sphere.R = ProbeRadius;
-
-	if (custom_zone->inside(Sphere))
-	{
-		return true;
-	}
-
-	const Fvector& FeetPos = Position();
-	const float SegmentLength = FeetPos.distance_to(CenterPos);
-	if (SegmentLength > EPS_L)
-	{
-		for (float Distance = 0.0f; Distance < SegmentLength; Distance += ProbeStep)
-		{
-			Sphere.P.lerp(FeetPos, CenterPos, Distance / SegmentLength);
-			if (custom_zone->inside(Sphere))
-			{
-				return true;
-			}
-		}
-	}
-
-	return false;
-}
-
-bool CActor::CanSelectPickupItem(CInventoryItem& Item) const
-{
-	CGameObject& Object = Item.object();
-	return !Object.getDestroy() && Object.getVisible() && !Object.H_Parent() && !Object.cast_explosive_rocket() &&
-		Item.CanTake() && Item.Useful() && !Level().m_feel_deny.is_object_denied(&Object);
-}
-
-void CActor::PickupModeUpdate(CInventoryItem* DirectItem, const SPickParam& Aim)
-{
-	if (Level().CurrentViewEntity() != this)
-	{
+	if(!IsGameTypeSingle())
 		return;
-	}
 
-	CUIGameCustom* GameUI = g_dedicated_server ? nullptr : CurrentGameUI();
-	CUIMainIngameWnd* MainWindow = GameUI ? GameUI->UIMainIngameWnd : nullptr;
-	if (!g_Alive() || eacFreeLook == cam_active || input_external_handler_installed() ||
-		(HudAnimator() && HudAnimator()->PdaAnimator() && HudAnimator()->PdaAnimator()->IsActive()))
-	{
-		if (MainWindow)
+	//подбирание объекта
+	if (g_b_COD_PickUpMode) {
+		if (m_pObjectWeLookingAt &&
+			m_pObjectWeLookingAt->cast_inventory_item() &&
+			m_pObjectWeLookingAt->cast_inventory_item()->Useful() &&
+			m_pUsableObject &&
+			!Level().m_feel_deny.is_object_denied(m_pObjectWeLookingAt))
 		{
-			MainWindow->SetPickUpItem(nullptr);
+			m_pUsableObject->use(this);
+			Game().SendPickUpEvent(ID(), m_pObjectWeLookingAt->ID());
 		}
-		return;
 	}
-
-	const bool SinglePlayer = IsGameTypeSingle();
-	CInventoryItem* Item = SinglePlayer ? DirectItem : nullptr;
-	if (g_b_COD_PickUpMode && !Item)
-	{
-		Item = FindAssistedPickupItem(Aim, SinglePlayer);
-	}
-
-	if (MainWindow)
-	{
-		MainWindow->SetPickUpItem(g_b_COD_PickUpMode ? Item : nullptr);
-	}
-
-	if (!pPickup->GetPickupMode())
-	{
-		return;
-	}
-
-	if (Item)
-	{
-		CGameObject* Object = &Item->object();
-		const u16 ItemID = Object->ID();
-		CUsableScriptObject* Usable = Object->cast_usable_script_object();
-		if (Usable && (g_b_COD_PickUpMode ? (!m_pUsableObject || Usable == m_pUsableObject) : !Usable->nonscript_usable()))
-		{
-			Usable->use(this);
-		}
-
-		if (Level().Objects.net_Find(ItemID) == Object && !Object->getDestroy() && !Object->H_Parent())
-		{
-			Game().SendPickUpEvent(ID(), ItemID);
-		}
-		else if (MainWindow)
-		{
-			MainWindow->SetPickUpItem(nullptr);
+	else {
+		if (m_pObjectWeLookingAt && m_pObjectWeLookingAt->cast_inventory_item() &&
+			m_pObjectWeLookingAt->cast_inventory_item()->Useful() &&
+			m_pObjectWeLookingAt->cast_inventory_item()->CanTake() &&
+			!Level().m_feel_deny.is_object_denied(m_pObjectWeLookingAt)) {
+			if (m_pUsableObject && !m_pUsableObject->nonscript_usable())
+				m_pUsableObject->use(this);
+			Game().SendPickUpEvent(ID(), m_pObjectWeLookingAt->ID());
 		}
 	}
 
-	if (SinglePlayer)
-	{
-		pPickup->RenderInfo();
-	}
+	pPickup->RenderInfo();
 }
 
-CInventoryItem* CActor::FindAssistedPickupItem(const SPickParam& Aim, bool SkipAimedItem)
+#include "../xrEngine/CameraBase.h"
+
+void	CActor::PickupModeUpdate_COD	()
 {
-	const CCameraBase& Camera = *cam_Active();
-	const Fvector& RayOrigin = Aim.RayOrigin;
-	const Fvector& PickupOrigin = cam_active == eacFirstEye ? RayOrigin : CamPivot;
-	const bool ClearAim = cam_active == eacFirstEye && Aim.UnobstructedFrom == this && !pPickup->GetPickupMode();
-	Fmatrix Projection, View, Transform;
-	View.build_camera_dir(RayOrigin, Device.vCameraDirection, Device.vCameraTop);
-	Projection.build_projection(deg2rad(Camera.f_fov), Camera.f_aspect, Device.fViewportNear, PickupDistance);
-	Transform.mul(Projection, View);
-	CFrustum Frustum;
-	Frustum.CreateFromMatrix(Transform, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
-
-	g_SpatialSpace->q_frustum(ISpatialResult, 0, ESPATIAL_TYPE::ITEM, Frustum);
-
-	float BestOffsetSquared = 1.0f;
-	CInventoryItem* BestItem = nullptr;
-	for (const ISpatialShared& Spatial : ISpatialResult)
+	if (Level().CurrentViewEntity() != this || !g_b_COD_PickUpMode) return;
+		
+	if (!g_Alive() || eacFreeLook == cam_active)
 	{
-		CObject* Object = Spatial->dcast_CObject();
-		const bool AimedItem = Object == Aim.RQ.O;
-		CInventoryItem* Item = Object ? Object->cast_inventory_item() : nullptr;
-		if (!Item || (AimedItem && SkipAimedItem) || !Object->Visual())
+		if (!g_dedicated_server)
 		{
+			CurrentGameUI()->UIMainIngameWnd->SetPickUpItem(nullptr);
+		}
+
+		return;
+	};
+	
+	CFrustum frustum;
+	frustum.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB|FRUSTUM_P_FAR);
+
+	ISpatialResult.resize(0);
+	g_SpatialSpace->q_frustum		(ISpatialResult, 0, STYPE_COLLIDEABLE, frustum);
+
+	float maxlen					= 1000.0f;
+	CInventoryItem* pNearestItem	= nullptr;
+
+	for (ISpatialShared& spatial : ISpatialResult)
+	{
+		ISpatial* spatial_ = spatial.get();
+		CObject* O = spatial_->dcast_CObject(); if (!O || O->getDestroy() || O->H_Parent()) continue;
+		CGameObject* GO = O->cast_game_object(); if (!GO || GO->cast_explosive_rocket()) continue;
+		CInventoryItem*	pIItem = GO->cast_inventory_item(); if (!pIItem || !pIItem->CanTake()) continue;
+
+		CMissile* pMissile = GO->cast_missile();
+		if (pMissile && !pMissile->Useful())
 			continue;
-		}
 
-		Fvector Center;
-		Object->Center(Center);
-		Fvector ToItem;
-		ToItem.sub(Center, RayOrigin);
-		const float Depth = ToItem.dotproduct(Device.vCameraDirection);
-		if (Depth <= 0.0f)
-		{
+		Fvector A, B, tmp;
+		pIItem->object().Center(A);
+		if (A.distance_to_sqr(Position()) > 4)
 			continue;
-		}
 
-		ToItem.mad(Device.vCameraDirection, -Depth);
-		const float OffsetSquared = ToItem.square_magnitude();
-		if (OffsetSquared >= BestOffsetSquared || !CanSelectPickupItem(*Item))
-		{
+		tmp.sub(A, cam_Active()->vPosition);
+		B.mad(cam_Active()->vPosition, cam_Active()->vDirection, tmp.dotproduct(cam_Active()->vDirection));
+
+		float len = B.distance_to_sqr(A);
+		if (len > 1)
 			continue;
-		}
 
-		const Fvector PickupPoint = AimedItem ? Aim.HitPosition : pPickup->GetPickupPoint(PickupOrigin, *Object);
-		if (IsInPickupReach(*Object, PickupPoint, RayOrigin) &&
-			((AimedItem && ClearAim) || pPickup->HasPickupLineOfSight(PickupOrigin, PickupPoint, Object)))
+		if (maxlen>len && !pIItem->object().getDestroy())
 		{
-			BestOffsetSquared = OffsetSquared;
-			BestItem = Item;
-		}
+			maxlen = len;
+			pNearestItem = pIItem;
+		};
 	}
 
-	return BestItem;
-}
+	if(pNearestItem)
+	{
+		CFrustum frustum_;
+		frustum_.CreateFromMatrix(Device.mFullTransform,FRUSTUM_P_LRTB|FRUSTUM_P_FAR);
+		if (!pPickup->CanPickItem(frustum_, Device.vCameraPosition, &pNearestItem->object()))
+			pNearestItem = nullptr;
+	}
 
-void CActor::Check_for_AutoPickUp()
+	if (pNearestItem && pNearestItem->cast_game_object())
+	{
+		if (Level().m_feel_deny.is_object_denied(pNearestItem->cast_game_object()))
+				pNearestItem = nullptr;
+	}
+	
+	if (pNearestItem && pNearestItem->cast_game_object())
+	{
+		if(!pNearestItem->cast_game_object()->getVisible())
+				pNearestItem = nullptr;
+	}
+
+	if (!g_dedicated_server)
+	{
+		CurrentGameUI()->UIMainIngameWnd->SetPickUpItem(pNearestItem);
+	}
+
+	if (pNearestItem && pPickup->GetPickupMode())
+	{
+		CUsableScriptObject* pUsableObject = pNearestItem->object().cast_usable_script_object();
+		if(pUsableObject && (!m_pUsableObject))
+			pUsableObject->use(this);
+
+		//подбирание объекта
+		Game().SendPickUpEvent(ID(), pNearestItem->object().ID());
+	}
+};
+
+void	CActor::Check_for_AutoPickUp()
 {
-	if (!psActorFlags.test(AF_AUTO_PICKUP))
-	{
-		return;
-	}
+	// mp only
+	if (!psActorFlags.test(AF_AUTOPICKUP))		return;
+	if (IsGameTypeSingleCompatible())			return;
+	if (Level().CurrentControlEntity() != this) return;
+	if (!g_Alive())								return;
 
-	if (IsGameTypeSingleCompatible())
-	{
-		return;
-	}
-
-	if (Level().CurrentControlEntity() != this)
-	{
-		return;
-	}
-
-	if (!g_Alive())
-	{
-		return;
-	}
-
-	Fvector bc;
-	bc.add(Position(), m_AutoPickUp_AABB_Offset);
+	Fvector bc; 
+	bc.add				(Position(), m_AutoPickUp_AABB_Offset);
 	Fbox APU_Box;
-	APU_Box.set(Fvector().sub(bc, m_AutoPickUp_AABB), Fvector().add(bc, m_AutoPickUp_AABB));
+	APU_Box.set			(Fvector().sub(bc, m_AutoPickUp_AABB), Fvector().add(bc, m_AutoPickUp_AABB));
 
-	g_SpatialSpace->q_box(ISpatialResult, 0, ESPATIAL_TYPE::ITEM, bc, m_AutoPickUp_AABB);
+	xr_vector<ISpatialShared>	ISpatialResult_;
+	g_SpatialSpace->q_box   (ISpatialResult_, 0, STYPE_COLLIDEABLE, bc, m_AutoPickUp_AABB);
 
 	// Determine visibility for dynamic part of scene
 	for (ISpatialShared& spatial : ISpatialResult)
 	{
 		ISpatial* spatial_ = spatial.get();
-		CObject* O = spatial_->dcast_CObject();
-		if (O == nullptr || O->getDestroy() || O->H_Parent() || Level().m_feel_deny.is_object_denied(O))
-		{
-			continue;
-		}
-
-		CGameObject* GO = O->cast_game_object();
-		if (GO == nullptr || GO->cast_explosive_rocket())
-		{
-			continue;
-		}
-
-		CInventoryItem* pIItem = GO->cast_inventory_item();
-		if (pIItem == nullptr || !pIItem->CanTake())
-			continue;
+		CObject* O = spatial_->dcast_CObject(); if (!O || O->getDestroy() || O->H_Parent() || Level().m_feel_deny.is_object_denied(O)) continue;
+		CGameObject* GO = O->cast_game_object(); if (!GO || GO->cast_explosive_rocket()) continue;
+		CInventoryItem* pIItem = GO->cast_inventory_item(); if (!pIItem || !pIItem->CanTake()) continue;
 
 		CMissile* pMissile = GO->cast_missile();
-		if (pMissile != nullptr && !pMissile->Useful())
-		{
+		if (pMissile && !pMissile->Useful())
 			continue;
-		}
 
 		if (APU_Box.Pick(pIItem->object().Position(), pIItem->object().Position()))
 		{
-			if (GameID() & eGameIDDeathmatch || GameID() & eGameIDTeamDeathmatch)
+			if (GameID() == eGameIDDeathmatch || GameID() == eGameIDTeamDeathmatch)
 			{
-				if (IsSidearmOrPrimaryPhysicalSlot(pIItem->BaseSlot()))
+				if (pIItem->BaseSlot() == INV_SLOT_2 || pIItem->BaseSlot() == INV_SLOT_3 )
 				{
 					if (inventory().ItemFromSlot(pIItem->BaseSlot()))
-					{
 						continue;
-					}
 				}
-			}
-
+			}			
+			
 			Game().SendPickUpEvent(ID(), pIItem->object().ID());
-		}
+		}		
 	}
 }
 
 void CActor::feel_sound_new(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position, float power)
 {
-	if (who == this)
-	{
-		m_snd_noise = std::max(m_snd_noise, power);
-	}
+	if(who == this)
+		m_snd_noise = _max(m_snd_noise, power);
 }
 
-void CActor::Feel_Grenade_Update(float rad)
+void CActor::Feel_Grenade_Update( float rad )
 {
-	if (!IsGameTypeSingle())
+	if ( !IsGameTypeSingle() )
 	{
 		return;
 	}
-
 	// Find all nearest objects
 	Fvector pos_actor;
-	Center(pos_actor);
+	Center( pos_actor );
+
+	q_nearest.resize(0);
+	g_pGameLevel->ObjectSpace.GetNearest( q_nearest, pos_actor, rad, nullptr );
 
 	// select only grenade
-	g_SpatialSpace->q_sphere(q_nearest, 0, ESPATIAL_TYPE::COLLIDEABLE|ESPATIAL_TYPE::MISSILE, pos_actor, rad);
-	for (ISpatialShared& SS : q_nearest)
+	for (CObject* O : q_nearest)
 	{
-		ISpatial* S = SS.get();
-		if (!S) continue;
-		CObject* O = S->dcast_CObject();
-		if (!O || O->getDestroy()) continue;
+		if (!O || O->getDestroy()) continue;					// Don't touch candidates for destroy
+		CGameObject* GO = O->cast_game_object(); if (!GO) continue;
 
-		CGrenade* grn = O->cast_grenade();
-		if (grn == nullptr || grn->Initiator() == ID() || grn->Useful() || grn->IsExploding())
+		CGrenade* grn = GO->cast_grenade();
+		if( !grn || grn->Initiator() == ID() || grn->Useful() )
 		{
 			continue;
 		}
-
-		if (grn->time_from_begin_throw() < m_fFeelGrenadeTime)
+		if ( grn->time_from_begin_throw() < m_fFeelGrenadeTime )
 		{
 			continue;
 		}
+		if ( HUD().AddGrenade_ForMark( grn ) )
+		{
+			//.	Msg("__ __ Add new grenade! id = %d ", grn->ID() );
+		}
+	}// for it
 
-		HUD().AddGrenade_ForMark(grn);
-	}
-
-	HUD().Update_GrenadeView(pos_actor);
+	HUD().Update_GrenadeView( pos_actor );
 }
 

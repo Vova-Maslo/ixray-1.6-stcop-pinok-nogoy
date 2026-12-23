@@ -1,5 +1,5 @@
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "UIInventoryUtilities.h"
 #include "../WeaponAmmo.h"
@@ -11,10 +11,6 @@
 #include "../../xrEngine/string_table.h"
 #include "../Inventory.h"
 #include "../InventoryOwner.h"
-#include "../InventoryVolumeSystem.h"
-#include "../HudTorchLight.h"
-#include "../Weapons/WeaponBoneVisibility.h"
-#include "../../xrUI/Widgets/UI3dStatic.h"
 
 #include "../InfoPortion.h"
 #include "game_base_space.h"
@@ -23,60 +19,14 @@
 #include "../ai_space.h"
 #include "../../xrScripts/script_engine.h"
 
-#include "../../Include/xrRender/RenderVisual.h"
 #include "../Include/xrRender/UIShader.h"
 
-void InventoryUtilities::CopyItemIconBones(CUI3dStatic& Icon, CInventoryItem& Item)
-{
-	auto& Object = Item.object();
-	auto* Source = Object.Visual();
-	Icon.SetBonesVisible(Source ? Source->dcast_PKinematics() : nullptr);
-	if (!Item.cast_weapon())
-	{
-		return;
-	}
+const LPCSTR relationsLtxSection	= "game_relations";
+const LPCSTR ratingField			= "rating_names";
+const LPCSTR reputationgField		= "reputation_names";
+const LPCSTR goodwillField			= "goodwill_names";
 
-	const auto* Torch = Object.GetComponent<THudLightTorch>();
-	const THudLightTorch* Laser = Object.GetComponent<THudLightLaser>();
-	if (!Torch && !Laser)
-	{
-		return;
-	}
-	if (auto* Visual = Icon.GetVisual())
-	{
-		auto& Model = *Visual->dcast_PKinematics();
-		for (const auto* Light : {Torch, Laser})
-		{
-			if (!Light)
-			{
-				continue;
-			}
-			for (const auto& Bone : Light->ConeBones)
-			{
-				WeaponBoneVisibility::SetBone(Model, Bone, false);
-			}
-		}
-		Icon.CaptureIconBones();
-	}
-}
-
-Fvector2 InventoryUtilities::CalcInvCellAnchorPos(const Fvector2& CellSize, const Fvector2& ChildSize,
-	CInventoryItem::EInvCellAnchor Anchor, const Fvector2& Inset)
-{
-	using EAnchor = CInventoryItem::EInvCellAnchor;
-	const bool Left = Anchor == EAnchor::TopLeft || Anchor == EAnchor::BottomLeft;
-	const bool Top = Anchor == EAnchor::TopLeft || Anchor == EAnchor::TopRight;
-
-	return Fvector2().set(Left ? Inset.x : CellSize.x - ChildSize.x - Inset.x,
-		Top ? Inset.y : CellSize.y - ChildSize.y - Inset.y);
-}
-
-const char* relationsLtxSection	= "game_relations";
-const char* ratingField			= "rating_names";
-const char* reputationgField		= "reputation_names";
-const char* goodwillField			= "goodwill_names";
-
-const char* st_months[12]= // StringTable for GetDateAsString()
+const LPCSTR st_months[12]= // StringTable for GetDateAsString()
 {
 	"month_january",
 	"month_february",
@@ -102,9 +52,9 @@ xr_hash_map<xr_string, ui_shader*> _weaponUpgradeIconsShaders;
 
 static CUIStatic*	GetUIStatic				();
 
-typedef				std::pair<s32, shared_str>	CharInfoStringID;
+typedef				std::pair<CHARACTER_RANK_VALUE, shared_str>	CharInfoStringID;
 
-using CharInfoStrings = xr_map<s32, shared_str>;
+using CharInfoStrings = xr_map<CHARACTER_RANK_VALUE, shared_str>;
 using CharInfoStrings_it = CharInfoStrings::iterator;
 
 CharInfoStrings		*charInfoReputationStrings	= nullptr;
@@ -320,18 +270,18 @@ const shared_str InventoryUtilities::GetGameTimeAsString(ETimePrecision timePrec
 	return GetTimeAsString(Level().GetGameTime(), timePrec, timeSeparator);
 }
 
-const shared_str InventoryUtilities::GetTimeAndDateAsString(ALife::_TIME_ID time, bool legacyMode)
+const shared_str InventoryUtilities::GetTimeAndDateAsString(ALife::_TIME_ID time)
 {
 	string256 buf;
-	const shared_str TimeText = GetTimeAsString(time, etpTimeToMinutes);
-	const shared_str DateText = legacyMode ? GetDateAsStringLegacy(time, edpDateToDay) : GetDateAsString(time, edpDateToDay);
-	xr_strconcat(buf, TimeText.c_str(), ", ", DateText.c_str());
+	LPCSTR time_str = GetTimeAsString( time, etpTimeToMinutes ).c_str();
+	LPCSTR date_str = GetDateAsString( time, edpDateToDay ).c_str();
+	xr_strconcat(buf, time_str, ", ", date_str );
 	return buf;
 }
 
 const shared_str InventoryUtilities::Get_GameTimeAndDate_AsString()
 {
-	return GetTimeAndDateAsString(Level().GetPdaTime());
+	return GetTimeAndDateAsString( Level().GetGameTime() );
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -396,7 +346,7 @@ const shared_str InventoryUtilities::GetDateAsString(ALife::_TIME_ID date, EDate
 
 	split_time(date, year, month, day, hours, mins, secs, milisecs);
 	VERIFY( 1 <= month && month <= 12 );
-	const char* month_str = g_pStringTable->translate( st_months[month-1] ).c_str();
+	LPCSTR month_str = g_pStringTable->translate( st_months[month-1] ).c_str();
 
 	// Date
 	switch (datePrec)
@@ -417,36 +367,7 @@ const shared_str InventoryUtilities::GetDateAsString(ALife::_TIME_ID date, EDate
 	return bufDate;
 }
 
-const shared_str InventoryUtilities::GetDateAsStringLegacy(ALife::_TIME_ID date, EDatePrecision datePrec, char dateSeparator)
-{
-	string32 bufDate;
-
-	ZeroMemory(bufDate, sizeof(bufDate));
-
-	u32 year = 0, month = 0, day = 0, hours = 0, mins = 0, secs = 0, milisecs = 0;
-
-	split_time(date, year, month, day, hours, mins, secs, milisecs);
-
-	// Date
-	switch (datePrec)
-	{
-	case edpDateToYear:
-		xr_sprintf(bufDate, "%04i", year);
-		break;
-	case edpDateToMonth:
-		xr_sprintf(bufDate, "%02i%c%04i", month, dateSeparator, year);
-		break;
-	case edpDateToDay:
-		xr_sprintf(bufDate, "%02i%c%02i%c%04i", day, dateSeparator, month, dateSeparator, year);
-		break;
-	default:
-		R_ASSERT(!"Unknown type of date precision");
-	}
-
-	return bufDate;
-}
-
-const char* InventoryUtilities::GetTimePeriodAsString(LPSTR _buff, u32 buff_sz, ALife::_TIME_ID _from, ALife::_TIME_ID _to)
+LPCSTR InventoryUtilities::GetTimePeriodAsString(LPSTR _buff, u32 buff_sz, ALife::_TIME_ID _from, ALife::_TIME_ID _to)
 {
 	u32 year1,month1,day1,hours1,mins1,secs1,milisecs1;
 	u32 year2,month2,day2,hours2,mins2,secs2,milisecs2;
@@ -477,108 +398,30 @@ const char* InventoryUtilities::GetTimePeriodAsString(LPSTR _buff, u32 buff_sz, 
 
 //////////////////////////////////////////////////////////////////////////
 
-void InventoryUtilities::UpdateWeight(CUIStatic &wnd, bool withPrefix)
+void InventoryUtilities::UpdateWeightStr(CUITextWnd &wnd, CUITextWnd &wnd_max, CInventoryOwner *pInvOwner)
 {
-	CInventoryOwner *pInvOwner = smart_cast<CInventoryOwner*>(Level().CurrentEntity());
-	R_ASSERT(pInvOwner);
-	string256 buf;
-	ZeroMemory(buf, sizeof(buf));
+	R_ASSERT		(pInvOwner);
+	string128		buf;
 
-	float total = pInvOwner->inventory().CalcTotalWeight();
-	float max	= pInvOwner->MaxCarryWeight();
+	float total		= pInvOwner->inventory().CalcTotalWeight();
+	float max		= pInvOwner->MaxCarryWeight();
 
-	string16 cl;
-	ZeroMemory(cl, sizeof(cl));
+	LPCSTR kg_str	= g_pStringTable->translate( "st_kg" ).c_str();
+	xr_sprintf		(buf, "%.1f %s", total, kg_str);
+	wnd.SetText	(buf);
 
-	if (total > max)
-	{
-		strcpy(cl, "%c[red]");
-	}
-	else
-	{
-		strcpy(cl, "%c[UI_orange]");
-	}
-
-	string32 prefix;
-	ZeroMemory(prefix, sizeof(prefix));
-
-	if (withPrefix)
-	{
-		xr_sprintf(prefix, "%%c[default]%s ", *g_pStringTable->translate("ui_inv_weight"));
-	}
-	else
-	{
-		strcpy(prefix, "");
-	}
-
-	xr_sprintf(buf, "%s%s%3.1f %s/%5.1f", prefix, cl, total, "%c[UI_orange]", max);
-	wnd.SetText(buf);
-	//	UIStaticWeight.ClipperOff();
-}
-
-void InventoryUtilities::UpdateWeightStr(CUIStatic* weightLabel, CUIStatic& wnd_max, CInventoryOwner* pInvOwner)
-{
-	R_ASSERT(pInvOwner);
-	string256 buf;
-
-	float total = pInvOwner->inventory().CalcTotalWeight();
-	float max = pInvOwner->MaxCarryWeight();
-
-	const char* kg_str = g_pStringTable->translate("st_kg").c_str();
-	if (weightLabel != nullptr)
-	{
-		xr_sprintf(buf, "%.1f %s", total, kg_str);
-		weightLabel->SetText(buf);
-	}
-
-	const char* max_str = g_pStringTable->translate("ui_inv_max_weight").c_str();
-	xr_sprintf(buf, "(%s %.1f %s)", max_str, max, kg_str);
-	wnd_max.SetText(buf);
-}
-
-void InventoryUtilities::UpdateVolumeStr(CUIStatic* volumeLabel, CUIStatic* volumeMax, CInventoryOwner* pInvOwner)
-{
-	R_ASSERT(pInvOwner);
-
-	const CInventoryVolumeSystem& volumeSystem = CInventoryVolumeSystem::Get();
-	const bool enabled = volumeSystem.IsEnabled();
-
-	string64 buf = {};
-
-	if (volumeLabel != nullptr)
-	{
-		if (enabled)
-		{
-			xr_sprintf(buf, "%.1f", volumeSystem.CalcRuckVolume(*pInvOwner));
-			volumeLabel->SetText(buf);
-		}
-		else
-		{
-			volumeLabel->SetText("");
-		}
-	}
-
-	if (volumeMax != nullptr)
-	{
-		if (enabled)
-		{
-			xr_sprintf(buf, "/ %.1f", volumeSystem.GetCapacity(*pInvOwner));
-			volumeMax->SetText(buf);
-		}
-		else
-		{
-			volumeMax->SetText("");
-		}
-	}
+	LPCSTR max_str = g_pStringTable->translate("ui_inv_max_weight").c_str();
+	xr_sprintf		(buf, "(%s %.1f %s)", max_str, max, kg_str);
+	wnd_max.SetText	(buf);
 }
 
 //////////////////////////////////////////////////////////////////////////
 
-void LoadStrings(CharInfoStrings *container, const char* section, const char* field)
+void LoadStrings(CharInfoStrings *container, LPCSTR section, LPCSTR field)
 {
 	R_ASSERT(container);
 
-	const char*				cfgRecord	= pSettings->r_string(section, field);
+	LPCSTR				cfgRecord	= pSettings->r_string(section, field);
 	u32					count		= _GetItemCount(cfgRecord);
 	R_ASSERT3			(count%2, "there're must be an odd number of elements", field);
 	string64			singleThreshold;
@@ -646,7 +489,7 @@ void InventoryUtilities::ClearCharacterInfoStrings()
 
 //////////////////////////////////////////////////////////////////////////
 
-const char* InventoryUtilities::GetRankAsText(s32 rankID)
+LPCSTR InventoryUtilities::GetRankAsText(CHARACTER_RANK_VALUE rankID)
 {
 	InitCharacterInfoStrings();
 	CharInfoStrings::const_iterator cit = charInfoRankStrings->upper_bound(rankID);
@@ -657,7 +500,7 @@ const char* InventoryUtilities::GetRankAsText(s32 rankID)
 
 //////////////////////////////////////////////////////////////////////////
 
-const char* InventoryUtilities::GetReputationAsText(s32 rankID)
+LPCSTR InventoryUtilities::GetReputationAsText(CHARACTER_REPUTATION_VALUE rankID)
 {
 	InitCharacterInfoStrings();
 
@@ -670,7 +513,7 @@ const char* InventoryUtilities::GetReputationAsText(s32 rankID)
 
 //////////////////////////////////////////////////////////////////////////
 
-const char* InventoryUtilities::GetGoodwillAsText(s32 goodwill)
+LPCSTR InventoryUtilities::GetGoodwillAsText(CHARACTER_GOODWILL goodwill)
 {
 	InitCharacterInfoStrings();
 
@@ -685,20 +528,14 @@ const char* InventoryUtilities::GetGoodwillAsText(s32 goodwill)
 //////////////////////////////////////////////////////////////////////////
 // специальная функция для передачи info_portions при нажатии кнопок UI 
 // (для tutorial)
-void InventoryUtilities::SendInfoToActor(const char* info_id)
+void InventoryUtilities::SendInfoToActor(LPCSTR info_id)
 {
 	if (!IsGameTypeSingle())
 	{
 		return;
 	}
-
-	if (!g_pGameLevel)
-	{
-		return;
-	}
-
-	CObject* entity = g_pGameLevel->CurrentEntity();
-	if (CActor* actor = entity ? entity->cast_actor() : nullptr)
+	
+	if (CActor* actor = Level().CurrentEntity() ? Level().CurrentEntity()->cast_actor() : nullptr)
 	{
 		actor->TransferInfo(info_id, true);
 	}
@@ -711,24 +548,22 @@ void InventoryUtilities::SendInfoToLuaScripts(shared_str info)
 	{
 		int mode = 10; // now Menu is Talk Dialog (show)
 		luabind::functor<void>	funct;
-		if (!ai().script_engine().functor("pda.actor_menu_mode", funct))
-			return;
+		R_ASSERT( ai().script_engine().functor( "pda.actor_menu_mode", funct ) );
 		funct( mode );
 	}
 	if ( info == shared_str("ui_talk_hide") )
 	{
 		int mode = 11; // Talk Dialog hide
 		luabind::functor<void>	funct;
-		if (!ai().script_engine().functor("pda.actor_menu_mode", funct))
-			return;
+		R_ASSERT( ai().script_engine().functor( "pda.actor_menu_mode", funct ) );
 		funct( mode );
 	}
 }
 
-u32 InventoryUtilities::GetGoodwillColor(s32 gw)
+u32 InventoryUtilities::GetGoodwillColor(CHARACTER_GOODWILL gw)
 {
 	u32 res = 0xffc0c0c0;
-	if(gw==0){
+	if(gw==NEUTRAL_GOODWILL){
 		res = 0xffc0c0c0;
 	}else
 	if(gw>1000){
@@ -740,10 +575,10 @@ u32 InventoryUtilities::GetGoodwillColor(s32 gw)
 	return res;
 }
 
-u32 InventoryUtilities::GetReputationColor(s32 rv)
+u32 InventoryUtilities::GetReputationColor(CHARACTER_REPUTATION_VALUE rv)
 {
 	u32 res = 0xffc0c0c0;
-	if(rv==0){
+	if(rv==NEUTRAL_REPUTATION){
 		res = 0xffc0c0c0;
 	}else
 	if(rv>50){
@@ -753,93 +588,6 @@ u32 InventoryUtilities::GetReputationColor(s32 rv)
 		res = 0xffff0000;
 	}
 	return res;
-}
-
-InventoryUtilities::InventoryIconParams InventoryUtilities::GetInventoryIconParams(const char* section)
-{
-	return GetInventoryIconParams(section, EngineExternal()[EEngineExternalGame::Enable3DIcons]);
-}
-
-InventoryUtilities::InventoryIconParams InventoryUtilities::GetInventoryIconParams(const char* section, bool Default3D)
-{
-	InventoryIconParams ret_struct;
-	ret_struct.inv_grid_x = pSettings->r_float(section, "inv_grid_x");
-	ret_struct.inv_grid_y = pSettings->r_float(section, "inv_grid_y");
-	ret_struct.inv_grid_height = pSettings->r_float(section, "inv_grid_height");
-	ret_struct.inv_grid_width = pSettings->r_float(section, "inv_grid_width");
-	ret_struct.icons_texture = READ_IF_EXISTS(pSettings, r_string, section, "icons_texture", nullptr);
-	ret_struct.scaleIcon = READ_IF_EXISTS(pSettings, r_float, section, "inv_scale", 1.0f);
-
-	ret_struct._3d_static_visual = CInventoryItem::Read3DIconOverride(section).value_or(Default3D)
-		? READ_IF_EXISTS(pSettings, r_string, section, "3d_static_visual_name", READ_IF_EXISTS(pSettings, r_string, section, "visual", nullptr))
-		: nullptr;
-	ret_struct._3d_static_rotate = READ_IF_EXISTS(pSettings, r_fvector3, section, "3d_static_rotate", ret_struct._3d_static_rotate.set(0, 0, 0));
-	ret_struct._3d_static_rotate.mul(M_PI / 180.0f);
-	ret_struct._3d_static_scale = READ_IF_EXISTS(pSettings, r_float, section, "3d_static_scale", 1.f);
-	ret_struct.IconOffset = READ_IF_EXISTS(pSettings, r_fvector2, section, "3d_static_offset", Fvector2().set(0.0f, 0.0f));
-	return ret_struct;
-}
-
-InventoryUtilities::ConditionDisplayParams InventoryUtilities::GetConditionDisplayParams(CInventoryItem* item)
-{
-	ConditionDisplayParams result = {};
-	result.state = 0.0f;
-	result.usePortion = false;
-	result.portionCurrent = 0;
-	result.portionMax = 0;
-	result.hideBackground = false;
-
-	if (item == nullptr)
-	{
-		return result;
-	}
-
-	if (!item->IsUsingCondition())
-	{
-		return result;
-	}
-
-	float condition = item->GetConditionToShow();
-
-	CEatableItem* eatableItem = item->cast_eatable_item();
-	if (eatableItem != nullptr)
-	{
-		u8 maxUses = eatableItem->GetMaxUses();
-		if (maxUses > 0)
-		{
-			u8 remainingUses = eatableItem->GetRemainingUses();
-
-			result.usePortion = true;
-			result.portionCurrent = static_cast<int>(remainingUses);
-			result.portionMax = static_cast<int>(maxUses);
-
-			// Map the last portion to the minimum color and a full pack to the maximum.
-			result.GradientPosition = maxUses > 1
-				? static_cast<float>(std::max(0, remainingUses - 1)) / static_cast<float>(maxUses - 1)
-				: static_cast<float>(remainingUses);
-
-			if (maxUses < 8)
-			{
-				result.hideBackground = true;
-			}
-
-			if (remainingUses < 1)
-			{
-				condition = 0.0f;
-			}
-			else if (maxUses > 8)
-			{
-				condition = static_cast<float>(remainingUses) / static_cast<float>(maxUses);
-			}
-			else
-			{
-				condition = (static_cast<float>(remainingUses) * 0.125f) - 0.0625f;
-			}
-		}
-	}
-
-	result.state = condition;
-	return result;
 }
 
 u32	InventoryUtilities::GetRelationColor(ALife::ERelationType relation)

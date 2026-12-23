@@ -6,8 +6,7 @@ on:
       - '**'
     paths:
       - '.github/workflows/**'
-      - 'cmake/**'
-      - 'gamedata*/**'
+      - 'gamedata/**'
       - 'sdk/**'
       - 'src/**'
       - '**/CMakeLists.txt'
@@ -18,8 +17,7 @@ on:
       - '**'
     paths:
       - '.github/workflows/**'
-      - 'cmake/**'
-      - 'gamedata*/**'
+      - 'gamedata/**'
       - 'sdk/**'
       - 'src/**'
       - '**/CMakeLists.txt'
@@ -37,7 +35,7 @@ jobs:
     strategy:
       matrix:
         system:
-          - windows-2022
+          - windows-latest
         preset:
           - Plugins
         platform:
@@ -49,12 +47,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Cache packages
-        uses: actions/cache@v6
+        uses: actions/cache@v5
         with:
           key: ${{ matrix.preset }}-NuGet-${{ hashFiles('**/Packages.config') }}
           restore-keys: |
@@ -75,7 +73,7 @@ jobs:
         run: |
           cmake `
             --build build/${{ matrix.platform }}/${{ matrix.preset }}-${{ runner.os }} `
-            --target MayaTools_2024 MayaTools_2025 MayaTools_2026 MayaTools_2027 `
+            --target MayaTools `
             --config ${{ matrix.config }}
 
       - name: Upload binaries
@@ -85,7 +83,6 @@ jobs:
           path: |
             build/${{ matrix.platform }}/${{ matrix.preset }}-${{ runner.os }}/bin/${{ matrix.config }}/*.mll
             build/${{ matrix.platform }}/${{ matrix.preset }}-${{ runner.os }}/bin/${{ matrix.config }}/*.dll
-            src/plugins/Maya/xray_re_object_options.mel
 
       - name: Upload symbols
         uses: actions/upload-artifact@v7

@@ -17,7 +17,6 @@
 #include "inventory_upgrade_group.h"
 #include "inventory_upgrade_root.h"
 #include "inventory_upgrade_property.h"
-#include "Level.h"
 
 using namespace inventory::upgrade;
 
@@ -32,21 +31,21 @@ void Upgrade::construct(const shared_str& upgrade_id, Group& parental_group, Man
 	m_icon._set(pSettings->r_string(id(), "icon"));
 
 	// section --------------------------------------------------------------------------
-	const char* section_str = pSettings->r_string(id(), "section");
+	LPCSTR section_str = pSettings->r_string(id(), "section");
 	VERIFY2(pSettings->section_exist(section_str), make_string<const char*>("Upgrade <%s> : settings section [%s] not exist!", id_str(), section_str));
 	VERIFY2(pSettings->line_count(section_str), make_string<const char*>("Upgrade <%s> : settings section [%s] is empty !", id_str(), section_str));
 
 	m_section._set(section_str);
 
 	// precondition_functor
-	const char* precondition_functor_str = pSettings->r_string(id(), "precondition_functor");
+	LPCSTR precondition_functor_str = pSettings->r_string(id(), "precondition_functor");
 	m_preconditions.parameter = ""; //Dead Param
 	m_preconditions.parameter2 = m_section.c_str();
 	R_ASSERT2(ai().script_engine().functor(precondition_functor_str, m_preconditions.functr), make_string<const char*>("Failed to get precondition functor in section[%s], functor[%s]", id_str(), precondition_functor_str));
 	m_preconditions();
 
 	// effect_functor
-	const char* effect_functor_str = pSettings->r_string(id(), "effect_functor");
+	LPCSTR effect_functor_str = pSettings->r_string(id(), "effect_functor");
 	m_effects.parameter = ""; // Dead param
 	m_effects.parameter2 = m_section.c_str();
 	m_effects.parameter3 = 1;
@@ -54,14 +53,14 @@ void Upgrade::construct(const shared_str& upgrade_id, Group& parental_group, Man
 	m_effects();
 
 	// prereq_functor (1,2) : m_prerequisites
-	const char* prereq_functor_str = pSettings->r_string(id(), "prereq_functor");
+	LPCSTR prereq_functor_str = pSettings->r_string(id(), "prereq_functor");
 	m_prerequisites.parameter = ""; //Dead param
 	m_prerequisites.parameter2 = m_section.c_str();
 	R_ASSERT2(ai().script_engine().functor(prereq_functor_str, m_prerequisites.functr), make_string<const char*>("Failed to get prerequisites functor in section[%s], functor[%s]", id_str(), prereq_functor_str));
 	m_prerequisites();
 
 	// effects = groups
-	const char* groups_str = pSettings->r_string(id(), "effects");
+	LPCSTR groups_str = pSettings->r_string(id(), "effects");
 	if (groups_str)
 	{
 		add_dependent_groups(groups_str, manager_r);
@@ -89,7 +88,7 @@ void Upgrade::construct(const shared_str& upgrade_id, Group& parental_group, Man
 
 #ifdef DEBUG
 
-void Upgrade::log_hierarchy(const char* nest)
+void Upgrade::log_hierarchy(LPCSTR nest)
 {
 	u32 sz = (xr_strlen(nest) + 4) * sizeof(char);
 	char* nest2 = (char*)_alloca(sz);
@@ -126,43 +125,44 @@ UpgradeStateResult Upgrade::can_install(CInventoryItem& item, bool loading)
 	res = m_parent_group->can_install(item, *this, loading);
 	if (loading)
 	{
-		return result_ok; // later script check
+		return res; // later script check
 	}
 
-	// Self Mechanic bypasses standard Lua requirements but keeps the upgrade graph rules.
-	if (g_pGameLevel && Level().m_upgrade_manager && Level().m_upgrade_manager->IsSelfMechanicItem(item) && HasStandardPrecondition() && HasStandardEffect())
+	int script_res = m_preconditions();
+
+	switch (script_res)
 	{
-		return res;
+		case result_script_ok:
+		{
+			return res;
+		}break;
+		case result_script_e_cant_do:
+		{
+			const static bool isLegacyUpgrade = EngineExternal()[EEngineExternalGame::EnableLegacyUpgradeSystem];
+			if (isLegacyUpgrade)
+			{
+				if (res != result_ok)
+				{
+					return res;
+				}
+
+				return result_e_precondition_money;
+			}
+
+			return result_e_cant_do;
+		} break;
+		case result_script_e_precondition_any:
+		{
+			if (res != result_ok)
+			{
+				return res;
+			}
+
+			return result_e_precondition_quest;
+		} break;
 	}
 
-	static const bool IsLegacyUpgrade = EngineExternal()[EEngineExternalGame::EnableLegacyUpgradeSystem];
-	// A mechanic's refusal takes precedence over missing parent upgrades in the CoP upgrade system.
-	if (res != result_ok && (res != result_e_parents || IsLegacyUpgrade))
-	{
-		return res;
-	}
-
-	const int ScriptResult = m_preconditions();
-	if (ScriptResult == result_script_e_cant_do)
-	{
-		return IsLegacyUpgrade ? result_e_precondition_money : result_e_cant_do;
-	}
-	if (res == result_ok && ScriptResult == result_script_e_precondition_any)
-	{
-		return result_e_precondition_quest;
-	}
-
-	return res;
-}
-
-bool Upgrade::IsUnreachable(CInventoryItem& item)
-{
-	if (item.has_upgrade(id()))
-	{
-		return false;
-	}
-
-	return m_parent_group->IsUnreachable(item, *this);
+	return result_ok;
 }
 
 bool Upgrade::check_scheme_index(Ivector2 const& scheme_index) const
@@ -170,25 +170,14 @@ bool Upgrade::check_scheme_index(Ivector2 const& scheme_index) const
 	return (m_scheme_index.x == scheme_index.x && m_scheme_index.y == scheme_index.y);
 }
 
-const char* Upgrade::get_prerequisites()
+LPCSTR Upgrade::get_prerequisites()
 {
 	return m_prerequisites();
 }
 
-bool Upgrade::HasStandardPrecondition() const
+void Upgrade::run_effects(bool loading)
 {
-	return xr_strcmp(pSettings->r_string(id(), "precondition_functor"), "inventory_upgrades.precondition_functor_a") == 0;
-}
-
-bool Upgrade::HasStandardEffect() const
-{
-	return xr_strcmp(pSettings->r_string(id(), "effect_functor"), "inventory_upgrades.effect_functor_a") == 0;
-}
-
-void Upgrade::run_effects(bool loading, bool SelfMechanic)
-{
-	// The standard effect charges money only for an interactive installation.
-	m_effects.parameter3 = (loading || (SelfMechanic && HasStandardPrecondition() && HasStandardEffect())) ? 1 : 0;
+	m_effects.parameter3 = loading ? 1 : 0;
 	m_effects();
 }
 

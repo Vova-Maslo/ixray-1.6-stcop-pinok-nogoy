@@ -1,5 +1,4 @@
 #include "StdAfx.h"
-#ifdef XR_MP_BUILD
 #include "configs_dump_verifyer.h"
 #include "configs_common.h"
 #include "configs_dumper.h"
@@ -96,7 +95,7 @@ bool const configs_verifyer::verify_dsign(u8* data,
 	return true;
 }
 
-const char* configs_verifyer::get_section_diff(CInifile::Sect* sect_ptr, CInifile & active_params, string256 & dst_diff)
+LPCSTR configs_verifyer::get_section_diff(CInifile::Sect* sect_ptr, CInifile & active_params, string256 & dst_diff)
 {
 	string256 diff_str = {};
 	bool	tmp_active_param = false;
@@ -165,21 +164,21 @@ const char* configs_verifyer::get_section_diff(CInifile::Sect* sect_ptr, CInifil
 	return nullptr;
 }
 
-const char* configs_verifyer::get_diff(CInifile & received,
+LPCSTR configs_verifyer::get_diff(CInifile & received,
 								  CInifile & active_params,
 								  string256 & dst_diff)
 {
-	const char* diff_str = nullptr;
-	CInifile::Root& sections = received.sections();
-	for (CInifile::Sect& sect : sections)
+	LPCSTR diff_str = nullptr;
+	for (CInifile::RootIt sit = received.sections().begin(),
+		siet = received.sections().end(); sit != siet; ++sit)
 	{
-		shared_str& sect_name = sect.Name;
-		if (sect_name == cd_info_secion)
+		CInifile::Sect*	tmp_sect = *sit;
+		if (tmp_sect->Name == cd_info_secion)
 			continue;
-		if (sect_name == active_params_section)
+		if (tmp_sect->Name == active_params_section)
 			continue;
 
-		diff_str = get_section_diff(&sect, active_params, dst_diff);
+		diff_str = get_section_diff(tmp_sect, active_params, dst_diff);
 		if (diff_str)
 		{
 			return diff_str;
@@ -204,14 +203,14 @@ bool const configs_verifyer::verify(u8* data, u32 data_size, string256 & diff)
 
 	IReader		tmp_reader(data, data_size);
 	CInifile	tmp_ini(&tmp_reader);
-	CInifile	tmp_active_params(nullptr, false, false, false);
+	CInifile	tmp_active_params(nullptr, FALSE, FALSE, FALSE);
 	
 	string16	tmp_digit;
 	u32			ap_index = 1;
 	xr_sprintf	(tmp_digit, "%d", ap_index);
 	while		(tmp_ini.line_exist(active_params_section, tmp_digit))
 	{
-		const char*	tmp_ap_section		= tmp_ini.r_string(active_params_section, tmp_digit);
+		LPCSTR	tmp_ap_section		= tmp_ini.r_string(active_params_section, tmp_digit);
 		tmp_active_params.w_string	(active_params_section, tmp_digit, tmp_ap_section);
 		if (!tmp_active_params.section_exist(tmp_ap_section))
 			m_original_ap.load_to		(tmp_ap_section, tmp_active_params);
@@ -261,4 +260,3 @@ bool const configs_verifyer::verify(u8* data, u32 data_size, string256 & diff)
 }
 
 } //namespace mp_anticheat
-#endif

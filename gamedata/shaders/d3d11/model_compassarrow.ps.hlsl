@@ -3,7 +3,13 @@
 struct 	v2p
 {
  	float2 	tc0: 		TEXCOORD0;	// base
+ 	float3 	tc1: 		TEXCOORD1;
   	float4	c0:			COLOR0;		// sun.(fog*fog)
+};
+
+float get_noise(float2 co)
+{
+	return (frac(sin(dot(co.xy ,float2(12.9898,78.233))) * 43758.5453))*0.5;
 };
 
 uniform float4	m_affects;

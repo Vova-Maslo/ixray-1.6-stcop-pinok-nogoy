@@ -1,5 +1,5 @@
 #include "stdafx.h"
-#include "Platform/FloatingPointMode.h"
+
 
 #ifdef IXR_WINDOWS
 #include <process.h>
@@ -31,11 +31,7 @@ namespace CPU
 	XRCORE_API u64				qpc_overhead	= 0	;
 	XRCORE_API u32				qpc_counter		= 0	;
 	
-	XRCORE_API const processor_info& ID()
-	{
-		static processor_info SingletonID;
-		return SingletonID;
-	}
+	XRCORE_API processor_info	ID;
 
 	XRCORE_API u64				QPC	()
     {
@@ -90,8 +86,8 @@ void _initialize_cpu	(void)
 	Msg
 	(
 		"* Detected CPU: %s [%s], F%d/M%d/S%d",
-		CPU::ID().modelName, CPU::ID().vendor,
-		CPU::ID().family,CPU::ID().model,CPU::ID().stepping
+		CPU::ID.modelName, CPU::ID.vendor,
+		CPU::ID.family,CPU::ID.model,CPU::ID.stepping
     );
 #ifdef IXR_WINDOWS
 
@@ -107,55 +103,82 @@ void _initialize_cpu	(void)
 	string256 features;
 	xr_strcpy(features, sizeof(features), "RDTSC");
 
-    if (CPU::ID().hasFeature(CPUFeature::MMX))			
+    if (CPU::ID.hasFeature(CPUFeature::MMX))			
 		xr_strcat(features, ", MMX");
 
-    if (CPU::ID().hasFeature (CPUFeature::AMD_3DNowExt))	
+    if (CPU::ID.hasFeature (CPUFeature::AMD_3DNowExt))	
 		xr_strcat(features, ", 3DNow!");
 	
-    if (CPU::ID().hasFeature (CPUFeature::SSE))	
+    if (CPU::ID.hasFeature (CPUFeature::SSE))	
 		xr_strcat(features, ", SSE");
 	
-    if (CPU::ID().hasFeature (CPUFeature::SSE2))	
+    if (CPU::ID.hasFeature (CPUFeature::SSE2))	
 		xr_strcat(features, ", SSE2");
 	
-    if (CPU::ID().hasFeature (CPUFeature::SSE3))	
+    if (CPU::ID.hasFeature (CPUFeature::SSE3))	
 		xr_strcat(features, ", SSE3");
 	
-    if (CPU::ID().hasFeature (CPUFeature::SSE41))	
+    if (CPU::ID.hasFeature (CPUFeature::SSE41))	
 		xr_strcat(features, ", SSE 4.1");
 	
-    if (CPU::ID().hasFeature (CPUFeature::SSE42))	
+    if (CPU::ID.hasFeature (CPUFeature::SSE42))	
 		xr_strcat(features, ", SSE 4.2");
 	
-    if (CPU::ID().hasFeature (CPUFeature::SSE4a))	
+    if (CPU::ID.hasFeature (CPUFeature::SSE4a))	
 		xr_strcat(features, ", SSE 4.a");
 	
-    if (CPU::ID().hasFeature (CPUFeature::HT))	
+    if (CPU::ID.hasFeature (CPUFeature::HT))	
 		xr_strcat(features, ", HT");
 
 	Msg("* CPU features: %s" , features );
 #endif
-	Msg("* CPU cores/threads: %d/%d\n" , CPU::ID().n_cores , CPU::ID().n_threads );
+	Msg("* CPU cores/threads: %d/%d\n" , CPU::ID.n_cores , CPU::ID.n_threads );
 
 	Fidentity.identity		();	// Identity matrix
 	Didentity.identity		();	// Identity matrix
 	pvInitializeStatics();	// Lookup table for compressed normals
-	::Random.seed(s32(CPU::GetCLK() & 0x7fffffff));
-
 	_initialize_cpu_thread	();
 
 	g_initialize_cpu_called = true;
 
 }
 
+// per-thread initialization
+#define _MM_DENORMALS_ZERO_MASK 0x0040
+#define _MM_DENORMALS_ZERO_ON 0x0040
+#define _MM_FLUSH_ZERO_MASK 0x8000
+#define _MM_FLUSH_ZERO_ON 0x8000
+
+#ifndef IXR_ARM64
+#	define _MM_SET_FLUSH_ZERO_MODE(mode) _mm_setcsr((_mm_getcsr() & ~_MM_FLUSH_ZERO_MASK) | (mode))
+#	define _MM_SET_DENORMALS_ZERO_MODE(mode) _mm_setcsr((_mm_getcsr() & ~_MM_DENORMALS_ZERO_MASK) | (mode))
+#endif
+
+static	BOOL	_denormals_are_zero_supported	= TRUE;
 extern void __cdecl _terminate		();
 void debug_on_thread_spawn	();
 
 void _initialize_cpu_thread()
 {
 	debug_on_thread_spawn();
-	Platform::SetEngineFloatingPointMode();
+
+	if (CPU::ID.hasFeature(CPUFeature::SSE2))
+	{
+		_MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+#ifdef IXR_WINDOWS
+		if (_denormals_are_zero_supported)
+		{
+			__try
+			{
+				_MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+			}
+			__except (EXCEPTION_EXECUTE_HANDLER)
+			{
+				_denormals_are_zero_supported = FALSE;
+			}
+		}
+#endif
+	}
 }
 
 // threading API 
@@ -186,13 +209,7 @@ void	__cdecl thread_entry	(void*	_params )	{
 	// call
 	entry				(arglist);
 }
-#ifndef IXR_WINDOWS
-void* pthread_entry(void* params)
-{
-	thread_entry(params);
-	return nullptr;
-}
-#endif
+
 
 ThreadID thread_spawn	(thread_t*	entry, const char*	name, unsigned	stack, void* arglist )
 {
@@ -204,17 +221,11 @@ ThreadID thread_spawn	(thread_t*	entry, const char*	name, unsigned	stack, void* 
 #ifdef IXR_WINDOWS
 	return (ThreadID)_beginthread		(thread_entry,stack,startup);
 #else
-	pthread_t handle;
-	pthread_attr_t attr;
-	pthread_attr_init(&attr);
-    
-	if (stack > 0)
-	{
-		pthread_attr_setstacksize(&attr, stack);
-	}
-
-	pthread_create(&handle, &attr, pthread_entry, startup);
-	pthread_attr_destroy(&attr);
+    pthread_t handle;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_create(&handle, &attr, 0, arglist);
+    pthread_attr_destroy(&attr);
 
 	return (ThreadID)handle;
 #endif
@@ -280,4 +291,3 @@ void spline3( float t, Fvector *p, Fvector *ret )
 	ret->y = p[0].y*b0+p[1].y*b1+p[2].y*b2+p[3].y*b3;
 	ret->z = p[0].z*b0+p[1].z*b1+p[2].z*b2+p[3].z*b3;
 }
-

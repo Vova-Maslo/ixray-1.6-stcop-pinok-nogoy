@@ -54,7 +54,7 @@ private:
 	xr_vector<shadow>		shadows;
 	xr_vector<tess_tri>		tess;
 	xr_vector<cache_item>	cache;
-	CDB::COLLIDER			xrc;
+	xrXRC					xrc;
 
 	ref_rt					RT;
 	ref_rt					RT_temp;

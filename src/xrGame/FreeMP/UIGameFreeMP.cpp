@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UIGameFreeMP.h"
 #include "game_cl_freemp.h"
 
@@ -11,7 +11,7 @@
 #include "Actor.h"
 #include "Level.h"
 
-bool g_cl_draw_mp_statistic = false;
+BOOL g_cl_draw_mp_statistic = FALSE;
 
 CUIGameFMP::CUIGameFMP()
 {
@@ -30,13 +30,13 @@ void CUIGameFMP::Init(int stage)
 	if (stage == 0)
 	{
 		//shared
-		m_stats = new CUIStatic();
+		m_stats = new CUITextWnd();
 		m_stats->SetAutoDelete(true);
 
 		inherited::Init(stage);
 
 		CUIXmlInit::InitWindow(uiXml, "global", 0, m_window);
-		CUIXmlInit::InitStatic(uiXml, "stats", 0, m_stats);
+		CUIXmlInit::InitTextWnd(uiXml, "stats", 0, m_stats);
 	}
 	else if (stage == 1)
 	{
@@ -54,7 +54,7 @@ void CUIGameFMP::Init(int stage)
 void CUIGameFMP::SetClGame(game_cl_GameState* g)
 {
 	inherited::SetClGame(g);
-	m_game = g->cast_game_cl_freemp();
+	m_game = smart_cast<game_cl_freemp*>(g);
 	R_ASSERT(m_game);
 }
 
@@ -63,15 +63,13 @@ bool CUIGameFMP::IR_UIOnKeyboardPress(int dik)
 	if (inherited::IR_UIOnKeyboardPress(dik)) return true;
 	if (Device.Paused()) return false;
 
-	CObject* current_entity = Level().CurrentEntity();
-
-	CInventoryOwner* pInvOwner = current_entity != nullptr ? current_entity->cast_inventory_owner() : nullptr;
+	CInventoryOwner* pInvOwner = smart_cast<CInventoryOwner*>(Level().CurrentEntity());
 	if (!pInvOwner)			return false;
 
-	CEntityAlive* EA = current_entity != nullptr ? current_entity->cast_entity_alive() : nullptr;
+	CEntityAlive* EA = smart_cast<CEntityAlive*>(Level().CurrentEntity());
 	if (!EA || !EA->g_Alive())	return false;
 
-	CActor* pActor = pInvOwner != nullptr ? pInvOwner->cast_actor() : nullptr;
+	CActor* pActor = smart_cast<CActor*>(pInvOwner);
 	if (!pActor)
 		return false;
 

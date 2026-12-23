@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "control_critical_wound.h"
 #include "basemonster/base_monster.h"
 #include "control_animation_base.h"
@@ -14,7 +14,7 @@ void CControlCriticalWound::activate()
 	m_man->move_stop	(this);
 	m_man->dir_stop		(this);
 	
-	IKinematicsAnimated	*skel	= m_object->Visual()->dcast_PKinematicsAnimated();
+	IKinematicsAnimated	*skel	= smart_cast<IKinematicsAnimated*>(m_object->Visual());
 
 	SControlAnimationData		*ctrl_anim = (SControlAnimationData*)m_man->data(this, ControlCom::eControlAnimation); 
 	VERIFY						(ctrl_anim);

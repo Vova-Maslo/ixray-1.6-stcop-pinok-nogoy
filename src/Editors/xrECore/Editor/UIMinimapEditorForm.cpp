@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "UIListNavigation.h"
 #include "UIMinimapEditorForm.h"
 #include "../../../xrCore/os_clipboard.h"
 #include "imgui.h"
@@ -75,8 +74,6 @@ void UIMinimapEditorForm::ShowElementList() {
 	ImGui::Text(" Elements");
 	ImGui::Separator();
 	ImGui::BeginDisabled(BoundRectMode);
-	UIListNavigation::Rows<Element*> Navigation;
-	Navigation.Begin(!BoundRectMode);
 	for (int i = 0; i < elements.size(); i++) 
 	{
 		//tyt bi iconki
@@ -93,12 +90,7 @@ void UIMinimapEditorForm::ShowElementList() {
 		{
 			SelectElement(elements[i]);
 		}
-		Navigation.Add(&elements[i], is_selected);
 		ImGui::PopID();
-	}
-	if (auto* Target = Navigation.Finish())
-	{
-		SelectElement(*Target);
 	}
 	ImGui::EndDisabled();
 }
@@ -185,7 +177,7 @@ void UIMinimapEditorForm::RenderCanvas()
 
 		int resize_off = 5;
 		int resize_mode = 0;
-		bool resize_or = false;
+		bool resize_or = 0;
 
 		if (inside)
 		{
@@ -202,22 +194,22 @@ void UIMinimapEditorForm::RenderCanvas()
 				if (ckCursorZone(image_min.x, (image_min.x + resize_off), (image_min.y+resize_off), (image_max.y - resize_off)))
 				{
 					resize_mode = 1;
-					resize_or = false;
+					resize_or = 0;
 				}
 				else if (ckCursorZone((image_max.x - resize_off), image_max.x, (image_min.y + resize_off), (image_max.y - resize_off)))
 				{
 					resize_mode = 1;
-					resize_or = true;
+					resize_or = 1;
 				}
 				else if (ckCursorZone(image_min.x+resize_off, image_max.x-resize_off, image_min.y, image_min.y+resize_off))
 				{
 					resize_mode = 2;
-					resize_or = false;
+					resize_or = 0;
 				}
 				else if (ckCursorZone(image_min.x + resize_off, image_max.x - resize_off, image_max.y-resize_off, image_max.y))
 				{
 					resize_mode = 2;
-					resize_or = true;
+					resize_or = 1;
 				}
 
 				if (resize_mode != 0)
@@ -279,18 +271,28 @@ void UIMinimapEditorForm::RenderCanvas()
 			SelectElement(element);
 		}
 
-		if (element.EdSelected && !element.EdLocked)
+		if (element.EdSelected && !element.EdLocked) 
 		{
-			if (ImGui::IsWindowFocused())
+			if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) 
 			{
-				const int Horizontal = int(ImGui::IsKeyPressed(ImGuiKey_RightArrow)) - int(ImGui::IsKeyPressed(ImGuiKey_LeftArrow));
-				const int Vertical = int(ImGui::IsKeyPressed(ImGuiKey_DownArrow)) - int(ImGui::IsKeyPressed(ImGuiKey_UpArrow));
-				if (Horizontal || Vertical)
-				{
-					element.position.x += Horizontal * 0.5f;
-					element.position.y += Vertical * 0.5f;
-					isEdited = true;
-				}
+				element.position.y-=0.5f;
+				isEdited = true;
+			}
+			else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+			{
+				element.position.y+= 0.5f;
+				isEdited = true;
+			}
+
+			if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) 
+			{
+				element.position.x-= 0.5f;
+				isEdited = true;
+			}
+			else if (ImGui::IsKeyPressed(ImGuiKey_RightArrow))
+			{
+				element.position.x+= 0.5f;
+				isEdited = true;
 			}
 
 			if ((is_hovered || m_EditMode != None) && (inside || m_EditMode != None) && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
@@ -458,7 +460,7 @@ void UIMinimapEditorForm::RenderBoundCanvas()
 
 	int resize_off = 5;
 	int resize_mode = 0;
-	bool resize_or = false;
+	bool resize_or = 0;
 
 	auto ckCursorZone = [](float x1, float x2, float y1, float y2)
 		{
@@ -473,22 +475,22 @@ void UIMinimapEditorForm::RenderBoundCanvas()
 		if (ckCursorZone(image_min.x- resize_off, (image_min.x + resize_off), (image_min.y + resize_off), (image_max.y - resize_off)))
 		{
 			resize_mode = 1;
-			resize_or = false;
+			resize_or = 0;
 		}
 		else if (ckCursorZone((image_max.x - resize_off), image_max.x+ resize_off, (image_min.y + resize_off), (image_max.y - resize_off)))
 		{
 			resize_mode = 1;
-			resize_or = true;
+			resize_or = 1;
 		}
 		else if (ckCursorZone(image_min.x + resize_off, image_max.x - resize_off, image_min.y- resize_off, image_min.y + resize_off))
 		{
 			resize_mode = 2;
-			resize_or = false;
+			resize_or = 0;
 		}
 		else if (ckCursorZone(image_min.x + resize_off, image_max.x - resize_off, image_max.y - resize_off, image_max.y+ resize_off))
 		{
 			resize_mode = 2;
-			resize_or = true;
+			resize_or = 1;
 		}
 
 		if (resize_mode != 0 && !BoundEditMode && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -709,7 +711,7 @@ void UIMinimapEditorForm::CreateElementPopup()
 			el_new.position = ImVec2(0, 0);
 			el_new.name = CreatingData.name;
 			el_new.TexturePath = CreatingData.TexturePath;
-			el_new.Texture = nullptr/*nullptr*/;
+			el_new.Texture = 0/*nullptr*/;
 
 			string_path p;
 			if (!el_new.TexturePath.empty())
@@ -841,7 +843,7 @@ void UIMinimapEditorForm::ShowMenu()
 
 			if (FS.exist(levelLtx))
 			{
-				CInifile levelLtxFile(levelLtx, false, true, true);
+				CInifile levelLtxFile(levelLtx, FALSE, TRUE, 1);
 
 				levelLtxFile.remove_line("level_map", "bound_rect");
 				levelLtxFile.w_fvector4("level_map", "bound_rect", m_Bound);
@@ -938,7 +940,7 @@ void UIMinimapEditorForm::ShowMenu()
 
 			if (FS.exist(levelLtx))
 			{
-				CInifile levelLtxFile(levelLtx, true);
+				CInifile levelLtxFile(levelLtx, TRUE);
 
 				if (levelLtxFile.line_exist("level_map", "bound_rect")) 
 				{
@@ -953,7 +955,7 @@ void UIMinimapEditorForm::ShowMenu()
 void UIMinimapEditorForm::OpenFile()
 {
 	xr_string fn;
-	if (!EFS.GetOpenName("$game_config$", fn, false, nullptr, 0, "*.ltx"))
+	if (!EFS.GetOpenName("$game_config$", fn, false, NULL, 0, "*.ltx"))
 	{
 		return;
 	}
@@ -971,7 +973,7 @@ bool UIMinimapEditorForm::GetTextureFromLevelLtx(const xr_string level_name, xr_
 	if (!FS.exist(levelLtx))
 		return false;
 
-	CInifile levelLtxFile(levelLtx, true);
+	CInifile levelLtxFile(levelLtx, TRUE);
 
 	if (!levelLtxFile.line_exist("level_map", "texture"))
 		return false;
@@ -988,23 +990,17 @@ void UIMinimapEditorForm::ReloadMapInfo(const xr_string& fn)
 
 	FS.TryLoad(fn.c_str());
 
-	xr_unique_ptr<CInifile> ltxFile = xr_make_unique<CInifile>(fn.c_str(), true);
+	xr_unique_ptr<CInifile> ltxFile = xr_make_unique<CInifile>(fn.c_str(), TRUE);
 
 	if (ltxFile->section_exist("global_map"))
 	{
 		if (ltxFile->line_exist("global_map", "texture"))
 		{
 			auto tx = ltxFile->r_string("global_map", "texture");
-			
-			xr_stack_string_path texturePath;
-			xr_sprintf(texturePath, "%s%s.dds", FS.get_path("$game_textures$")->m_Path, tx);
-			auto data = FS.exist(texturePath.c_str());
-			if (data)
-			{
-				texturePath = data->wrap;
-			}
-			
-			LoadBGClick(texturePath.c_str());
+
+			string_path texturePath;
+			sprintf(texturePath, "%s%s.dds", FS.get_path("$game_textures$")->m_Path, tx);
+			LoadBGClick(texturePath);
 		}
 		if (ltxFile->line_exist("global_map", "bound_rect"))
 		{
@@ -1055,35 +1051,27 @@ void UIMinimapEditorForm::ReloadMapInfo(const xr_string& fn)
 		el.RenderSize.x = tmp.z - tmp.x;
 		el.RenderSize.y = tmp.w - tmp.y;
 
-		xr_stack_string_path texturePath = "";
+		string_path texturePath = "";
 		string_path levelLtx;
 		sprintf(levelLtx, "%s%s\\level.ltx", FS.get_path("$level$")->m_Path, levelName.c_str());
 
 		bool find_result = false;
 		if (FS.exist(levelLtx))
 		{
-			CInifile levelLtxFile(levelLtx, true);
+			CInifile levelLtxFile(levelLtx, TRUE);
 
 			if (levelLtxFile.line_exist("level_map", "texture"))
 			{
 				auto textureFile = levelLtxFile.r_string("level_map", "texture");
 				el.TexturePath = textureFile;
-
-				xr_sprintf(texturePath, "%s%s.dds", FS.get_path("$game_textures$")->m_Path, textureFile);
-				auto data = FS.exist(texturePath.c_str());
-				if (data)
-				{
-					texturePath = data->wrap;
-				}
+				sprintf(texturePath, "%s%s.dds", FS.get_path("$game_textures$")->m_Path, textureFile);
 			}
 		}
 
 		if (texturePath == "")
-		{
-			xr_sprintf(texturePath, "%smap\\map_%s.dds", FS.get_path("$game_textures$")->m_Path, levelName.c_str());
-		}
+			sprintf(texturePath, "%smap\\map_%s.dds", FS.get_path("$game_textures$")->m_Path, levelName.c_str());
 
-		LoadTexture(el, texturePath.c_str());
+		LoadTexture(el, texturePath);
 		elements.push_back(el);
 	}
 
@@ -1100,7 +1088,7 @@ void UIMinimapEditorForm::SaveFile(bool saveCurrent)
 	{
 		fn = ActiveFile;
 	}
-	else if (!EFS.GetSaveName("$game_data$", fn, nullptr, 0, "*.ltx"))
+	else if (!EFS.GetSaveName("$game_data$", fn, NULL, 0, "*.ltx"))
 	{
 		return;
 	}
@@ -1112,7 +1100,7 @@ void UIMinimapEditorForm::SaveFile(bool saveCurrent)
 	}
 
 	FS.TryLoad(fn.c_str());
-	auto ltxFile = new CInifile(fn.c_str(), false, true, true);
+	auto ltxFile = new CInifile(fn.c_str(), FALSE, TRUE, 1);
 
 	{
 		ltxFile->remove_line("global_map", "texture");
@@ -1248,7 +1236,7 @@ void UIMinimapEditorForm::Show()
 	Form->bOpen = true;
 }
 
-extern bool LoadRawImage(const char* full_name, U32Vec& data, u32& w, u32& h, u32& a);
+extern bool Stbi_Load(LPCSTR full_name, U32Vec& data, u32& w, u32& h, u32& a);
 
 int UIMinimapEditorForm::LoadTexture(Element& el, const xr_string texture)
 {
@@ -1259,7 +1247,7 @@ int UIMinimapEditorForm::LoadTexture(Element& el, const xr_string texture)
 	{
 		fn = texture;
 	}
-	else if (!EFS.GetOpenName("$game_textures$", fn, false, nullptr, 0, "*.dds; *.tga"))
+	else if (!EFS.GetOpenName("$game_textures$", fn, false, NULL, 0, "*.dds; *.tga"))
 	{
 		return 1;
 	}
@@ -1267,7 +1255,7 @@ int UIMinimapEditorForm::LoadTexture(Element& el, const xr_string texture)
 	u32 W, H, A;
 	const xr_string prefix = "map_";
 
-	if (!LoadRawImage(fn.c_str(), m_ImageData, W, H, A))
+	if (!Stbi_Load(fn.c_str(), m_ImageData, W, H, A))
 	{
 		return 2;
 	}
@@ -1288,11 +1276,11 @@ int UIMinimapEditorForm::LoadTexture(Element& el, const xr_string texture)
 
 	ID3DTexture2D* pTexture = nullptr;
 	{
-		R_CHK(REDevice->CreateTexture(W, H, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &pTexture, nullptr));
+		R_CHK(REDevice->CreateTexture(W, H, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &pTexture, 0));
 		el.Texture = pTexture;
 		{
 			D3DLOCKED_RECT rect;
-			R_CHK(pTexture->LockRect(0, &rect, nullptr, D3DLOCK_DISCARD));
+			R_CHK(pTexture->LockRect(0, &rect, 0, D3DLOCK_DISCARD));
 			for (int i = 0; i < H; i++)
 			{
 
@@ -1315,7 +1303,7 @@ void UIMinimapEditorForm::LoadBGClick(const xr_string texture)
 	{
 		fn = texture;
 	}
-	else if (!EFS.GetOpenName("$game_textures$", fn, false, nullptr, 0, "*.dds"))
+	else if (!EFS.GetOpenName("$game_textures$", fn, false, NULL, 0, "*.dds"))
 	{
 		return;
 	}
@@ -1325,7 +1313,7 @@ void UIMinimapEditorForm::LoadBGClick(const xr_string texture)
 
 	u32 m_ImageW, m_ImageH, m_ImageA;
 
-	if (LoadRawImage(fn.c_str(), m_ImageData, m_ImageW, m_ImageH, m_ImageA))
+	if (Stbi_Load(fn.c_str(), m_ImageData, m_ImageW, m_ImageH, m_ImageA))
 	{
 		isEdited = true;
 
@@ -1346,12 +1334,12 @@ void UIMinimapEditorForm::LoadBGClick(const xr_string texture)
 		m_TextureRemove = m_BackgroundTexture;
 		ID3DTexture2D* pTexture = nullptr;
 		{
-			R_CHK(REDevice->CreateTexture(m_ImageW, m_ImageH, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &pTexture, nullptr));
+			R_CHK(REDevice->CreateTexture(m_ImageW, m_ImageH, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &pTexture, 0));
 			m_BackgroundTexture = pTexture;
 
 			{
 				D3DLOCKED_RECT rect;
-				R_CHK(pTexture->LockRect(0, &rect, nullptr, D3DLOCK_DISCARD));
+				R_CHK(pTexture->LockRect(0, &rect, 0, D3DLOCK_DISCARD));
 				for (int i = 0; i < m_ImageH; i++)
 				{
 

@@ -7,7 +7,10 @@
 #include "script_game_object.h"
 #include "game_object_space.h"
 
-SHeliMovementState::~SHeliMovementState() = default;
+SHeliMovementState::~SHeliMovementState()
+{
+
+}
 
 void SHeliMovementState::net_Destroy()
 {
@@ -17,7 +20,7 @@ void SHeliMovementState::net_Destroy()
 	}
 }
 
-void SHeliMovementState::Load(const char* section)
+void SHeliMovementState::Load(LPCSTR section)
 {
 	float angularSpeedPitch		= pSettings->r_float(section,"path_angular_sp_pitch");
 	AngSP					= angularSpeedPitch;
@@ -139,7 +142,7 @@ void SHeliMovementState::UpdateMovToPoint()
 		type = eMovNone;
 	}
 }
-
+extern float STEP;
 bool SHeliMovementState::AlreadyOnPoint()
 {
 	float dist = GetDistanceToDestPosition();
@@ -150,7 +153,7 @@ bool SHeliMovementState::AlreadyOnPoint()
 		Fvector P1 = currP;
 		Fvector dir;
 		dir.setHP(currPathH,0.0f);
-		P1.mad(dir, curLinearSpeed*Device.fTimeDelta);
+		P1.mad(dir, curLinearSpeed*STEP);
 		float new_dist = desiredPoint.distance_to(P1);
 		res = new_dist>dist;
 	}
@@ -203,7 +206,7 @@ void SHeliMovementState::SetDestPosition(Fvector* pos)
 }
 
 
-void SHeliMovementState::goPatrolByPatrolPath (const char* path_name, int start_idx)
+void SHeliMovementState::goPatrolByPatrolPath (LPCSTR path_name, int start_idx)
 {
 	if(need_to_del_path&&currPatrolPath){
 		CPatrolPath* tmp = const_cast<CPatrolPath*>(currPatrolPath);

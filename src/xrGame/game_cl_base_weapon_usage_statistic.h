@@ -80,7 +80,7 @@ struct HitData
 	bool			operator	!=		(u32 ID)	{return ID != BulletID;};
 	//-----------------------------------------------------------
 	void				Write						(FILE* pFile);
-	void				WriteLtx					(CInifile& ini, const char* sect, const char* perfix);
+	void				WriteLtx					(CInifile& ini, LPCSTR sect, LPCSTR perfix);
 };
 
 using HITS_VEC = xr_vector<HitData>;
@@ -107,17 +107,17 @@ struct Weapon_Statistic
 	HITS_VEC		m_Hits;
 	void			add_hit(HitData const & hit);
 
-	Weapon_Statistic(const char* Name);
+	Weapon_Statistic(LPCSTR Name);
 	~Weapon_Statistic();
 
 	void			net_save			(NET_Packet* P, victims_table const & vt, bone_table const & bt);
 	void			net_load			(NET_Packet* P, victims_table const & vt, bone_table const & bt);
 
 	bool			FindHit				(u32 BulletID, HITS_VEC_it& Hit_it);
-	bool			operator	==		(const char* name){int res = xr_strcmp(WName.c_str(), name);return	res	 == 0;}
+	bool			operator	==		(LPCSTR name){int res = xr_strcmp(WName.c_str(), name);return	res	 == 0;}
 	//-----------------------------------------------------------
 	void				Write						(FILE* pFile);
-	void				WriteLtx					(CInifile& ini, const char* sect);
+	void				WriteLtx					(CInifile& ini, LPCSTR sect);
 };
 
 using WEAPON_STATS = xr_vector<Weapon_Statistic>;
@@ -146,18 +146,18 @@ struct Player_Statistic
 	//-----------------------------------------------
 	u32				m_dwCurMoneyRoundDelta;
 
-	Player_Statistic(const char* Name);
+	Player_Statistic(LPCSTR Name);
 	~Player_Statistic();
 
-	WEAPON_STATS_it	FindPlayersWeapon	(const char* WeaponName);
+	WEAPON_STATS_it	FindPlayersWeapon	(LPCSTR WeaponName);
 
 	void			net_save			(NET_Packet* P);
 	void			net_load			(NET_Packet* P);
 
-	bool			operator	==		(const char* name){int res = xr_strcmp(PName.c_str(), name);return	res	 == 0;}
+	bool			operator	==		(LPCSTR name){int res = xr_strcmp(PName.c_str(), name);return	res	 == 0;}
 	//-----------------------------------------------------------
 	void				Write						(FILE* pFile);
-	void				WriteLtx					(CInifile& ini, const char* sect);
+	void				WriteLtx					(CInifile& ini, LPCSTR sect);
 
 	u32			create_victims_table(victims_table & victims_table);	//retutns size in bytes of table
 	u32			create_bone_table(bone_table & bone_table);				//retutns size in bytes of table
@@ -196,8 +196,7 @@ struct Bullet_Check_Array
 using BChA = xr_vector<Bullet_Check_Array>;
 using BChA_it = BChA::iterator;
 
-struct WeaponUsageStatistic final
-{
+struct WeaponUsageStatistic {
 
 	bool			m_bCollectStatistic;
 	bool			CollectData				() {return m_bCollectStatistic;};
@@ -219,17 +218,17 @@ struct WeaponUsageStatistic final
 
 	void				Clear			();
 
-	PLAYERS_STATS_it					FindPlayer			(const char* PlayerName);
-	bool								GetPlayer			(const char* PlayerName, PLAYERS_STATS_it& pPlayerI);	
-	void								ChangePlayerName	( const char* from, const char* to );
+	PLAYERS_STATS_it					FindPlayer			(LPCSTR PlayerName);
+	bool								GetPlayer			(LPCSTR PlayerName, PLAYERS_STATS_it& pPlayerI);	
+	void								ChangePlayerName	( LPCSTR from, LPCSTR to );
 	u8									ConvertToTeamIndex	(s16 team);
 
 	bool								FindBullet			(u32 BulletID, ABULLETS_it& Bullet_it);
 	void								RemoveBullet		(ABULLETS_it& Bullet_it);
 	//-----------------------------------------------
-	void				OnWeaponBought			(game_PlayerState* ps, const char* WeaponName);
+	void				OnWeaponBought			(game_PlayerState* ps, LPCSTR WeaponName);
 	void				OnBullet_Fire			(SBullet* pBullet, const CCartridge& cartridge);
-	 void		OnBullet_Hit			(SBullet* pBullet, u16 TargetID, s16 element, Fvector HitLocation);
+	virtual void		OnBullet_Hit			(SBullet* pBullet, u16 TargetID, s16 element, Fvector HitLocation);
 	void				OnBullet_Remove			(SBullet* pBullet);
 	//-----------------------------------------------
 	
@@ -247,11 +246,11 @@ struct WeaponUsageStatistic final
 	
 	void				SVUpdateAliveTimes			();
 
-	 void		OnPlayerSpawned				(game_PlayerState* ps);
+	virtual void		OnPlayerSpawned				(game_PlayerState* ps);
 	void				OnPlayerAddMoney			(game_PlayerState* ps, s32 MoneyAmount);
-	 void		OnPlayerBringArtefact		(game_PlayerState* ps);
+	virtual void		OnPlayerBringArtefact		(game_PlayerState* ps);
 			void		OnPlayerKillPlayer			(game_PlayerState* ps, KILL_TYPE KillType, SPECIAL_KILL_TYPE SpecialKillType);
-	 void		OnExplosionKill				(game_PlayerState* ps, const SHit& hit);
+	virtual void		OnExplosionKill				(game_PlayerState* ps, const SHit& hit);
 			void		OnBleedKill					(game_PlayerState* killer_ps, game_PlayerState* victim_ps, u16 weapon_id);
 	//-----------------------------------------------
 	void				Update						();

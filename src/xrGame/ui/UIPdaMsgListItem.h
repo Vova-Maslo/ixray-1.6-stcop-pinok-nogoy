@@ -1,7 +1,7 @@
 #pragma once
 #include "../../xrUI/Widgets/UIStatic.h"
 
-class CUIPdaMsgListItem final :
+class CUIPdaMsgListItem : 
 	public CUIColorAnimConrollerContainer
 {
 	typedef	CUIColorAnimConrollerContainer	inherited;
@@ -12,7 +12,7 @@ public:
 	virtual CUIWindow* ui_cast_window() { return this; }
 
 	CUIStatic			UIIcon;
-	CUIStatic			UITimeText;
-	CUIStatic*			UICaptionText;
-	CUIStatic			UIMsgText;
+	CUITextWnd			UITimeText;
+	CUITextWnd			UICaptionText;
+	CUITextWnd			UIMsgText;
 };

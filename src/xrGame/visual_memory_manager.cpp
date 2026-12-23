@@ -20,8 +20,6 @@
 #include "agent_member_manager.h"
 #include "ai_space.h"
 #include "Actor.h"
-#include "Inventory.h"
-#include "Torch.h"
 #include "../xrEngine/CameraBase.h"
 #include "GamePersistent.h"
 #include "actor_memory.h"
@@ -31,7 +29,7 @@
 #include "ai/monsters/basemonster/base_monster.h"
 
 #ifndef MASTER_GOLD
-#	include "Actor.h"
+#	include "actor.h"
 #	include "ai_debug.h"
 #endif // MASTER_GOLD
 
@@ -85,7 +83,7 @@ struct CNotYetVisibleObjectPredicate{
 	}
 };
 
-CVisualMemoryManager::CVisualMemoryManager		(CCreature *object)
+CVisualMemoryManager::CVisualMemoryManager		(CCustomMonster *object)
 {
 	m_object			= object;
 	m_stalker			= 0;
@@ -151,7 +149,7 @@ void CVisualMemoryManager::reinit					()
 	m_last_update_time					= u32(-1);
 }
 
-void CVisualMemoryManager::reload				(const char* section)
+void CVisualMemoryManager::reload				(LPCSTR section)
 {
 //	m_max_object_count			= READ_IF_EXISTS(pSettings,r_s32,section,"DynamicObjectsCount",1);
 
@@ -300,32 +298,19 @@ float CVisualMemoryManager::object_visible_distance(const CGameObject *game_obje
 
 float CVisualMemoryManager::object_luminocity	(const CGameObject *game_object) const
 {
-	CActor* ActorObject = const_cast<CGameObject*>(game_object)->cast_actor();
-	if (!ActorObject)
-	{
-		return 1.f;
-	}
-
-	PIItem TorchItem = ActorObject->inventory().ItemFromSlot(TORCH_SLOT);
-	const CTorch* Torch = TorchItem ? TorchItem->cast_torch() : nullptr;
-	if (Torch && Torch->torch_active())
-	{
-		return 1.f;
-	}
-
-	const float Luminocity = ActorObject->ROS()->get_luminocity();
-	const float Power = log(Luminocity > .001f ? Luminocity : .001f) * current_state().m_luminocity_factor;
-	return exp(Power);
+	CGameObject* GO = const_cast<CGameObject*>(game_object);
+	if (!GO->cast_actor())
+		return	(1.f);
+	float		luminocity = const_cast<CGameObject*>(game_object)->ROS()->get_luminocity();
+	float		power = log(luminocity > .001f ? luminocity : .001f)*current_state().m_luminocity_factor;
+	return		(exp(power));
 }
 
 float CVisualMemoryManager::get_object_velocity	(const CGameObject *game_object, const CNotYetVisibleObject &not_yet_visible_object) const
 {
 	//Alundaio: no need to check velocity on anything but stalkers, mutants and actor
-	CGameObject* object = const_cast<CGameObject*>(game_object);
-	if (object == nullptr || object->cast_entity_alive() == nullptr)
-	{
-		return (0.0f);
-	}
+	if (!smart_cast<CEntityAlive const*>(game_object))
+		return (0.f);
 	//-Alundaio
 
 	if ((game_object->ps_Size() < 2) || (not_yet_visible_object.m_prev_time == game_object->ps_Element(game_object->ps_Size() - 2).dwTime))
@@ -578,8 +563,8 @@ float CVisualMemoryManager::feel_vision_mtl_transp(CObject* O, u32 element)
 			vis				= GMLib.GetMaterialByIdx(B.game_mtl_idx)->fVisTransparencyFactor;
 		}
 	}else{
-		CDB::TRI& T			= Level().ObjectSpace.GetStaticTris()[element];
-		vis					= GMLib.GetMaterialByIdx(T.material)->fVisTransparencyFactor;
+		CDB::TRI* T			= Level().ObjectSpace.GetStaticTris()+element;
+		vis					= GMLib.GetMaterialByIdx(T->material)->fVisTransparencyFactor;
 	}
 	return vis;
 }
@@ -756,7 +741,7 @@ void CVisualMemoryManager::update				(float time_delta)
 	}
 }
 
-static inline bool is_object_valuable_to_save ( CCreature const* const self, MemorySpace::CVisibleObject const& object )
+static inline bool is_object_valuable_to_save ( CCustomMonster const* const self, MemorySpace::CVisibleObject const& object )
 {
 	CGameObject* GO = const_cast<CGameObject*>(object.m_object);
 	CEntityAlive* entity_alive = GO ? GO->cast_entity_alive() : NULL;
@@ -861,10 +846,8 @@ void CVisualMemoryManager::load	(IReader &packet)
 
 		const CClientSpawnManager::CSpawnCallback	*spawn_callback = Level().client_spawn_manager().callback(delayed_object.m_object_id,m_object->ID());
 		if (!spawn_callback || !spawn_callback->m_object_callback)
-		{
-			if (!g_dedicated_server)
-				Level().client_spawn_manager().add(delayed_object.m_object_id, m_object->ID(), callback);
-		}
+			if(!g_dedicated_server)
+				Level().client_spawn_manager().add	(delayed_object.m_object_id,m_object->ID(),callback);
 #ifdef DEBUG
 		else {
 			if (spawn_callback && spawn_callback->m_object_callback) {
@@ -887,12 +870,7 @@ void CVisualMemoryManager::clear_delayed_objects()
 	DELAYED_VISIBLE_OBJECTS::const_iterator	I = m_delayed_objects.begin();
 	DELAYED_VISIBLE_OBJECTS::const_iterator	E = m_delayed_objects.end();
 	for ( ; I != E; ++I)
-	{
-		if (manager.callback(I->m_object_id, m_object->ID()))
-		{
-			manager.remove(I->m_object_id, m_object->ID());
-		}
-	}
+		manager.remove						((*I).m_object_id,m_object->ID());
 
 	m_delayed_objects.clear					();
 }

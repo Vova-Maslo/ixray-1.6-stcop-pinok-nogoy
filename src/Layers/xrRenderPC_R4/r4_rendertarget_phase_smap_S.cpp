@@ -2,54 +2,64 @@
 
 void CRenderTarget::phase_smap_spot_clear()
 {
-	GRHI->ClearTarget(rt_smap_surf->pRT, ERTColor::Black);
-	GRHI->ClearDepthStencil(rt_smap_depth->pZRT, ERHI_CLEAR_TARGET::DEPTH, 1.0f, 0L);
+	RContext->ClearDepthStencilView( rt_smap_depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
 }
 
-RHIViewport CRenderTarget::GetSpotShadowSamplingViewport(const light& Light)
-{
-	const auto& Shadow = Light.X.S;
-	const float Size = float(Shadow.size) - 2.0f * SpotShadowBorder;
-	return {float(Shadow.posX) + SpotShadowBorder, float(Shadow.posY) + SpotShadowBorder, Size, Size, 0.0f, 1.0f};
-}
-
-Fmatrix CRenderTarget::GetSpotShadowRasterProjection(const light& Light)
-{
-	return GetSpotShadowRasterProjection(Light.X.S.project, Light.X.S.size);
-}
-
-Fmatrix CRenderTarget::GetSpotShadowRasterProjection(Fmatrix Projection, u32 Size)
-{
-	const float TileSize = float(Size);
-	const float Scale = (TileSize - 2.0f * SpotShadowBorder) / TileSize;
-
-	// Render geometry into the PCF border. The original light frustum still maps to the inner viewport.
-	Projection._11 *= Scale;
-	Projection._22 *= Scale;
-	return Projection;
-}
-
-void CRenderTarget::phase_smap_spot(light* L)
+void CRenderTarget::phase_smap_spot		(light* L)
 {
 	// Targets + viewport
-	u_setrt(rt_smap_surf, nullptr, nullptr, rt_smap_depth->pZRT);
+	u_setrt(nullptr, nullptr, nullptr, rt_smap_depth->pZRT);
 
-	const auto& Shadow = L->X.S;
-	const float Size = float(Shadow.size);
-	RHIViewport Viewport = {float(Shadow.posX), float(Shadow.posY), Size, Size, 0.0f, 1.0f};
-	GRHI->SetViewport(Viewport);
+	D3D_VIEWPORT VP = {(float)L->X.S.posX, (float)L->X.S.posY, (float)L->X.S.size, (float)L->X.S.size, 0, 1};
+	RContext->RSSetViewports(1, &VP);
 
 	// Misc - draw only front-faces //back-faces
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-	RCache.set_Stencil(false);
+	RCache.set_CullMode(CULL_CCW);
+	RCache.set_Stencil(FALSE);
 
 	// no transparency
 	#pragma todo("can optimize for multi-lights covering more than say 50%...")
 
-	RCache.set_ColorWriteEnable(false);
+	RCache.set_ColorWriteEnable(FALSE);
 }
 
-void CRenderTarget::phase_smap_spot_tsh(light* L)
+void	CRenderTarget::phase_smap_spot_tsh	(light* L)
 {
-	RCache.set_ColorWriteEnable();
+	VERIFY(!"Implement clear of the buffer for tsh!");
+	VERIFY							(RImplementation.o.Tshadows);
+	RCache.set_ColorWriteEnable		();
+	if (IRender_Light::OMNIPART == L->flags.type)	{
+		// omni-part
+		//CHK_DX							(RDevice->Clear( 0L, nullptr, D3DCLEAR_TARGET,	0xffffffff,	1.0f, 0L));
+		FLOAT ColorRGBA[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+		RContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
+	} else {
+		// real-spot
+		// Select color-mask
+		ref_shader		shader			= L->s_spot;
+		if (!shader)	shader			= s_accum_spot;
+		RCache.set_Element				(shader->E[ SE_L_FILL ]	);
+
+		// Fill vertex buffer
+		Fvector2						p0,p1;
+		u32		Offset;
+		u32		C						= color_rgba	(255,255,255,255);
+		float	_w						= float(L->X.S.size);
+		float	_h						= float(L->X.S.size);
+		float	d_Z						= EPS_S;
+		float	d_W						= 1.f;
+		p0.set							(.5f/_w, .5f/_h);
+		p1.set							((_w+.5f)/_w, (_h+.5f)/_h );
+
+		FVF::TL* pv						= (FVF::TL*) RCache.Vertex.Lock	(4,g_combine->vb_stride,Offset);
+		pv->set							(EPS,			float(_h+EPS),	d_Z,	d_W, C, p0.x, p1.y);	pv++;
+		pv->set							(EPS,			EPS,			d_Z,	d_W, C, p0.x, p0.y);	pv++;
+		pv->set							(float(_w+EPS),	float(_h+EPS),	d_Z,	d_W, C, p1.x, p1.y);	pv++;
+		pv->set							(float(_w+EPS),	EPS,			d_Z,	d_W, C, p1.x, p0.y);	pv++;
+		RCache.Vertex.Unlock			(4,g_combine->vb_stride);
+		RCache.set_Geometry				(g_combine);
+
+		// draw
+		RCache.Render					(D3DPT_TRIANGLELIST,Offset,0,4,0,2);
+	}
 }

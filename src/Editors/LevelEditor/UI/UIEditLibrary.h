@@ -12,7 +12,7 @@ public:
 	static void Close();
 	static void OnRender();
 
-	ref_texture m_RealTexture;
+	ImTextureID m_RealTexture;
 
 	void OnItemFocused(ListItem* item);
 	void OnItemUnfocused(ListItem* item);
@@ -49,7 +49,7 @@ private:
 	UIItemListForm& ActualItemList() { if (SearchQuery.empty()) return *m_ObjectList; return SearchList; }
 	UIItemListForm* m_ObjectList;
 	UIItemListForm SearchList;
-	const char* m_Current;
+	LPCSTR m_Current;
 	bool m_Preview;
 	bool m_Dropper;
 

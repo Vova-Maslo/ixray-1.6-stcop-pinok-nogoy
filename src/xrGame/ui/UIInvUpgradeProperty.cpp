@@ -6,7 +6,7 @@
 //	Description : inventory upgrade property UIWindow class implementation
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "UIInvUpgradeProperty.h"
 #include "UIInvUpgradeInfo.h"
@@ -26,7 +26,7 @@
 void UIProperty::init_from_xml(CUIXml& ui_xml)
 {
 	m_ui_icon = new CUIStatic();
-	m_ui_text = new CUIStatic();
+	m_ui_text = new CUITextWnd();
 	AttachChild(m_ui_icon);
 	AttachChild(m_ui_text);
 	m_ui_icon->SetAutoDelete(true);
@@ -35,7 +35,7 @@ void UIProperty::init_from_xml(CUIXml& ui_xml)
 	CUIXmlInit::InitWindow(ui_xml, "properties", 0, this);
 	SetWndPos(Fvector2().set(0, 0));
 	CUIXmlInit::InitStatic(ui_xml, "properties:icon", 0, m_ui_icon);
-	CUIXmlInit::InitStatic(ui_xml, "properties:text", 0, m_ui_text);
+	CUIXmlInit::InitTextWnd(ui_xml, "properties:text", 0, m_ui_text);
 }
 
 bool UIProperty::init_property(shared_str const& property_id)
@@ -45,15 +45,7 @@ bool UIProperty::init_property(shared_str const& property_id)
 	{
 		return false;
 	}
-	const char* IconSvg = get_property()->icon_svg();
-	if (IconSvg && IconSvg[0])
-	{
-		m_ui_icon->InitTexture(get_property()->icon_name(), IconSvg);
-	}
-	else
-	{
-		m_ui_icon->InitTexture(get_property()->icon_name());
-	}
+	m_ui_icon->InitTexture(get_property()->icon_name());
 	m_ui_icon->SetTextureColor(get_property()->icon_color());
 	return true;
 }
@@ -69,7 +61,7 @@ UIProperty::Property_type* UIProperty::get_property()
 	return proper;
 }
 
-bool UIProperty::read_value_from_section(const char* section, const char* param, float& result)
+bool UIProperty::read_value_from_section(LPCSTR section, LPCSTR param, float& result)
 {
 	result = 0.0f;
 	if (!section || !pSettings->section_exist(section))
@@ -104,7 +96,7 @@ bool UIProperty::compute_value(ItemUpgrades_type const& item_upgrades)
 		{
 			if (upgr->get_property_name(i)._get() == m_property_id._get())
 			{
-				const char* upgr_section = upgr->section();
+				LPCSTR upgr_section = upgr->section();
 				if (prop_count > 0)
 				{
 					xr_strcat(buf, sizeof(buf), ", ");
@@ -121,7 +113,7 @@ bool UIProperty::compute_value(ItemUpgrades_type const& item_upgrades)
 	return false;
 }
 
-bool UIProperty::show_result(const char* values)
+bool UIProperty::show_result(LPCSTR values)
 {
 	if (get_property() && get_property()->run_functor(values, m_text))
 	{
@@ -133,28 +125,6 @@ bool UIProperty::show_result(const char* values)
 		m_ui_text->SetText("");
 		return false;
 	}
-}
-
-float UIProperty::GetRequiredWidth()
-{
-	m_ui_text->TextItemControl()->SetTextComplexMode(false);
-	m_ui_text->AdjustWidthToText();
-	return m_ui_text->GetWndPos().x + m_ui_text->GetWidth() + 1.0f;
-}
-
-void UIProperty::FitToWidth(float Width, bool WrapText)
-{
-	SetWidth(Width);
-	m_ui_text->SetWidth(std::max(1.0f, Width - m_ui_text->GetWndPos().x - 1.0f));
-	m_ui_text->TextItemControl()->SetTextComplexMode(WrapText);
-	m_ui_text->SetHeight(m_ui_icon->GetHeight());
-	if (WrapText)
-	{
-		m_ui_text->TextItemControl()->ParseText(true);
-		m_ui_text->AdjustHeightToText();
-		m_ui_text->SetHeight(std::max(m_ui_text->GetHeight(), m_ui_icon->GetHeight()));
-	}
-	SetHeight(std::max(m_ui_icon->GetWndPos().y + m_ui_icon->GetHeight(), m_ui_text->GetWndPos().y + m_ui_text->GetHeight()) + 1.0f);
 }
 
 // =================== UIPropertiesWnd =====================================================
@@ -177,7 +147,6 @@ void UIInvUpgPropertiesWnd::UpdateStatsPos(float& h, Fvector2& pos, UIProperty* 
 		pos.x = m_fsec_col_pos; // Правый столбец
 	}
 	// Увеличиваем счетчик
-	PendingRowHeight = std::max(PendingRowHeight, pWnd->GetHeight());
 	counter += 1;
 
 	// Устанавливаем вертикальное положение
@@ -186,8 +155,7 @@ void UIInvUpgPropertiesWnd::UpdateStatsPos(float& h, Fvector2& pos, UIProperty* 
 	// Если оба столбца заполнены (четное количество элементов), переходим на следующую строку
 	if (counter % 2 == 0)
 	{
-		h += std::max(m_fnext_line_pos, PendingRowHeight);
-		PendingRowHeight = 0.0f;
+		h += m_fnext_line_pos;
 	}
 
 	// Устанавливаем позицию элемента
@@ -199,15 +167,14 @@ UIInvUpgPropertiesWnd::~UIInvUpgPropertiesWnd()
 	delete_data(m_properties_ui);
 }
 
-void UIInvUpgPropertiesWnd::init_from_xml(const char* xml_name)
+void UIInvUpgPropertiesWnd::init_from_xml(LPCSTR xml_name)
 {
 	CUIXml ui_xml;
-	if (!ui_xml.Load( CONFIG_PATH, UI_PATH, xml_name ))
-		return;
-	
+	ui_xml.Load(CONFIG_PATH, UI_PATH, xml_name);
+
 	XML_NODE* stored_root = ui_xml.GetLocalRoot();
-	XML_NODE* node = ui_xml.NavigateToNode( "upgrade_info", 0 );
-	ui_xml.SetLocalRoot( node );
+	XML_NODE* node = ui_xml.NavigateToNode("upgrade_info", 0);
+	ui_xml.SetLocalRoot(node);
 
 	CUIXmlInit::InitWindow(ui_xml, "properties", 0, this);
 
@@ -216,14 +183,10 @@ void UIInvUpgPropertiesWnd::init_from_xml(const char* xml_name)
 		m_Upgr_line = UIHelper::CreateStatic(ui_xml, "properties:upgr_line", this);
 	}
 
-	BaseWidth = GetWidth();
-	AvailableWidth = BaseWidth;
-
 	m_fsec_col_pos = ui_xml.ReadAttribFlt("properties", 0, "sec_col_pos", UI().is_widescreen() ? 105.f : 130.f);
-	PreferredSecondColumn = ui_xml.ReadAttribFlt("properties", 0, "second_column_position", -1.0f);
 	m_fnext_line_pos = ui_xml.ReadAttribFlt("properties", 0, "next_line_pos", 20.f);
 
-	const char* properties_section = "upgrades_properties";
+	LPCSTR properties_section = "upgrades_properties";
 
 	shared_str property_id;
 
@@ -251,76 +214,65 @@ void UIInvUpgPropertiesWnd::init_from_xml(const char* xml_name)
 	ui_xml.SetLocalRoot(stored_root);
 }
 
-void UIInvUpgPropertiesWnd::SetAvailableWidth(float Width, bool AllowExpansion)
-{
-	AvailableWidth = std::max(1.0f, Width);
-	CanExpand = AllowExpansion;
-}
-
 void UIInvUpgPropertiesWnd::set_info(ItemUpgrades_type const& item_upgrades)
 {
-	xr_vector<UIProperty*> VisibleProperties;
-	float RequiredColumnWidth = 0.0f;
-	for (auto* Property : m_properties_ui)
+	Fvector2 new_size;
+	new_size.set(GetWndPos());
+	float height = 0.f;
+	float visiblePropertiesHeight = 0.0f;
+	m_iNumUpgr = 0;
+	new_size.x = GetWndSize().x;
+
+	if (m_Upgr_line)
 	{
-		Property->Show(false);
-		if (Property->compute_value(item_upgrades))
+		height += m_Upgr_line->GetWndSize().y + 3.0f;
+	}
+
+	for (auto& ui_property : m_properties_ui)
+	{
+		ui_property->Show(false);
+
+		if (ui_property->compute_value(item_upgrades))
 		{
-			VisibleProperties.push_back(Property);
-			RequiredColumnWidth = std::max(RequiredColumnWidth, Property->GetRequiredWidth());
+			new_size.set(ui_property->GetWndPos());
+			new_size.x = 0.f;
+			UpdateStatsPos(height, new_size, ui_property, m_iNumUpgr);
+
+			visiblePropertiesHeight += ui_property->GetWndSize().y;
+			ui_property->Show(true);
 		}
 	}
-	m_iNumUpgr = (int)VisibleProperties.size();
-	PendingRowHeight = 0.0f;
-	float Height = m_Upgr_line ? m_Upgr_line->GetWndSize().y + 1.0f : 0.0f;
-	const float MinWidth = std::max(BaseWidth, AvailableWidth);
-	const float ColumnWidth = CanExpand ? std::max(MinWidth * 0.5f, RequiredColumnWidth + 1.0f) : MinWidth * 0.5f;
-	float SecondColumn = ColumnWidth;
-	float PropertiesWidth = ColumnWidth * 2.0f;
-	if (PreferredSecondColumn >= 0.0f)
+
+	// Для финальной высоты нужно добавить высоту последнего элемента, если количество нечетное
+	if (m_iNumUpgr > 0)
 	{
-		SecondColumn = PreferredSecondColumn;
-		if (CanExpand)
+		UIProperty* last_property = nullptr;
+		for (auto& ui_property : m_properties_ui)
 		{
-			for (u32 Index = 0; Index + 1 < VisibleProperties.size(); Index += 2)
+			if (ui_property->IsShown())
 			{
-				SecondColumn = std::max(SecondColumn, VisibleProperties[Index]->GetRequiredWidth() + 1.0f);
+				last_property = ui_property;
 			}
-			PropertiesWidth = std::max(MinWidth, SecondColumn + RequiredColumnWidth);
 		}
-		else
+		
+		if (last_property)
 		{
-			SecondColumn = std::clamp(SecondColumn, 1.0f, std::max(1.0f, PropertiesWidth - 1.0f));
+			if (m_iNumUpgr % 2 != 0)
+			{
+				height += last_property->GetWndSize().y;
+			}
+			else
+			{
+				height += last_property->GetWndSize().y;
+			}
 		}
 	}
-	SetWidth(PropertiesWidth);
-	m_fsec_col_pos = SecondColumn;
-
-	for (u32 Index = 0; Index < VisibleProperties.size(); Index += 2)
-	{
-		const bool HasRight = Index + 1 < VisibleProperties.size();
-		UIProperty* Left = VisibleProperties[Index];
-		Left->FitToWidth(HasRight ? SecondColumn : GetWidth(), !CanExpand);
-		Left->SetWndPos(Fvector2().set(0.0f, Height));
-		Left->Show(true);
-		float RowHeight = Left->GetHeight();
-
-		if (HasRight)
-		{
-			UIProperty* Right = VisibleProperties[Index + 1];
-			Right->FitToWidth(GetWidth() - SecondColumn, !CanExpand);
-			Right->SetWndPos(Fvector2().set(SecondColumn, Height));
-			Right->Show(true);
-			RowHeight = std::max(RowHeight, Right->GetHeight());
-		}
-		Height += std::max(m_fnext_line_pos, RowHeight);
-	}
-	SetHeight(Height);
+	SetHeight(height);
 }
 
 void UIInvUpgPropertiesWnd::set_upgrade_info(Upgrade_type& upgrade)
 {
-	if (!upgrade.is_known() && !(g_pGameLevel && Level().m_upgrade_manager && Level().m_upgrade_manager->IsSelfMechanic()))
+	if (!upgrade.is_known())
 	{
 		SetWndSize(Fvector2().set(0, 0));
 		return;

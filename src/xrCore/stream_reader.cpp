@@ -14,7 +14,7 @@ void CStreamReader::construct
 	m_start_offset				= start_offset;
 	m_file_size					= file_size;
 	m_archive_size				= archive_size;
-	m_window_size				= std::max(window_size,(intptr_t)FS.dwAllocGranularity);
+	m_window_size				= _max(window_size,FS.dwAllocGranularity);
 
 	map							(0);
 }
@@ -102,12 +102,12 @@ void CStreamReader::r(void* _buffer, intptr_t buffer_size)
 	advance(buffer_size);
 }
 
-CStreamReader* CStreamReader::open_chunk(u32 chunk_id)
+CStreamReader* CStreamReader::open_chunk(const u32& chunk_id)
 {
-	bool compressed;
+	BOOL compressed;
 	intptr_t size = find_chunk(chunk_id, &compressed);
 	if (!size)
-		return(nullptr);
+		return(0);
 
 	R_ASSERT2(!compressed, "cannot use CStreamReader on compressed chunks");
 	CStreamReader* result = new CStreamReader();
@@ -116,47 +116,45 @@ CStreamReader* CStreamReader::open_chunk(u32 chunk_id)
 }
 
 #include "FS_impl.h"
-intptr_t CStreamReader::find_chunk(u32 ID, bool* bCompressed)
+intptr_t CStreamReader::find_chunk(u32 ID, BOOL* bCompressed)
 {
 	return inherited::find_chunk(ID, bCompressed);
 }
 
 void CStreamReader::r_stringZ(shared_str& dest)
 {
-    xr_string result;
-    for (;;)
-    {
-        const intptr_t remaining = elapsed();
-        R_ASSERT2(remaining > 0, "Unterminated string in stream");
-        if (remaining <= 0)
-            return;
+	char*	dest_str		= nullptr;
+	u32	current_str_size	= 0;
+	u8*	end_str				= nullptr;
+	do
+	{
+		u8*	end_ptr	= m_start_pointer + m_current_window_size;
+		end_str = m_current_pointer;
+		while (end_str < end_ptr)
+		{
+			if ((*end_str == 0) && (!dest_str))
+			{
+				dest = reinterpret_cast<char*>(m_current_pointer);
+				m_current_pointer = ++end_str;
+				return;
+			} else if (*end_str == 0)
+			{
+				++end_str;	//copying with ending zero
+				break;
+			}
+			++end_str;
+		}
+		if (!dest_str)	//first iteration 
+			dest_str = static_cast<char*>(_alloca(4096));
 
-        const intptr_t available = std::min(remaining,
-            m_current_window_size - (m_current_pointer - m_start_pointer));
-        const auto* terminator = static_cast<const u8*>(
-            memchr(m_current_pointer, 0, static_cast<size_t>(available)));
-        if (terminator)
-        {
-            if (result.empty())
-                dest = reinterpret_cast<const char*>(m_current_pointer);
-            else
-            {
-                result.append(reinterpret_cast<const char*>(m_current_pointer),
-                    static_cast<size_t>(terminator - m_current_pointer));
-                dest = result.c_str();
-            }
-            m_current_pointer += terminator - m_current_pointer + 1;
-            return;
-        }
-
-        result.append(reinterpret_cast<const char*>(m_current_pointer),
-            static_cast<size_t>(available));
-        if (available == remaining)
-        {
-            m_current_pointer += available;
-            R_ASSERT2(false, "Unterminated string in stream");
-            return;
-        }
-        advance(available);
-    }
+		intptr_t current_chunk_size = static_cast<intptr_t>(end_ptr - m_current_pointer);
+		R_ASSERT(current_str_size + current_chunk_size <= 4096);
+		
+		CopyMemory(dest_str, m_current_pointer, current_chunk_size);
+		current_str_size += current_chunk_size;
+		remap(m_current_offset_from_start + current_chunk_size);
+		VERIFY(m_current_pointer == m_start_pointer);
+	} while (*(end_str - 1) == 0);
+	dest				= dest_str;
+	m_current_pointer	= end_str;
 }

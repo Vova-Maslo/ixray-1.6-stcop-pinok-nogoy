@@ -4,9 +4,6 @@
 #include "../../xrUI/Widgets/UIWndCallback.h"
 #include "../../xrServerEntities/inventory_space.h"
 #include "../../xrUI/Widgets/UIHint.h"
-#include "../../xrUI/Widgets/UITabControl.h"
-#include "../../xrUI/ui_defs.h"
-#include "UIActorMenuBase.h"
 
 #include "../script_game_object.h" //Alundaio
 #include <WeaponMagazined.h>
@@ -17,29 +14,77 @@ class CUIDragDropReferenceList;
 class CUICellItem;
 class CUIDragItem;
 class ui_actor_state_wnd;
+class CUIItemInfo;
 class CUIFrameLineWnd;
 class CUIStatic;
+class CUITextWnd;
 class CUI3tButton;
 class CInventoryOwner;
 class CInventoryBox;
+class CUIInventoryUpgradeWnd;
+class UIInvUpgradeInfo;
+class CUIMessageBoxEx;
+class CUIPropertiesBox;
 class CTrade;
 class CUIProgressBar;
-class CUIItemDropAmountWnd;
-class CUIGamepadLegend;
-class CUIXml;
-class CUIXmlInit;
-class CGameFont;
 
-class CUIActorMenu final : 
-						public CUIWndCallback,
-						public CUIActorMenuBase
+namespace inventory { namespace upgrade {
+	class Upgrade;
+} } // namespace upgrade, inventory
+
+enum EDDListType{
+		iInvalid,
+		iActorSlot,
+		iActorBag,
+		iActorBelt,
+
+		iActorTrade,
+		iPartnerTradeBag,
+		iPartnerTrade,
+		iDeadBodyBag,
+		iQuickSlot,
+		iTrashSlot,
+		iListTypeMax
+};
+
+enum EMenuMode{
+		mmUndefined,
+		mmInventory,
+		mmTrade,
+		mmUpgrade,
+		mmDeadBodySearch,
+};
+
+class CUIActorMenu :	public CUIDialogWnd, 
+						public CUIWndCallback
 {
-	typedef CUIActorMenuBase inherited;
+	typedef CUIDialogWnd		inherited;
+	typedef inventory::upgrade::Upgrade 	Upgrade_type;
 
 protected:
+	enum eActorMenuSndAction{	eSndOpen	=0,
+								eSndClose,
+								eItemToSlot,
+								eItemToBelt,
+								eItemToRuck,
+								eProperties,
+								eDropItem,
+								eAttachAddon,
+								eDetachAddon,
+								eItemUse,
+								eSndMax};
+
+	EMenuMode					m_currMenuMode;
+	ref_sound					sounds					[eSndMax];
+	void						PlaySnd					(eActorMenuSndAction a);
+
 	UIHint*						m_hint_wnd;
+	CUIItemInfo*				m_ItemInfo;
 	CUICellItem*				m_InfoCellItem;
 	u32							m_InfoCellItem_timer;
+	CUICellItem*				m_pCurrentCellItem;
+	CUICellItem*				m_upgrade_selected;
+	CUIPropertiesBox*			m_UIPropertiesBox;
 
 	ui_actor_state_wnd*			m_ActorStateInfo;
 	CUICharacterInfo*			m_ActorCharacterInfo;
@@ -53,55 +98,68 @@ protected:
 	CUIDragDropListEx*			m_pTradePartnerBagList;
 	CUIDragDropListEx*			m_pTradePartnerList;
 	CUIDragDropListEx*			m_pDeadBodyBagList;
+	CUIDragDropListEx*			m_pTrashList;
 
+	int							m_ArtefactSlotsCount = 5;
+	xr_vector<CUIStatic*>		m_belt_list_over;
 	CUIStatic*					m_HelmetOver;
+
+	u8							m_slot_count;
+	CUIStatic*					m_pInvSlotHighlight[LAST_SLOT + 1];
+	CUIProgressBar*				m_pInvSlotProgress[LAST_SLOT + 1];
+	CUIDragDropListEx*			m_pInvList[LAST_SLOT + 1];
+
+	CUIStatic*					m_InvSlot2Highlight = nullptr;
+	CUIStatic*					m_InvSlot3Highlight = nullptr;
+	CUIStatic*					m_HelmetSlotHighlight= nullptr;
+	CUIStatic*					m_OutfitSlotHighlight= nullptr;
+	CUIStatic*					m_DetectorSlotHighlight = nullptr;
+	CUIStatic*					m_QuickSlotsHighlight[4];
+	xr_vector<CUIStatic*>		m_ArtefactSlotsHighlight;
+
+	CUIInventoryUpgradeWnd*		m_pUpgradeWnd = nullptr;
 	
 	CUIStatic*					m_LeftBackground = nullptr;
+
+	UIInvUpgradeInfo*			m_upgrade_info = nullptr;
+	CUIMessageBoxEx*			m_message_box_yes_no = nullptr;
+	CUIMessageBoxEx*			m_message_box_ok = nullptr;
 
 	CInventoryOwner*			m_pActorInvOwner = nullptr;
 	CInventoryOwner*			m_pPartnerInvOwner = nullptr;
 	CInventoryBox*				m_pInvBox = nullptr;
 
-	CUIStatic*					m_ActorMoney = nullptr;
-	CUIStatic*					m_PartnerMoney = nullptr;
-	CUIStatic*					m_QuickSlot1= nullptr;
-	CUIStatic*					m_QuickSlot2= nullptr;
-	CUIStatic*					m_QuickSlot3= nullptr;
-	CUIStatic*					m_QuickSlot4= nullptr;
-
+	CUITextWnd*					m_ActorMoney = nullptr;
+	CUITextWnd*					m_PartnerMoney = nullptr;
+	CUITextWnd*					m_QuickSlot1= nullptr;
+	CUITextWnd*					m_QuickSlot2= nullptr;
+	CUITextWnd*					m_QuickSlot3= nullptr;
+	CUITextWnd*					m_QuickSlot4= nullptr;
+	
+	CUIProgressBar*				m_WeaponSlot1_progress = nullptr;
+	CUIProgressBar*				m_WeaponSlot2_progress = nullptr;
+	CUIProgressBar*				m_Helmet_progress = nullptr;
+	CUIProgressBar*				m_Outfit_progress = nullptr;
 	// bottom ---------------------------------
 	CUIStatic*					m_ActorBottomInfo = nullptr;
-	CUIStatic*					m_ActorWeight = nullptr;
-	CUIStatic*					m_ActorWeightMax = nullptr;
-	CUIWindow*					m_ActorWeightRow = nullptr;
-	CUIProgressBar*				m_ActorWeightBar = nullptr;
-	CUIProgressBar*				m_ActorVolumeBar = nullptr;
-	CUIStatic*					m_ActorVolumeCaption = nullptr;
-	CUIStatic*					m_ActorVolume = nullptr;
-	CUIStatic*					m_ActorVolumeMax = nullptr;
-	bool						m_ActorWeightRowAutoPack = false;
-	bool						m_ActorWeightRowVCenter = false;
-	shared_str					m_ActorWeightHintFormat;
-	shared_str					m_ActorWeightHintFormatVolume;
-	CGameFont*					m_ActorWeightHintFont = nullptr;
-	u32							m_ActorWeightHintColor = 0xffffffff;
-	bool						m_ActorWeightHintHasStyle = false;
+	CUITextWnd*					m_ActorWeight = nullptr;
+	CUITextWnd*					m_ActorWeightMax = nullptr;
 	
 	CUIStatic*					m_PartnerBottomInfo = nullptr;
-	CUIStatic*					m_PartnerWeight = nullptr;
+	CUITextWnd*					m_PartnerWeight = nullptr;
 	float						m_PartnerWeight_end_x;
 //*	CUIStatic*					m_PartnerWeightMax;
 
 	// delimiter ------------------------------
 	CUIStatic*					m_LeftDelimiter = nullptr;
-	CUIStatic*					m_PartnerTradeCaption = nullptr;
-	CUIStatic*					m_PartnerTradePrice = nullptr;
-	CUIStatic*					m_PartnerTradeWeightMax = nullptr;
+	CUITextWnd*					m_PartnerTradeCaption = nullptr;
+	CUITextWnd*					m_PartnerTradePrice = nullptr;
+	CUITextWnd*					m_PartnerTradeWeightMax = nullptr;
 
 	CUIStatic*					m_RightDelimiter = nullptr;
-	CUIStatic*					m_ActorTradeCaption = nullptr;
-	CUIStatic*					m_ActorTradePrice = nullptr;
-	CUIStatic*					m_ActorTradeWeightMax = nullptr;
+	CUITextWnd*					m_ActorTradeCaption = nullptr;
+	CUITextWnd*					m_ActorTradePrice = nullptr;
+	CUITextWnd*					m_ActorTradeWeightMax = nullptr;
 
 	CTrade*						m_actor_trade = nullptr;
 	CTrade*						m_partner_trade = nullptr;
@@ -115,8 +173,33 @@ protected:
 	CUIStatic*					m_clock_value = nullptr;
 
 	u32							m_last_time;
-	
+	u8							m_repair_mode;
+	bool						m_item_info_view;
+	bool						m_highlight_clear;
+	u32							m_trade_partner_inventory_state;
+
 private:
+	const char* m_onItemDropped = {};
+	bool m_isItemDropped = false;
+
+	const char* m_onCanMoveToPartner = {};
+	bool m_isCanMoveToPartner = false;
+
+	const char* m_onItemFocusReceive = {};
+	bool m_isItemFocusReceive = false;
+
+	const char* m_onItemFocusLost = {};
+	bool m_isItemFocusLost = false;
+
+	const char* m_onCanTake = {};
+	bool m_isCanTake = false;
+
+	const char* m_onInvBoxCanTakeItem = {};	// FFx0001
+	bool m_isInvBoxCanTakeItem = false;		// FFx0001
+
+	const char* m_onInvBoxCanPlaceItem = {};	// FFx0001
+	bool m_isInvBoxCanPlaceItem = false;		// FFx0001
+
 	const char* m_onCanDisassembleItem = {};
 	bool m_isCanDisassembleItem = false;
 
@@ -125,107 +208,203 @@ private:
 
 	const char* m_onEffectDisassemble = {};
 	bool m_isEffectDisassemble = false;
+
+	const char* m_onDonateCurrentItem = {};
+	bool m_isDonateCurrentItem = false;
 public:
-	void						SetMenuMode							(EMenuMode mode);
-	void						SetActor							(CInventoryOwner* io);
-	void						ReloadActorInfo						();
-	void						SetPartner							(CInventoryOwner* io);
-	void						SetInvBox							(CInventoryBox* box);
-	virtual CInventoryBox*		GetInvBox							() {return m_pInvBox;}
+	CUIDragDropReferenceList*	m_pQuickSlot;
 
-	virtual CUIWindow*			ui_cast_window						() { return this; }
+public:
+	void						SetMenuMode					(EMenuMode mode);
+	EMenuMode					GetMenuMode					() {return m_currMenuMode;};
+	void						SetActor					(CInventoryOwner* io);
+	void						ReloadActorInfo				();
+	void						SetPartner					(CInventoryOwner* io);
+	CInventoryOwner*			GetPartner					() {return m_pPartnerInvOwner;};
+	void						SetInvBox					(CInventoryBox* box);
+	CInventoryBox*				GetInvBox					() {return m_pInvBox;};
 
-	virtual CUIDragDropListEx*	GetActorList						() { return m_pInventoryBagList; }
-	virtual CUIDragDropListEx*	GetPartnerList						() { return m_pDeadBodyBagList; }
-	virtual CUIDragDropListEx*	GetBeltList							() { return m_pInventoryBeltList; }
-	virtual CUIDragDropListEx*	GetTradeActorList					() { return m_pTradeActorList; }
-	virtual CUIDragDropListEx*	GetTradeActorBagList				() { return m_pTradeActorBagList; }
-	virtual CUIDragDropListEx*	GetTradePartnerList					() { return m_pTradePartnerList; }
-	virtual CUIDragDropListEx*	GetTradePartnerBagList				() { return m_pTradePartnerBagList; }
+	virtual CUIWindow* ui_cast_window() { return this; }
 
-	virtual CTrade*				GetActorTrade						() { return m_actor_trade; }
-	virtual CTrade*				GetPartnerTrade						() { return m_partner_trade; }
+private:
+	void						PropertiesBoxForSlots		(PIItem item, bool& b_show);
+	void						PropertiesBoxForWeapon		(CUICellItem* cell_item, PIItem item, bool& b_show);
+	void						PropertiesBoxForAddon		(PIItem item, bool& b_show);
+	void						PropertiesBoxForUsing		(PIItem item, bool& b_show);
+	void						PropertiesBoxForPlaying		(PIItem item, bool& b_show);
+	void						PropertiesBoxForDrop		(CUICellItem* cell_item, PIItem item, bool& b_show);
+	void						PropertiesBoxForRepair		(PIItem item, bool& b_show);
+	void						PropertiesBoxForParse		(PIItem item, bool& b_show);
+	void						PropertiesBoxForDonate		(PIItem item, bool& b_show); //Alundaio
+
+private:
+	void						clear_highlight_lists		();
+	void						set_highlight_item			(CUICellItem* cell_item);
+	void						highlight_item_slot			(CUICellItem* cell_item);
+	void						highlight_armament			(PIItem item, CUIDragDropListEx* ddlist);
+	void						highlight_ammo_for_weapon	(PIItem weapon_item, CUIDragDropListEx* ddlist);
+	void						highlight_weapons_for_ammo	(PIItem ammo_item, CUIDragDropListEx* ddlist);
+	bool						highlight_addons_for_weapon	(PIItem weapon_item, CUICellItem* ci);
+	void						highlight_weapons_for_addon	(PIItem addon_item, CUIDragDropListEx* ddlist);
+	void						highlight_related_config_sections (PIItem item, CUIDragDropListEx* ddlist); // FFx001 ++
 
 protected:			
-	void						Construct							();
-	void						InitActorWeightSection				(CUIXml& uiXml, CUIXmlInit& xmlInit);
-	void						InitActorVolumeSection				(CUIXml& uiXml, CUIXmlInit& xmlInit);
-	void						AlignActorWeightRowVertically		();
-	void						UpdateActorWeightBarTooltip			();
-	void						InitCallbacks						();
+	void						Construct					();
+	void						InitCallbacks				();
 
-	void						CreateSortTabs						(CUIXml& xml);
-	void						OnSortTabChanged					(CUIWindow* w, void* pData);
+	void						InitCellForSlot				(u16 slot_idx);
+	void						InitInventoryContents		(CUIDragDropListEx* pBagList);
+	void						ClearAllLists				();
+	void						BindDragDropListEvents		(CUIDragDropListEx* lst);
 	
-	void						OnDragItemOnTrash					(CUIDragItem* item, bool b_receive);
-
-	void						ResetMode							();
-	void						InitInventoryMode					();
-	void						DeInitInventoryMode					();
-	void						InitTradeMode						();
-	void						DeInitTradeMode						();
-	void						InitUpgradeMode						();
-	void						DeInitUpgradeMode					();
-	void						InitDeadBodySearchMode				();
-	void						DeInitDeadBodySearchMode			();
-
-	void						CurModeToScript						();
-	virtual void				PerformDisassemble					();
-
-	virtual	void				InfoCurItem							(CUICellItem* cell_item); //on update item
+	EDDListType					GetListType					(CUIDragDropListEx* l);
+	CUIDragDropListEx*			GetListByType				(EDDListType t);
+	CUIDragDropListEx*			GetSlotList					(u16 slot_idx);
+	bool						CanSetItemToList			(PIItem item, CUIDragDropListEx* l, u16& ret_slot);
 	
-	void						CheckDistance						();
+	xr_vector<EDDListType>		m_allowed_drops				[iListTypeMax];
+	bool						AllowItemDrops				(EDDListType from, EDDListType to);
 
-	void						UpdateButtonsLayout					();
+	bool				OnItemDrop					(CUICellItem* itm);
+	bool				OnItemStartDrag				(CUICellItem* itm);
+	bool				OnItemDbClick				(CUICellItem* itm);
+	bool				OnItemSelected				(CUICellItem* itm);
+	bool				OnItemRButtonClick			(CUICellItem* itm);
+	bool				OnItemFocusReceive			(CUICellItem* itm);
+	bool				OnItemFocusLost				(CUICellItem* itm);
+	bool				OnItemFocusedUpdate			(CUICellItem* itm);
+	void				OnDragItemOnTrash			(CUIDragItem* item, bool b_receive);
+	bool						OnItemDropped				(PIItem itm, CUIDragDropListEx* new_owner, CUIDragDropListEx* old_owner);
+
+	void						ResetMode					();
+	void						InitInventoryMode			();
+	void						DeInitInventoryMode			();
+	void						InitTradeMode				();
+	void						DeInitTradeMode				();
+	void						InitUpgradeMode				();
+	void						DeInitUpgradeMode			();
+	void						InitDeadBodySearchMode		();
+	void						DeInitDeadBodySearchMode	();
+
+	void						CurModeToScript				();
+	void						RepairEffect_CurItem		();
+	void						PerformDisassemble			();
+
+	PIItem						CurrentIItem				();
+
+	void						InfoCurItem					(CUICellItem* cell_item); //on update item
+
+	void						ActivatePropertiesBox		();
+	void						TryHidePropertiesBox		();
+	void				        ProcessPropertiesBoxClicked	(CUIWindow* w, void* d);
+	
+	void						CheckDistance				();
+	void						UpdateItemsPlace			();
+
+	void						SetupUpgradeItem			();
+	void						UpdateUpgradeItem			();
+	void						TrySetCurUpgrade			();
+	void						UpdateButtonsLayout			();
 
 	// inventory
-	bool AutotestInventoryAction(EDDListType ListType, const char* Section, u16 Slot);
-	bool						ToSlotScript						(CScriptGameObject* GO, bool force_place, u16 slot_id);
-	bool						ToBeltScript						(CScriptGameObject* GO, bool b_use_cursor_pos);
+	bool						ToSlotScript				(CScriptGameObject* GO, bool force_place, u16 slot_id);
+	bool						ToSlot						(CUICellItem* itm, bool force_place, u16 slot_id);
+	bool						ToBag						(CUICellItem* itm, bool b_use_cursor_pos);
+	bool						ToBeltScript				(CScriptGameObject* GO, bool b_use_cursor_pos);
+	bool						ToBelt						(CUICellItem* itm, bool b_use_cursor_pos);
+	bool						TryUseItem					(CUICellItem* cell_itm);
+	bool						ToQuickSlot					(CUICellItem* itm);
 
 	void						SetActorInfoMP();
 	void						UpdateActorMoneyMP();
-	virtual void				UpdateOutfit						();
-	void						TryDisassembleItem					(CUIWindow* w, void* d);
-	
+	void						UpdateOutfit				();
+	void						MoveArtefactsToBag			();
+	bool						TryActiveSlot				(CUICellItem* itm);
+	void						TryRepairItem				(CUIWindow* w, void* d);
+	void						TryDisassembleItem			(CUIWindow* w, void* d);
+	bool						CanUpgradeItem				(PIItem item);
 
-	virtual void				TradeShowMessage					(s64 money_actor, s64 money_patner);
+	bool						ToActorTrade				(CUICellItem* itm, bool b_use_cursor_pos);
+	bool						ToPartnerTrade				(CUICellItem* itm, bool b_use_cursor_pos);
+	bool						ToPartnerTradeBag			(CUICellItem* itm, bool b_use_cursor_pos);
+	bool						ToDeadBodyBag				(CUICellItem* itm, bool b_use_cursor_pos);
+	bool						IsAllowTakeFromInvBox		(CUICellItem* itm); // FFx0001
+	bool						IsAllowPlaceToInvBox		(CUICellItem* itm); // FFx0001
 
-public:
-								CUIActorMenu						();
-	virtual						~CUIActorMenu						();
+	void						AttachAddon					(PIItem item_to_upgrade);
+	void						DetachAddon					(LPCSTR addon_name, PIItem itm = NULL);
 
-	virtual CInventoryOwner*	GetInventoryOwner					() { return m_pActorInvOwner; }
-	virtual CInventoryOwner*	GetPartner							() { return m_pPartnerInvOwner; }
-	virtual bool				ShouldPutArtefactsToBag				() { return true; }
-	virtual void				SetCurrentItem						(CUICellItem* itm);
-	virtual void				SendMessage							(CUIWindow* pWnd, s16 msg, void* pData = NULL);
-	virtual void				Draw								();
-	virtual void				Update								();
-	virtual void				Show								(bool status);
+	void						UnloadWeapon				(CWeaponMagazined* pWnp);
+
+	//void						UnloadWeapon				(CWeaponMagazined* pWnp);
+
+	void						SendEvent_Item2Slot			(PIItem	pItem, u16 parent, u16 slot_id);
+	void						SendEvent_Item2Belt			(PIItem	pItem, u16 parent);
+	void						SendEvent_Item2Ruck			(PIItem	pItem, u16 parent);
+	void						SendEvent_Item_Drop			(PIItem	pItem, u16 parent);
+	void						SendEvent_Item_Eat			(PIItem	pItem, u16 parent);
+	void						SendEvent_ActivateSlot		(u16 slot, u16 recipient);
+	void						DropAllCurrentItem			();
+	void						OnPressUserKey				();
 
 	// trade
-	virtual void				UpdatePrices						();
+	void						InitPartnerInventoryContents();
+	void						ColorizeItem				(CUICellItem* itm, bool colorize);
+	float						CalcItemsWeight				(CUIDragDropListEx* pList);
+	u32							CalcItemsPrice				(CUIDragDropListEx* pList, CTrade* pTrade, bool bBuying);
+	void						UpdatePrices				();
+	bool						CanMoveToPartner			(PIItem pItem);
+	void						TransferItems				(CUIDragDropListEx* pSellList, CUIDragDropListEx* pBuyList, CTrade* pTrade, bool bBuying);
+	void						TransferItemsMp             (CUIDragDropListEx* pSellList, CUIDragDropListEx* pBuyList, CTrade* pTrade, bool bBuying);
 
-	bool						DropAllItemsFromRuck				(bool quest_force = false); //debug func
+public:
+								CUIActorMenu				();
+	virtual						~CUIActorMenu				();
 
-	virtual void				UpdateActor							();
-	void						UpdatePartnerBag					();
-	virtual void				UpdateDeadBodyBag					();
+	CUICellItem*				CurrentItem					();
+	void						SetCurrentItem				(CUICellItem* itm);
+	virtual bool				StopAnyMove					();
+	virtual void				SendMessage					(CUIWindow* pWnd, s16 msg, void* pData = NULL);
+	virtual void				Draw						();
+	virtual void				Update						();
+	virtual void				Show						(bool status);
 
-	void						OnBtnPerformTradeBuy				(CUIWindow* w, void* d);
-	void						OnBtnPerformTradeSell				(CUIWindow* w, void* d);
-	void						OnBtnExitClicked					(CUIWindow* w, void* d);
+	virtual bool				OnKeyboardAction					(int dik, EUIMessages keyboard_action);
+	virtual bool				OnMouseAction						(float x, float y, EUIMessages mouse_action);
 
-	virtual void				HideDialog							();
+	void						CallMessageBoxYesNo			(LPCSTR text);
+	void						CallMessageBoxOK			(LPCSTR text);
+	void				OnMesBoxYes					(CUIWindow*, void*);
+	void				OnMesBoxNo					(CUIWindow*, void*);
+
+	void						OnInventoryAction			(PIItem pItem, u16 action_type);
+	void						ShowRepairButton			(bool status);
+	bool						SetInfoCurUpgrade			(Upgrade_type* upgrade_type, CInventoryItem* inv_item );
+	void						SeparateUpgradeItem			();
+	PIItem						get_upgrade_item			();
+	bool						DropAllItemsFromRuck		(bool quest_force = false); //debug func
+
+	void						UpdateActor					();
+	void						UpdatePartnerBag			();
+	void						UpdateDeadBodyBag			();
+	void						RefreshCurrentItemCell		();
+	void						DonateCurrentItem			(CUICellItem* cell_item); //Alundaio: Donate item via context menu while in trade menu
+
+    void						OnBtnPerformTrade			(CUIWindow* w, void* d);
+	void						OnBtnPerformTradeBuy		(CUIWindow* w, void* d);
+	void						OnBtnPerformTradeSell		(CUIWindow* w, void* d);
+	void						OnBtnExitClicked			(CUIWindow* w, void* d);
+	void						TakeAllFromPartner			(CUIWindow* w, void* d);
+	void						PutAllToPartner				(CUIWindow* w, void* d);
+	void						TakeAllFromInventoryBox		();
+	void						UpdateConditionProgressBars	();
 
 	void OnSuccessRepairMP(PIItem item);
+	const UIInvUpgradeInfo* GetUpgradeInfo() const { return m_upgrade_info; }
 
 	IC	UIHint*					get_hint_wnd				() { return m_hint_wnd; }
-	
-	void						UpdateInfoWindowVisibility	();
 
-	void HighlightSectionInSlot(const char* section, u8 type, u16 slot_id = 0);
+	void HighlightSectionInSlot(LPCSTR section, u8 type, u16 slot_id = 0);
 	CScriptGameObject* GetCurrentItemAsGameObject();
 	void HighlightForEachInSlot(const luabind::functor<bool>& functor, u8 type, u16 slot_id);
 	DECLARE_SCRIPT_REGISTER_FUNCTION

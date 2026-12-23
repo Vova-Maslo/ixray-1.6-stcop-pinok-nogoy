@@ -25,7 +25,6 @@ CGameSpy_Full::CGameSpy_Full()
 	if (Engine.External.hGameSpy == 0)
 		return;
 
-#ifdef XR_MP_BUILD
 	LoadGameSpy();
 	//---------------------------------------
 	m_pGSA = new CGameSpy_Available();
@@ -42,7 +41,6 @@ CGameSpy_Full::CGameSpy_Full()
 		m_pGS_SAKE = new CGameSpy_SAKE();
 		m_pGS_ATLAS = new CGameSpy_ATLAS();
 	}
-#endif
 }
 
 CGameSpy_Full::~CGameSpy_Full()
@@ -62,12 +60,10 @@ CGameSpy_Full::~CGameSpy_Full()
 
 void CGameSpy_Full::LoadGameSpy()
 {
-#ifdef XR_MP_BUILD
-	GAMESPY_LOAD_FN(xrGS_GetGameVersion);
-	GAMESPY_LOAD_FN(xrGS_gsCoreInitialize);
-	GAMESPY_LOAD_FN(xrGS_gsCoreThink);
-	GAMESPY_LOAD_FN(xrGS_gsCoreShutdown);
-#endif
+	GAMESPY_LOAD_FN			(xrGS_GetGameVersion);
+	GAMESPY_LOAD_FN			(xrGS_gsCoreInitialize);
+	GAMESPY_LOAD_FN			(xrGS_gsCoreThink);
+	GAMESPY_LOAD_FN			(xrGS_gsCoreShutdown);
 }
 
 void CGameSpy_Full::Update()

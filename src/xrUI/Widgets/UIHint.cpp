@@ -7,13 +7,11 @@
 
 #include "stdafx.h"
 #include "UIHint.h"
-#include "../../xrEngine/xr_input.h"
+
 #include "UIStatic.h"
 #include "UIFrameWindow.h"
 #include "UIXmlInit.h"
 #include "../UIHelper.h"
-#include "../ui_base.h"
-#include "../../xrEngine/GameFont.h"
 #include "../../xrEngine/string_table.h"
 
 UIHint::UIHint()
@@ -22,7 +20,7 @@ UIHint::UIHint()
 	m_rect.set( 0.0f, 0.0f, UI_BASE_WIDTH, UI_BASE_HEIGHT );
 }
 
-void UIHint::init_from_xml( CUIXml& xml, const char* path )
+void UIHint::init_from_xml( CUIXml& xml, LPCSTR path )
 {
 	CUIXmlInit::InitWindow		( xml, path, 0, this);
 
@@ -31,54 +29,33 @@ void UIHint::init_from_xml( CUIXml& xml, const char* path )
 	xml.SetLocalRoot			( new_root );
 
 	m_background = UIHelper::CreateFrameWindow	( xml, "background", this );
-	m_text       = UIHelper::CreateStatic		( xml, "text", this );
+	m_text       = UIHelper::CreateTextWnd		( xml, "text", this );
 	m_border     = xml.ReadAttribFlt			( "background", 0, "border", 0.0f );
 
 	xml.SetLocalRoot( stored_root );
 	m_visible = false;
 }
 
-void UIHint::set_text( const char* text )
+void UIHint::set_text( LPCSTR text )
 {
 	if ( !text || !xr_strlen(text) )
 	{
 		m_visible = false;
 		return;
 	}
-	m_visible = true;
-	if (xr_strcmp(m_text->GetText(), text) == 0 &&
-		fsimilar(GetWidth(), m_background->GetWidth()) && fsimilar(GetHeight(), m_background->GetHeight()))
-	{
-		return;
-	}
+	m_visible					= true;
+	m_text->SetText				( text );
+	m_text->AdjustHeightToText	();
 
-	m_text->SetText(text);
-	UpdateLayout(true);
+	Fvector2 new_size;
+	new_size.x					 = GetWndSize().x;
+	new_size.y					 = (m_text->GetWndPos().y * 2) + m_text->GetWndSize().y;
+
+	m_background->SetWndSize	(new_size);
+	SetWndSize					(m_background->GetWndSize());
 }
 
-void UIHint::UpdateLayout(bool ResizeFrame)
-{
-	float ViewportWidthScale = 1.f;
-	UI().ClientToScreenScaledWidth(ViewportWidthScale);
-	const float FontScale = g_current_font_scale.x;
-	if (!fsimilar(LayoutFontScale, FontScale) || !fsimilar(LayoutViewportWidthScale, ViewportWidthScale))
-	{
-		LayoutFontScale = FontScale;
-		LayoutViewportWidthScale = ViewportWidthScale;
-		m_text->TextItemControl()->InvalidateLayout();
-	}
-
-	const float PreviousTextHeight = m_text->GetHeight();
-	m_text->AdjustHeightToText();
-	if (ResizeFrame || !fsimilar(PreviousTextHeight, m_text->GetHeight()))
-	{
-		const float Height = 2.f * m_text->GetWndPos().y + m_text->GetHeight();
-		m_background->SetWndSize(Fvector2().set(GetWidth(), Height));
-		SetWndSize(m_background->GetWndSize());
-	}
-}
-
-const char* UIHint::get_text() const
+LPCSTR UIHint::get_text() const
 {
 	return m_text->GetText();
 }
@@ -87,11 +64,6 @@ void UIHint::Draw()
 {
 	if ( m_visible )
 	{
-		if (m_text->GetText()[0])
-		{
-			// Measure wrapping in the same font context that draws the tooltip.
-			UpdateLayout(false);
-		}
 		fit_in_rect		(this, m_rect, m_border );
 		inherited::Draw	();
 	}
@@ -167,9 +139,8 @@ void UIHintWindow::Update()
 		switch (Var.VarType)
 		{
 			case ExpressionVarVariadic::EVariadicType::eFloat:	NewText = xr_string::ToString(Var.Flt); break;
-			case ExpressionVarVariadic::EVariadicType::eStr:	NewText = Var.Str.c_str() ? Var.Str.c_str() : ""; break;
+			case ExpressionVarVariadic::EVariadicType::eStr:	NewText = Var.Str.c_str(); break;
 			case ExpressionVarVariadic::EVariadicType::eInt:	NewText = xr_string::ToString(Var.Int); break;
-		case ExpressionVarVariadic::EVariadicType::eUint:	NewText = xr_string::ToString(Var.UInt); break;
 			case ExpressionVarVariadic::EVariadicType::eBool:	NewText = Var.Boolean ? "true" : "false"; break;
 		}
 		m_hint_text = NewText.data();

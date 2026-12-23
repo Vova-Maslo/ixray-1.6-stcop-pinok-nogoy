@@ -6,8 +6,7 @@ on:
       - '**'
     paths:
       - '.github/workflows/**'
-      - 'cmake/**'
-      - 'gamedata*/**'
+      - 'gamedata/**'
       - 'sdk/**'
       - 'src/**'
       - '**/CMakeLists.txt'
@@ -18,8 +17,7 @@ on:
       - '**'
     paths:
       - '.github/workflows/**'
-      - 'cmake/**'
-      - 'gamedata*/**'
+      - 'gamedata/**'
       - 'sdk/**'
       - 'src/**'
       - '**/CMakeLists.txt'
@@ -37,7 +35,7 @@ jobs:
     strategy:
       matrix:
         system:
-          - windows-2022
+          - windows-latest
         preset:
           - Server
         platform:
@@ -51,12 +49,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Cache packages
-        uses: actions/cache@v6
+        uses: actions/cache@v5
         with:
           key: ${{ matrix.preset }}-NuGet-${{ hashFiles('**/Packages.config') }}
           restore-keys: |
@@ -116,18 +114,18 @@ jobs:
     strategy:
       matrix:
         system:
-          - windows-2022
+          - windows-latest
 
     runs-on: ${{ matrix.system }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Setup compressor
-        uses: ixray-team/setup-compressor@v0.3
+        uses: ixray-team/setup-compressor@v0.1
         with:
           codebase: '1.6-stcop'
 
@@ -163,7 +161,7 @@ jobs:
     strategy:
       matrix:
         system:
-          - windows-2022
+          - windows-latest
         platform:
           - x64
         preset:

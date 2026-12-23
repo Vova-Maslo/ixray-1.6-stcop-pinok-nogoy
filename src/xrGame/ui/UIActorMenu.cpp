@@ -1,19 +1,15 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UIActorMenu.h"
 #include "UIActorStateInfo.h"
-#include "../../xrCore/EngineExternal.h"
 #include "../Actor.h"
 #include "UIGameSP.h"
 #include "../Inventory.h"
-#include "../InventoryWeaponSlotLayout.h"
-#include "../InventoryVolumeSystem.h"
 #include "../inventory_item.h"
 #include "../InventoryBox.h"
 #include "object_broker.h"
 #include "../ai/monsters/basemonster/base_monster.h"
 #include "UIInventoryUtilities.h"
 #include "game_cl_base.h"
-#include "game_cl_single.h"
 #include "UITalkDialogWnd.h"
 #include "../Weapon.h"
 #include "../WeaponKnife.h"
@@ -29,7 +25,6 @@
 #include "../eatable_item.h"
 #include "UITalkWnd.h"
 #include "../../xrUI/Widgets/UIProgressBar.h"
-#include "../../xrUI/Widgets/UIItemStateDisplay.h"
 #include "../../xrUI/UICursor.h"
 #include "UICellItem.h"
 #include "UICharacterInfo.h"
@@ -38,36 +33,13 @@
 #include "UIDragDropReferenceList.h"
 #include "UIInventoryUpgradeWnd.h"
 #include "../../xrUI/Widgets/UI3tButton.h"
-#include "../../xrUI/Widgets/UITabControl.h"
 #include "../../xrUI/Widgets/UIBtnHint.h"
 #include "UIMessageBoxEx.h"
 #include "../../xrUI/Widgets/UIPropertiesBox.h"
 #include "UIMainIngameWnd.h"
 #include "../trade.h"
 #include "Car.h"
-#include "../../xrEngine/string_table.h"
-#include "InventorySorter.h"
-#include "../../xrEngine/xr_input.h"
-#include "UIInvUpgradeInfo.h"
-#include "../../xrUI/Widgets/UIGamepadLegend.h"
-#include "../../xrUI/UIXmlInit.h"
-#include "../../xrUI/ui_base.h"
-#include "UIHelperGame.h"
-#include "ui_drop_amount.h"
-
-void CUIActorMenu::OnSortTabChanged(CUIWindow* w, void* pData)
-{
-    CUITabControl* tabs = smart_cast<CUITabControl*>(w);
-    if (!tabs || m_currMenuMode == mmUndefined)
-    {
-        return;
-    }
-
-    if (const ESortTabsLayoutSlot slot = FindSortSlot(w); slot != eSortTabsLayoutCount)
-    {
-        SelectSortTab(slot, tabs->GetActiveId());
-    }
-}
+#include "../xrEngine/string_table.h"
 
 void CUIActorMenu::SetActor(CInventoryOwner* io)
 {
@@ -106,18 +78,21 @@ void CUIActorMenu::SetPartner(CInventoryOwner* io)
 	{
 		CBaseMonster* pMonster = m_pPartnerInvOwner->cast_base_monster();
 
-		if (pMonster != nullptr)
+		if (pMonster != nullptr || m_pPartnerInvOwner->use_simplified_visual())
 		{
 			m_PartnerCharacterInfo->ClearInfo();
 
-			const char* icon = "npc_icon_unknown_data";
-
-			if (pSettings->line_exist(pMonster->cNameSect(), "icon"))
+			if (pMonster != nullptr)
 			{
-				icon = pSettings->r_string(pMonster->cNameSect(), "icon");
-			}
+				const char* icon = "npc_icon_unknown_data";
 
-			m_PartnerCharacterInfo->InitCharacter("", icon);
+				if (pSettings->line_exist(pMonster->cNameSect(), "icon"))
+				{
+					icon = pSettings->r_string(pMonster->cNameSect(), "icon");
+				}
+
+				m_PartnerCharacterInfo->InitCharacter("", icon);
+			}
 		}
 		else if (CCar* pCar = m_pPartnerInvOwner->cast_car())
 		{
@@ -164,10 +139,7 @@ void CUIActorMenu::SetInvBox(CInventoryBox* box)
 
 void CUIActorMenu::SetMenuMode(EMenuMode mode)
 {
-	if (!pInput->GetControllerMode())
-	{
-		SetCurrentItem(nullptr);
-	}
+	SetCurrentItem( nullptr );
 	m_hint_wnd->set_text( nullptr );
 	
 	if ( mode != m_currMenuMode )
@@ -242,8 +214,12 @@ void CUIActorMenu::SetMenuMode(EMenuMode mode)
 		UpdateActor();
 	}
 	UpdateButtonsLayout();
+}
 
-	ShowSortTabsForCurrentMode();
+void CUIActorMenu::PlaySnd(eActorMenuSndAction a)
+{
+	if (sounds[a]._handle())
+        sounds[a].play					(nullptr, sm_2D);
 }
 
 void CUIActorMenu::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
@@ -259,11 +235,6 @@ void CUIActorMenu::Show(bool status)
 		SetMenuMode							(m_currMenuMode);
 		PlaySnd								(eSndOpen);
 		m_ActorStateInfo->UpdateActorInfo	(m_pActorInvOwner);
-
-		if (pInput->GetControllerMode())
-		{
-			m_bShowInfoWnds = false;
-		}
 	}else
 	{
 		PlaySnd								(eSndClose);
@@ -274,25 +245,17 @@ void CUIActorMenu::Show(bool status)
 
 void CUIActorMenu::Draw()
 {
-	inherited::Draw	();
+	//CurrentGameUI()->UIMainIngameWnd->DrawZoneMap();
+	//CurrentGameUI()->UIMainIngameWnd->DrawMainIndicatorsForInventory();
 
-	static const bool HideHudOnMaster = EngineExternal()[EEngineExternalUI::DisableHudRenderingOnMaster];
-	if (m_currMenuMode == mmInventory && HideHudOnMaster && g_SingleGameDifficulty == egdMaster)
-	{
-		CurrentGameUI()->UIMainIngameWnd->DrawInventoryNeeds();
-	}
+	inherited::Draw	();
+	//m_ActorStateInfo->Draw();
 	m_ItemInfo->Draw();
-	m_ActorStateInfo->DrawHint();
 	m_hint_wnd->Draw();
 }
 
 void CUIActorMenu::Update()
 {	
-	if (pInput->GetControllerMode())
-	{
-		UpdateInfoWindowVisibility();
-	}
-
 	{ // all mode
 		m_last_time = Device.dwTimeGlobal;
 		m_ActorStateInfo->UpdateActorInfo( m_pActorInvOwner );
@@ -307,8 +270,6 @@ void CUIActorMenu::Update()
 		break;
 	case mmInventory:
 		{
-			UpdateConditionProgressBars();
-
 			if (m_clock_value)
 			{
 				m_clock_value->SetText(InventoryUtilities::GetGameTimeAsString(
@@ -326,63 +287,36 @@ void CUIActorMenu::Update()
 		}
 	case mmUpgrade:
 		{
+			UpdateUpgradeItem();
 			CheckDistance();
 			break;
 		}
 	case mmDeadBodySearch:
 		{
-			if (!m_pInvBox)
-			{
-				if (!m_pPartnerInvOwner || !m_pPartnerInvOwner->cast_game_object() || m_pPartnerInvOwner->cast_game_object()->getDestroy())
-				{
-					g_btnHint->Discard();
-					for (u8 i = 1; i <= LAST_SLOT; ++i)
-					{
-						if (m_pInvSlotHighlight[i])
-						{
-							m_pInvSlotHighlight[i]->Show(false);
-						}
-					}
-					HideDialog();
-
-					if (m_pActorInvOwner->IsTalking())
-					{
-						CurrentGameUI()->TalkMenu->UITalkDialogWnd->Show();
-					}
-				}
-			}
+			CheckDistance();
 			break;
 		}
 	default: R_ASSERT(0); break;
 	}
 	
 	inherited::Update();
-	UpdateActorWeightBarTooltip();
 	m_ItemInfo->Update();
 	m_hint_wnd->Update();
-	m_exit_button->Show(!pInput->GetControllerMode());
+}
 
-	bool showForDeadbody = m_currMenuMode == mmDeadBodySearch && !pInput->GetControllerMode();
-	m_takeall_button->SetVisible(showForDeadbody);
-	if (m_putall_button)
+bool CUIActorMenu::StopAnyMove()  // true = актёр не идёт при открытом меню
+{
+	switch ( m_currMenuMode )
 	{
-		m_putall_button->SetVisible(showForDeadbody);
+	case mmInventory:
+		return false;
+	case mmUndefined:
+	case mmTrade:
+	case mmUpgrade:
+	case mmDeadBodySearch:
+		return true;
 	}
-
-	bool showForTrade = m_currMenuMode == mmTrade && !pInput->GetControllerMode();
-
-	if (m_trade_button)
-	{
-		m_trade_button->SetVisible(showForTrade);
-	}
-	if (m_trade_buy_button)
-	{
-		m_trade_buy_button->SetVisible(showForTrade);
-	}
-	if (m_trade_sell_button)
-	{
-		m_trade_sell_button->SetVisible(showForTrade);
-	}
+	return true;
 }
 
 void CUIActorMenu::CheckDistance()
@@ -397,19 +331,10 @@ void CUIActorMenu::CheckDistance()
 		if ((pActorGO->Position().distance_to(pPartnerGO->Position()) > 3.0f) && !m_pPartnerInvOwner->NeedOsoznanieMode())
 		{
 			g_btnHint->Discard();
-			for (u8 i = 1; i <= LAST_SLOT; ++i)
-			{
-				if (m_pInvSlotHighlight[i])
-				{
-					m_pInvSlotHighlight[i]->Show(false);
-				}
-			}
 			HideDialog();
 
 			if (m_pActorInvOwner->IsTalking())
-			{
 				CurrentGameUI()->TalkMenu->UITalkDialogWnd->Show();
-			}
 		}
 	}
 	else if (pBoxGO)
@@ -417,45 +342,83 @@ void CUIActorMenu::CheckDistance()
 		if (pActorGO->Position().distance_to( pBoxGO->Position() ) > 3.0f)
 		{
 			g_btnHint->Discard();
-			for (u8 i = 1; i <= LAST_SLOT; ++i)
-			{
-				if (m_pInvSlotHighlight[i])
-				{
-					m_pInvSlotHighlight[i]->Show(false);
-				}
-			}
 			HideDialog();
 
 			if (m_pActorInvOwner->IsTalking())
-			{
 				CurrentGameUI()->TalkMenu->UITalkDialogWnd->Show();
-			}
 		}
 	}
 }
 
+EDDListType CUIActorMenu::GetListType(CUIDragDropListEx* l)
+{
+	if(l==m_pInventoryBagList)			return iActorBag;
+	if(l==m_pInventoryBeltList)			return iActorBelt;
+
+	for (u8 i = 1; i <= m_slot_count; ++i)
+	{
+		if (m_pInvList[i] && m_pInvList[i] == l)
+			return iActorSlot;
+	}
+
+	if(l==m_pTradeActorBagList)			return iActorBag;
+	if(l==m_pTradeActorList)			return iActorTrade;
+	if(l==m_pTradePartnerBagList)		return iPartnerTradeBag;
+	if(l==m_pTradePartnerList)			return iPartnerTrade;
+	if(l==m_pDeadBodyBagList)			return iDeadBodyBag;
+
+	if(l==m_pQuickSlot && m_pQuickSlot)					return iQuickSlot;
+	if(l==m_pTrashList)					return iTrashSlot;
+
+	R_ASSERT(0);
+	
+	return iInvalid;
+}
+
+CUIDragDropListEx* CUIActorMenu::GetListByType(EDDListType t)
+{
+	switch(t)
+	{
+		case iActorBag:
+			{
+				if(m_currMenuMode==mmTrade)
+					return m_pTradeActorBagList;
+				else
+					return m_pInventoryBagList;
+			}break;
+		case iDeadBodyBag:
+			{
+				return m_pDeadBodyBagList;
+			}break;
+		case iActorBelt:
+			{
+				return m_pInventoryBeltList;
+			}break;
+		default:
+			{
+				R_ASSERT("invalid call");
+			}break;
+	}
+	return nullptr;
+}
+
+CUICellItem* CUIActorMenu::CurrentItem()
+{
+	return m_pCurrentCellItem;
+}
+
+PIItem CUIActorMenu::CurrentIItem()
+{
+	return	(m_pCurrentCellItem)? (PIItem)m_pCurrentCellItem->m_pData : nullptr;
+}
+
 void CUIActorMenu::SetCurrentItem(CUICellItem* itm)
 {
-	if (pInput->GetControllerMode())
-	{
-		if (m_pCurrentCellItem)
-			OnItemFocusLost(m_pCurrentCellItem);
-		if (!itm)
-			m_bShowInfoWnds = false;
-	}
 	m_repair_mode = 0;
 	m_pCurrentCellItem = itm;
 	if ( !itm )
 	{
 		InfoCurItem( nullptr );
-	}
-	else
-	{
-		if (pInput->GetControllerMode())
-		{
-			OnItemFocusReceive(itm);
-			set_highlight_item(itm);
-		}
 	}
 	TryHidePropertiesBox();
 
@@ -467,7 +430,7 @@ void CUIActorMenu::SetCurrentItem(CUICellItem* itm)
 
 void CUIActorMenu::InfoCurItem( CUICellItem* cell_item )
 {
-	if ( !cell_item || !cell_item->HasValidInventoryBinding() )
+	if ( !cell_item )
 	{
 		m_ItemInfo->InitItem( nullptr );
 		return;
@@ -476,10 +439,6 @@ void CUIActorMenu::InfoCurItem( CUICellItem* cell_item )
 
 	PIItem compare_item = nullptr;
 	u16    compare_slot = current_item->BaseSlot();
-	if (m_pInvList[PISTOL_SLOT_NEW] && InventoryHolsterExclusivePistolFootprint(current_item))
-	{
-		compare_slot = PISTOL_SLOT_NEW;
-	}
 	if ( compare_slot != NO_ACTIVE_SLOT )
 	{
 		compare_item = m_pActorInvOwner->inventory().ItemFromSlot(compare_slot);
@@ -523,8 +482,7 @@ void CUIActorMenu::InfoCurItem( CUICellItem* cell_item )
 			item_owner && item_owner==m_pActorInvOwner)
 		)
 			m_ItemInfo->InitItem	( cell_item, compare_item, u32(-1), "st_no_trade_tip_1" );
-		else if(item_owner && item_owner==m_pActorInvOwner &&
-				current_item->GetCondition() < m_pPartnerInvOwner->trade_parameters().buy_item_condition_factor)
+		else if(current_item->GetCondition()<m_pPartnerInvOwner->trade_parameters().buy_item_condition_factor)
 			m_ItemInfo->InitItem	( cell_item, compare_item, u32(-1), "st_no_trade_tip_2" );
 		else
 			m_ItemInfo->InitItem	( cell_item, compare_item, item_price );
@@ -534,31 +492,474 @@ void CUIActorMenu::InfoCurItem( CUICellItem* cell_item )
 
 //	m_ItemInfo->InitItem	( current_item, compare_item );
 	float dx_pos = GetWndRect().left;
-	if (!pInput->GetControllerMode())
-		fit_in_rect(m_ItemInfo, Frect().set( 0.0f, 0.0f, UI_BASE_WIDTH - dx_pos, UI_BASE_HEIGHT ), 10.0f, dx_pos );
-	else
+	fit_in_rect(m_ItemInfo, Frect().set( 0.0f, 0.0f, UI_BASE_WIDTH - dx_pos, UI_BASE_HEIGHT ), 10.0f, dx_pos );
+}
+
+void CUIActorMenu::UpdateItemsPlace()
+{
+	switch ( m_currMenuMode )
 	{
-		Frect stickToRect;
-		cell_item->GetAbsoluteRect(stickToRect);
-		const float border = 10.0f;
-		fit_infownd_in_rect(m_ItemInfo, stickToRect, Frect().set(0, 0, UI_BASE_WIDTH - dx_pos, UI_BASE_HEIGHT), border, dx_pos);
+	case mmUndefined:
+		break;
+	case mmInventory:
+		
+		break;
+	case mmTrade:
+		UpdatePrices();
+		break;
+	case mmUpgrade:
+		SetupUpgradeItem();
+		break;
+	case mmDeadBodySearch:
+		UpdateDeadBodyBag();
+		break;
+	default:
+		R_ASSERT(0);
+		break;
 	}
+
+	if ( m_pActorInvOwner )
+	{
+		UpdateOutfit();
+		UpdateActor();
+	}
+}
+
+// ================================================================
+
+void CUIActorMenu::clear_highlight_lists()
+{
+	for (u8 i = 1; i <= m_slot_count; ++i)
+	{
+		if (m_pInvSlotHighlight[i])
+			m_pInvSlotHighlight[i]->Show(false);
+	}
+
+	if (m_QuickSlotsHighlight[0])
+	{
+		for (u8 i = 0; i < 4; i++)
+			m_QuickSlotsHighlight[i]->Show(false);
+	}
+	if (m_ArtefactSlotsHighlight[0])
+	{
+		for (u8 i = 0; i < m_ArtefactSlotsCount; i++)
+			m_ArtefactSlotsHighlight[i]->Show(false);
+	}
+
+	m_pInventoryBagList->clear_select_armament();
+
+	switch ( m_currMenuMode )
+	{
+	case mmUndefined:
+		break;
+	case mmInventory:
+		break;
+	case mmTrade:
+		m_pTradeActorBagList->clear_select_armament();
+		m_pTradeActorList->clear_select_armament();
+		m_pTradePartnerBagList->clear_select_armament();
+		m_pTradePartnerList->clear_select_armament();
+		break;
+	case mmUpgrade:
+		break;
+	case mmDeadBodySearch:
+		m_pDeadBodyBagList->clear_select_armament();
+		break;
+	}
+	m_highlight_clear = true;
+}
+void CUIActorMenu::highlight_item_slot(CUICellItem* cell_item)
+{
+	PIItem item = (PIItem)cell_item->m_pData;
+	if (!item)
+	{
+		return;
+	}
+
+	if (CUIDragDropListEx::m_drag_item)
+	{
+		return;
+	}
+
+	u16 slot_id = item->BaseSlot();
+	const static bool pistolsOnly = EngineExternal()[EEngineExternalGame::EnableInventoryPistolSlot];
+	if ((slot_id == INV_SLOT_2 || slot_id == INV_SLOT_3) && !pistolsOnly)
+	{
+		if (m_pInvSlotHighlight[INV_SLOT_2])
+		{
+			m_pInvSlotHighlight[INV_SLOT_2]->Show(true);
+		}
+
+		if (m_pInvSlotHighlight[INV_SLOT_3])
+		{
+			m_pInvSlotHighlight[INV_SLOT_3]->Show(true);
+		}
+
+		return;
+	}
+
+	if (m_pInvSlotHighlight[slot_id])
+	{
+		m_pInvSlotHighlight[slot_id]->Show(true);
+		return;
+	}
+
+	if (CEatableItem* eatable = item->cast_eatable_item())
+	{
+		if (cell_item->OwnerList() && GetListType(cell_item->OwnerList()) == iQuickSlot)
+		{
+			return;
+		}
+
+		if (m_QuickSlotsHighlight[0])
+		{
+			for (u8 i = 0; i < 4; i++)
+			{
+				m_QuickSlotsHighlight[i]->Show(true);
+			}
+		}
+		return;
+	}
+
+	if (CArtefact* artefact = item->cast_artefact())
+	{
+		if (cell_item->OwnerList() && GetListType(cell_item->OwnerList()) == iActorBelt)
+		{
+			return;
+		}
+
+		Ivector2 cap = m_pInventoryBeltList->CellsCapacity();
+		if (m_ArtefactSlotsHighlight[0])
+		{
+			for (u8 i = 0; i < cap.x; i++)
+			{
+				m_ArtefactSlotsHighlight[i]->Show(true);
+			}
+		}
+		return;
+	}
+}
+void CUIActorMenu::set_highlight_item(CUICellItem* cell_item)
+{
+	PIItem item = (PIItem)cell_item->m_pData;
+	if (!item)
+	{
+		return;
+	}
+
+	highlight_item_slot(cell_item);
+
+	switch ( m_currMenuMode )
+	{
+	case mmUndefined:
+	case mmInventory:
+	case mmUpgrade:
+		{
+			highlight_armament( item, m_pInventoryBagList );
+			break;
+		}
+	case mmTrade:
+		{
+			highlight_armament( item, m_pTradeActorBagList );
+			highlight_armament( item, m_pTradeActorList );
+			highlight_armament( item, m_pTradePartnerBagList );
+			highlight_armament( item, m_pTradePartnerList );
+			break;
+		}
+	case mmDeadBodySearch:
+		{
+			highlight_armament( item, m_pInventoryBagList );
+			highlight_armament( item, m_pDeadBodyBagList );
+			break;
+		}
+	}
+	m_highlight_clear = false;
+}
+
+void CUIActorMenu::highlight_armament( PIItem item, CUIDragDropListEx* ddlist )
+{
+	ddlist->clear_select_armament();
+	highlight_ammo_for_weapon( item, ddlist );
+	highlight_weapons_for_ammo( item, ddlist );
+	highlight_weapons_for_addon( item, ddlist );
+	highlight_related_config_sections(item, ddlist); // FFx001 ++
+}
+
+// FFx0001 ++
+// Highlight separated by delimeter ',' related item sections on mouseover from the actor's inventory is item config include line highlight_related_sections with separated sections
+void CUIActorMenu::highlight_related_config_sections(PIItem item, CUIDragDropListEx* ddlist)
+{
+	VERIFY(item);
+	VERIFY(ddlist);
+
+	if (!item->m_HiglightRelatedItemSections.empty())
+	{
+		u32 const cnt = ddlist->ItemsCount();
+		for (size_t j = 0; j < item->m_HiglightRelatedItemSections.size(); ++j)
+		{
+			for (u32 i = 0; i < cnt; ++i)
+			{
+				CUICellItem* ci = ddlist->GetItemIdx(i);
+				PIItem _item = (PIItem)ci->m_pData;
+				if (!_item)
+				{
+					continue;
+				}
+
+				const shared_str item_section = _item->object().cNameSect();
+				const shared_str to_higlight_section = item->m_HiglightRelatedItemSections[j];
+
+				if (item_section.c_str() != nullptr && to_higlight_section.c_str() != nullptr && xr_strcmp(to_higlight_section, item_section) == 0)
+				{
+					ci->m_select_armament = true;
+				}
+			}
+		}
+	}
+}
+
+void CUIActorMenu::highlight_ammo_for_weapon(PIItem weapon_item, CUIDragDropListEx* ddlist)
+{
+	VERIFY(weapon_item);
+	VERIFY(ddlist);
+	static RStringVec ammo_types;
+	ammo_types.resize(0);
+
+	CWeapon* weapon = weapon_item->cast_weapon();
+	CWeaponBinoculars* binoc = weapon_item->cast_weapon_binoculars();
+	CWeaponKnife* knife = weapon_item->cast_weapon_knife();
+	if (!weapon || binoc || knife)
+	{
+		return;
+	}
+
+	ammo_types.assign(weapon->m_ammoTypes.begin(), weapon->m_ammoTypes.end());
+
+	CWeaponMagazinedWGrenade* wg = weapon_item->cast_weapon_magazined_w_grenade();
+	if (wg && wg->IsGrenadeLauncherAttached() && wg->m_ammoTypes2.size())
+	{
+		ammo_types.insert(ammo_types.end(), wg->m_ammoTypes2.begin(), wg->m_ammoTypes2.end());
+	}
+	
+	if (ammo_types.size() == 0)
+	{
+		return;
+	}
+	
+	u32 const cnt = ddlist->ItemsCount();
+	for (u32 i = 0; i < cnt; ++i)
+	{
+		CUICellItem* ci = ddlist->GetItemIdx(i);
+		PIItem item = (PIItem)ci->m_pData;
+		if (!item)
+		{
+			continue;
+		}
+		CWeaponAmmo* ammo = item->cast_weapon_ammo();
+		if (!ammo)
+		{
+			highlight_addons_for_weapon(weapon_item, ci);
+			continue; // for i
+		}
+		shared_str const& ammo_name = item->object().cNameSect();
+
+		for (const shared_str& ammo_type : ammo_types)
+		{
+			if (ammo_name._get() == ammo_type._get())
+			{
+				ci->m_select_armament = true;
+				break;
+			}
+		}
+	}//for i
+}
+
+void CUIActorMenu::highlight_weapons_for_ammo(PIItem ammo_item, CUIDragDropListEx* ddlist)
+{
+	VERIFY(ammo_item);
+	VERIFY(ddlist);
+	CWeaponAmmo* ammo = ammo_item->cast_weapon_ammo();
+	CWeaponBinoculars* binoc = ammo_item->cast_weapon_binoculars();
+	CWeaponKnife* knife = ammo_item->cast_weapon_knife();
+	if (!ammo)
+	{
+		return;
+	}
+	
+	shared_str const& ammo_name = ammo_item->object().cNameSect();
+
+	u32 const cnt = ddlist->ItemsCount();
+	for (u32 i = 0; i < cnt; ++i)
+	{
+		CUICellItem* ci = ddlist->GetItemIdx(i);
+		PIItem item = (PIItem)ci->m_pData;
+		if (!item)
+		{
+			continue;
+		}
+
+		CWeapon* weapon = item->cast_weapon();
+		if (!weapon || binoc || knife)
+		{
+			continue;
+		}
+
+		for (const shared_str& ammo_type : weapon->m_ammoTypes)
+		{
+			if (ammo_name._get() == ammo_type._get())
+			{
+				ci->m_select_armament = true;
+				break;
+			}
+		}
+		
+		CWeaponMagazinedWGrenade* wg = item->cast_weapon_magazined_w_grenade();
+		if (!wg || !wg->IsGrenadeLauncherAttached() || !wg->m_ammoTypes2.size())
+		{
+			continue; // for i
+		}
+
+		for (const shared_str& ammo_type2 : wg->m_ammoTypes2)
+		{
+			if (ammo_name._get() == ammo_type2._get())
+			{
+				ci->m_select_armament = true;
+				break;
+			}
+		}
+	}//for i
+}
+
+bool CUIActorMenu::highlight_addons_for_weapon(PIItem weapon_item, CUICellItem* ci)
+{
+	PIItem item = (PIItem)ci->m_pData;
+	if (!item)
+	{
+		return false;
+	}
+
+	CScope* pScope = item->cast_addon_scope();
+	if (pScope && weapon_item->CanAttach(item))
+	{
+		ci->m_select_armament = true;
+		return true;
+	}
+
+	CSilencer* pSilencer = item->cast_addon_silencer();
+	if (pSilencer && weapon_item->CanAttach(pSilencer))
+	{
+		ci->m_select_armament = true;
+		return true;
+	}
+
+	CGrenadeLauncher* pGrenadeLauncher = item->cast_addon_grenade_launcher();
+	if (pGrenadeLauncher && weapon_item->CanAttach(pGrenadeLauncher))
+	{
+		ci->m_select_armament = true;
+		return true;
+	}
+	return false;
+}
+
+void CUIActorMenu::highlight_weapons_for_addon(PIItem addon_item, CUIDragDropListEx* ddlist)
+{
+	VERIFY(addon_item);
+	VERIFY(ddlist);
+
+	CScope*	pScope = addon_item->cast_addon_scope();
+	CSilencer* pSilencer = addon_item->cast_addon_silencer();
+	CGrenadeLauncher* pGrenadeLauncher = addon_item->cast_addon_grenade_launcher();
+
+	if (!pScope && !pSilencer && !pGrenadeLauncher)
+	{
+		return;
+	}
+	
+	u32 const cnt = ddlist->ItemsCount();
+	for (u32 i = 0; i < cnt; ++i)
+	{
+		CUICellItem* ci = ddlist->GetItemIdx(i);
+		PIItem item = (PIItem)ci->m_pData;
+		if (!item)
+		{
+			continue;
+		}
+
+		CWeapon* weapon = item->cast_weapon();
+		if (!weapon)
+		{
+			continue;
+		}
+
+		if (pScope && weapon->ScopeAttachable() && weapon->ScopeFit(pScope))
+		{
+			ci->m_select_armament = true;
+			continue;
+		}
+
+		if (pSilencer && weapon->CanAttach(pSilencer))
+		{
+			ci->m_select_armament = true;
+			continue;
+		}
+
+		if (pGrenadeLauncher && weapon->CanAttach(pGrenadeLauncher))
+		{
+			ci->m_select_armament = true;
+			continue;
+		}
+
+	}//for i
+}
+
+// -------------------------------------------------------------------=
+void CUIActorMenu::ClearAllLists()
+{
+	m_pInventoryBagList->ClearAll(true);
+	m_pInventoryBeltList->ClearAll(true);
+
+	for (u8 i = 1; i <= m_slot_count; ++i)
+	{
+		if (m_pInvList[i])
+			m_pInvList[i]->ClearAll(true);
+	}
+
+	if (m_pQuickSlot)
+		m_pQuickSlot->ClearAll(true);
+
+	m_pTradeActorBagList->ClearAll(true);
+	m_pTradeActorList->ClearAll(true);
+	m_pTradePartnerBagList->ClearAll(true);
+	m_pTradePartnerList->ClearAll(true);
+	m_pDeadBodyBagList->ClearAll(true);
+
+}
+
+void CUIActorMenu::CallMessageBoxYesNo( LPCSTR text )
+{
+	m_message_box_yes_no->SetText( text );
+	m_message_box_yes_no->func_on_ok = CUIWndCallback::void_function( this, &CUIActorMenu::OnMesBoxYes );
+	m_message_box_yes_no->func_on_no = CUIWndCallback::void_function( this, &CUIActorMenu::OnMesBoxNo );
+	m_message_box_yes_no->ShowDialog(false);
+}
+
+void CUIActorMenu::CallMessageBoxOK( LPCSTR text )
+{
+	m_message_box_ok->SetText( text );
+	m_message_box_ok->ShowDialog(false);
 }
 
 void CUIActorMenu::ResetMode()
 {
-	ClearAllLists();
-	m_pMouseCapturer = nullptr;
-	m_UIPropertiesBox->Hide();
-	SetCurrentItem(nullptr);
-	SetAreaSelectionTo(nullptr);
-
-	ResetSortState();
+	ClearAllLists				();
+	m_pMouseCapturer			= nullptr;
+	m_UIPropertiesBox->Hide		();
+	SetCurrentItem				(nullptr);
 }
 
 void CUIActorMenu::UpdateActorMoneyMP()
 {
-	if (!Level().game || !Game().local_player || !m_pActorInvOwner || IsGameTypeSingle() )
+	if ( !&Level() || !Level().game || !Game().local_player || !m_pActorInvOwner || IsGameTypeSingle() )
 	{
 		m_ActorMoney->SetText("");
 		return;
@@ -567,13 +968,13 @@ void CUIActorMenu::UpdateActorMoneyMP()
 	s32 money = Game().local_player->money_for_round;
 
 	string64 buf;
-	xr_sprintf( buf, "%u RU", money );
+	xr_sprintf( buf, "%d RU", money );
 	m_ActorMoney->SetText( buf );
 }
 
 void CUIActorMenu::SetActorInfoMP()
 {
-	if (!Level().game || !Game().local_player || !m_pActorInvOwner || IsGameTypeSingle())
+	if (!&Level() || !Level().game || !Game().local_player || !m_pActorInvOwner || IsGameTypeSingle())
 	{
 		m_ActorCharacterInfo->ClearInfo();
 		return;
@@ -590,6 +991,55 @@ void CUIActorMenu::SetActorInfoMP()
 
 	UpdateActorMoneyMP();
 }
+bool CUIActorMenu::CanSetItemToList(PIItem item, CUIDragDropListEx* l, u16& ret_slot)
+{
+	u16 item_slot = item->BaseSlot();
+	if( GetSlotList(item_slot)==l )
+	{
+		ret_slot	= item_slot;
+		return		true;
+	}
+
+	const static bool pistolsOnly = EngineExternal()[EEngineExternalGame::EnableInventoryPistolSlot];
+	if (item_slot == INV_SLOT_3 && l == m_pInvList[INV_SLOT_2] && !pistolsOnly)
+	{
+		ret_slot	= INV_SLOT_2;
+		return		true;
+	}
+
+	if (item_slot == INV_SLOT_2&& l == m_pInvList[INV_SLOT_3] && !pistolsOnly)
+	{
+		ret_slot	= INV_SLOT_3;
+		return		true;
+	}
+
+	return false;
+}
+void CUIActorMenu::UpdateConditionProgressBars()
+{
+	for (u8 i = 1; i <= m_slot_count; ++i)
+	{
+		PIItem itm = m_pActorInvOwner->inventory().ItemFromSlot(i);
+		if (m_pInvSlotProgress[i])
+			m_pInvSlotProgress[i]->SetProgressPos(itm ? iCeil(itm->GetCondition() * 10.f) / 10.f : 0);
+	}
+
+	//Highlight 'equipped' items in actor bag
+	CUIDragDropListEx* slot_list = m_pInventoryBagList;
+	u32 const cnt = slot_list->ItemsCount();
+	for (u32 i = 0; i < cnt; ++i)
+	{
+		CUICellItem* ci = slot_list->GetItemIdx(i);
+		PIItem item = (PIItem)ci->m_pData;
+		if (!item)
+			continue;
+
+		if (item->m_highlight_equipped && item->m_pInventory && item->m_pInventory->ItemFromSlot(item->BaseSlot()) == item)
+			ci->m_select_equipped = true;
+		else
+			ci->m_select_equipped = false;
+	}
+}
 
 void CUIActorMenu::OnSuccessRepairMP(PIItem item)
 {
@@ -600,350 +1050,4 @@ void CUIActorMenu::OnSuccessRepairMP(PIItem item)
 	{
 		SeparateUpgradeItem();
 	}
-}
-
-void CUIActorMenu::HideDialog()
-{
-	if (!IsShown())
-		return;
-
-	CBackpackAnimator* backpack_animator = m_pActorInvOwner->cast_actor()->HudAnimator()->BackpackAnimator();
-
-	if (backpack_animator != nullptr
-		&& backpack_animator->GetState() != CHudStateAnimator::EAnimatorStates::eHidden
-		&& backpack_animator->GetState() != CHudStateAnimator::EAnimatorStates::eHiding)
-	{
-		backpack_animator->SetState(CHudStateAnimator::EAnimatorStates::eHiding);
-	}
-
-	GetHolder()->StopDialog(this);
-}
-
-namespace
-{
-	bool IsActorWeightHintRectInsideViewport(const Frect& viewport, const Frect& hintRect)
-	{
-		return (viewport.x1 < hintRect.x1) && (viewport.x2 > hintRect.x2) && (viewport.y1 < hintRect.y1)
-			&& (viewport.y2 > hintRect.y2);
-	}
-
-	struct ResolvedNode
-	{
-		const char* path = nullptr;
-		CUIWindow*  parent = nullptr;
-	};
-
-	ResolvedNode ResolveNodePath(CUIXml& xml, CUIWindow* row, CUIWindow* flatParent,
-		const char* rowPath, const char* flatPath)
-	{
-		if (row != nullptr && xml.NavigateToNode(rowPath, 0))
-		{
-			return { rowPath, row };
-		}
-		if (xml.NavigateToNode(flatPath, 0))
-		{
-			return { flatPath, flatParent };
-		}
-		return {};
-	}
-
-	shared_str UnescapeHintFormat(const char* format)
-	{
-		if (format == nullptr || format[0] == '\0')
-		{
-			return shared_str();
-		}
-
-		xr_string result;
-		result.reserve(xr_strlen(format));
-		for (const char* cursor = format; *cursor != '\0'; ++cursor)
-		{
-			if (cursor[0] == '\\' && cursor[1] == 'n')
-			{
-				result.push_back('\n');
-				++cursor;
-				continue;
-			}
-			result.push_back(*cursor);
-		}
-		return shared_str(result.c_str());
-	}
-} // namespace
-
-void CUIActorMenu::InitActorWeightSection(CUIXml& uiXml, CUIXmlInit& xmlInit)
-{
-	constexpr const char* kActorWeightRow      = "actor_weight_row";
-
-	constexpr const char* kRowCaption          = "actor_weight_row:actor_weight_caption";
-	constexpr const char* kRowWeightStatic     = "actor_weight_row:actor_weight";
-	constexpr const char* kRowWeightBar        = "actor_weight_row:weight_status_bar";
-	constexpr const char* kRowWeightMax        = "actor_weight_row:actor_weight_max";
-	constexpr const char* kRowHintText         = "actor_weight_row:weight_status_bar:hint:text";
-	constexpr const char* kRowHintVolumeText   = "actor_weight_row:weight_status_bar:hint:volume_text";
-
-	constexpr const char* kFlatCaption         = "actor_weight_caption";
-	constexpr const char* kFlatWeightStatic    = "actor_weight";
-	constexpr const char* kFlatWeightBar       = "weight_status_bar";
-	constexpr const char* kFlatWeightMax       = "actor_weight_max";
-	constexpr const char* kFlatHintText        = "weight_status_bar:hint:text";
-	constexpr const char* kFlatHintVolumeText  = "weight_status_bar:hint:volume_text";
-
-	m_ActorWeightRow = nullptr;
-	m_ActorWeightBar = nullptr;
-	m_ActorWeight = nullptr;
-	m_ActorBottomInfo = nullptr;
-	m_ActorWeightMax = nullptr;
-	m_ActorWeightRowAutoPack = false;
-	m_ActorWeightRowVCenter = false;
-	m_ActorWeightHintFormat = "%.1f %s / %.1f %s";
-	m_ActorWeightHintFormatVolume = "%.1f %s / %.1f %s\n%.1f / %.1f (x%.2f)";
-	m_ActorWeightHintFont = nullptr;
-	m_ActorWeightHintColor = 0xffffffff;
-	m_ActorWeightHintHasStyle = false;
-
-	if (uiXml.NavigateToNode(kActorWeightRow, 0))
-	{
-		// Row container owns weight/volume children when XML uses actor_weight_row:* paths.
-		m_ActorWeightRow = new CUIWindow();
-		m_ActorWeightRow->SetAutoDelete(true);
-		AttachChild(m_ActorWeightRow);
-		R_ASSERT2(xmlInit.InitWindow(uiXml, kActorWeightRow, 0, m_ActorWeightRow), kActorWeightRow);
-		m_ActorWeightRowAutoPack = uiXml.ReadAttribBool(kActorWeightRow, 0, "auto_pack", false);
-		m_ActorWeightRowVCenter = uiXml.ReadAttribBool(kActorWeightRow, 0, "v_center", false);
-	}
-
-	if (const ResolvedNode caption = ResolveNodePath(uiXml, m_ActorWeightRow, this, kRowCaption, kFlatCaption); caption.path != nullptr)
-	{
-		m_ActorBottomInfo = UIHelper::CreateStatic(uiXml, caption.path, caption.parent);
-	}
-	R_ASSERT(m_ActorBottomInfo != nullptr);
-
-	if (const ResolvedNode bar = ResolveNodePath(uiXml, m_ActorWeightRow, this, kRowWeightBar, kFlatWeightBar); bar.path != nullptr)
-	{
-		m_ActorWeightBar = new CUIProgressBar();
-		m_ActorWeightBar->SetAutoDelete(true);
-		bar.parent->AttachChild(m_ActorWeightBar);
-		R_ASSERT2(xmlInit.InitProgressBar(uiXml, bar.path, 0, m_ActorWeightBar), bar.path);
-		m_ActorWeightBar->Enable(true);
-		m_ActorWeightBar->Show(true);
-	}
-	else if (const ResolvedNode weight = ResolveNodePath(uiXml, m_ActorWeightRow, this, kRowWeightStatic, kFlatWeightStatic); weight.path != nullptr)
-	{
-		m_ActorWeight = UIHelper::CreateStatic(uiXml, weight.path, weight.parent);
-	}
-
-	if (const ResolvedNode max = ResolveNodePath(uiXml, m_ActorWeightRow, this, kRowWeightMax, kFlatWeightMax); max.path != nullptr)
-	{
-		m_ActorWeightMax = UIHelper::CreateStatic(uiXml, max.path, max.parent);
-	}
-	R_ASSERT(m_ActorWeightMax != nullptr);
-
-	const char* hintTextPath = nullptr;
-	if (uiXml.NavigateToNode(kRowHintText, 0))
-	{
-		hintTextPath = kRowHintText;
-	}
-	else if (uiXml.NavigateToNode(kFlatHintText, 0))
-	{
-		hintTextPath = kFlatHintText;
-	}
-
-	if (hintTextPath != nullptr)
-	{
-		const char* formatId = uiXml.Read(hintTextPath, 0, "");
-		if (formatId != nullptr && formatId[0] != '\0')
-		{
-			m_ActorWeightHintFormat = UnescapeHintFormat(g_pStringTable->translate(formatId).c_str());
-		}
-
-		CGameFont* hintFont = nullptr;
-		u32 hintColor = 0xffffffff;
-		if (CUIXmlInit::InitFont(uiXml, hintTextPath, 0, hintColor, hintFont))
-		{
-			m_ActorWeightHintFont = hintFont;
-			m_ActorWeightHintColor = hintColor;
-			m_ActorWeightHintHasStyle = true;
-		}
-	}
-
-	const char* hintVolumePath = nullptr;
-	if (uiXml.NavigateToNode(kRowHintVolumeText, 0))
-	{
-		hintVolumePath = kRowHintVolumeText;
-	}
-	else if (uiXml.NavigateToNode(kFlatHintVolumeText, 0))
-	{
-		hintVolumePath = kFlatHintVolumeText;
-	}
-
-	if (hintVolumePath != nullptr)
-	{
-		const char* formatId = uiXml.Read(hintVolumePath, 0, "");
-		if (formatId != nullptr && formatId[0] != '\0')
-		{
-			m_ActorWeightHintFormatVolume = UnescapeHintFormat(g_pStringTable->translate(formatId).c_str());
-		}
-	}
-}
-
-void CUIActorMenu::AlignActorWeightRowVertically()
-{
-	if (m_ActorWeightRow == nullptr || !m_ActorWeightRowVCenter)
-	{
-		return;
-	}
-
-	const float rowHeight = m_ActorWeightRow->GetHeight();
-	auto centerChildY = [rowHeight](CUIWindow* child)
-	{
-		if (child == nullptr)
-		{
-			return;
-		}
-
-		Fvector2 pos = child->GetWndPos();
-		pos.y = (rowHeight - child->GetHeight()) * 0.5f;
-		child->SetWndPos(pos);
-	};
-
-	centerChildY(m_ActorBottomInfo);
-	centerChildY(m_ActorWeightBar);
-	centerChildY(m_ActorWeight);
-	centerChildY(m_ActorWeightMax);
-	centerChildY(m_ActorVolumeCaption);
-	centerChildY(m_ActorVolumeBar);
-	centerChildY(m_ActorVolume);
-	centerChildY(m_ActorVolumeMax);
-}
-
-void CUIActorMenu::InitActorVolumeSection(CUIXml& uiXml, CUIXmlInit& xmlInit)
-{
-	constexpr const char* kRowVolumeCaption  = "actor_weight_row:volume_caption";
-	constexpr const char* kRowVolumeBar      = "actor_weight_row:volume_status_bar";
-	constexpr const char* kRowVolumeStatic   = "actor_weight_row:actor_volume";
-	constexpr const char* kRowVolumeMax      = "actor_weight_row:actor_volume_max";
-
-	constexpr const char* kFlatVolumeCaption = "volume_caption";
-	constexpr const char* kFlatVolumeBar     = "volume_status_bar";
-	constexpr const char* kFlatVolumeStatic  = "actor_volume";
-	constexpr const char* kFlatVolumeMax     = "actor_volume_max";
-
-	m_ActorVolumeBar = nullptr;
-	m_ActorVolumeCaption = nullptr;
-	m_ActorVolume = nullptr;
-	m_ActorVolumeMax = nullptr;
-
-	if (const ResolvedNode caption = ResolveNodePath(uiXml, m_ActorWeightRow, this, kRowVolumeCaption, kFlatVolumeCaption); caption.path != nullptr)
-	{
-		m_ActorVolumeCaption = UIHelper::CreateStatic(uiXml, caption.path, caption.parent);
-	}
-
-	if (const ResolvedNode bar = ResolveNodePath(uiXml, m_ActorWeightRow, this, kRowVolumeBar, kFlatVolumeBar); bar.path != nullptr)
-	{
-		m_ActorVolumeBar = new CUIProgressBar();
-		m_ActorVolumeBar->SetAutoDelete(true);
-		bar.parent->AttachChild(m_ActorVolumeBar);
-		R_ASSERT2(xmlInit.InitProgressBar(uiXml, bar.path, 0, m_ActorVolumeBar), bar.path);
-		m_ActorVolumeBar->Enable(true);
-		m_ActorVolumeBar->Show(true);
-	}
-
-	if (const ResolvedNode current = ResolveNodePath(uiXml, m_ActorWeightRow, this, kRowVolumeStatic, kFlatVolumeStatic); current.path != nullptr)
-	{
-		m_ActorVolume = UIHelper::CreateStatic(uiXml, current.path, current.parent);
-	}
-
-	if (const ResolvedNode max = ResolveNodePath(uiXml, m_ActorWeightRow, this, kRowVolumeMax, kFlatVolumeMax); max.path != nullptr)
-	{
-		m_ActorVolumeMax = UIHelper::CreateStatic(uiXml, max.path, max.parent);
-	}
-}
-
-void CUIActorMenu::UpdateActorWeightBarTooltip()
-{
-	if (m_pActorInvOwner == nullptr || g_statHint == nullptr)
-	{
-		return;
-	}
-
-	CUIProgressBar* hoveredBar = nullptr;
-	if (m_ActorWeightBar != nullptr && m_ActorWeightBar->CursorOverWindow())
-	{
-		hoveredBar = m_ActorWeightBar;
-	}
-	else if (m_ActorVolumeBar != nullptr && m_ActorVolumeBar->CursorOverWindow())
-	{
-		hoveredBar = m_ActorVolumeBar;
-	}
-
-	if (hoveredBar == nullptr)
-	{
-		if (g_statHint->Owner() == m_ActorWeightBar || g_statHint->Owner() == m_ActorVolumeBar)
-		{
-			g_statHint->Discard();
-		}
-		return;
-	}
-
-	if (Device.dwTimeContinual < hoveredBar->FocusReceiveTime() + 700)
-	{
-		return;
-	}
-
-	// SetHintText resets light_anim; call it only when owner changes,
-	// otherwise ui_btn_hint alpha stays at fade-in start and hint stays invisible.
-	if (g_statHint->Owner() != hoveredBar)
-	{
-		const float totalWeight = m_pActorInvOwner->inventory().CalcTotalWeight();
-		const float maxCarry = m_pActorInvOwner->MaxCarryWeight();
-		const shared_str kgStr = g_pStringTable->translate("st_kg");
-
-		string256 hintBuf;
-		const CInventoryVolumeSystem& volumeSystem = CInventoryVolumeSystem::Get();
-		if (volumeSystem.IsEnabled())
-		{
-			const float volume = volumeSystem.CalcRuckVolume(*m_pActorInvOwner);
-			const float capacity = volumeSystem.GetCapacity(*m_pActorInvOwner);
-			const float overload = volumeSystem.GetOverloadFactor(*m_pActorInvOwner);
-			xr_sprintf(hintBuf, m_ActorWeightHintFormatVolume.c_str(),
-				totalWeight, kgStr.c_str(), maxCarry, kgStr.c_str(), volume, capacity, overload);
-		}
-		else
-		{
-			xr_sprintf(hintBuf, m_ActorWeightHintFormat.c_str(),
-				totalWeight, kgStr.c_str(), maxCarry, kgStr.c_str());
-		}
-
-		g_statHint->SetHintText(hoveredBar, hintBuf);
-		if (m_ActorWeightHintHasStyle)
-		{
-			g_statHint->SetTextStyle(m_ActorWeightHintFont, m_ActorWeightHintColor);
-		}
-	}
-
-	Fvector2 cursorPos = GetUICursor().GetCursorPosition();
-	Frect visRect;
-	visRect.set(0.0f, 0.0f, UI_BASE_WIDTH, UI_BASE_HEIGHT);
-
-	Frect hintRect;
-	hintRect.set(0.0f, 0.0f, g_statHint->GetWidth(), g_statHint->GetHeight());
-	hintRect.add(cursorPos.x, cursorPos.y);
-
-	hintRect.sub(0.0f, hintRect.height());
-	if (!IsActorWeightHintRectInsideViewport(visRect, hintRect))
-	{
-		hintRect.sub(hintRect.width(), 0.0f);
-	}
-	if (!IsActorWeightHintRectInsideViewport(visRect, hintRect))
-	{
-		hintRect.add(0.0f, hintRect.height());
-	}
-	if (!IsActorWeightHintRectInsideViewport(visRect, hintRect))
-	{
-		hintRect.add(hintRect.width(), 45.0f);
-	}
-
-	g_statHint->SetWndPos(hintRect.lt);
-	// ProgressBar is not CUIStatic: must arm g_statHint draw flag each frame (see CUIStatic::Draw).
-	g_statHint->Draw_();
 }

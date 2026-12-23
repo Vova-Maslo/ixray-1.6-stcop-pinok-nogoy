@@ -16,36 +16,32 @@
 #include "game_level_cross_table.h"
 #include "game_graph.h"
 #include "xrServer.h"
-#include "Level.h"
-#include "map_manager.h"
 
-#include "ScriptsSubsystems/StoryID/StoryIDManager.h"
-
-void CSE_ALifeDynamicObject::on_spawn()
+void CSE_ALifeDynamicObject::on_spawn				()
 {
+#ifdef DEBUG
+//	Msg			("[LSS] spawning object [%d][%d][%s][%s]",ID,ID_Parent,name(),name_replace());
+#endif
 }
 
-void CSE_ALifeDynamicObject::on_register()
+void CSE_ALifeDynamicObject::on_register			()
 {
-	CSE_ALifeObject* object = this;
-	while (object->ID_Parent != ALife::_OBJECT_ID(-1))
-	{
-		object = ai().alife().objects().object(object->ID_Parent);
-		VERIFY(object);
+	CSE_ALifeObject		*object = this;
+	while (object->ID_Parent != ALife::_OBJECT_ID(-1)) {
+		object			= ai().alife().objects().object(object->ID_Parent);
+		VERIFY			(object);
 	}
 
-	if (EngineExternal()[EEngineExternalSystem::EngineScriptStoryID])
-	{
-		CScriptStoryIDManager::GetInstance().VerifiedRegisterObject(this);
-	}
-
-	if (!alife().graph().level().object(object->ID, true))
+	if (!alife().graph().level().object(object->ID,true))
 		clear_client_data();
 }
 
 void CSE_ALifeDynamicObject::on_before_register		()
 {
 }
+
+#include "Level.h"
+#include "map_manager.h"
 
 void CSE_ALifeDynamicObject::on_unregister()
 {
@@ -60,10 +56,6 @@ void CSE_ALifeDynamicObject::on_unregister()
 
 
 	Level().MapManager().OnObjectDestroyNotify(ID);
-	if (EngineExternal()[EEngineExternalSystem::EngineScriptStoryID])
-	{
-		CScriptStoryIDManager::GetInstance().Unregister(ID);
-	}
 }
 
 void CSE_ALifeDynamicObject::switch_online			()
@@ -102,19 +94,6 @@ void CSE_ALifeDynamicObject::add_offline			(const xr_vector<ALife::_OBJECT_ID> &
 
 bool CSE_ALifeDynamicObject::synchronize_location	()
 {
-	if (!ai().level_graph().valid_vertex_id(m_tNodeID))
-	{
-		Msg("! [%s] has invalid level vertex [%u] on synchronize_location", name_replace(), m_tNodeID);
-		if (!ai().level_graph().valid_vertex_position(o_Position))
-			return				(true);
-
-		u32 const vertex_id		= ai().level_graph().vertex_id(o_Position);
-		if (!ai().level_graph().valid_vertex_id(vertex_id))
-			return				(true);
-
-		m_tNodeID				= vertex_id;
-	}
-
 	if (!ai().level_graph().valid_vertex_position(o_Position) || ai().level_graph().inside(ai().level_graph().vertex(m_tNodeID),o_Position))
 		return					(true);
 
@@ -235,7 +214,7 @@ void CSE_ALifeInventoryBox::add_online	(const bool &update_registries)
 
 		l_tpALifeDynamicObject->o_Position		= object->o_Position;
 		l_tpALifeDynamicObject->m_tNodeID		= object->m_tNodeID;
-		object->alife().server().Process_spawn	(tNetPacket,clientID,false,l_tpALifeInventoryItem->base());
+		object->alife().server().Process_spawn	(tNetPacket,clientID,FALSE,l_tpALifeInventoryItem->base());
 		l_tpALifeDynamicObject->s_flags.band		(u16(-1) ^ M_SPAWN_UPDATE);
 		l_tpALifeDynamicObject->m_bOnline		= true;
 	}
@@ -327,7 +306,7 @@ void CSE_ALifeCar::add_online(const bool& update_registries)
 
 		l_tpALifeDynamicObject->o_Position = object->o_Position;
 		l_tpALifeDynamicObject->m_tNodeID = object->m_tNodeID;
-		object->alife().server().Process_spawn(tNetPacket, clientID, false, l_tpALifeInventoryItem->base());
+		object->alife().server().Process_spawn(tNetPacket, clientID, FALSE, l_tpALifeInventoryItem->base());
 		l_tpALifeDynamicObject->s_flags.band(u16(-1) ^ M_SPAWN_UPDATE);
 		l_tpALifeDynamicObject->m_bOnline = true;
 	}

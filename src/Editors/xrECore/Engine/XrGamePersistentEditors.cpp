@@ -7,7 +7,7 @@
 XrGamePersistentEditors::XrGamePersistentEditors():IGame_Persistent ()
 {
 	g_dedicated_server = false;
-	m_pMainMenu						= nullptr;
+	m_pMainMenu						= NULL;
 	//pEnvironment = nullptr;
 	/*switch (xrGameManager::GetGame())
 	{
@@ -44,7 +44,7 @@ void XrGamePersistentEditors::OnAppEnd		()
 }
 
 
-void XrGamePersistentEditors::PreStart		(const char* op)
+void XrGamePersistentEditors::PreStart		(LPCSTR op)
 {
 	string256						prev_type;
 	params							new_game_params;
@@ -56,7 +56,7 @@ void XrGamePersistentEditors::PreStart		(const char* op)
 		OnGameEnd					();
 	}
 }
-void XrGamePersistentEditors::Start		(const char* op)
+void XrGamePersistentEditors::Start		(LPCSTR op)
 {
 	string256						prev_type;
 	xr_strcpy							(prev_type,m_game_params.m_game_type);

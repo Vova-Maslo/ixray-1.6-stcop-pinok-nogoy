@@ -8,26 +8,27 @@
 
 ISHTools::ISHTools(const ISHInit& init)
 {
-	m_bModified			= false;
-    m_bLockUpdate		= false;
+	m_bModified			= FALSE;
+    m_bLockUpdate		= FALSE;
     Ext					= init;
 }
 //---------------------------------------------------------------------------
 
-void ISHTools::ViewSetCurrentItem(const char* full_name)
+void ISHTools::ViewSetCurrentItem(LPCSTR full_name)
 {
 	if (m_bLockUpdate) 	return;
 
-    m_bLockUpdate		= true;
+    m_bLockUpdate		= TRUE;
     Ext.m_Items->SelectItem(full_name);
-    m_bLockUpdate		= false;
+    m_bLockUpdate		= FALSE;
 }
 //---------------------------------------------------------------------------
 
 void ISHTools::Modified()
 {
-    m_bModified = true;
+    m_bModified = TRUE;
 
+    ExecCommand(COMMAND_UPDATE_CAPTION);
     ApplyChanges();
 
 }
@@ -38,8 +39,8 @@ bool ISHTools::IfModified()
     if (m_bModified){
         int mr = ELog.DlgMsg(mtConfirmation, mbYes | mbNo | mbCancel, "The '%s' has been modified.\nDo you want to save your changes?",ToolsName());
         switch(mr){
-        case mrYes: Save(); m_bModified = false; break;
-        case mrNo: m_bModified = false; break;
+        case mrYes: Save(); m_bModified = FALSE; break;
+        case mrNo: m_bModified = FALSE; break;
         case mrCancel: return false;
         }
     }
@@ -107,12 +108,12 @@ void ISHTools::OnDeactivate()
     Ext.m_Items->ClearList			();
 }
 //---------------------------------------------------------------------------
-void ISHTools::OnCloneItem(const char* parent_path, const char* new_full_name)
+void ISHTools::OnCloneItem(LPCSTR parent_path, LPCSTR new_full_name)
 {
     AppendItem(new_full_name, parent_path);
 }
 
-void ISHTools::OnCreateItem(const char* path)
+void ISHTools::OnCreateItem(LPCSTR path)
 {
     AppendItem(path);
 }

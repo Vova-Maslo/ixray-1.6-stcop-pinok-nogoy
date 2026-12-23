@@ -48,7 +48,7 @@ void dx103DFluidGrid::Initialize( int gridWidth, int gridHeight, int gridDepth)
 	m_vDim[1] = gridHeight;
 	m_vDim[2] = gridDepth;
 
-	m_iMaxDim = std::max(std::max( m_vDim[0], m_vDim[1] ), m_vDim[2] );
+	m_iMaxDim = _max( _max( m_vDim[0], m_vDim[1] ), m_vDim[2] );
 
 	ComputeRowColsForFlat3DTexture(m_vDim[2], &m_iCols, &m_iRows);
 
@@ -57,13 +57,21 @@ void dx103DFluidGrid::Initialize( int gridWidth, int gridHeight, int gridDepth)
 
 void dx103DFluidGrid::CreateVertexBuffers()
 {
-	static RHIInputElementDesc layoutDesc[] =
+	// Create layout
+	//D3Dxx_INPUT_ELEMENT_DESC layoutDesc[] = 
+	//{
+	//	{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,       0, 0, D3Dxx_INPUT_PER_VERTEX_DATA, 0 },
+	//	{ "TEXCOORD", 0, DXGI_FORMAT_R32G32B32_FLOAT,       0,12, D3Dxx_INPUT_PER_VERTEX_DATA, 0 }, 
+	//};
+
+	static D3DVERTEXELEMENT9 layoutDesc[] = 
 	{
-		{ "POSITION", 0, ERHI_FORMAT::R32G32B32_FLOAT, 0, 0, ERHI_INPUT_CLASSIFICATION::VERTEX_DATA, 0 },
-		{ "TEXCOORD", 0, ERHI_FORMAT::R32G32B32_FLOAT, 0, 12, ERHI_INPUT_CLASSIFICATION::VERTEX_DATA, 0 }
+ 		{ 0, 0,		D3DDECLTYPE_FLOAT3,		D3DDECLMETHOD_DEFAULT, 	D3DDECLUSAGE_POSITION,		0 },
+		{ 0, 12,	D3DDECLTYPE_FLOAT3,		D3DDECLMETHOD_DEFAULT, 	D3DDECLUSAGE_TEXCOORD,		0 },
+		D3DDECL_END()
 	};
 
-	u32 vSize = GRHI->GetInputElementDescStride(layoutDesc, std::size(layoutDesc));
+	u32 vSize = (u32)ComputeVertexSize(layoutDesc, 0);
 
 	//UINT numElements = sizeof(layoutDesc)/sizeof(layoutDesc[0]);
 	//CreateLayout( layoutDesc, numElements, technique, &layout);
@@ -96,8 +104,8 @@ void dx103DFluidGrid::CreateVertexBuffers()
 
 	//CreateVertexBuffer(sizeof(VS_INPUT_FLUIDSIM_STRUCT)*numVerticesRenderQuad,
 	//	D3Dxx_BIND_VERTEX_BUFFER, &renderQuadBuffer, renderQuad, numVerticesRenderQuad));
-	R_ASSERT(RHIUtils::CreateVertexBuffer(&m_pRenderQuadBuffer, renderQuad, vSize*m_iNumVerticesRenderQuad));
-	m_GeomRenderQuad.create(layoutDesc, std::size(layoutDesc), m_pRenderQuadBuffer, 0);
+	CHK_DX(dx10BufferUtils::CreateVertexBuffer(&m_pRenderQuadBuffer, renderQuad, vSize*m_iNumVerticesRenderQuad));
+	m_GeomRenderQuad.create(layoutDesc, m_pRenderQuadBuffer, 0);
 
 	// Vertex buffer for "m_vDim[2]" quads to draw all the slices to a 3D texture
 	// (a Geometry Shader is used to send each quad to the appropriate slice)
@@ -107,8 +115,8 @@ void dx103DFluidGrid::CreateVertexBuffers()
 	VERIFY(index==m_iNumVerticesSlices);
 	//V_RETURN(CreateVertexBuffer(sizeof(VS_INPUT_FLUIDSIM_STRUCT)*numVerticesSlices,
 	//	D3Dxx_BIND_VERTEX_BUFFER, &slicesBuffer, slices , numVerticesSlices));
-	R_ASSERT(RHIUtils::CreateVertexBuffer(&m_pSlicesBuffer, slices, vSize*m_iNumVerticesSlices));
-	m_GeomSlices.create(layoutDesc, std::size(layoutDesc), m_pSlicesBuffer, 0);
+	CHK_DX(dx10BufferUtils::CreateVertexBuffer(&m_pSlicesBuffer, slices, vSize*m_iNumVerticesSlices));
+	m_GeomSlices.create(layoutDesc, m_pSlicesBuffer, 0);
 
 	// Vertex buffers for boundary geometry
 	//   2 boundary slices
@@ -117,8 +125,8 @@ void dx103DFluidGrid::CreateVertexBuffers()
 	VERIFY(index==m_iNumVerticesBoundarySlices);
 	//V_RETURN(CreateVertexBuffer(sizeof(VS_INPUT_FLUIDSIM_STRUCT)*numVerticesBoundarySlices,
 	//	D3Dxx_BIND_VERTEX_BUFFER, &boundarySlicesBuffer, boundarySlices, numVerticesBoundarySlices));
-	R_ASSERT(RHIUtils::CreateVertexBuffer(&m_pBoundarySlicesBuffer, boundarySlices, vSize*m_iNumVerticesBoundarySlices));
-	m_GeomBoundarySlices.create(layoutDesc, std::size(layoutDesc), m_pBoundarySlicesBuffer, 0);
+	CHK_DX(dx10BufferUtils::CreateVertexBuffer(&m_pBoundarySlicesBuffer, boundarySlices, vSize*m_iNumVerticesBoundarySlices));
+	m_GeomBoundarySlices.create(layoutDesc, m_pBoundarySlicesBuffer, 0);
 
 	//   ( 4 * "m_vDim[2]" ) boundary lines
 	index = 0;
@@ -126,8 +134,8 @@ void dx103DFluidGrid::CreateVertexBuffers()
 	VERIFY(index==m_iNumVerticesBoundaryLines);
 	//V_RETURN(CreateVertexBuffer(sizeof(VS_INPUT_FLUIDSIM_STRUCT)*numVerticesBoundaryLines,
 	//	D3Dxx_BIND_VERTEX_BUFFER, &boundaryLinesBuffer, boundaryLines, numVerticesBoundaryLines));
-	R_ASSERT(RHIUtils::CreateVertexBuffer(&m_pBoundaryLinesBuffer, boundaryLines, vSize*m_iNumVerticesBoundaryLines));
-	m_GeomBoundaryLines.create(layoutDesc, std::size(layoutDesc), m_pBoundaryLinesBuffer, 0);
+	CHK_DX(dx10BufferUtils::CreateVertexBuffer(&m_pBoundaryLinesBuffer, boundaryLines, vSize*m_iNumVerticesBoundaryLines));
+	m_GeomBoundaryLines.create(layoutDesc, m_pBoundaryLinesBuffer, 0);
 
 //cleanup:
 	xr_free(renderQuad);
@@ -142,8 +150,7 @@ void dx103DFluidGrid::CreateVertexBuffers()
 	boundaryLines = nullptr;
 }
 
-void dx103DFluidGrid::DestroyVertexBuffers()
-{
+void dx103DFluidGrid::DestroyVertexBuffers() {
 	_RELEASE(m_pRenderQuadBuffer);
 	_RELEASE(m_pSlicesBuffer);
 	_RELEASE(m_pBoundarySlicesBuffer);
@@ -263,24 +270,44 @@ void dx103DFluidGrid::InitBoundaryLines( VS_INPUT_FLUIDSIM_STRUCT** vertices, in
 
 void dx103DFluidGrid::DrawSlices( void )
 {
+	//UINT stride[1] = { sizeof(VS_INPUT_FLUIDSIM_STRUCT) };
+	//UINT offset[1] = { 0 };
+	//DrawPrimitive( D3Dxx_PRIMITIVE_TOPOLOGY_TRIANGLELIST, layout, &slicesBuffer,
+	//	stride, offset, 0, numVerticesSlices );
+
 	RCache.set_Geometry(m_GeomSlices);
-	RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, m_iNumVerticesSlices/3);
+	RCache.Render( D3DPT_TRIANGLELIST, 0, m_iNumVerticesSlices/3);
 }
 
 void dx103DFluidGrid::DrawSlicesToScreen( void )
 {
+	//UINT stride[1] = { sizeof(VS_INPUT_FLUIDSIM_STRUCT) };
+	//UINT offset[1] = { 0 };
+	//DrawPrimitive( D3Dxx_PRIMITIVE_TOPOLOGY_TRIANGLELIST, layout, &renderQuadBuffer,
+	//	stride, offset, 0, numVerticesRenderQuad );
+
 	RCache.set_Geometry(m_GeomRenderQuad);
-	RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, m_iNumVerticesRenderQuad/3);
+	RCache.Render( D3DPT_TRIANGLELIST, 0, m_iNumVerticesRenderQuad/3);
 }
 
 void dx103DFluidGrid::DrawBoundaryQuads( void )
 {
+	//UINT stride[1] = { sizeof(VS_INPUT_FLUIDSIM_STRUCT) };
+	//UINT offset[1] = { 0 };
+	//DrawPrimitive( D3Dxx_PRIMITIVE_TOPOLOGY_TRIANGLELIST, layout, &boundarySlicesBuffer,
+	//	stride, offset, 0, numVerticesBoundarySlices );
+
 	RCache.set_Geometry(m_GeomBoundarySlices);
-	RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, m_iNumVerticesBoundarySlices/3);
+	RCache.Render( D3DPT_TRIANGLELIST, 0, m_iNumVerticesBoundarySlices/3);
 }
 
 void dx103DFluidGrid::DrawBoundaryLines( void )
 {
+//	UINT stride[1] = { sizeof(VS_INPUT_FLUIDSIM_STRUCT) };
+//	UINT offset[1] = { 0 };
+//	DrawPrimitive( D3Dxx_PRIMITIVE_TOPOLOGY_LINELIST, layout, &boundaryLinesBuffer, 
+//		stride, offset, 0, numVerticesBoundaryLines  );
+
 	RCache.set_Geometry(m_GeomBoundaryLines);
-	RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, m_iNumVerticesBoundaryLines/3);
+	RCache.Render( D3DPT_TRIANGLELIST, 0, m_iNumVerticesBoundaryLines/3);
 }

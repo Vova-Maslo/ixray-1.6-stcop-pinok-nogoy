@@ -1,89 +1,90 @@
 #pragma once
 
 //////////////////////////////////////////////////////////////////////////
-class ECORE_API CRT :
-	public xr_resource_named
-{
+class		CRT		:	public xr_resource_named	{
 public:
 	CRT();
 	~CRT();
-
+#ifdef USE_DX11
 	enum CRTCreationFlags
 	{
 		USE_UAV_FLAG = u32(1 << 0),
-		MIPPED_RT_FLAG = u32(1 << 1),
-		AUTOGEN_MIP_MAPS = u32(1 << 2),
+		MIPPED_RT_FLAG = u32(1 << 1)
 	};
+	void	create(LPCSTR Name, u32 w, u32 h, DxgiFormat f, u32 SampleCount = 1, CRT::CRTCreationFlags CreationFlags = (CRT::CRTCreationFlags)NULL);
+#else
+	void	create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1);
+#endif
+	void	destroy();
+	void	reset_begin();
+	void	reset_end();
 
-	void create(const char* Name, u32 w, u32 h, ERHI_FORMAT f, u32 SampleCount = 1, CRT::CRTCreationFlags CreationFlags = (CRT::CRTCreationFlags)0);
-	void destroy();
-	void reset_begin();
-	void reset_end();
-
-	IC bool	valid()
-	{
-		return !!pSurface;
+	IC BOOL	valid() {
+		return !!pTexture;
 	}
 
 public:
-	IRHISurface* pSurface;
-	IRHIRenderTargetView* pRT;
+	ID3DTexture2D*			pSurface;
+	ID3DRenderTargetView*	pRT;
 
-	xr_vector<IRHIRenderTargetView*> pMippedRT;
-	IRHIDepthStencilView* pZRT;
-	IRHIUnorderedAccessView* pUAView;
+	xr_vector<ID3DRenderTargetView*> pMippedRT;
+#ifdef USE_DX11
+	ID3DDepthStencilView*	pZRT;
+	ID3D11UnorderedAccessView*	pUAView;
+#endif //USE_DX11
+	ref_texture				pTexture;
 
-	ref_texture pTexture;
+	u32						dwWidth;
+	u32						dwHeight;
 
-	u32 dwWidth;
-	u32 dwHeight;
+#ifdef USE_DX11
+	DxgiFormat				fmt;
+#else
+	D3DFORMAT				fmt;
+#endif
 
-	ERHI_FORMAT fmt;
-
-	u64 _order;
+	u64						_order;
 };
 
-struct resptrcode_crt :
-	public resptr_base<CRT>
-{
-	void create(const char* Name, u32 w, u32 h, ERHI_FORMAT f, u32 SampleCount = 1, CRT::CRTCreationFlags CreationFlags = (CRT::CRTCreationFlags)0);
-	void destroy()
-	{
-		_set(nullptr);
+struct resptrcode_crt : public resptr_base<CRT> {
+#ifdef USE_DX11
+	void				create(LPCSTR Name, u32 w, u32 h, DxgiFormat f, u32 SampleCount = 1, CRT::CRTCreationFlags CreationFlags = (CRT::CRTCreationFlags)NULL);
+#else
+	void				create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount = 1);
+#endif
+	void				destroy() {
+		_set(NULL);
 	}
 };
 typedef	resptr_core<CRT, resptrcode_crt> ref_rt;
 
 #ifdef USE_DX11
 //////////////////////////////////////////////////////////////////////////
-class CRTC:
-	public xr_resource_named
-{
+class		CRTC	:	public xr_resource_named	{
 public:
-	IRHISurface*			pSurface;
-	IRHIRenderTargetView*	pRT[6];
+	ID3DTexture2D*			pSurface;
+	ID3DRenderTargetView*	pRT[6];
 	ref_texture				pTexture;
 
 	u32						dwSize;
 
-	ERHI_FORMAT				fmt;
+	DxgiFormat				fmt;
 
 	u64						_order;
 
 	CRTC					();
 	~CRTC					();
 
-	void				create(const char* name, u32 size, ERHI_FORMAT f, CRT::CRTCreationFlags CreationFlags = (CRT::CRTCreationFlags)0);
+	void				create(LPCSTR name, u32 size, DxgiFormat f, CRT::CRTCreationFlags CreationFlags = (CRT::CRTCreationFlags)NULL);
 	void				destroy			();
 	void				reset_begin		();
 	void				reset_end		();
-	IC bool				valid			()	{ return !pTexture; }
+	IC BOOL				valid			()	{ return !pTexture; }
 };
 
-struct resptrcode_crtc:
-	public resptr_base<CRTC>
+struct 		resptrcode_crtc	: public resptr_base<CRTC>
 {
-	void				create(const char* Name, u32 size, ERHI_FORMAT f, CRT::CRTCreationFlags CreationFlags = (CRT::CRTCreationFlags)0);
+	void				create(LPCSTR Name, u32 size, DxgiFormat f, CRT::CRTCreationFlags CreationFlags = (CRT::CRTCreationFlags)NULL);
 	void				destroy			()	{ _set(NULL);		}
 };
 

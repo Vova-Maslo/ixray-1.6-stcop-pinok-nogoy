@@ -8,35 +8,16 @@ float psHUDStepSoundVolume = 1.0f;
 
 void InitHudSoundSettings()
 {
-	psHUDSoundVolume = READ_IF_EXISTS(pSettings, r_float, "hud_sound", "hud_sound_vol_k", 1.0f);
+	psHUDSoundVolume = pSettings->r_float("hud_sound", "hud_sound_vol_k");
 	psHUDStepSoundVolume = READ_IF_EXISTS(pSettings, r_float, "hud_sound", "hud_step_sound_vol_k", 1.0f);
 }
 
-void HUD_SOUND_ITEM::LoadSound(const char* section, const char* line, HUD_SOUND_ITEM& hud_snd, int type, esound_type sound_type)
+void HUD_SOUND_ITEM::LoadSound(LPCSTR section, LPCSTR line, HUD_SOUND_ITEM& hud_snd, int type)
 {
-	string256 sound_line;
-
-	string64 type_str;
-	xr_sprintf(type_str, "%d|%u\n", type, (u32)sound_type);
-	xr_string source_key = type_str;
-
-	xr_strcpy(sound_line, line);
-	for (int i = 0; pSettings->line_exist(section, sound_line);)
-	{
-		source_key += pSettings->r_string(section, sound_line);
-		source_key += '\n';
-		xr_sprintf(sound_line, "%s%d", line, ++i);
-	}
-
-	if (!hud_snd.sounds.empty() && hud_snd.m_source_key == source_key)
-	{
-		return;
-	}
-
-	hud_snd.m_source_key = source_key;
 	hud_snd.m_activeSnd = nullptr;
 	hud_snd.sounds.clear();
 
+	string256 sound_line;
 	xr_strcpy(sound_line, line);
 	int k = 0;
 
@@ -45,14 +26,14 @@ void HUD_SOUND_ITEM::LoadSound(const char* section, const char* line, HUD_SOUND_
 		hud_snd.sounds.push_back(SSnd());
 		SSnd& s = hud_snd.sounds.back();
 
-		LoadSound(section, sound_line, s.snd, type, &s.volume, &s.delay, sound_type);
+		LoadSound(section, sound_line, s.snd, type, &s.volume, &s.delay);
 		xr_sprintf(sound_line, "%s%d", line, ++k);
 	}//while
 }
 
-void HUD_SOUND_ITEM::LoadSound(const char* section, const char* line, ref_sound& snd, int type, float* volume, float* delay, esound_type sound_type)
+void HUD_SOUND_ITEM::LoadSound(LPCSTR section, LPCSTR line, ref_sound& snd, int type, float* volume, float* delay)
 {
-	const char* str = pSettings->r_string(section, line);
+	LPCSTR str = pSettings->r_string(section, line);
 	string256 buf_str;
 
 	int	count = _GetItemCount(str);
@@ -60,7 +41,7 @@ void HUD_SOUND_ITEM::LoadSound(const char* section, const char* line, ref_sound&
 		"In section [%s], line [%s] does not contain sound", section, line));
 
 	_GetItem(str, 0, buf_str);
-	snd.create(buf_str, sound_type, type);
+	snd.create(buf_str, st_Effect, type);
 
 	if (volume != nullptr)
 	{
@@ -119,34 +100,22 @@ void HUD_SOUND_ITEM::PlaySound(HUD_SOUND_ITEM& hud_snd, const Fvector& position,
 		flags |= sm_Looped;
 	}
 
-	u32 sounds_pool_size = (u32)hud_snd.sounds.size();
-	if (index != u8(-1) && index < sounds_pool_size)
-	{
-		hud_snd.m_activeSnd = &hud_snd.sounds[index];
-	}
-	else
-	{
-		hud_snd.m_activeSnd = &hud_snd.sounds[Random.randI(sounds_pool_size)];
-	}
+    hud_snd.m_activeSnd = &hud_snd.sounds[Random.randI(hud_snd.sounds.size())];
 
-	// AI sound propagation uses Volume before the HUD playback scale.
-	float Volume = hud_snd.m_activeSnd->volume * g_fHudSndVolumeFactor;
-	float PlaybackScale = b_hud_mode ? psHUDSoundVolume : 1.0f;
-	Fvector Position = (flags & sm_2D) ? zero_vel : position;
+    float vol = hud_snd.m_activeSnd->volume * (b_hud_mode ? psHUDSoundVolume : 1.0f) * g_fHudSndVolumeFactor;
 
-	if (!allowOverlap)
-	{
-		auto& Sound = hud_snd.m_activeSnd->snd;
-		Sound.play_at_pos(const_cast<CObject*>(parent), Position, flags, hud_snd.m_activeSnd->delay);
-		Sound.set_volume(Volume);
-		Sound.set_frequency(g_fHudSndFrequency);
-		Sound.SetBaseVolumeScale(PlaybackScale);
-	}
+    Fvector pos = (flags & sm_2D) ? Fvector{} : position;
+
+    if (!allowOverlap)
+    {
+		hud_snd.m_activeSnd->snd.play_at_pos(const_cast<CObject*>(parent), pos, flags, hud_snd.m_activeSnd->delay);
+        hud_snd.m_activeSnd->snd.set_volume(vol);
+        hud_snd.m_activeSnd->snd.set_frequency(g_fHudSndFrequency);
+    }
 	else
-	{
-		hud_snd.m_activeSnd->snd.play_no_feedback(const_cast<CObject*>(parent), flags, hud_snd.m_activeSnd->delay,
-			&Position, &Volume, &g_fHudSndFrequency, nullptr, &PlaybackScale);
-	}
+    {
+        hud_snd.m_activeSnd->snd.play_no_feedback(const_cast<CObject*>(parent), flags, hud_snd.m_activeSnd->delay, &pos, &vol, &g_fHudSndFrequency);
+    }
 }
 
 void HUD_SOUND_ITEM::StopSound(HUD_SOUND_ITEM& hud_snd)
@@ -172,12 +141,6 @@ HUD_SOUND_COLLECTION::HUD_SOUND_COLLECTION() : m_alias("")
 //----------------------------------------------------------
 HUD_SOUND_COLLECTION::~HUD_SOUND_COLLECTION()
 {
-	Clear();
-}
-
-void HUD_SOUND_COLLECTION::Clear()
-{
-
 	for (HUD_SOUND_ITEM& it : m_sound_items)
 	{
 		HUD_SOUND_ITEM::StopSound(it);
@@ -187,7 +150,7 @@ void HUD_SOUND_COLLECTION::Clear()
 	m_sound_items.clear();
 }
 
-HUD_SOUND_ITEM* HUD_SOUND_COLLECTION::FindSoundItem(const char* alias, bool b_assert)
+HUD_SOUND_ITEM* HUD_SOUND_COLLECTION::FindSoundItem(LPCSTR alias, bool b_assert)
 {
 	xr_vector<HUD_SOUND_ITEM>::iterator it = std::find(m_sound_items.begin(),m_sound_items.end(),alias);
 	
@@ -224,13 +187,13 @@ void HUD_SOUND_COLLECTION::PlaySound(const char* alias, const Fvector& position,
 	}
 }
 
-void HUD_SOUND_COLLECTION::StopSound(const char* alias)
+void HUD_SOUND_COLLECTION::StopSound(LPCSTR alias)
 {
 	HUD_SOUND_ITEM* snd_item = FindSoundItem(alias, true);
 	HUD_SOUND_ITEM::StopSound(*snd_item);
 }
 
-void HUD_SOUND_COLLECTION::SetPosition(const char* alias, const Fvector& pos)
+void HUD_SOUND_COLLECTION::SetPosition(LPCSTR alias, const Fvector& pos)
 {
     HUD_SOUND_ITEM* snd_item = FindSoundItem(alias, false);
     if (snd_item != nullptr && snd_item->playing())
@@ -247,20 +210,20 @@ void HUD_SOUND_COLLECTION::StopAllSounds()
 	}
 }
 
-void HUD_SOUND_COLLECTION::LoadSound(const char* section, const char* line, const char* alias, bool exclusive, int type, esound_type sound_type)
+void HUD_SOUND_COLLECTION::LoadSound(LPCSTR section, LPCSTR line, LPCSTR alias, bool exclusive, int type)
 {
-	HUD_SOUND_ITEM* snd_item = FindSoundItem(alias, false);
-	if (snd_item)
+	HUD_SOUND_ITEM& snd_item = *FindSoundItem(alias, false);
+	if (&snd_item)
 	{
-		HUD_SOUND_ITEM::LoadSound(section, line, *snd_item, type, sound_type);
-		snd_item->m_alias = alias;
-		snd_item->m_b_exclusive = exclusive;
+		HUD_SOUND_ITEM::LoadSound(section, line, snd_item, type);
+		snd_item.m_alias = alias;
+		snd_item.m_b_exclusive = exclusive;
 	}
 	else
 	{
 		m_sound_items.resize(m_sound_items.size() + 1);
 		HUD_SOUND_ITEM& snd_item_new = m_sound_items.back();
-		HUD_SOUND_ITEM::LoadSound(section, line, snd_item_new, type, sound_type);
+		HUD_SOUND_ITEM::LoadSound(section, line, snd_item_new, type);
 		snd_item_new.m_alias = alias;
 		snd_item_new.m_b_exclusive = exclusive;
 	}
@@ -275,6 +238,11 @@ sndShot is played, it will play all the sound items with the same alias.
 //----------------------------------------------------------
 HUD_SOUND_COLLECTION_LAYERED::~HUD_SOUND_COLLECTION_LAYERED()
 {
+	for (HUD_SOUND_COLLECTION& it : m_sound_items)
+	{
+		it.~HUD_SOUND_COLLECTION();
+	}
+
 	m_sound_items.clear();
 }
 
@@ -286,7 +254,7 @@ void HUD_SOUND_COLLECTION_LAYERED::StopAllSounds()
 	}
 }
 
-void HUD_SOUND_COLLECTION_LAYERED::StopSound(const char* alias)
+void HUD_SOUND_COLLECTION_LAYERED::StopSound(LPCSTR alias)
 {
 	for (HUD_SOUND_COLLECTION& it : m_sound_items)
 	{
@@ -297,7 +265,7 @@ void HUD_SOUND_COLLECTION_LAYERED::StopSound(const char* alias)
 	}
 }
 
-void HUD_SOUND_COLLECTION_LAYERED::SetPosition(const char* alias, const Fvector& pos)
+void HUD_SOUND_COLLECTION_LAYERED::SetPosition(LPCSTR alias, const Fvector& pos)
 {
 	for (HUD_SOUND_COLLECTION& it : m_sound_items)
 	{
@@ -308,7 +276,7 @@ void HUD_SOUND_COLLECTION_LAYERED::SetPosition(const char* alias, const Fvector&
 	}
 }
 
-void HUD_SOUND_COLLECTION_LAYERED::PlaySound(const char* alias, const Fvector& position, const CObject* parent, bool hud_mode, bool looped, bool allowOverlap, u8 index)
+void HUD_SOUND_COLLECTION_LAYERED::PlaySound(LPCSTR alias, const Fvector& position, const CObject* parent, bool hud_mode, bool looped, bool allowOverlap, u8 index)
 {
 	for (HUD_SOUND_COLLECTION& it : m_sound_items)
 	{
@@ -319,7 +287,7 @@ void HUD_SOUND_COLLECTION_LAYERED::PlaySound(const char* alias, const Fvector& p
 	}
 }
 
-HUD_SOUND_ITEM* HUD_SOUND_COLLECTION_LAYERED::FindSoundItem(const char* alias, bool b_assert)
+HUD_SOUND_ITEM* HUD_SOUND_COLLECTION_LAYERED::FindSoundItem(LPCSTR alias, bool b_assert)
 {
 	for (HUD_SOUND_COLLECTION& it : m_sound_items)
 	{
@@ -332,14 +300,14 @@ HUD_SOUND_ITEM* HUD_SOUND_COLLECTION_LAYERED::FindSoundItem(const char* alias, b
     return nullptr;
 }
 
-void HUD_SOUND_COLLECTION_LAYERED::LoadSound(const char* section, const char* line, const char* alias, bool exclusive, int type, esound_type sound_type)
+void HUD_SOUND_COLLECTION_LAYERED::LoadSound(LPCSTR section, LPCSTR line, LPCSTR alias, bool exclusive, int type)
 {
 	if (!pSettings->line_exist(section, line))
 	{
 		return;
 	}
 
-	const char* str = pSettings->r_string(section, line);
+	LPCSTR str = pSettings->r_string(section, line);
 	string256 buf_str;
 
 	int	count = _GetItemCount(str);
@@ -347,7 +315,6 @@ void HUD_SOUND_COLLECTION_LAYERED::LoadSound(const char* section, const char* li
 		"In section [%s], line [%s] does not contain sound", section, line));
 
 	_GetItem(str, 0, buf_str);
-	std::erase_if(m_sound_items, [alias](const HUD_SOUND_COLLECTION& Item) { return Item.m_alias == alias; });
 	
 	if (pSettings->section_exist(buf_str))
 	{
@@ -359,7 +326,7 @@ void HUD_SOUND_COLLECTION_LAYERED::LoadSound(const char* section, const char* li
 		{
 			m_sound_items.resize(m_sound_items.size() + 1);
 			HUD_SOUND_COLLECTION& snd_item = m_sound_items.back();
-			snd_item.LoadSound(buf_str, sound_line, alias, exclusive, type, sound_type);
+			snd_item.LoadSound(buf_str, sound_line, alias, exclusive, type);
 			snd_item.m_alias = alias;
 			xr_sprintf(sound_line, "snd_%d_layer", ++k);
 		}
@@ -368,14 +335,14 @@ void HUD_SOUND_COLLECTION_LAYERED::LoadSound(const char* section, const char* li
 	{
 		m_sound_items.resize(m_sound_items.size() + 1);
 		HUD_SOUND_COLLECTION& snd_item = m_sound_items.back();
-		snd_item.LoadSound(section, line, alias, exclusive, type, sound_type);
+		snd_item.LoadSound(section, line, alias, exclusive, type);
 		snd_item.m_alias = alias;
 	}
 }
 
-void HUD_SOUND_COLLECTION_LAYERED::LoadSound(CInifile const* ini, const char* section, const char* line, const char* alias, bool exclusive, int type, esound_type sound_type)
+void HUD_SOUND_COLLECTION_LAYERED::LoadSound(CInifile const* ini, LPCSTR section, LPCSTR line, LPCSTR alias, bool exclusive, int type)
 {
-	const char* str = ini->r_string(section, line);
+	LPCSTR str = ini->r_string(section, line);
 	string256 buf_str;
 
 	int	count = _GetItemCount(str);
@@ -383,7 +350,6 @@ void HUD_SOUND_COLLECTION_LAYERED::LoadSound(CInifile const* ini, const char* se
 		"In section [%s], line [%s] does not contain sound", section, line));
 
 	_GetItem(str, 0, buf_str);
-	std::erase_if(m_sound_items, [alias](const HUD_SOUND_COLLECTION& Item) { return Item.m_alias == alias; });
 
 	if (ini->section_exist(buf_str))
 	{
@@ -394,7 +360,7 @@ void HUD_SOUND_COLLECTION_LAYERED::LoadSound(CInifile const* ini, const char* se
 		{
 			m_sound_items.resize(m_sound_items.size() + 1);
 			HUD_SOUND_COLLECTION& snd_item = m_sound_items.back();
-			snd_item.LoadSound(buf_str, sound_line, alias, exclusive, type, sound_type);
+			snd_item.LoadSound(buf_str, sound_line, alias, exclusive, type);
 			snd_item.m_alias = alias;
 			xr_sprintf(sound_line, "snd_%d_layer", ++k);
 		}
@@ -403,7 +369,7 @@ void HUD_SOUND_COLLECTION_LAYERED::LoadSound(CInifile const* ini, const char* se
 	{
 		m_sound_items.resize(m_sound_items.size() + 1);
 		HUD_SOUND_COLLECTION& snd_item = m_sound_items.back();
-		snd_item.LoadSound(section, line, alias, exclusive, type, sound_type);
+		snd_item.LoadSound(section, line, alias, exclusive, type);
 		snd_item.m_alias = alias;
 	}
 }

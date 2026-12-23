@@ -6,8 +6,7 @@
 class XRCORE_API xrCriticalSection
 {
 private:
-	xrCriticalSection(const xrCriticalSection&) = delete;
-	xrCriticalSection& operator=(const xrCriticalSection&) = delete;
+	xrCriticalSection(xrCriticalSection const & copy) {};
 #ifdef IXR_WINDOWS
 	CRITICAL_SECTION pmutex;
 #elif defined(IXR_LINUX)
@@ -21,7 +20,7 @@ public:
 
     void				Enter	();
     void				Leave	();
-	bool				TryEnter();
+	BOOL				TryEnter();
 };
 
 
@@ -59,8 +58,8 @@ public:
     void AcquireShared();
     void ReleaseShared();
 
-    bool TryAcquireExclusive();
-    bool TryAcquireShared();
+    BOOL TryAcquireExclusive();
+    BOOL TryAcquireShared();
 };
 //Write functions guard: lock.AcquireExclusive(); ... lock.ReleaseExclusive();
 //Read functions guard: lock.AcquireShared(); ... lock.ReleaseShared();

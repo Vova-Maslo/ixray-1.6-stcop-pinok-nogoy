@@ -1,22 +1,12 @@
 #pragma once
-
-enum class ENodeMoveActionSlot : u8
-{
-	Default = 0,
-	First,
-	Second,
-	Third,
-	MAX,
-};
-
-template<class C,bool FolderAsItem=false>
+template<class C,bool FloderAsItem=false>
 class FolderHelper
 {
 public:
-	enum EFolderNodeType
+	enum EFloderNodeType
 	{
 		FNT_Root,
-		FNT_Folder,
+		FNT_Floder,
 		FNT_Object
 	};
 	struct Node
@@ -24,14 +14,13 @@ public:
 		Node() :Object(nullptr), Type(FNT_Root), Selected(false) {}
 		~Node() {  }
 		bool Selected;
-		EFolderNodeType Type;
+		EFloderNodeType Type;
 		shared_str Name;
 		shared_str Path;
-		shared_str Prefix = "";
 		xr_vector<Node> Nodes;
 		mutable C* Object;
 		IC bool IsObject() { return Type == FNT_Object; }
-		IC bool IsFolder() { return Type == FNT_Folder || Type == FNT_Root; }
+		IC bool IsFolder() { return Type == FNT_Floder || Type == FNT_Root; }
 	};
 	FolderHelper() {}
 	inline ~FolderHelper() {}
@@ -55,7 +44,7 @@ public:
 		}
 		for (Node& node : N->Nodes)
 		{
-			if (FolderAsItem)
+			if (FloderAsItem)
 			{
 				if (node.Name == path && node.Object)
 				{
@@ -160,9 +149,9 @@ public:
 		{
 			if (node.Name == path)
 			{
-				if constexpr (FolderAsItem)
+				if constexpr (FloderAsItem)
 				{
-					node.Type = FNT_Folder;
+					node.Type = FNT_Floder;
 					return &node;
 				}
 				else
@@ -174,7 +163,7 @@ public:
 			}
 		}
 		Node NewNode;
-		NewNode.Type = FNT_Folder;
+		NewNode.Type = FNT_Floder;
 		NewNode.Name = path;
 		if (N->Path.size() == 0)
 		{
@@ -198,10 +187,7 @@ public:
 	}
 	inline Node* AppendObject(Node* N, const char* path)
 	{
-		if (N == nullptr)
-		{
-			return nullptr;
-		}
+		if (N == nullptr)return nullptr;
 		if (strchr(path, '\\'))
 		{
 			string_path name;
@@ -221,9 +207,9 @@ public:
 		{
 			if (node.Name == path)
 			{
-				if constexpr (FolderAsItem)
+				if constexpr (FloderAsItem)
 				{
-					if (node.Object)
+					if (node.IsObject())
 						return &node;
 					return nullptr;
 				}
@@ -256,18 +242,15 @@ public:
 		N->Nodes.push_back(NewNode);
 		return &N->Nodes.back();
 	}
-	inline void Remove(Node* N, Node* Object, bool use_event = false, bool use_child_event = true)
+	inline void Remove(Node* N, Node* Object, bool use_event = false)
 	{
-		if (!EventPreRemoveNode(Object))
-		{
-			return;
-		}
+
 		Node* F = Object->Path.size() == 0 ? N : FindFolder(N, Object->Path.c_str());
 		R_ASSERT(F);
 		string_path path;
 		if (use_event)
 		{
-			RemoveNode(Object, use_child_event);
+			RemoveNode(Object);
 			GetFullPath(Object, path);
 			EventRemoveNode(Object, path);
 		}
@@ -329,7 +312,7 @@ public:
 		{
 			for (Node& node : N->Nodes)
 			{
-				if (IsNodeTrueFolder(node) && IsDrawFolder(&node))
+				if (node.IsFolder() && IsDrawFolder(&node))
 				{
 					DrawNode(&node);
 					ImGui::Separator();
@@ -337,7 +320,7 @@ public:
 			}
 			for (Node& node : N->Nodes)
 			{
-				if (!IsNodeTrueFolder(node))
+				if (!node.IsFolder())
 				{
 					DrawNode(&node);
 					ImGui::Separator();
@@ -348,19 +331,17 @@ public:
 		{
 			if (N->Selected)ImGui::SetNextItemOpen(true);
 			ImGui::AlignTextToFramePadding();
-			ImGuiTreeNodeFlags FolderFlags = ImGuiTreeNodeFlags_OpenOnArrow;
-			if (IsFolderBullet(N))FolderFlags |= ImGuiTreeNodeFlags_Bullet;
-			if (IsFolderSelected(N))FolderFlags |= ImGuiTreeNodeFlags_Selected;
-			xr_string builder = N->Prefix.c_str();
-			builder.append(N->Name.c_str());
-			if (ImGui::TreeNodeEx(builder.c_str(), FolderFlags))
+			ImGuiTreeNodeFlags FloderFlags = ImGuiTreeNodeFlags_OpenOnArrow;
+			if (IsFolderBullet(N))FloderFlags |= ImGuiTreeNodeFlags_Bullet;
+			if (IsFolderSelected(N))FloderFlags |= ImGuiTreeNodeFlags_Selected;
+			if (ImGui::TreeNodeEx(N->Name.c_str(), FloderFlags))
 			{
 				DrawAfterFolderNode(true, N);
 				if (ImGui::IsItemClicked() && N->Object)
 					IsItemClicked(N);
 				for (Node& node : N->Nodes)
 				{
-					if (IsNodeTrueFolder(node) && IsDrawFolder(&node))
+					if (node.IsFolder() && IsDrawFolder(&node))
 					{
 						ImGui::Separator();
 						DrawNode(&node);
@@ -368,7 +349,7 @@ public:
 				}
 				for (Node& node : N->Nodes)
 				{
-					if (!IsNodeTrueFolder(node))
+					if (!node.IsFolder())
 					{
 						ImGui::Separator();
 						DrawNode(&node);
@@ -395,7 +376,6 @@ public:
 	virtual bool IsFolderSelected(Node* Node) { return false; }
 	virtual void EventRenameNode(Node* Node, const char* old_path, const char* new_path) {}
 	virtual void EventRemoveNode(Node* Node, const char* path) {}
-	virtual bool EventPreRemoveNode(Node* Node) { return true;}
 	inline void GetFullPath(Node* Object, string_path& full_path)
 	{
 		if (Object->Path.c_str() && Object->Path.c_str()[0])
@@ -410,17 +390,11 @@ public:
 	virtual void IsItemClicked(Node* Node) {}
 	virtual bool IsDrawFolder(Node* Node) = 0;
 	virtual void DrawItem(Node* Node) = 0;
-protected:
-	virtual bool IsNodeTrueFolder(Node& node)
-	{
-		return node.IsFolder();
-	}
 private:
 	inline void SwapData(Node* Dst, Node* Src)
 	{
 		std::swap(Dst->Type, Src->Type);
 		std::swap(Dst->Object, Src->Object);
-		std::swap(Dst->Prefix, Src->Prefix);
 		Dst->Nodes.swap(Src->Nodes);
 	}
 	inline void RebuildPath(Node* N)
@@ -455,17 +429,14 @@ private:
 		}
 	}
 
-	inline void RemoveNode(Node* Object, bool use_child_event = true)
+	inline void RemoveNode(Node* Object)
 	{
 		for (Node& n : Object->Nodes)
 		{
 			string_path path;
 			RemoveNode(&n);
-			if (use_child_event)
-			{
-				GetFullPath(&n, path);
-				EventRemoveNode(&n, path);
-			}
+			GetFullPath(&n, path);
+			EventRemoveNode(&n, path);
 		}
 		Object->Nodes.clear();
 	}

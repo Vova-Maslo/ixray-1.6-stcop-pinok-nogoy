@@ -4,32 +4,33 @@
 ///////////////////////////////////////////////////////////////
 
 #include "StdAfx.h"
-#include "pch_script.h"
 #include "BottleItem.h"
-
-#include "ParticlesObject.h"
 #include "xrMessages.h"
+#include "entity_alive.h"
+#include "EntityCondition.h"
 
-static constexpr float BREAK_POWER = 5.0f;
+#define BREAK_POWER 5.f
 
-CBottleItem::~CBottleItem() 
+CBottleItem::CBottleItem(void) 
+{
+}
+
+CBottleItem::~CBottleItem(void) 
 {
 	sndBreaking.destroy();
 }
 
-void CBottleItem::Load(const char* section)
+
+void CBottleItem::Load(LPCSTR section) 
 {
 	inherited::Load(section);
 
-	if (pSettings->line_exist(section, "break_particles"))
-	{
+	if(pSettings->line_exist(section, "break_particles"))
 		m_sBreakParticles = pSettings->r_string(section, "break_particles");
-	}
 
-	if (pSettings->line_exist(section, "break_sound"))
-	{
-		sndBreaking.create(pSettings->r_string(section, "break_sound"), st_Effect, sg_SourceType);
-	}
+	if(pSettings->line_exist(section, "break_sound"))
+		sndBreaking.create(pSettings->r_string(section, "break_sound"),st_Effect,sg_SourceType);
+
 }
 
 void CBottleItem::OnEvent(NET_Packet& P, u16 type) 
@@ -38,11 +39,9 @@ void CBottleItem::OnEvent(NET_Packet& P, u16 type)
 
 	switch (type) 
 	{
-		case GE_GRENADE_EXPLODE:
-		{
+		case GE_GRENADE_EXPLODE : 
 			BreakToPieces();
 			break;
-		}
 	}
 }
 
@@ -55,18 +54,18 @@ void CBottleItem::BreakToPieces()
 	if(*m_sBreakParticles)
 	{
 		//показываем эффекты
-		CParticlesObject* pStaticPG = Particles::Details::Create(*m_sBreakParticles,true).get(); 
+		CParticlesObject* pStaticPG = Particles::Details::Create(*m_sBreakParticles,TRUE).get(); 
 		pStaticPG->play_at_pos(Position());
 	}
 
 	//ликвидировать сам объект 
 	if (Local())
 	{
-		DestroyObject();
+		DestroyObject	();
 	}
 }
 
-void CBottleItem::Hit(SHit* pHDS)
+void	CBottleItem::Hit					(SHit* pHDS)
 {
 	inherited::Hit(pHDS);
 	
@@ -75,22 +74,9 @@ void CBottleItem::Hit(SHit* pHDS)
 		//Generate Expode event
 		if (Local()) 
 		{
-			NET_Packet P;
-			u_EventGen(P,GE_GRENADE_EXPLODE,ID());	
-			u_EventSend(P);
+			NET_Packet		P;
+			u_EventGen		(P,GE_GRENADE_EXPLODE,ID());	
+			u_EventSend		(P);
 		};
 	}
-}
-
-using namespace luabind;
-
-#pragma optimize("s",on)
-void CBottleItem::script_register(lua_State* L)
-{
-	module(L)
-		[
-			class_<CBottleItem, CGameObject>("CBottleItem")
-				.def(constructor<>())
-				.def("BreakToPieces", &CBottleItem::BreakToPieces)
-		];
 }

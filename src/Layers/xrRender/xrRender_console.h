@@ -60,7 +60,6 @@ extern ECORE_API	float		ps_r1_fog_luminance;	//1.f r1-only
 extern ECORE_API	int			ps_r1_use_terrain_mask;
 
 extern ECORE_API	Fvector3	ps_r_taa_jitter;
-extern ECORE_API	Fvector3	ps_r_taa_jitter_full;
 extern ECORE_API	Fvector3	ps_r_taa_jitter_scale;
 
 enum
@@ -74,7 +73,7 @@ extern ECORE_API Flags32		ps_r__common_flags;
 // R2
 extern ECORE_API	float		ps_r2_ssaLOD_A;
 extern ECORE_API	float		ps_r2_ssaLOD_B;
-extern ECORE_API	bool		ps_r2_particle_dt;
+extern ECORE_API	BOOL		ps_r2_particle_dt;
 // R2-specific
 extern ECORE_API Flags32		ps_r2_ls_flags;				// r2-only
 extern ECORE_API Flags32		ps_r2_ls_flags_ext;
@@ -83,7 +82,6 @@ extern ECORE_API float			ps_r2_df_parallax_range;	// r2-only
 extern ECORE_API float			ps_r2_gmaterial;			// r2-only
 extern ECORE_API float			ps_r2_tonemap_middlegray;	// r2-only
 extern ECORE_API float			ps_r2_tonemap_adaptation;	// r2-only
-extern ECORE_API float			ps_r2_volumetric_lights_intensity;
 extern ECORE_API float			ps_r2_tonemap_low_lum;		// r2-only
 extern ECORE_API float			ps_r2_tonemap_amount;		// r2-only
 extern ECORE_API float			ps_r2_ls_bloom_kernel_scale;// r2-only	// gauss
@@ -103,6 +101,7 @@ extern ECORE_API float			ps_r2_sun_lumscale;			// 0.5f
 extern ECORE_API float			ps_r2_sun_lumscale_hemi;	// 1.0f
 extern ECORE_API float			ps_r2_sun_lumscale_amb;		// 1.0f
 extern ECORE_API float			ps_r2_sun_lumscale_sky;		// 1.0f
+extern ECORE_API float			ps_r2_zfill;				// .1f
 
 extern ECORE_API float			ps_r2_dhemi_sky_scale;		// 1.5f
 extern ECORE_API float			ps_r2_dhemi_light_scale;	// 1.f
@@ -122,7 +121,6 @@ extern ECORE_API float			ps_r3_dyn_wet_surf_near;	// 10.0f
 extern ECORE_API float			ps_r3_dyn_wet_surf_far;		// 30.0f
 extern ECORE_API int			ps_r3_dyn_wet_surf_sm_res;	// 256
 
-extern ECORE_API float g_FlashlightBeamBrightness;
 extern ECORE_API float			ps_r4_cas_sharpening;
 
 // Test float exported to shaders for development
@@ -131,46 +129,10 @@ extern  float					ps_r__test_exp_to_shaders_2;
 extern  float					ps_r__test_exp_to_shaders_3;
 extern  float					ps_r__test_exp_to_shaders_4;
 
-// papa_doenitz: these are now used by the new tonemapping/adaptation/bloom code.
-extern ECORE_API bool		ps_r2_new_autoexposure;						// auto exposure (0 - disable, 1 - enable)
-extern ECORE_API float		ps_r2_autoexposure_key;					// papa_doenitz - middlegray/key, default 0.18f, 0.148f for "unreal like"
-extern ECORE_API float		ps_r2_autoexposure_min;					// exposure minimum, f-stop (for auto exposure only, make it higher if brightness is too low in bright areas)
-extern ECORE_API float		ps_r2_autoexposure_max;					// exposure maximum, f-stop (for auto exposure only, make it lower if brightness is too high in lowlight areas)
-extern ECORE_API float      ps_r2_autoexposure_bias;				// exposure bias, s-stop (for auto exposure only, make it higher if brightness is too low in general, or lower if brightness is too high in general)
-extern ECORE_API float		ps_r2_autoexposure_speed;				// autoexposure adaptation speed (for auto exposure only, make it higher if brightness changes too slowly, or lower if brightness changes too quickly)
-extern ECORE_API bool 		ps_r2_autoexposure_center_weight ;		// autoexposure center weighted (for auto exposure only, make it true if you want to give more weight to the center of the screen for auto exposure, or false to give equal weight to the whole screen)
-extern ECORE_API float		ps_r2_autoexposure_min_weight;			// autoexposure minimum weight (for center weighted auto exposure)
-extern ECORE_API float		ps_r2_autoexposure_gaussian;			// autoexposure gaussian factor (for center weighted auto exposure)
-extern ECORE_API bool		ps_r2_autoexposure_soft_log;			// autoexposure soft log (for auto exposure only, make it true to use soft log for auto exposure, or false to use simple log2 auto exposure)
-extern ECORE_API float		ps_r2_autoexposure_soft_log_k;			// autoexposure soft log acceptance in EV (for soft log)
-extern ECORE_API float		ps_r2_autoexposure_soft_limiter;		// autoexposure soft limiter in EV (for soft log)
-extern ECORE_API float		ps_r2_autoexposure_sensitivity;			// autoexposure sensitivity (for soft log)
-extern ECORE_API float		ps_r2_bloom_amount;						// bloom amount, exposure independant (0.04f)
-extern ECORE_API float		ps_r2_bloom_desaturation;				// bloom desaturation (0.1f)
-extern ECORE_API float		ps_r2_bloom_tint_amount;				// bloom tint amount (0.1f)
-extern ECORE_API Fvector3   ps_r2_bloom_tint_color;					// bloom tint color 
-extern ECORE_API bool		ps_r2_new_bloom_tonemap;				// enable new bloom/tonemap code (0 - disable, 1 - enable)
-extern ECORE_API float		ps_r2_tonemap_compression;				// tonemap compression, point where liear part ends (0.8 - 0.04)
-extern ECORE_API float 		ps_r2_tonemap_desaturation;				// tonemap highlights desaturation (0.15)
-extern ECORE_API bool		ps_r2_crossfeed;						// rbg crossfeed enable
-extern ECORE_API float		ps_r2_tonemap_crossfeed;				// rbg crossfeed (optional, 0.01 - 0.5)
-extern ECORE_API bool		ps_r2_vibrance;						// tonemap vibrance enable
-extern ECORE_API float 		ps_r2_tonemap_vibrance;					// tonemap vibrance (optional, 0.0 - 1.0)
-// new tonemapping/adaptation/bloom end
-
-extern bool UseGasmak;
-extern bool UseRainDrops;
-extern u32 g_RainDropsMode;
-extern bool UseWeaponRainDrops;
-
 extern ECORE_API int opt_static;
 extern ECORE_API int opt_dynamic;
 
 extern ECORE_API int r_debug_render_depth;
-
-extern ECORE_API u32 ps_r4_mblur_quality;
-extern ECORE_API float ps_r4_mblur_power;
-extern ECORE_API float ps_r1_full_detail_distance_scale;
 
 enum
 {
@@ -179,6 +141,7 @@ enum
 	R2FLAG_TONEMAP				= (1<<4),
 	R2FLAG_FASTBLOOM			= (1<<7),
 	R2FLAG_GLOBALMATERIAL		= (1<<8),
+	R2FLAG_ZFILL				= (1<<9),
 	R2FLAG_R1LIGHTS				= (1<<10),
 	
 	R2FLAG_EXP_SPLIT_SCENE					= (1<<13),
@@ -227,32 +190,7 @@ enum
 	R4FLAG_PUDDLES					= (1<<16),
 	R4FLAG_OFFSCREEN_REFLECTIONS	= (1<<17),
 	R4FLAG_SSLR_ON_WORLD = (1<<18),
-	RFLAG_DD_TEX_LOAD = (1<<19),
-	R4FLAG_TSHDOWS = (1<<20),
-	RFLAG_SUN_HOM = (1<<21),
-	R4FLAG_FLASHLIGHT_BEAM = (1<<22),
 };
-
-#if RENDER == R_R4
-extern int g_SunShadowCacheMode;
-extern int g_SunShadowRecording;
-extern int g_SunShadowDynamic;
-extern int g_SunShadowParallel;
-extern int g_RainShadowRecording;
-extern int g_InputLayoutMarkers;
-extern int g_InputLayoutMarkerId;
-extern int g_SpotShadowRecordingMode;
-extern int g_SpotShadowScreenLod;
-extern int g_SpotShadowDetailsWorker;
-extern int g_SpotLightRecording;
-extern int g_CameraStaticDrawPrepare;
-extern int g_AsyncLightOcclusion;
-extern int g_PrepareWorldBones;
-extern int g_DrawStaticBeforeWorldBones;
-#if defined(IXRAY_PROFILER)
-extern int g_SpotShadowOpaqueProfile;
-#endif
-#endif
 
 extern void						xrRender_initconsole	();
 extern void						xrRender_apply_tf		();

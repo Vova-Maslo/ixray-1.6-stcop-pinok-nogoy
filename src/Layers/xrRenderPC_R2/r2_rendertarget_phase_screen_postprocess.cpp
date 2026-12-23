@@ -1,8 +1,4 @@
 #include "stdafx.h"
-#include "../../xrEngine/IGame_Persistent.h"
-
-bool UseGasmak = false;
-bool UseRainDrops = false;
 
 void CRenderTarget::RenderEffect(ScreenPostProcessType postProcessType) {
 	u_setrt(rt_Generic_0, nullptr, nullptr, nullptr);
@@ -20,7 +16,7 @@ void CRenderTarget::RenderEffect(ScreenPostProcessType postProcessType) {
 	p1.set((_w + .5f) / _w, (_h + .5f) / _h);
 
 	// Configure rendering settings
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::NONE);
+	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(false);
 
 	// Lock and set vertices
@@ -36,8 +32,8 @@ void CRenderTarget::RenderEffect(ScreenPostProcessType postProcessType) {
 	RCache.set_Geometry(g_combine);
 
 	// Render
-	RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, Offset, 0, 4, 0, 2);
-	GRHI->CopySurface(rt_Color->pRT, rt_Generic_0->pRT);
+	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	RDevice->StretchRect(rt_Generic_0->pRT, 0, rt_Color->pRT, 0, D3DTEXF_NONE);
 }
 
 void CRenderTarget::PhaseAberration() {
@@ -50,17 +46,4 @@ void CRenderTarget::PhaseVignette() {
 
 void CRenderTarget::PhaseSaturation() {
 	RenderEffect(ScreenPostProcessType::Saturation);
-}
-
-void CRenderTarget::PhaseRaindrops()
-{
-	const auto& Params = g_pGamePersistent->ShaderParams;
-	const bool HasGlass = Params.ItemCfgHudRainDropsAvailable && Params.HelmetCondition >= 0.f;
-	g_pGamePersistent->VisorRain.Update(UseRainDrops && HasGlass);
-	if (g_pGamePersistent->VisorRain.GetAmount() < EPS_L)
-	{
-		return;
-	}
-
-	RenderEffect(g_RainDropsMode == 1 ? ScreenPostProcessType::ProceduralRaindrops : ScreenPostProcessType::Raindrops);
 }

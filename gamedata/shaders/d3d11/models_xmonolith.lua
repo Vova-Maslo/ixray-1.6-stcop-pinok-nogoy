@@ -2,7 +2,7 @@ function normal(shader, t_base, t_second, t_detail)
     shader:begin("deffer_model", "forward_base")
         :fog(true)
         :zb(true, false)
-        :blend(true, blend.one, blend.one)
+        :blend(true, blend.srcalpha, blend.invsrcalpha)
         :aref(true, 0)
         :sorting(3, true)
 
@@ -15,11 +15,8 @@ function normal(shader, t_base, t_second, t_detail)
     shader:dx10texture("sky_s1", "$user$sky1")
 
     shader:dx10texture("s_material", "$user$material")
-    shader:dx10texture("s_smap_sun", "$user$smap_depth_sun")
 
     shader:dx10sampler("smp_base")
-    shader:dx10sampler("smp_linear")
-    shader:dx10sampler("smp_smap")
     shader:dx10sampler("smp_rtlinear")
     shader:dx10sampler("smp_material")
 end

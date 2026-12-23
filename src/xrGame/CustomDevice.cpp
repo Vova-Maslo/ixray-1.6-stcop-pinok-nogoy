@@ -1,11 +1,9 @@
 #include "StdAfx.h"
 #include "CustomDevice.h"
 #include "Inventory.h"
-#include "InventoryWeaponSlotLayout.h"
 #include "Actor.h"
 #include "player_hud.h"
 #include "Weapon.h"
-#include "Missile.h"
 
 CCustomDevice::~CCustomDevice()
 {
@@ -17,7 +15,7 @@ void CCustomDevice::UpdateXForm()
 	CInventoryItem::UpdateXForm();
 }
 
-void CCustomDevice::LoadSounds(const char* section)
+void CCustomDevice::LoadSounds(LPCSTR section)
 {
 	inherited::LoadSounds(section);
 
@@ -25,7 +23,7 @@ void CCustomDevice::LoadSounds(const char* section)
 	m_sounds.LoadSound(section, "snd_holster", "sndHide");
 }
 
-bool CCustomDevice::net_Spawn(CSE_Abstract* DC)
+BOOL CCustomDevice::net_Spawn(CSE_Abstract* DC)
 {
 	TurnDetectorInternal(false);
 	return inherited::net_Spawn(DC);
@@ -40,7 +38,7 @@ bool CCustomDevice::CheckCompatibilityInt(CHudItem* itm, u16* slot_to_activate)
 
 	CInventoryItem& iitm = itm->item();
 	u32 slot = iitm.BaseSlot();
-	bool bres = (IsSidearmPhysicalSlot(slot) || slot == KNIFE_SLOT || slot == BOLT_SLOT);
+	bool bres = (slot == INV_SLOT_2 || slot == KNIFE_SLOT || slot == BOLT_SLOT);
 
 	if (!bres && slot_to_activate)
 	{
@@ -58,10 +56,6 @@ bool CCustomDevice::CheckCompatibilityInt(CHudItem* itm, u16* slot_to_activate)
 		{
 			*slot_to_activate = INV_SLOT_2;
 		}
-		else if (m_pInventory->ItemFromSlot(PISTOL_SLOT_NEW))
-		{
-			*slot_to_activate = PISTOL_SLOT_NEW;
-		}
 		else if (m_pInventory->ItemFromSlot(KNIFE_SLOT))
 		{
 			*slot_to_activate = KNIFE_SLOT;
@@ -73,22 +67,16 @@ bool CCustomDevice::CheckCompatibilityInt(CHudItem* itm, u16* slot_to_activate)
 		}
 	}
 
-	if (!bres && itm->GetState() != CHUDState::eShowing && itm->IsPending())
+	if (!bres && itm->GetState() != CHUDState::eShowing)
 	{
-		bres = false;
+		bres = bres && !itm->IsPending();
 	}
 
 	if (bres)
 	{
 		if (CWeapon* W = itm->cast_weapon())
 		{
-			const u8 WState = W->GetNextState();
-			bres = WState != CHUDState::eBore && WState != CWeapon::eReload && WState != CWeapon::eSwitch && WState != CWeapon::eSwitchMode && !W->IsZoomed();
-		}
-
-		if (CMissile* M = itm->cast_missile())
-		{
-			bres = M->GetNextState() < CMissile::EMissileStates::eThrowStart;
+			bres = bres && (W->GetState() != CHUDState::eBore) && (W->GetState() != CWeapon::eReload) && (W->GetState() != CWeapon::eSwitch) && !W->IsZoomed();
 		}
 	}
 	return bres;
@@ -103,7 +91,7 @@ bool CCustomDevice::CheckCompatibility(CHudItem* itm)
 
 	if (!CheckCompatibilityInt(itm, nullptr))
 	{
-		HideDetector(true, true);
+		HideDetector(true);
 		return false;
 	}
 
@@ -123,11 +111,8 @@ void CCustomDevice::HideDetector(bool bFastMode, bool force)
 {
 	if (force)
 	{
-		if (GetNextState() != eHiding)
-		{
-			m_bFastAnimMode = bFastMode;
-			SwitchState(eHiding);
-		}
+		m_bFastAnimMode = bFastMode;
+		SwitchState(eHiding);
 		return;
 	}
 
@@ -164,10 +149,6 @@ void CCustomDevice::ToggleDetector(bool bFastMode, bool switching)
 		PIItem iitem = m_pInventory->ActiveItem();
 		CHudItem* itm = (iitem) ? iitem->cast_hud_item() : nullptr;
 		u16 slot_to_activate = NO_ACTIVE_SLOT;
-		if (!HudSection().size())
-		{
-			return;
-		}
 
 		if (CheckCompatibilityInt(itm, &slot_to_activate))
 		{
@@ -191,20 +172,12 @@ void CCustomDevice::ToggleDetector(bool bFastMode, bool switching)
 				}
 				m_pInventory->Activate(slot_to_activate);
 				m_bNeedActivation = true;
-
-				if (PIItem PItemFromSlot = m_pInventory->ItemFromSlot(slot_to_activate))
-				{
-					if (PItemFromSlot->cast_hud_item())
-					{
-						PItemFromSlot->cast_hud_item()->bDisablePrepareAnimation = true;
-					}
-				}
 			}
 			else
 			{
 				if (itm != nullptr && !itm->bDisablePrepareAnimation && itm->m_eAnimationsFlags.test(EAnimationsFlags::af_prepare_detector))
 				{
-					if (itm->GetState() == CHUDState::eIdle || !itm->IsPending())
+					if (itm->GetState() == CHUDState::eIdle)
 					{
 						itm->SwitchState(CHUDState::ePrepareDetector);
 					}
@@ -228,7 +201,7 @@ void CCustomDevice::ToggleDetector(bool bFastMode, bool switching)
 	}
 }
 
-void CCustomDevice::SwitchState(u8 S)
+void CCustomDevice::SwitchState(u32 S)
 {
 	if (IsGameTypeSingle() || OnServer())
 	{
@@ -239,7 +212,7 @@ void CCustomDevice::SwitchState(u8 S)
 	if (!IsGameTypeSingle() && OnClient())
 	{
 		SetNextState(S);
-		OnStateSwitch(S);
+		OnStateSwitch(u32(S));
 
 		switch (S)
 		{
@@ -262,12 +235,9 @@ void CCustomDevice::SwitchState(u8 S)
 
 void CCustomDevice::ShowingCallback(CBlend* B)
 {
-	CObject* control_entity = Level().CurrentControlEntity();
-	CActor* actor = control_entity != nullptr ? control_entity->cast_actor() : nullptr;
-
-	ToggleDetector(g_player_hud->attached_item(0) != nullptr || actor != nullptr && actor->inventory().GetNextActiveSlot() != NO_ACTIVE_SLOT, true);
+	ToggleDetector(g_player_hud->attached_item(0) != nullptr, true);
 	g_player_hud->ResetBlockedPartID();
-	g_player_hud->OnMovementChanged(ACTOR_DEFS::EMoveCommand(actor != nullptr ? actor->mstate_real | mcAnyMove : mcAnyMove));
+	g_player_hud->OnMovementChanged(mcAnyMove);
 	g_player_hud->RestoreHandBlends("right_hand");
 }
 
@@ -275,42 +245,23 @@ void CCustomDevice::switch_device()
 {
 	CObject* control_entity = Level().CurrentControlEntity();
 	CActor* actor = control_entity != nullptr ? control_entity->cast_actor() : nullptr;
-	if (actor != nullptr && actor->HudAnimator() != nullptr && actor->HudAnimator()->IsAnyAnimatorActive())
-	{
-		return;
-	}
-
-	// SoC case
-	if (!hud_sect.size())
-	{
-		return;
-	}
-
-	const u8 NextState = GetNextState();
-
-	if (NextState >= eHandThrowStart && NextState <= eHandThrowEnd)
-	{
-		return;
-	}
-
-	if (NextState == eShowing || NextState == eSprintStart || NextState == eSprintEnd)
+	if (actor != nullptr && actor->HudAnimator() && actor->HudAnimator()->IsActive())
 	{
 		return;
 	}
 
 	PIItem active_item = m_pInventory->ActiveItem();
-	CHudItem* hud_item = active_item ? active_item->cast_hud_item() : nullptr;
 
 	bool need_fx = active_item == nullptr || active_item->cast_hud_item() == nullptr || !active_item->cast_hud_item()->m_eAnimationsFlags.test(af_prepare_detector);
 
-	if (GetState() == eHidden && g_player_hud->attached_item(0) && need_fx && active_item && IsSidearmPhysicalSlot(active_item->BaseSlot()))
+	if (GetState() == eHidden && g_player_hud->attached_item(0) && need_fx && active_item && active_item->BaseSlot() == INV_SLOT_2)
 	{
-		if (g_player_hud->animator_play(g_player_hud->check_anim("anm_hide", 0) ? "anm_hide" : "anm_hide_0", 0, 1, true, 1.5f, 0, false, true, [](CBlend* B) {static_cast<CCustomDevice*>(B->CallbackParam)->ShowingCallback(B); }, this, 0))
+		if (g_player_hud->animator_play(g_player_hud->check_anim("anm_hide", 0) ? "anm_hide" : "anm_hide_0", 0, 1, TRUE, 1.5f, 0, false, true, [](CBlend* B) {static_cast<CCustomDevice*>(B->CallbackParam)->ShowingCallback(B); }, this, 0))
 			g_player_hud->animator_fx_play(g_player_hud->check_anim("anm_hide", 0) ? "anm_hide" : "anm_hide_0", 0, 2, 0, 3.f, 1.f, 1.f, 0.5f);
 	}
 	else
 	{
-		ToggleDetector(g_player_hud->attached_item(0) != nullptr || actor != nullptr && actor->inventory().GetNextActiveSlot() != NO_ACTIVE_SLOT, true);
+		ToggleDetector(g_player_hud->attached_item(0) != nullptr, true);
 	}
 }
 
@@ -319,19 +270,8 @@ bool CCustomDevice::need_renderable()
 	return m_pInventory && (!m_pInventory->ActiveItem() || (m_pInventory->ActiveItem() && m_pInventory->ActiveItem()->cast_hud_item() && m_pInventory->ActiveItem()->cast_hud_item()->need_renderable()));
 }
 
-void CCustomDevice::OnStateSwitch(u8 S)
+void CCustomDevice::OnStateSwitch(u32 S)
 {
-	const bool bDetachedFromInventory = S != eHidden && H_Parent() != nullptr && m_pInventory != nullptr && !m_pInventory->InSlot(this);
-	const bool bHidingWithoutHud = S == eHiding && HudItemData() == nullptr;
-	if (bDetachedFromInventory || bHidingWithoutHud)
-	{
-		SetState(eHidden);
-		SetNextState(eHidden);
-		SetPending(false);
-		return;
-	}
-
-	const bool AfterThrow = GetState() == eHandThrowEnd;
 	inherited::OnStateSwitch(S);
 
 	switch (S)
@@ -341,84 +281,72 @@ void CCustomDevice::OnStateSwitch(u8 S)
 		g_player_hud->attach_item(this);
 		m_sounds.PlaySound("sndShow", Fvector().set(0, 0, 0), this, true, false);
 		PlayHUDMotion(m_bFastAnimMode ? "anm_show_fast" : "anm_show", EHudMixType::eNoMix, S);
-		SetPending(true);
+		SetPending(TRUE);
 	}break;
 	case eHiding:
 	{
 		m_sounds.PlaySound("sndHide", Fvector().set(0, 0, 0), this, true, false);
 		PlayHUDMotion(m_bFastAnimMode ? "anm_hide_fast" : "anm_hide", EHudMixType::eMixAll, S);
-		SetPending(true);
+		SetPending(TRUE);
 		PlayWpnFinishDetector();
 	}break;
 	case eIdle:
 	{
-		SetPending(AfterThrow);
 		PlayAnimIdle();
-		SetPending(false);
+		SetPending(FALSE);
 	}break;
 	case eHandDraw:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_hand_draw", EHudMixType::eMixAll, eHandDraw);
 		break;
 	}
 	case eHandHide:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_hand_hide", EHudMixType::eMixAll, eHandHide);
 		break;
 	}
 	case eHandThrowStart:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_hand_throw_start", EHudMixType::eMixAll, eHandThrowStart);
 		break;
 	}
 	case eHandThrowIdle:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_hand_throw_idle", EHudMixType::eMixAll, eHandThrowIdle);
 		break;
 	}
 	case eHandThrowEnd:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_hand_throw_end", EHudMixType::eMixAll, eHandThrowEnd);
 		break;
 	}
 	case eHandKick1:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_kick", EHudMixType::eMixAll, eHandKick1);
 		break;
 	}
 	case eHandKick2:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_kick2", EHudMixType::eMixAll, eHandKick2);
 		break;
 	}
 	case eHandLam:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_lam", EHudMixType::eMixAll, eHandLam);
 		break;
 	}
 	case eHandAimStart:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_idle_aim_start", EHudMixType::eMixAll, eHandAimStart);
 		break;
 	}
 	case eHandAimEnd:
 	{
-		SetPending(true);
 		PlayHUDMotion("anm_idle_aim_end", EHudMixType::eMixAll, eHandAimEnd);
 		break;
 	}
 	case eHandShoot:
 	{
-		SetPending(true);
 		if (m_bIsZoomed)
 		{
 			PlayHUDMotion("anm_hand_shoot_aim", EHudMixType::eMixAll, eHandShoot);
@@ -431,7 +359,6 @@ void CCustomDevice::OnStateSwitch(u8 S)
 	}
 	case eHandDry:
 	{
-		SetPending(true);
 		if (m_bIsZoomed)
 		{
 			PlayHUDMotion("anm_hand_dry_aim", EHudMixType::eMixAll, eHandDry);
@@ -444,20 +371,18 @@ void CCustomDevice::OnStateSwitch(u8 S)
 	}
 	case eHandJammed:
 	{
-		SetPending(true);
 		if (m_bIsZoomed)
 		{
-			PlayHUDMotion(HudAnimationExist("anm_hand_jammed_aim") ? "anm_hand_jammed_aim" : "anm_hand_dry_aim", EHudMixType::eMixAll, eHandJammed);
+			PlayHUDMotion("anm_hand_jammed_aim", EHudMixType::eMixAll, eHandJammed);
 		}
 		else
 		{
-			PlayHUDMotion(HudAnimationExist("anm_hand_jammed") ? "anm_hand_jammed" : "anm_hand_dry", EHudMixType::eMixAll, eHandJammed);
+			PlayHUDMotion("anm_hand_jammed", EHudMixType::eMixAll, eHandJammed);
 		}
 		break;
 	}
 	case eHandLightMisfire:
 	{
-		SetPending(true);
 		if (m_bIsZoomed)
 		{
 			PlayHUDMotion("anm_hand_lightmisfire_aim", EHudMixType::eMixAll, eHandLightMisfire);
@@ -465,19 +390,6 @@ void CCustomDevice::OnStateSwitch(u8 S)
 		else
 		{
 			PlayHUDMotion("anm_hand_lightmisfire", EHudMixType::eMixAll, eHandLightMisfire);
-		}
-		break;
-	}
-	case eHandFiremode:
-	{
-		SetPending(true);
-		if (m_bIsZoomed)
-		{
-			PlayHUDMotion("anm_hand_firemode_aim", EHudMixType::eMixAll, eHandFiremode);
-		}
-		else
-		{
-			PlayHUDMotion("anm_hand_firemode", EHudMixType::eMixAll, eHandFiremode);
 		}
 		break;
 	}
@@ -498,7 +410,7 @@ void CCustomDevice::PlayWpnFinishDetector()
 
 	PIItem iitem = m_pInventory->ActiveItem();
 	CHudItem* itm = (iitem) ? iitem->cast_hud_item() : nullptr;
-	if (itm != nullptr && !itm->IsPending() && itm->m_eAnimationsFlags.test(af_finish_detector))
+	if (itm != nullptr && itm->GetState() == CHUDState::eIdle && itm->m_eAnimationsFlags.test(af_finish_detector))
 	{
 		itm->SwitchState(CHUDState::eFinishDetector);
 	}
@@ -554,13 +466,8 @@ void CCustomDevice::PlayAnimIdle()
 	}
 }
 
-void CCustomDevice::OnAnimationEnd(u8 state)
+void CCustomDevice::OnAnimationEnd(u32 state)
 {
-	if (GetNextState() != state)
-	{
-		return;
-	}
-
 	inherited::OnAnimationEnd(state);
 	switch (state)
 	{
@@ -577,7 +484,6 @@ void CCustomDevice::OnAnimationEnd(u8 state)
 	case eHandShoot:
 	case eHandJammed:
 	case eHandLightMisfire:
-	case eHandFiremode:
 	{
 		SwitchState(eIdle);
 	} break;
@@ -589,6 +495,7 @@ void CCustomDevice::OnAnimationEnd(u8 state)
 		m_bIsZoomed = false;
 	} break;
 	case eHandThrowStart:
+	case eHandThrowIdle:
 	{
 		SwitchState(eHandThrowIdle);
 		break;
@@ -598,17 +505,17 @@ void CCustomDevice::OnAnimationEnd(u8 state)
 
 bool CCustomDevice::NeedBlockSprint() const
 {
-	return false;//GetState() == eSprintEnd;
+	return GetState() == eSprintEnd;
 }
 
 bool CCustomDevice::CanDrawHand() const
 {
-	return m_eAnimationsFlags.test(EAnimationsFlags::af_det_hand_draw) && (GetState() == eIdle || GetState() == eHandHide || GetState() == eSprintStart || GetState() == eSprintEnd);
+	return m_eAnimationsFlags.test(EAnimationsFlags::af_det_hand_draw) && (GetState() == eIdle || GetState() == eHandHide);
 }
 
 bool CCustomDevice::CanHideHand() const
 {
-	return m_eAnimationsFlags.test(EAnimationsFlags::af_det_hand_hide) && (GetState() == eIdle || GetState() == eHandDraw || GetState() == eSprintStart || GetState() == eSprintEnd);
+	return m_eAnimationsFlags.test(EAnimationsFlags::af_det_hand_hide) && (GetState() == eIdle || GetState() == eHandDraw);
 }
 
 bool CCustomDevice::CanThrowHand() const
@@ -629,16 +536,10 @@ bool CCustomDevice::CanLam() const
 		(GetState() == eIdle || GetState() == eHandLam || GetState() == eShowing || GetState() == eSprintEnd || GetState() == eSprintStart || GetState() == eHandDraw || GetState() == eHandHide);
 }
 
-bool CCustomDevice::CanFiremode() const
-{
-	return m_eAnimationsFlags.test(EAnimationsFlags::af_det_hand_firemode) &&
-		(GetState() == eIdle || GetState() == eHandFiremode || GetState() == eShowing || GetState() == eSprintEnd || GetState() == eSprintStart || GetState() == eHandDraw || GetState() == eHandHide);
-}
-
 bool CCustomDevice::CanShooting(bool dry) const
 {
 	return (dry && m_eAnimationsFlags.test(EAnimationsFlags::af_det_hand_dry) || m_eAnimationsFlags.test(EAnimationsFlags::af_det_hand_shoot)) && GetState() != eHidden && GetState() != eHiding
-			&& GetState() != eHandAimStart && GetState() != eHandAimEnd && GetState() != eShowing;
+			&& GetState() != eHandAimStart && GetState() != eHandAimEnd;
 }
 
 bool CCustomDevice::CanJammed() const
@@ -662,12 +563,10 @@ void CCustomDevice::shedule_Update(u32 dt)
 		return;
 	}
 
-	// The attachment callback owns the transform while the device is in hand.
-	auto* Owner = H_Parent()->cast_inventory_owner();
-	if (!Owner || !Owner->attached(this))
-	{
-		Position().set(H_Parent()->Position());
-	}
+	Position().set(H_Parent()->Position());
+
+	Fvector P;
+	P.set(H_Parent()->Position());
 }
 
 bool CCustomDevice::IsWorking()
@@ -709,7 +608,7 @@ void CCustomDevice::UpdateVisibility()
 	if (m_bNeedActivation)
 	{
 		CActor* actor = Level().CurrentControlEntity()->cast_actor();
-		if (actor && actor->HudAnimator() != nullptr && actor->HudAnimator()->IsAnyAnimatorActive())
+		if (actor && actor->HudAnimator() && actor->HudAnimator()->IsActive())
 		{
 			m_bNeedActivation = false;
 			return;
@@ -724,12 +623,7 @@ void CCustomDevice::UpdateVisibility()
 	attachable_hud_item* i0 = g_player_hud->attached_item(0);
 	CHudItem* parent_hud_item = i0 != nullptr ? i0->m_parent_hud_item : nullptr;
 
-	if (parent_hud_item == nullptr && HudItemData() != nullptr && Actor()->IsTalking())
-	{
-		HideDetector(true, true);
-		m_bNeedActivation = true;
-	}
-	else if (parent_hud_item != nullptr && HudItemData() != nullptr)
+	if (parent_hud_item != nullptr && HudItemData() != nullptr)
 	{
 		bool bClimborTalking = ((Actor()->GetMovementState(eReal) & mcClimb) != 0 || Actor()->IsTalking());
 		if (bClimborTalking)
@@ -739,16 +633,11 @@ void CCustomDevice::UpdateVisibility()
 		}
 		else
 		{
-			if (CWeapon* wpn = parent_hud_item != nullptr ? parent_hud_item->cast_weapon() : nullptr)
+			CWeapon* wpn = parent_hud_item != nullptr ? parent_hud_item->cast_weapon() : nullptr;
+			if (wpn != nullptr && (wpn->IsZoomed() && !m_eAnimationsFlags.test(EAnimationsFlags::af_aim_in_out) || wpn->GetState() == CWeapon::eReload || wpn->GetState() == CWeapon::eSwitch))
 			{
-				const u8 WState = wpn->GetNextState();
-				const bool WpnIsEmpty = wpn->GetAmmoElapsed() + wpn->GetAmmoChamberElapsed() == 0;
-
-				if (wpn->IsZoomed() && !m_eAnimationsFlags.test(EAnimationsFlags::af_aim_in_out) || WState == CWeapon::eReload || WState == CWeapon::eSwitch || WState == CWeapon::eSwitchMode && WpnIsEmpty)
-				{
-					HideDetector(true);
-					m_bNeedActivation = true;
-				}
+				HideDetector(true);
+				m_bNeedActivation = true;
 			}
 		}
 	}
@@ -809,8 +698,7 @@ void CCustomDevice::UpdateCL()
 
 bool CCustomDevice::can_be_attached() const
 {
-	CObject* h_parent = const_cast<CObject*>(H_Parent());
-	if (h_parent != nullptr && h_parent->cast_actor() != nullptr && m_pInventory)
+	if (smart_cast<CActor*>(H_Parent()) && m_pInventory)
 	{
 		return m_pInventory->InSlot(this) && !IsHidden();
 	}
@@ -832,9 +720,6 @@ void CCustomDevice::OnMoveToRuck(const SInvItemPlace& prev)
 	if (prev.type == eItemPlaceSlot)
 	{
 		SwitchState(eHidden);
-		SetState(eHidden);
-		SetNextState(eHidden);
-		SetPending(false);
 		g_player_hud->detach_item(this);
 		m_bNeedActivation = false;
 		m_bIsZoomed = false;
@@ -849,45 +734,23 @@ void CCustomDevice::TurnDetectorInternal(bool b)
 	m_bWorking = b;
 }
 
-void CCustomDevice::SwitchZoom(bool status)
+void CCustomDevice::SwitchZoom()
 {
 	if (!m_eAnimationsFlags.test(EAnimationsFlags::af_aim_in_out))
 	{
 		return;
 	}
 
-	if (!status)
+	StopCurrentAnimWithoutCallback();
+
+	if (m_bIsZoomed)
 	{
-		if (m_bIsZoomed)
-		{
-			StopCurrentAnimWithoutCallback();
-			m_bIsZoomed = false;
-			SwitchState(eHandAimEnd);
-		}
+		m_bIsZoomed = false;
+		SwitchState(eHandAimEnd);
 	}
 	else
 	{
-		if (!m_bIsZoomed)
-		{
-			StopCurrentAnimWithoutCallback();
-			m_bIsZoomed = true;
-			SwitchState(eHandAimStart);
-		}
+		m_bIsZoomed = true;
+		SwitchState(eHandAimStart);
 	}
-}
-
-bool CCustomDevice::NeedMovementBlend() const
-{
-	const EDeviceStates state = static_cast<EDeviceStates>(GetState());
-	if (m_bIsZoomed || state == EDeviceStates::eHandAimEnd || state == EDeviceStates::eHandAimStart)
-	{
-		return false;
-	}
-
-	if (g_player_hud->attached_item(0) != nullptr && (IsShowing() || IsHiding()))
-	{
-		return false;
-	}
-
-	return inherited::NeedMovementBlend();
 }

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 
 #include "PHWorld.h"
 #include "tri-colliderknoopc/dTriList.h"
@@ -45,22 +45,21 @@ void  destroy_physics_world()
 
 CObjectSpace*  create_object_space()
 {
-	//CFileReader* fr = new CFileReader("ActorEditorLevel.cform");
+	CFileReader* fr = new CFileReader("ActorEditorLevel.cform");
 	CObjectSpace* os = new CObjectSpace();
 	g_SpatialSpace = new ISpatial_DB();
 	g_SpatialSpacePhysic = new ISpatial_DB();
-	os->Load(nullptr, "ActorEditorLevel", nullptr);
-	//os->Load(fr, 0);
+	os->Load(fr, 0);
 
 	return os;
 }
 
-CObjectSpace* mesh_create_object_space(const XRay::CForm::IFormat& CForm, CDB::build_callback build_callback)
+CObjectSpace*  mesh_create_object_space(Fvector* verts, CDB::TRI* tris, const hdrCFORM &H, CDB::build_callback build_callback)
 {
 	CObjectSpace* os = new CObjectSpace();
 	g_SpatialSpace				= new ISpatial_DB	();
 	g_SpatialSpacePhysic		= new ISpatial_DB	();
-	os->Create( CForm, build_callback, nullptr, false);
+	os->Create( verts, tris, H, build_callback, nullptr, false);
 	return os;
 }
 
@@ -119,8 +118,6 @@ CPHWorld::CPHWorld() :
 	b_processing = false;
 	m_gravity = default_world_gravity;
 	b_exist = false;
-
-	r_spatial.reserve(128);
 }
 
 void CPHWorld::SetStep(float s)
@@ -469,53 +466,52 @@ void CPHWorld::FrameStep(dReal step)
 
 void CPHWorld::AddObject(CPHObject* object)
 {
-	m_objects.PushBack(object);
+	m_objects.push_back(object);
 }
 
 void CPHWorld::AddRecentlyDisabled(CPHObject* object)
 {
-	m_recently_disabled_objects.PushBack(object);
+	m_recently_disabled_objects.push_back(object);
 }
 
-void CPHWorld::RemoveFromRecentlyDisabled(CPHObject* i)
+void CPHWorld::RemoveFromRecentlyDisabled(PH_OBJECT_I i)
 {
-	m_recently_disabled_objects.Erase(i);
+	m_recently_disabled_objects.erase(i);
 }
 
 void CPHWorld::AddUpdateObject(CPHUpdateObject* object)
 {
-	m_update_objects.PushBack(object);
+	m_update_objects.push_back(object);
 }
 
-void CPHWorld::RemoveUpdateObject(CPHUpdateObject* i)
+void CPHWorld::RemoveUpdateObject(PH_UPDATE_OBJECT_I i)
 {
-	m_update_objects.Erase(i);
+	m_update_objects.erase(i);
 }
 
-void CPHWorld::RemoveObject(CPHObject* i)
-{
-	m_objects.Erase(i);
-}
+void CPHWorld::RemoveObject(PH_OBJECT_I i){
+	m_objects.erase((i));
+};
 
 void CPHWorld::AddFreezedObject(CPHObject* obj)
 {
-	m_freezed_objects.PushBack(obj);
+	m_freezed_objects.push_back(obj);
 }
 
-void CPHWorld::RemoveFreezedObject(CPHObject* i)
+void CPHWorld::RemoveFreezedObject(PH_OBJECT_I i)
 {
-	m_freezed_objects.Erase(i);
+	m_freezed_objects.erase(i);
 }
 
 void CPHWorld::Freeze()
 {
 	R_ASSERT2(!b_world_freezed, "already freezed!!!");
-	m_freezed_objects.MoveItems(m_objects);
+	m_freezed_objects.move_items(m_objects);
 
 	for (CPHObject* Obj : m_freezed_objects)
 		Obj->FreezeContent();
 
-	m_freezed_update_objects.MoveItems(m_update_objects);
+	m_freezed_update_objects.move_items(m_update_objects);
 
 	b_world_freezed = true;
 }
@@ -527,9 +523,9 @@ void CPHWorld::UnFreeze()
 	for (CPHObject* Obj : m_freezed_objects)
 		Obj->UnFreezeContent();
 
-	m_objects.MoveItems(m_freezed_objects);
+	m_objects.move_items(m_freezed_objects);
 
-	m_update_objects.MoveItems(m_freezed_update_objects);
+	m_update_objects.move_items(m_freezed_update_objects);
 	b_world_freezed = false;
 }
 
@@ -560,7 +556,7 @@ void CPHWorld::NetRelcase(CPhysicsShell* s)
 
 u16 CPHWorld::ObjectsNumber(bool UpdateOnly)
 {
-	return UpdateOnly ? m_update_objects.Count() : m_objects.Count();
+	return UpdateOnly ? m_update_objects.count() : m_objects.count();
 }
 
 void CPHWorld::GetState(V_PH_WORLD_STATE& state)

@@ -1,18 +1,17 @@
 #include "common.hlsli"
 
+uniform float3x4 m_xform;
+uniform float3x4 m_xform_v;
 uniform float4 consts; // {1/quant,1/quant,???,???}
-uniform float4 wind, wave;
-Buffer<float4> TreeInstances : register(t0);
+uniform float4 c_scale, c_bias, wind, wave;
 
 // Vertex
-void main(in v_shadow_direct_aref I, uint InstanceIndex : TREE_INSTANCE, out p_shadow O)
+void main(in v_shadow_direct_aref I, out p_shadow O)
 {
-    uint Row = InstanceIndex * 6u;
-    float3x4 Transform = float3x4(TreeInstances[Row], TreeInstances[Row + 1], TreeInstances[Row + 2]);
-    float4 pos = float4(mul(Transform, I.P).xyz, 1.0f);
+    float4 pos = float4(mul(m_xform, I.P).xyz, 1.0f);
 
 #ifdef USE_TREEWAVE
-    float base = Transform._24;
+    float base = m_xform._24;
     float dp = calc_cyclic(wave.w + dot(pos.xyz, wave.xyz));
     float H = pos.y - base;
     float inten = H * dp;

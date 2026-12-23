@@ -43,7 +43,7 @@ class CAI_Stalker;
 class CBolt;
 class CPda;
 class CInventoryBox;
-class CAnomalyZone;
+class CCustomZone;
 class CSpaceRestrictor;
 class CSpectator;
 class CSilencer;
@@ -61,19 +61,12 @@ class CHolderCustom;
 class CCar;
 class CBaseMonster;
 class CGrenade;
-class CCreature;
+class CCustomMonster;
 class CPhraseDialogManager;
 class CBackpack;
 class CClimableObject;
 class CPhysicObject;
 class CTeamBaseZone;
-class CExplosiveRocket;
-class CCustomRocket;
-class CRocketLauncher;
-class CRadioactiveZone;
-class CExplosive;
-class CWeaponShotgun;
-class CWeaponAutomaticShotgun;
 
 //-----------------------------------------------------------------------------------------------------------
 #define CROW_RADIUS		(30.f)
@@ -111,7 +104,6 @@ public:
 			u32 net_SV_Update	:	1;
 			u32 crow			:	1;
 			u32	bPreDestroy		:	1;
-			u32 bRainCollide    :   1;
 		};
 		u32	storage;
 	};
@@ -130,15 +122,13 @@ protected:
 	float f_optimize_dist = 0;
 
 	// Geometric (transformation)
-	FixedVector<SavedPosition,4>			PositionStack;
+	svector<SavedPosition,4>			PositionStack;
 public:
 #ifdef DEBUG
 	u32									dbg_update_cl;
 #endif
 	u32									dwFrame_UpdateCL;
 	u32									dwFrame_AsCrow;
-
-	virtual void OnRainCollide(Fvector rainCollisionPosition);
 
 	// Crow-MODE
 	// if (object_is_visible)
@@ -149,21 +139,18 @@ public:
 #endif
 		void							MakeMeCrow			();
 
-	ICF void SetRainCollide(bool val) { Props.bRainCollide = val; }
-	ICF bool GetRainCollide() { return Props.bRainCollide; }
-
 	ICF	void							IAmNotACrowAnyMore	()					{ Props.crow = false;		}
-	virtual bool						AlwaysTheCrow		()					{ return false;				}
+	virtual BOOL						AlwaysTheCrow		()					{ return FALSE;				}
 	ICF	bool							AmICrow				() const			{ return !!Props.crow;		}
 
 	// Network
-	ICF bool							Local				()			const	{ return Props.net_Local;	}
-	ICF bool							Remote				()			const	{ return !Props.net_Local;	}
+	ICF BOOL							Local				()			const	{ return Props.net_Local;	}
+	ICF BOOL							Remote				()			const	{ return !Props.net_Local;	}
 	ICF u16								ID					()			const	{ return Props.net_ID;		}
 	ICF void							setID				(u16 _ID)			{ Props.net_ID = _ID;		}
-	virtual bool						Ready				()					{ return Props.net_Ready;	}
-	bool								GetTmpPreDestroy		()		const	{ return Props.bPreDestroy;	}
-	void								SetTmpPreDestroy	(bool b)			{ Props.bPreDestroy = b;}
+	virtual BOOL						Ready				()					{ return Props.net_Ready;	}
+	BOOL								GetTmpPreDestroy		()		const	{ return Props.bPreDestroy;	}
+	void								SetTmpPreDestroy	(BOOL b)			{ Props.bPreDestroy = b;}
 	virtual float						shedule_Scale();
 	virtual float shedule_Scale_Base();
 	virtual bool						shedule_Needed		()					{return processing_enabled();};
@@ -177,7 +164,6 @@ public:
 
 	// Geometry xform
 	virtual void						Center				(Fvector& C) const;
-	ICF  Fvector						Center				() 			 const  { Fvector C; Center(C); return C; }
 	IC const Fmatrix&					XFORM				()			 const	{ VERIFY(_valid(renderable.xform));	return renderable.xform;	}
 	ICF Fmatrix&						XFORM				()					{ return renderable.xform;			}
 	virtual void						spatial_register	();
@@ -192,10 +178,10 @@ public:
 	virtual float						Radius				()			const;
 	virtual const Fbox&					BoundingBox			()			const;
 	
-	IC IRender_Sector*					Sector				()					{ return H_Root()->SpatialComponent->sector;	}
+	IC IRender_Sector*					Sector				()					{ return H_Root()->SpatialComponent->spatial.sector;	}
 	IC IRender_ObjectSpecific*			ROS					()					{ return renderable_ROS();			}
-	virtual bool						renderable_ShadowGenerate	()			{ return true;						}
-	virtual bool						renderable_ShadowReceive	()			{ return true;						}
+	virtual BOOL						renderable_ShadowGenerate	()			{ return TRUE;						}
+	virtual BOOL						renderable_ShadowReceive	()			{ return TRUE;						}
 
 	// Accessors and converters
 	ICF IRenderVisual*					Visual				() const			{ return renderable.visual;			}
@@ -232,6 +218,7 @@ public:
 	virtual CBolt* cast_bolt() { return nullptr; }
 	virtual CPda* cast_pda() { return nullptr; }
 	virtual CInventoryBox* cast_inventory_box() { return nullptr; }
+	virtual CCustomZone* cast_custom_zone() { return nullptr; }
 	virtual CSpaceRestrictor* cast_restrictor() { return nullptr; }
 	virtual CSpectator* cast_spectator() {return nullptr;}
 	virtual CSilencer* cast_addon_silencer() {return nullptr;}
@@ -249,22 +236,12 @@ public:
 	virtual CCar* cast_car() { return nullptr; }
 	virtual CBaseMonster* cast_base_monster() { return nullptr; }
 	virtual CGrenade* cast_grenade() { return nullptr; }
-	virtual CCreature* cast_creature() { return nullptr; }
+	virtual CCustomMonster* cast_custom_monster() { return nullptr; }
 	virtual CPhraseDialogManager* cast_phrase_dialog_manager() { return nullptr; }
 	virtual CBackpack* cast_backpack() { return nullptr; }
 	virtual CClimableObject* cast_climable_object() { return nullptr; }
 	virtual CPhysicObject* cast_physics_object() { return nullptr; }
 	virtual CTeamBaseZone* cast_team_base_zone() { return nullptr; }
-	virtual CCustomRocket* cast_custom_rocket() { return nullptr; }
-	virtual CExplosiveRocket* cast_explosive_rocket() { return nullptr; }
-	virtual CRocketLauncher* cast_rocket_launcher() { return nullptr; }
-	virtual CExplosive* cast_explosive() { return nullptr; }
-	virtual CWeaponShotgun* cast_weapon_shotgun() { return nullptr; }
-	virtual CWeaponAutomaticShotgun* cast_weapon_auto_shotgun() { return nullptr; }
-
-	bool IsFocused() const;
-	bool IsMyCamera() const;
-	bool isLocalPlayer() const;
 
 	virtual void						OnChangeVisual		()					{ }
 	virtual		IPhysicsShell			*physics_shell		()					{ return  0; }
@@ -274,7 +251,7 @@ virtual	const IObjectPhysicsCollision	*physics_collision	()					{ return  0; }
 	ICF shared_str						cName				()			const	{ return NameObject;				}
 	void								cName_set			(shared_str N);
 	ICF shared_str						cNameSect			()			const	{ return NameSection;				}
-	ICF const char*							cNameSect_str		()			const	{ return NameSection.c_str();		}
+	ICF LPCSTR							cNameSect_str		()			const	{ return NameSection.c_str();		}
 	void								cNameSect_set		(shared_str N);
 	ICF shared_str						cNameVisual			()			const	{ return NameVisual;				}
 	void								cNameVisual_set		(shared_str N);
@@ -285,31 +262,31 @@ virtual	const IObjectPhysicsCollision	*physics_collision	()					{ return  0; }
 	void								processing_deactivate	();				// request	to disable	UpdateCL
 	bool								processing_enabled		()				{ return 0!=Props.bActiveCounter;	}
 
-	void                                setVisible(bool _visible, bool _visibleshadow = false);
-	ICF bool							getVisible			()			const	{ return Props.bVisible;			}
-	void								setEnabled			(bool _enabled);
-	ICF bool							getEnabled			()			const	{ return Props.bEnabled;			}
-		void							setDestroy			(bool _destroy);
-	ICF bool							getDestroy			()			const	{ return Props.bDestroy;			}
-	ICF void							setLocal			(bool _local)		{ Props.net_Local = _local?1:0;		}
-	ICF bool							getLocal			()			const	{ return Props.net_Local;			}
-	ICF void							setSVU				(bool _svu)			{ Props.net_SV_Update	= _svu?1:0;	}
-	ICF bool							getSVU				()			const	{ return Props.net_SV_Update;		}
-	ICF void							setReady			(bool _ready)		{ Props.net_Ready = _ready?1:0;		}
-	ICF bool							getReady			()			const	{ return Props.net_Ready;			}
+	void                                setVisible(BOOL _visible, BOOL _visibleshadow = FALSE);
+	ICF BOOL							getVisible			()			const	{ return Props.bVisible;			}
+	void								setEnabled			(BOOL _enabled);
+	ICF BOOL							getEnabled			()			const	{ return Props.bEnabled;			}
+		void							setDestroy			(BOOL _destroy);
+	ICF BOOL							getDestroy			()			const	{ return Props.bDestroy;			}
+	ICF void							setLocal			(BOOL _local)		{ Props.net_Local = _local?1:0;		}
+	ICF BOOL							getLocal			()			const	{ return Props.net_Local;			}
+	ICF void							setSVU				(BOOL _svu)			{ Props.net_SV_Update	= _svu?1:0;	}
+	ICF BOOL							getSVU				()			const	{ return Props.net_SV_Update;		}
+	ICF void							setReady			(BOOL _ready)		{ Props.net_Ready = _ready?1:0;		}
+	ICF BOOL							getReady			()			const	{ return Props.net_Ready;			}
 
 	//---------------------------------------------------------------------
 										CObject				();
 	virtual								~CObject			();
 
-	virtual void						Load				(const char* section);
+	virtual void						Load				(LPCSTR section);
 	
 	// Update
 	virtual void						shedule_Update		(u32 dt);							// Called by sheduler
 	virtual void						renderable_Render	();
 
 	virtual void						UpdateCL			();									// Called each frame, so no need for dt
-	virtual bool						net_Spawn			(CSE_Abstract* data);
+	virtual BOOL						net_Spawn			(CSE_Abstract* data);
 	virtual void						net_Destroy			();
 	virtual void						net_Export			(NET_Packet& P) {};					// export to server
 	virtual void						net_Import			(NET_Packet& P) {};					// import from server
@@ -318,9 +295,9 @@ virtual	const IObjectPhysicsCollision	*physics_collision	()					{ return  0; }
 	virtual void						SyncWrite			(NET_Packet& Packet) {};
 
 	virtual	void						net_ImportInput		(NET_Packet& P)	{};
-	virtual bool						net_Relevant		()				{ return false; };	// relevant for export to server
-	virtual void						net_MigrateInactive	(NET_Packet& P)	{ Props.net_Local = false;		};
-	virtual void						net_MigrateActive	(NET_Packet& P)	{ Props.net_Local = true;		};
+	virtual BOOL						net_Relevant		()				{ return FALSE; };	// relevant for export to server
+	virtual void						net_MigrateInactive	(NET_Packet& P)	{ Props.net_Local = FALSE;		};
+	virtual void						net_MigrateActive	(NET_Packet& P)	{ Props.net_Local = TRUE;		};
 	virtual void						net_Relcase			(CObject*	 O) { };				// destroy all links to another objects
 
 	// Position stack

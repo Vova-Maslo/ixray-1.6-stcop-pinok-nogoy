@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 
 #include "UIMessageBox.h"
 #include "UIMessageBoxEx.h"
@@ -15,7 +15,7 @@ CUIMessageBoxEx::~CUIMessageBoxEx(){
 	xr_delete(m_pMessageBox);
 }
 
-void CUIMessageBoxEx::InitMessageBox(const char* xml_template)
+void CUIMessageBoxEx::InitMessageBox(LPCSTR xml_template)
 {
 	//CUIDialogWnd::SetWndRect(Frect().set(0.0f,0.0f,1024.0f,768.0f));
 	m_pMessageBox->InitMessageBox(xml_template);
@@ -46,12 +46,12 @@ void CUIMessageBoxEx::OnNOClicked( CUIWindow* w, void* d )
 	}
 }
 
-void CUIMessageBoxEx::SetText(const char* text){
+void CUIMessageBoxEx::SetText(LPCSTR text){
 	m_pMessageBox->SetText(text);
 
 }
 
-const char* CUIMessageBoxEx::GetText ()
+LPCSTR CUIMessageBoxEx::GetText ()
 {
 	return m_pMessageBox->GetText();
 }
@@ -79,12 +79,12 @@ void CUIMessageBoxEx::SendMessage(CUIWindow* pWnd, s16 msg, void* pData /* = nul
 	
 }
 
-const char* CUIMessageBoxEx::GetHost()
+LPCSTR CUIMessageBoxEx::GetHost()
 {
 	return m_pMessageBox->GetHost();
 }
 
-const char* CUIMessageBoxEx::GetPassword()
+LPCSTR CUIMessageBoxEx::GetPassword()
 {
 	return m_pMessageBox->GetPassword();
 }
@@ -93,66 +93,22 @@ bool CUIMessageBoxEx::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 {
 	if(keyboard_action==WINDOW_KEY_PRESSED)
 	{
-		switch (get_binded_action(dik, agUIGeneral))
+		if ( dik == SDL_SCANCODE_KP_ENTER || dik == SDL_SCANCODE_RETURN || dik == SDL_SCANCODE_SPACE)
 		{
-			case kUI_ACCEPT:
-			{
-				m_pMessageBox->OnYesOk();
-				return true;
-			}
-			case kUI_BACK:
-			{
-				m_pMessageBox->OnNo();
-				return true;
-			}
-		}
-		switch (get_binded_action(dik))
-		{
-			case kQUIT:
-			{
-				m_pMessageBox->OnNo();
-				return true;
-			}
-		}
+			m_pMessageBox->OnYesOk();
+			return true;
+		}else
+			return CUIDialogWnd::OnKeyboardAction(dik, keyboard_action);
 	}
 	return CUIDialogWnd::OnKeyboardAction(dik, keyboard_action);
 }
 
-bool CUIMessageBoxEx::OnGamepadKeyAction(int id, EUIMessages gamepad_action)
-{
-	if(gamepad_action == WINDOW_KEY_PRESSED)
-	{
-		switch (get_binded_action(id, agUIGeneral))
-		{
-			case kUI_ACCEPT:
-			{
-				m_pMessageBox->OnYesOk();
-				return true;
-			}
-			case kUI_BACK:
-			{
-				m_pMessageBox->OnNo();
-				return true;
-			}
-		}
-		switch (get_binded_action(id))
-		{
-			case kQUIT:
-			{
-				m_pMessageBox->OnNo();
-				return true;
-			}
-		}
-	}
-	return CUIDialogWnd::OnKeyboardAction(id, gamepad_action);
-}
-
-void  CUIMessageBoxEx::SetTextEditURL( const char* text )
+void  CUIMessageBoxEx::SetTextEditURL( LPCSTR text )
 {
 	m_pMessageBox->SetTextEditURL( text );
 }
 
-const char*  CUIMessageBoxEx::GetTextEditURL()
+LPCSTR  CUIMessageBoxEx::GetTextEditURL()
 {
 	return m_pMessageBox->GetTextEditURL();
 }

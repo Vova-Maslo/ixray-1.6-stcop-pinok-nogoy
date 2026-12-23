@@ -34,9 +34,6 @@ enum EGameActions
 	kWPN_4,
 	kWPN_5,
 	kWPN_6,
-
-	kWPN_7, // abstract naming for 3rd weapon slot
-
 	kARTEFACT,
 	kWPN_NEXT,
 	kWPN_FIRE,
@@ -64,9 +61,7 @@ enum EGameActions
 	kSKIN,
 	kTEAM,
 	kACTIVE_JOBS,
-	kMAP,
-	kCONTACTS,
-
+						
 	kVOTE_BEGIN,
 	kSHOW_ADMIN_MENU,
 	kVOTE,
@@ -82,7 +77,7 @@ enum EGameActions
 	kQUICK_USE_1,
 	kQUICK_USE_2,		
 	kQUICK_USE_3,		
-	kQUICK_USE_4,
+	kQUICK_USE_4,		
 	
 	kQUICK_SAVE,
 	kQUICK_LOAD,
@@ -90,56 +85,6 @@ enum EGameActions
 
 	kUSE_BANDAGE,
 	kUSE_MEDKIT,
-	kENGINE,
-	kBRAKE,
-	kTRANSMISSION_UP,
-	kTRANSMISSION_DOWN,
-
-	// Controller UI actions
-	kUI_TAB_LEFT,
-	kUI_TAB_RIGHT,
-	kUI_TAB_SECONDARY_LEFT,
-	kUI_TAB_SECONDARY_RIGHT,
-
-	kUI_LEFT,
-	kUI_RIGHT,
-	kUI_UP,
-	kUI_DOWN,
-	kUI_SECONDARY_LEFT,
-	kUI_SECONDARY_RIGHT,
-	kUI_SECONDARY_UP,
-	kUI_SECONDARY_DOWN,
-
-	kUI_ACCEPT,
-	kUI_BACK,
-	kUI_HINT,
-
-	kUI_ACTION_1,
-	kUI_ACTION_2,
-	kINV_SORT_PREV,
-	kINV_SORT_NEXT,
-	kINV_SORT_CYCLE,
-
-	kPDA_LOG_TO_START,
-	kPDA_LOG_TO_END,
-	kPDA_LOG_SCROLL_DOWN,
-	kPDA_LOG_SCROLL_UP,
-	kPDA_LOG_DATE_PREV,
-	kPDA_LOG_DATE_NEXT,
-	kPDA_LOG_SHOW_NEWS,
-	kPDA_LOG_SHOW_DIALOGS,
-
-	kPDA_TASKS_TOGGLE_LIST,
-	kPDA_TASKS_TOGGLE_LEGEND,
-	kPDA_TASKS_NEXT,
-	kPDA_TASKS_PREV,
-	kPDA_TASKS_TOGGLE_MAP,
-	kPDA_TASKS_MAP_SHOW_ME,
-	kPDA_TASKS_MAP_ZOOM_IN,
-	kPDA_TASKS_MAP_ZOOM_OUT,
-	kPDA_TASKS_FILTER_NEXT,
-	kPDA_TASKS_FILTER_PREV,
-	kPDA_TASKS_FILTER_TOGGLE,
 
 	kCUSTOM1,
 	kCUSTOM2,
@@ -169,16 +114,6 @@ enum EGameActions
 	kQUICK_KICK,
 	kMAG_CHECK,
 	kFIREMODE_CHECK,
-	kSHOW_QUICK_SLOTS,
-	kWPN_CHAMBER_LOAD,
-	kWPN_CHAMBER_UNLOAD,
-	kWPN_CHAMBER_CHECK,
-
-	kWPN_RADIAL_MENU,
-	kACTORMENU_ACTION,
-	kSAFEMODE,
-	kINV_UNLOAD_RUCK,
-	kQUICK_BOLT,
 
 	kLASTACTION,
 	kNOTBINDED,
@@ -187,12 +122,9 @@ enum EGameActions
 
 struct _keyboard		
 {
-	const char*		key_name;
+	LPCSTR		key_name;
 	int			dik;
 	xr_string	key_local_name;
-	xr_string DisplayName;
-
-	ENGINE_API const char* GetDisplayName() const;
 };
 enum _key_group
 {
@@ -200,41 +132,26 @@ enum _key_group
 	_sp		=	_both | (1<<1)	,
 	_mp		=	_both | (1<<2)	,
 };
-enum _action_group : u32
-{
-	agDefault	=	(1<<0),
-	agTransport	=	(1<<2),
-	agUIGeneral	=	(1<<3),
-	agUIRadialWeapon = (1<<4),
-	agUILogMenu	=	(1<<5),
-	agUITaskMenu	=	(1<<6),
-	agAiming	=	(1<<7),
-	agAny		= u32(-1)
-};
 
 extern ENGINE_API _key_group g_current_keygroup;
 
 ENGINE_API bool is_group_not_conflicted(_key_group g1, _key_group g2);
-ENGINE_API bool is_action_group_matching(_action_group g1, _action_group g2);
 
 struct _action
 {
-	const char*			action_name;
+	LPCSTR			action_name;
 	EGameActions	id;
 	_key_group		key_group;
-	_action_group	action_group;
 };
 
-void RefreshKeyDisplayNames();
-
-ENGINE_API const char*			dik_to_keyname			(int _dik);
-ENGINE_API int				keyname_to_dik			(const char* _name);
-ENGINE_API _keyboard*		keyname_to_ptr			(const char* _name);
+ENGINE_API LPCSTR			dik_to_keyname			(int _dik);
+ENGINE_API int				keyname_to_dik			(LPCSTR _name);
+ENGINE_API _keyboard*		keyname_to_ptr			(LPCSTR _name);
 ENGINE_API _keyboard*		dik_to_ptr				(int _dik, bool bSafe);
 
-ENGINE_API const char*			id_to_action_name		(EGameActions _id);
-ENGINE_API EGameActions	action_name_to_id		(const char* _name);
-ENGINE_API _action*		action_name_to_ptr		(const char* _name);
+ENGINE_API LPCSTR			id_to_action_name		(EGameActions _id);
+ENGINE_API EGameActions	action_name_to_id		(LPCSTR _name);
+ENGINE_API _action*		action_name_to_ptr		(LPCSTR _name);
 
 extern ENGINE_API _action		actions		[];
 //extern _keyboard	keyboards	[];
@@ -245,15 +162,13 @@ struct _binding
 {
 	_action*		m_action;
 	_keyboard*		m_keyboard[2];
-	_keyboard*		m_gamepad[2];
 };
 
 extern ENGINE_API _binding g_key_bindings[];
 
 ENGINE_API bool				is_binded			(EGameActions action_id, int dik);
 ENGINE_API int					get_action_dik		(EGameActions action_id, int idx=-1);
-ENGINE_API EGameActions		get_binded_action	(int dik, _action_group _ai = agDefault);
-ENGINE_API bool any_binded_key_for_action_pressed_c(int actionId);
+ENGINE_API EGameActions		get_binded_action	(int dik);
 
 ENGINE_API void	 CCC_RegisterInput();
 
@@ -267,24 +182,24 @@ class ENGINE_API ConsoleBindCmds
 public:
 	xr_map<int,_conCmd>		m_bindConsoleCmds;
 
-	void 	bind			(int dik, const char* N);
+	void 	bind			(int dik, LPCSTR N);
 	void 	unbind			(int dik);
 	bool 	execute			(int dik);
 	void 	clear			();
 	void 	save			(IWriter* F);
 };
 
-ENGINE_API void GetActionAllBinding	(const char* action, char* dst_buff, int dst_buff_sz);
-void GetActionAllBinding(const char* Action, char* Destination, int Capacity, bool ShortKeyNames);
+ENGINE_API void GetActionAllBinding	(LPCSTR action, char* dst_buff, int dst_buff_sz);
 
 extern ENGINE_API ConsoleBindCmds bindConsoleCmds;
 
-#define MOUSE_1		(SDL_SCANCODE_COUNT + 100)
-#define MOUSE_2		(SDL_SCANCODE_COUNT + 101)
-#define MOUSE_3		(SDL_SCANCODE_COUNT + 102)
+// 0xED - max vavue in DIK* enum
+#define MOUSE_1		(0xED + 100)
+#define MOUSE_2		(0xED + 101)
+#define MOUSE_3		(0xED + 102)
 
-#define MOUSE_4		(SDL_SCANCODE_COUNT + 103)
-#define MOUSE_5		(SDL_SCANCODE_COUNT + 104)
-#define MOUSE_6		(SDL_SCANCODE_COUNT + 105)
-#define MOUSE_7		(SDL_SCANCODE_COUNT + 106)
-#define MOUSE_8		(SDL_SCANCODE_COUNT + 107)
+#define MOUSE_4		(0xED + 103)
+#define MOUSE_5		(0xED + 104)
+#define MOUSE_6		(0xED + 105)
+#define MOUSE_7		(0xED + 106)
+#define MOUSE_8		(0xED + 107)

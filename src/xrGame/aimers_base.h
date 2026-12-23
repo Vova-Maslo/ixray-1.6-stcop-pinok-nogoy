@@ -24,7 +24,7 @@ public:
 	base& operator=(const base& other) = delete;
 							base			(
 								CGameObject* object,
-								const char* animation_id,
+								LPCSTR animation_id,
 								bool animation_start,
 								Fvector const& target
 							);

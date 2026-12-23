@@ -1,18 +1,16 @@
 #pragma once
 class EDetailManager;
-
-class UIDOTool :
-	public UIToolCustom
+class UIDOTool :public UIToolCustom
 {
 public:
-	UIDOTool() = default;
-	virtual ~UIDOTool() = default;
+	UIDOTool();
+	virtual ~UIDOTool();
 	virtual void Draw();
 	virtual void OnDrawUI();
-	EDetailManager* DM = nullptr;
+	EDetailManager* DM;
 
 private:
 	void HandleDragDrop();
-	bool m_DOShuffle = false;
+	bool m_DOShuffle;
 	bool IsChooseDraw = false;
 };

@@ -18,13 +18,13 @@ protected:
 	xr_vector<CAttachableItem*>		m_attached_objects;
 
 public:
-	virtual CGameObject* cast_game_object() { return nullptr; }
+	virtual CGameObject*		cast_game_object		() = 0;
 	virtual CAttachmentOwner*	cast_attachment_owner	() {return this;}
 public:
 	IC						CAttachmentOwner	();
 	virtual					~CAttachmentOwner	();
 	virtual	void			reinit				();
-	virtual	void			reload				(const char* section);
+	virtual	void			reload				(LPCSTR section);
 	virtual void			net_Destroy			();
 	virtual void			renderable_Render	();
 	virtual	void			attach				(CInventoryItem *inventory_item);

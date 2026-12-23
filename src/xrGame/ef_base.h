@@ -64,7 +64,7 @@ public:
 		return	(m_fMinResultValue);
 	}
 
-	IC		const char*	Name()
+	IC		LPCSTR	Name()
 	{
 		return	(m_caName);
 	}

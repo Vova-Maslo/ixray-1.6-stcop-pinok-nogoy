@@ -24,50 +24,59 @@
 #include "player_hud.h"
 #include "CustomDevice.h"
 #include "WeaponRPG7.h"
-#include "ai/stalker/ai_stalker.h"
 #if USE_OLD_OBJECT_PLANNER
 #include "Legacy/object_handler_planner.h"
 #endif
 #include "../xrScripts/script_callback_ex.h"
-#include "../xrEngine/xr_input.h"
-#include "HUDManager.h"
-#include "Weapons/Components/WeaponAmmoBones.h"
-#include "WeaponBinocularsVision.h"
-#include "../xrEngine/GamepadService.h"
+
+ENGINE_API bool	g_dedicated_server;
 
 CUIXml* pWpnScopeXml = nullptr;
+
+extern void createWpnScopeXML();
+
+CWeaponMagazined::CWeaponMagazined(ESoundTypes eSoundType) : CWeapon()
+{
+	m_eSoundShow				= ESoundTypes(SOUND_TYPE_ITEM_TAKING | eSoundType);
+	m_eSoundHide				= ESoundTypes(SOUND_TYPE_ITEM_HIDING | eSoundType);
+	m_eSoundShot				= ESoundTypes(SOUND_TYPE_WEAPON_SHOOTING | eSoundType);
+	m_eSoundEmptyClick			= ESoundTypes(SOUND_TYPE_WEAPON_EMPTY_CLICKING | eSoundType);
+	m_eSoundReload				= ESoundTypes(SOUND_TYPE_WEAPON_RECHARGING | eSoundType);
+	m_eSoundAim 				= ESoundTypes(SOUND_TYPE_WEAPON | eSoundType);
+	m_eSoundAimOut 				= ESoundTypes(SOUND_TYPE_WEAPON | eSoundType);
+	
+	m_sounds_enabled			= true;
+	
+	m_sSndShotCurrent			= "sndShot";
+	m_sSilencerFlameParticles	= m_sSilencerSmokeParticles = nullptr;
+
+	m_bFireSingleShot			= false;
+	m_iShotNum					= 0;
+	m_fOldBulletSpeed			= 0;
+	m_iQueueSize				= WEAPON_ININITE_QUEUE;
+	m_bLockType					= false;
+	bMisfireReload				= false;
+}
+
+CWeaponMagazined::~CWeaponMagazined()
+{}
 
 void CWeaponMagazined::net_Destroy()
 {
 	inherited::net_Destroy();
 }
 
-void CWeaponMagazined::Load(const char* section)
+void CWeaponMagazined::Load(LPCSTR section)
 {
 	inherited::Load(section);
 
-	s32 mag_size = iMagazineSize;
-
-	if (!m_mags_capacity.empty())
+	//звуки и партиклы глушителя, еслит такой есть
+	if (m_eSilencerStatus == ALife::eAddonAttachable || m_eSilencerStatus == ALife::eAddonPermanent)
 	{
-		for (auto& capacity : m_mags_capacity)
-		{
-			if (capacity.second > mag_size)
-			{
-				mag_size = capacity.second;
-			}
-		}
-	}
-
-	mag_size += iChamberSize;
-
-	for (s32 i = 0; i < mag_size; i++)
-	{
-		const shared_str name = shared_str().printf("snd_reload_%d", i);
-		if (SoundExist(section, *name))
-		{
-			m_sounds.LoadSound(section, *name, *shared_str().printf("sndReloadR%d", i), false, m_eSoundReload);
-		}
+		if (pSettings->line_exist(section, "silencer_flame_particles"))
+			m_sSilencerFlameParticles = pSettings->r_string(section, "silencer_flame_particles");
+		if (pSettings->line_exist(section, "silencer_smoke_particles"))
+			m_sSilencerSmokeParticles = pSettings->r_string(section, "silencer_smoke_particles");
 	}
 
 	m_iBaseDispersionedBulletsCount = READ_IF_EXISTS(pSettings, r_u8, section, "base_dispersioned_bullets_count", 0);
@@ -77,281 +86,174 @@ void CWeaponMagazined::Load(const char* section)
 
 	if (pSettings->line_exist(section, "fire_modes"))
 	{
-		auto FireModesList = xr_string(pSettings->r_string(section, "fire_modes")).RemoveWhitespaces().Split(',');
+		shared_str FireModesList = pSettings->r_string(section, "fire_modes");
+		s8 ModesCount = _GetItemCount(FireModesList.c_str());
 		m_aFireModes.clear();
 
-		for (xr_string& FireMode : FireModesList)
+		for (s8 i = 0; i < ModesCount; i++)
 		{
-			m_aFireModes.push_back(static_cast<s8>(atoi(FireMode.c_str())));
+			string16 sItem = {};
+			_GetItem(FireModesList.c_str(), i, sItem);
+			m_aFireModes.push_back(static_cast<s8>(atoi(sItem)));
 		}
 
-		m_iCurFireMode = m_aFireModes.size() - 1;
+		m_iCurFireMode = ModesCount - 1;
 	}
 	else
 	{
 		m_aFireModes.push_back(1);
-		m_iCurFireMode = 0;
+		m_iCurFireMode = 1;
 	}
 
 	LoadSilencerKoeffs();
-	
-	m_vibration_time = READ_IF_EXISTS(pSettings, r_float, section, "vibration_time", 0.1f);
-	m_vibration_factor_left = READ_IF_EXISTS(pSettings, r_float, section, "vibration_factor_left", 1.0f);
-	m_vibration_factor_right = READ_IF_EXISTS(pSettings, r_float, section, "vibration_factor_right", 1.0f);
-
-	m_trigger_effect_time = READ_IF_EXISTS(pSettings, r_float, section, "trigger_effect_time", 1.0f);
 }
 
-void CWeaponMagazined::LoadSounds(const char* section)
+void CWeaponMagazined::LoadSounds(LPCSTR section)
 {
 	inherited::LoadSounds(section);
 
 	m_sounds.LoadSound(section, "snd_draw", "sndShow", false, m_eSoundShow);
 	m_sounds.LoadSound(section, "snd_holster", "sndHide", false, m_eSoundHide);
 
-	m_layered_sounds.LoadSound(section, "snd_shoot", "sndShot", false, m_eSoundShot, st_Shooting);
+	m_layered_sounds.LoadSound(section, "snd_shoot", "sndShot", false, m_eSoundShot);
 	if (SoundExist(section, "snd_shoot_actor"))
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor, true);
-		m_layered_sounds.LoadSound(section, "snd_shoot_actor", "sndShotActor", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_actor, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_shoot_actor", "sndShotActor", false, m_eSoundShot);
 	}
 
-	m_layered_sounds.LoadSound(section, "snd_silncer_shot", "sndSilencerShot", false, m_eSoundShot, st_Shooting);
+	m_layered_sounds.LoadSound(section, "snd_silncer_shot", "sndSilencerShot", false, m_eSoundShot);
 	if (SoundExist(section, "snd_silncer_shot_actor"))
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor_sil, true);
-		m_layered_sounds.LoadSound(section, "snd_silncer_shot_actor", "sndSilencerShotActor", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_actor_sil, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_silncer_shot_actor", "sndSilencerShotActor", false, m_eSoundShot);
 	}
 
 	if (SoundExist(section, "snd_shot_last"))
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_last, true);
-		m_layered_sounds.LoadSound(section, "snd_shot_last", "sndShotLast", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_last, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_shot_last", "sndShotLast", false, m_eSoundShot);
 	}
 
 	if (SoundExist(section, "snd_shot_last_actor"))
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor_last, true);
-		m_layered_sounds.LoadSound(section, "snd_shot_last_actor", "sndShotLastActor", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_actor_last, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_shot_last_actor", "sndShotLastActor", false, m_eSoundShot);
 	}
 
 	if (SoundExist(section, "snd_silencer_shot_last"))
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_last_sil, true);
-		m_layered_sounds.LoadSound(section, "snd_silencer_shot_last", "sndSilencerShotLast", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_last_sil, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_silencer_shot_last", "sndSilencerShotLast", false, m_eSoundShot);
 	}
 
 	if (SoundExist(section, "snd_silencer_shot_last_actor"))
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor_last_sil, true);
-		m_layered_sounds.LoadSound(section, "snd_silencer_shot_last_actor", "sndSilencerShotLastActor", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_actor_last_sil, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_silencer_shot_last_actor", "sndSilencerShotLastActor", false, m_eSoundShot);
 	}
 
-
-
-
-
-
-
-	if (SoundExist(section, "snd_shoot_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor, true);
-		m_layered_sounds.LoadSound(section, "snd_shoot_indoor", "sndShotIndoor", false, m_eSoundShot, st_Shooting);
-	}
-
-	if (SoundExist(section, "snd_shoot_actor_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_actor, true);
-		m_layered_sounds.LoadSound(section, "snd_shoot_actor_indoor", "sndShotActorIndoor", false, m_eSoundShot, st_Shooting);
-	}
-
-	if (SoundExist(section, "snd_silncer_shot_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_sil, true);
-		m_layered_sounds.LoadSound(section, "snd_silncer_shot_indoor", "sndSilencerShotIndoor", false, m_eSoundShot, st_Shooting);
-	}
-	if (SoundExist(section, "snd_silncer_shot_actor_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_actor_sil, true);
-		m_layered_sounds.LoadSound(section, "snd_silncer_shot_actor_indoor", "sndSilencerShotActorIndoor", false, m_eSoundShot, st_Shooting);
-	}
-
-	if (SoundExist(section, "snd_shot_last_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_last, true);
-		m_layered_sounds.LoadSound(section, "snd_shot_last_indoor", "sndShotLastIndoor", false, m_eSoundShot, st_Shooting);
-	}
-
-	if (SoundExist(section, "snd_shot_last_actor_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_actor_last, true);
-		m_layered_sounds.LoadSound(section, "snd_shot_last_actor_indoor", "sndShotLastActorIndoor", false, m_eSoundShot, st_Shooting);
-	}
-
-	if (SoundExist(section, "snd_silencer_shot_last_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_last_sil, true);
-		m_layered_sounds.LoadSound(section, "snd_silencer_shot_last_indoor", "sndSilencerShotLastIndoor", false, m_eSoundShot, st_Shooting);
-	}
-
-	if (SoundExist(section, "snd_silencer_shot_last_actor_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_actor_last_sil, true);
-		m_layered_sounds.LoadSound(section, "snd_silencer_shot_last_actor_indoor", "sndSilencerShotLastActorIndoor", false, m_eSoundShot, st_Shooting);
-	}
-
-	m_sounds.LoadSound(section, "snd_empty", "sndEmptyClick", true, m_eSoundEmptyClick);
-	m_sounds.LoadSound(section, "snd_jammed_click", "sndJammedClick", true, m_eSoundEmptyClick);
+	m_sounds.LoadSound(section, "snd_empty", "sndEmptyClick", false, m_eSoundEmptyClick);
 	m_sounds.LoadSound(section, "snd_reload", "sndReload", true, m_eSoundReload);
 
 	if (SoundExist(section, "snd_reload_empty"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_empty, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_empty, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_empty", "sndReloadEmpty", true, m_eSoundReload);
 	}
 
 	if (SoundExist(section, "snd_reload_misfire"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_misfire", "sndReloadMis", true, m_eSoundReload);
 	}
 	else if (SoundExist(section, "snd_reload_jammed"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_jammed", "sndReloadMis", true, m_eSoundReload);
 	}
 
 	if (SoundExist(section, "snd_reload_misfire_last"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_last, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_last, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_misfire_last", "sndReloadMisLast", true, m_eSoundReload);
 	}
 	else if (SoundExist(section, "snd_reload_jammed_last"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_last, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_last, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_jammed_last", "sndReloadMisLast", true, m_eSoundReload);
 	}
 
 	if (SoundExist(section, "snd_reload_misfire_detector"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_det, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_det, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_misfire_detector", "sndReloadMisDet", true, m_eSoundReload);
 	}
 	else if (SoundExist(section, "snd_reload_jammed_detector"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_det, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_det, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_jammed_detector", "sndReloadMisDet", true, m_eSoundReload);
 	}
 
 	if (SoundExist(section, "snd_reload_misfire_last_detector"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_last_det, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_last_det, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_misfire_last_detector", "sndReloadMisLastDet", true, m_eSoundReload);
 	}
 	else if (SoundExist(section, "snd_reload_jammed_last_detector"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_last_det, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_jam_last_det, TRUE);
 		m_sounds.LoadSound(section, "snd_reload_jammed_last_detector", "sndReloadMisLastDet", true, m_eSoundReload);
 	}
 
 	if (SoundExist(section, "snd_changecartridgetype"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_reload_change, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_reload_change, TRUE);
 		m_sounds.LoadSound(section, "snd_changecartridgetype", "sndChangeCartridgeType", true, m_eSoundReload);
 	}
 
 	if (SoundExist(section, "snd_aim_start"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_aim_start, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_aim_start, TRUE);
 		m_sounds.LoadSound(section, "snd_aim_start", "sndAimStart", true, m_eSoundAim);
 	}
 
 	if (SoundExist(section, "snd_aim_end"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_aim_end, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_aim_end, TRUE);
 		m_sounds.LoadSound(section, "snd_aim_end", "sndAimEnd", true, m_eSoundAimOut);
 	}
 
 	if (SoundExist(section, "snd_changefiremode"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_changefiremode, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_changefiremode, TRUE);
 		m_sounds.LoadSound(section, "snd_changefiremode", "sndChangeFiremode", true, m_eSoundEmptyClick);
 	}
 
-	if (SoundExist(section, "snd_laser_on") && SoundExist(section, "snd_laser_off"))
+	if (SoundExist(section, "snd_laser_on"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_laser, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_laser, TRUE);
 		m_sounds.LoadSound(section, "snd_laser_on", "sndLaserOn", true, m_eSoundEmptyClick);
 		m_sounds.LoadSound(section, "snd_laser_off", "sndLaserOff", true, m_eSoundEmptyClick);
 	}
 
-	if (SoundExist(section, "snd_torch_on") && SoundExist(section, "snd_torch_off"))
+	if (SoundExist(section, "snd_torch_on"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_tacticaltorch, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_tacticaltorch, TRUE);
 		m_sounds.LoadSound(section, "snd_torch_on", "sndTorchOn", true, m_eSoundEmptyClick);
 		m_sounds.LoadSound(section, "snd_torch_off", "sndTorchOff", true, m_eSoundEmptyClick);
 	}
 
 	if (SoundExist(section, "snd_breechblock"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_breechblock, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_breechblock, TRUE);
 		m_sounds.LoadSound(section, "snd_breechblock", "sndPump", true, m_eSoundEmptyClick);
 	}
 
-	if (SoundExist(section, "snd_breechblock_aim"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_pump_aim, true);
-		m_sounds.LoadSound(section, "snd_breechblock_aim", "sndPumpAim", true, m_eSoundEmptyClick);
-	}
-
-	if (SoundExist(section, "snd_breechblock_last"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_pump_last, true);
-		m_sounds.LoadSound(section, "snd_breechblock_last", "sndPumpLast", true, m_eSoundEmptyClick);
-	}
-
-	if (SoundExist(section, "snd_breechblock_aim_last"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_pump_aim_last, true);
-		m_sounds.LoadSound(section, "snd_breechblock_aim_last", "sndPumpAimLast", true, m_eSoundEmptyClick);
-	}
-
-	if (SoundExist(section, "snd_breechblock_empty"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_pump_empty, true);
-		m_sounds.LoadSound(section, "snd_breechblock_empty", "sndPumpEmpty", true, m_eSoundEmptyClick);
-	}
-
-	if (SoundExist(section, "snd_breechblock_aim_empty"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_pump_aim_empty, true);
-		m_sounds.LoadSound(section, "snd_breechblock_aim_empty", "sndPumpAimEmpty", true, m_eSoundEmptyClick);
-	}
-
-	if (SoundExist(section, "snd_chamber_load"))
-	{
-		m_sounds.LoadSound(section, "snd_chamber_load", "sndChamberLoad", true, m_eSoundReload);
-	}
-
-	if (SoundExist(section, "snd_chamber_unload"))
-	{
-		m_sounds.LoadSound(section, "snd_chamber_unload", "sndChamberUnload", true, m_eSoundReload);
-	}
-
-	if (SoundExist(section, "snd_chamber_check"))
-	{
-		m_sounds.LoadSound(section, "snd_chamber_check", "sndChamberCheck", true, m_eSoundReload);
-	}
-
-	if (SoundExist(section, "snd_chamber_check_empty"))
-	{
-		m_eSoundsFlags.set(ESoundsFlags2::sf_chamber_check_empty, true);
-		m_sounds.LoadSound(section, "snd_chamber_check_empty", "sndChamberCheckEmpty", true, m_eSoundReload);
-	}
-
+	//Only for improve misfire external!
 	if (SoundExist(section, "snd_jam"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_jam, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_jam, TRUE);
 		m_layered_sounds.LoadSound(section, "snd_jam", "sndJam", true, m_eSoundEmptyClick);
 	}
 
@@ -506,120 +408,31 @@ void CWeaponMagazined::LoadSounds(const char* section)
 	{
 		m_sounds.LoadSound(section, "snd_firemode_check", "sndFiremodeCheck", false, m_eSoundReload);
 	}
-
-	if (SoundExist(section, "snd_mui_on"))
-	{
-		m_sounds.LoadSound(section, "snd_mui_on", "sndMuiOn", false, m_eSoundHide);
-	}
-
-	if (SoundExist(section, "snd_mui_off"))
-	{
-		m_sounds.LoadSound(section, "snd_mui_off", "sndMuiOff", false, m_eSoundHide);
-	}
-
-	if (SoundExist(section, "snd_mag_shot"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_mag_shot, true);
-		m_sounds.LoadSound(section, "snd_mag_shot", "sndMagShot", true, m_eSoundEmptyClick);
-	}
-
-	if (SoundExist(section, "snd_bore_empty"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_bore_empty, true);
-		m_sounds.LoadSound(section, "snd_bore_empty", "sndBoreEmpty", false, m_eSoundHide);
-	}
-
-	if (SoundExist(section, "snd_bore_jammed"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_bore_jammed, true);
-		m_sounds.LoadSound(section, "snd_bore_jammed", "sndBoreMis", false, m_eSoundHide);
-	}
-	else if (SoundExist(section, "snd_bore_misfire"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_bore_jammed, true);
-		m_sounds.LoadSound(section, "snd_bore_misfire", "sndBoreMis", false, m_eSoundHide);
-	}
-
-	if (SoundExist(section, "snd_safemode_in") && SoundExist(section, "snd_safemode_out"))
-	{
-		m_eSoundsFlags2.set(ESoundsFlags2::sf_safemode_in_out, true);
-		m_sounds.LoadSound(section, "snd_safemode_in", "sndSafemodeIn", false, m_eSoundHide);
-		m_sounds.LoadSound(section, "snd_safemode_out", "sndSafemodeOut", false, m_eSoundShow);
-	}
 }
 
 void CWeaponMagazined::FireStart()
 {
-	u8 CurrentState = GetState();
+	u32 CurrentState = GetState();
 	bool IsActor = ParentIsActor();
 	CObject* parent = H_Parent();
 
 	if (!IsMisfire())
 	{
-		if (m_bIsPumpEnabled && m_bNeedPumpState)
-		{
-			if (SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfFIRE))
-			{
-				SwitchState(ePump);
-			}
-		}
-		else if (AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed > 0)
+		if (iAmmoElapsed + iAmmoChamberElapsed > 0)
 		{
 			if (!IsWorking() || AllowFireWhileWorking())
 			{
-				if (IsPending())
+				if (CurrentState == eReload || CurrentState == eShowing || CurrentState == eHiding || CurrentState == eMisfire || CurrentState == eLightMis)
 				{
 					return;
 				}
-
-				const s32 autoaim_period = GetAutoAimPeriod();
-				const bool have_target = IsAutoAimHaveTarget();
-
-				if (autoaim_period != 0)
-				{
-					if (autoaim_period > 0)
-					{
-						if (m_bAutoAimShotAfterKeyReleased)
-						{
-							if (!m_bAutoAimNeedReleaseShot && (!have_target || Device.GetTimeDeltaSafe(GetAutoAimStartTime()) < autoaim_period))
-							{
-								if (m_bAutoAimAutoShot)
-								{
-									m_bAutoAimNeedAutoShot = true;
-								}
-								return;
-							}
-						}
-					}
-					else
-					{
-						if (!have_target)
-						{
-							if (m_bAutoAimAutoShot)
-							{
-								m_bAutoAimNeedAutoShot = true;
-							}
-							return;
-						}
-					}
-				}
-
-				if (m_fRechargeTime > 0.0f && Device.GetTimeDeltaSafe(m_iLastShotTime) < std::floor(m_fLastRechargeTime * 1000.0f))
-				{
-					return;
-				}
-
-				m_bAutoAimNeedReleaseShot = false;
-				m_bAutoAimNeedAutoShot = false;
-				m_bAutoAimShooted = true;
-				SetAutoAimStartTime(0);
 
 				inherited::FireStart();
-				//R_ASSERT(parent);
+				R_ASSERT(parent);
 				SwitchState(eFire);
 			}
 		}
-		else if (!IsPending() && GetState() != eFire)
+		else if (CurrentState == eIdle || CurrentState == eEmptyClick && !m_bBlockEmptyClick)
 		{
 			if (IsActor && m_eAnimationsFlags.test(EAnimationsFlags::af_empty_click))
 			{
@@ -628,21 +441,10 @@ void CWeaponMagazined::FireStart()
 			else
 			{
 				OnEmptyClick();
-
-				if (CActor* pActor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
-				{
-					if (CCustomDevice* pDevice = pActor->GetDevice())
-					{
-						if (IsMisfire() && pDevice->CanJammed() || pDevice->CanShooting(true))
-						{
-							pDevice->SwitchState(IsMisfire() ? CCustomDevice::EDeviceStates::eHandJammed : CCustomDevice::EDeviceStates::eHandDry);
-						}
-					}
-				}
 			}
 		}
 	}
-	else if (!IsPending() && GetState() != eFire)
+	else if (CurrentState == eIdle || CurrentState == eEmptyClick && !m_bBlockEmptyClick)
 	{
 		if (parent != nullptr)
 		{
@@ -664,17 +466,6 @@ void CWeaponMagazined::FireStart()
 		else
 		{
 			OnEmptyClick();
-
-			if (CActor* pActor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
-			{
-				if (CCustomDevice* pDevice = pActor->GetDevice())
-				{
-					if (IsMisfire() && pDevice->CanJammed() || pDevice->CanShooting(true))
-					{
-						pDevice->SwitchState(IsMisfire() ? CCustomDevice::EDeviceStates::eHandJammed : CCustomDevice::EDeviceStates::eHandDry);
-					}
-				}
-			}
 		}
 	}
 }
@@ -686,7 +477,7 @@ void CWeaponMagazined::FireEnd()
 	const static bool isAutoreload = EngineExternal()[EEngineExternalGame::EnableAutoreload];
 	if (isAutoreload && H_Parent())
 	{
-		bool is_empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
+		bool is_empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : iAmmoElapsed == 0;
 		if (m_pInventory && is_empty && H_Parent()->cast_actor() && GetState() != eReload)
 		{
 			Reload();
@@ -710,29 +501,24 @@ bool CWeaponMagazined::TryReload()
 			Actor()->callback(GameObject::eWeaponNoAmmoAvailable)(lua_game_object(), AC);
 		}
 
-		PIItem get_any = m_pInventory->GetAny(m_ammoTypes[AmmoType.MagazineType].c_str());
+		PIItem get_any = m_pInventory->GetAny(m_ammoTypes[m_ammoType].c_str());
 
 		m_pCurrentAmmo = get_any != nullptr ? get_any->cast_weapon_ammo() : nullptr;
 
-		if (IsMisfire())
+		if (IsMisfire() && iAmmoElapsed)
 		{
-			SetPending(true);
+			SetPending(TRUE);
 			SwitchState(eReload);
 			return true;
 		}
 
 		if (m_pCurrentAmmo || unlimited_ammo())
 		{
-			SetPending(true);
+			SetPending(TRUE);
 			SwitchState(eReload);
 			return true;
 		}
-
-		// Stalkers can refill an empty magazine with another ammo type while
-		// keeping the last round in the chamber.
-		const bool KeepChamber = H_Parent() && H_Parent()->cast_stalker();
-		const bool CanChangeType = AmmoElapsed.MagazineElapsed == 0 && (IsGrenadeMode() || iAmmoChamberElapsed == 0 || KeepChamber);
-		if (CanChangeType || m_set_next_ammoType_on_reload != undefined_ammo_type)
+		else if (m_set_next_ammoType_on_reload == undefined_ammo_type && iAmmoElapsed + (IsGrenadeMode() ? 0 : iAmmoChamberElapsed) == 0 || m_set_next_ammoType_on_reload != undefined_ammo_type)
 		{
 			for (u8 i = 0; i < u8(m_ammoTypes.size()); ++i)
 			{
@@ -741,48 +527,8 @@ bool CWeaponMagazined::TryReload()
 				if (m_pCurrentAmmo)
 				{
 					m_set_next_ammoType_on_reload = i;
-					SetPending(true);
+					SetPending(TRUE);
 					SwitchState(eReload);
-					return true;
-				}
-			}
-		}
-	}
-
-	return false;
-}
-
-bool CWeaponMagazined::TryReloadChamber()
-{
-	if (m_pInventory)
-	{
-		if (IsGameTypeSingle() && ParentIsActor())
-		{
-			int	AC = GetSuitableAmmoTotal();
-			Actor()->callback(GameObject::eWeaponNoAmmoAvailable)(lua_game_object(), AC);
-		}
-
-		PIItem get_any = m_pInventory->GetAny(m_ammoTypes[m_ChamberAmmoType].c_str());
-
-		m_pCurrentAmmo = get_any != nullptr ? get_any->cast_weapon_ammo() : nullptr;
-
-		if (m_pCurrentAmmo != nullptr || unlimited_ammo())
-		{
-			SetPending(true);
-			SwitchState(eLoadChamber);
-			return true;
-		}
-		else if (m_set_next_ammoType_on_reload == undefined_ammo_type && iAmmoChamberElapsed == 0 || m_set_next_ammoType_on_reload != undefined_ammo_type)
-		{
-			for (u8 i = 0; i < u8(m_ammoTypes.size()); ++i)
-			{
-				get_any = m_pInventory->GetAny(m_ammoTypes[i].c_str());
-				m_pCurrentAmmo = get_any != nullptr ? get_any->cast_weapon_ammo() : nullptr;
-				if (m_pCurrentAmmo != nullptr)
-				{
-					m_set_next_ammoType_on_reload = i;
-					SetPending(true);
-					SwitchState(eLoadChamber);
 					return true;
 				}
 			}
@@ -794,12 +540,17 @@ bool CWeaponMagazined::TryReloadChamber()
 
 	}
 
+	if (GetState() != eIdle)
+	{
+		SwitchState(eIdle);
+	}
+
 	return false;
 }
 
 bool CWeaponMagazined::IsAmmoAvailable()
 {
-	PIItem get_any = m_pInventory->GetAny(m_ammoTypes[AmmoType.MagazineType].c_str());
+	PIItem get_any = m_pInventory->GetAny(m_ammoTypes[m_ammoType].c_str());
 
 	if (get_any != nullptr && get_any->cast_weapon_ammo())
 	{
@@ -824,34 +575,29 @@ void CWeaponMagazined::UnloadMagazine(bool spawn_ammo)
 		SetMisfireStatus(false);
 	}
 
-	xr_map<shared_str, u16> l_ammo;
+	xr_map<LPCSTR, u16> l_ammo;
 	xr_map< u16, u16> ammos_to_sync;
 	while(!m_magazine.empty()) 
 	{
 		CCartridge &l_cartridge = m_magazine.back();
-		xr_map<shared_str, u16>::iterator l_it;
+		xr_map<LPCSTR, u16>::iterator l_it;
 		for(l_it = l_ammo.begin(); l_ammo.end() != l_it; ++l_it) 
 		{
-            if(l_cartridge.m_ammoSect == l_it->first) 
+            if(!xr_strcmp(*l_cartridge.m_ammoSect, l_it->first)) 
             { 
 				 ++(l_it->second); 
 				 break; 
 			}
 		}
 
-		if(l_it == l_ammo.end()) l_ammo[l_cartridge.m_ammoSect] = 1;
+		if(l_it == l_ammo.end()) l_ammo[*l_cartridge.m_ammoSect] = 1;
 		m_magazine.pop_back(); 
-		--AmmoElapsed.MagazineElapsed;
+		--iAmmoElapsed;
 	}
 
-	VERIFY((u32)AmmoElapsed.MagazineElapsed == m_magazine.size());
+	VERIFY((u32)iAmmoElapsed == m_magazine.size());
 
-	if (spawn_ammo)
-	{
-		ReturnAmmoToInventory(l_ammo, &ammos_to_sync);
-	}
-
-	if (IsGameTypeSingleCompatible() && ParentIsActor())
+	if (ParentIsActor())
 	{
 		int	AC = GetSuitableAmmoTotal();
 		Actor()->callback(GameObject::eOnWeaponMagazineEmpty)(lua_game_object(), AC);
@@ -859,6 +605,24 @@ void CWeaponMagazined::UnloadMagazine(bool spawn_ammo)
 
 	if (!spawn_ammo)
 		return;
+
+	xr_map<LPCSTR, u16>::iterator l_it;
+	for(l_it = l_ammo.begin(); l_ammo.end() != l_it; ++l_it) 
+	{
+		if(m_pInventory)
+		{
+			PIItem get_any = m_pInventory->GetAny(l_it->first);
+			CWeaponAmmo *l_pA = get_any != nullptr ? get_any->cast_weapon_ammo() : nullptr;
+			if(l_pA) 
+			{
+				u16 l_free = l_pA->m_boxSize - l_pA->m_boxCurr;
+				l_pA->m_boxCurr = l_pA->m_boxCurr + (l_free < l_it->second ? l_free : l_it->second);
+				l_it->second = l_it->second - (l_free < l_it->second ? l_free : l_it->second);
+				if (!IsGameTypeSingle()) ammos_to_sync[l_pA->ID()] = l_pA->m_boxCurr;
+			}
+		}
+		if(l_it->second && !unlimited_ammo()) SpawnAmmo(l_it->second, l_it->first);
+	}
 
 	if (!IsGrenadeMode())
 	{
@@ -884,15 +648,8 @@ void CWeaponMagazined::UnloadMagazine(bool spawn_ammo)
 
 	if (!IsGrenadeMode())
 	{
-		if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-		{
-			AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, AmmoType.MagazineType);
-		}
-
-		if (TLiteAmmoBones* LiteAmmoBones = GetComponent<TLiteAmmoBones>())
-		{
-			LiteAmmoBones->UpdateLiteAmmoBones(this, GetCurrentElapsed() + iAmmoChamberElapsed);
-		}
+		UpdateAmmoBones(m_ammo_bones_mag, iAmmoElapsed, m_ammoType);
+		UpdateLiteAmmoBones(iAmmoElapsed + iAmmoChamberElapsed);
 	}
 }
 
@@ -912,18 +669,18 @@ void CWeaponMagazined::ReloadMagazine()
 
 	if ( m_set_next_ammoType_on_reload != undefined_ammo_type )
 	{
-		AmmoType.MagazineType						= m_set_next_ammoType_on_reload;
+		m_ammoType						= m_set_next_ammoType_on_reload;
 		m_set_next_ammoType_on_reload	= undefined_ammo_type;
 	}
 	
 	if (!unlimited_ammo())
 	{
-		if (m_ammoTypes.size() <= AmmoType.MagazineType)
+		if (m_ammoTypes.size() <= m_ammoType)
 		{
 			return;
 		}
 
-		const char* tmp_sect_name = m_ammoTypes[AmmoType.MagazineType].c_str();
+		LPCSTR tmp_sect_name = m_ammoTypes[m_ammoType].c_str();
 
 		if (!tmp_sect_name)
 		{
@@ -943,7 +700,7 @@ void CWeaponMagazined::ReloadMagazine()
 				m_pCurrentAmmo = get_any != nullptr ? get_any->cast_weapon_ammo() : nullptr;
 				if (m_pCurrentAmmo)
 				{
-					AmmoType.MagazineType = i;
+					m_ammoType = i;
 					break;
 				}
 			}
@@ -959,31 +716,30 @@ void CWeaponMagazined::ReloadMagazine()
 					 *m_magazine.back().m_ammoSect)))
 		UnloadMagazine();
 
-	VERIFY((u32)AmmoElapsed.MagazineElapsed == m_magazine.size());
+	VERIFY((u32)iAmmoElapsed == m_magazine.size());
 
-	if (m_DefaultCartridge.m_LocalAmmoType != AmmoType.MagazineType)
-		m_DefaultCartridge.Load( m_ammoTypes[AmmoType.MagazineType].c_str(), AmmoType.MagazineType );
+	if (m_DefaultCartridge.m_LocalAmmoType != m_ammoType)
+		m_DefaultCartridge.Load( m_ammoTypes[m_ammoType].c_str(), m_ammoType );
 
 	CCartridge l_cartridge = m_DefaultCartridge;
-	const int ReloadCapacity = std::clamp(iMagazineSize, 0, int(u16(-1)));
-	while (AmmoElapsed.MagazineElapsed < ReloadCapacity)
+	while(iAmmoElapsed < iMagazineSize)
 	{
 		if (!unlimited_ammo())
 		{
 			if (!m_pCurrentAmmo->Get(l_cartridge)) break;
 		}
-		++AmmoElapsed.MagazineElapsed;
-		l_cartridge.m_LocalAmmoType = AmmoType.MagazineType;
+		++iAmmoElapsed;
+		l_cartridge.m_LocalAmmoType = m_ammoType;
 		m_magazine.push_back(l_cartridge);
 	}
 
-	VERIFY((u32)AmmoElapsed.MagazineElapsed == m_magazine.size());
+	VERIFY((u32)iAmmoElapsed == m_magazine.size());
 
 	//выкинуть коробку патронов, если она пустая
 	if(m_pCurrentAmmo && !m_pCurrentAmmo->m_boxCurr && OnServer()) 
-		m_pCurrentAmmo->SetDropManual(true);
+		m_pCurrentAmmo->SetDropManual(TRUE);
 
-	if (ReloadCapacity > AmmoElapsed.MagazineElapsed)
+	if(iMagazineSize > iAmmoElapsed) 
 	{ 
 		m_bLockType = true; 
 		ReloadMagazine(); 
@@ -992,21 +748,14 @@ void CWeaponMagazined::ReloadMagazine()
 
 	if (!IsGrenadeMode())
 	{
-		if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-		{
-			AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, AmmoType.MagazineType);
-		}
-
-		if (TLiteAmmoBones* LiteAmmoBones = GetComponent<TLiteAmmoBones>())
-		{
-			LiteAmmoBones->UpdateLiteAmmoBones(this, GetCurrentElapsed() + iAmmoChamberElapsed);
-		}
+		UpdateAmmoBones(m_ammo_bones_mag, iAmmoElapsed, m_ammoType);
+		UpdateLiteAmmoBones(iAmmoElapsed + iAmmoChamberElapsed);
 	}
 
-	VERIFY((u32)AmmoElapsed.MagazineElapsed == m_magazine.size());
+	VERIFY((u32)iAmmoElapsed == m_magazine.size());
 }
 
-bool CWeaponMagazined::HaveCartridgeInInventory(u32 cnt)
+bool CWeaponMagazined::HaveCartridgeInInventory(u8 cnt)
 {
 	if (unlimited_ammo())
 	{
@@ -1020,11 +769,11 @@ bool CWeaponMagazined::HaveCartridgeInInventory(u32 cnt)
 
 	u32 ac = GetAmmoCount(GetTargetAmmoType());
 
-	if (m_set_next_ammoType_on_reload == undefined_ammo_type && ac < cnt && AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed == 0)
+	if (m_set_next_ammoType_on_reload == undefined_ammo_type && ac < cnt && iAmmoElapsed + iAmmoChamberElapsed == 0)
 	{
 		for (u8 i = 0; i < u8(m_ammoTypes.size()); ++i)
 		{
-			if (AmmoType.MagazineType == i)
+			if (m_ammoType == i)
 			{
 				continue;
 			}
@@ -1042,6 +791,7 @@ bool CWeaponMagazined::HaveCartridgeInInventory(u32 cnt)
 	return ac >= cnt;
 }
 
+
 u8 CWeaponMagazined::AddCartridge(u8 cnt)
 {
 	if (IsMisfire())
@@ -1051,7 +801,7 @@ u8 CWeaponMagazined::AddCartridge(u8 cnt)
 
 	if (m_set_next_ammoType_on_reload != undefined_ammo_type)
 	{
-		AmmoType.MagazineType = m_set_next_ammoType_on_reload;
+		m_ammoType = m_set_next_ammoType_on_reload;
 		m_set_next_ammoType_on_reload = undefined_ammo_type;
 	}
 
@@ -1060,18 +810,18 @@ u8 CWeaponMagazined::AddCartridge(u8 cnt)
 		return 0;
 	}
 
-	PIItem get_any = m_pInventory->GetAny(m_ammoTypes[AmmoType.MagazineType].c_str());
+	PIItem get_any = m_pInventory->GetAny(m_ammoTypes[m_ammoType].c_str());
 	m_pCurrentAmmo = get_any != nullptr ? get_any->cast_weapon_ammo() : nullptr;
 
-	VERIFY((u32)AmmoElapsed.MagazineElapsed == m_magazine.size());
+	VERIFY((u32)iAmmoElapsed == m_magazine.size());
 
-	if (m_DefaultCartridge.m_LocalAmmoType != AmmoType.MagazineType)
+	if (m_DefaultCartridge.m_LocalAmmoType != m_ammoType)
 	{
-		m_DefaultCartridge.Load(m_ammoTypes[AmmoType.MagazineType].c_str(), AmmoType.MagazineType);
+		m_DefaultCartridge.Load(m_ammoTypes[m_ammoType].c_str(), m_ammoType);
 	}
 
 	CCartridge l_cartridge = m_DefaultCartridge;
-	while (cnt && AmmoElapsed.MagazineElapsed < u16(-1))
+	while (cnt)
 	{
 		if (!unlimited_ammo())
 		{
@@ -1082,27 +832,25 @@ u8 CWeaponMagazined::AddCartridge(u8 cnt)
 		}
 
 		--cnt;
-		++AmmoElapsed.MagazineElapsed;
-		l_cartridge.m_LocalAmmoType = AmmoType.MagazineType;
+		++iAmmoElapsed;
+		l_cartridge.m_LocalAmmoType = m_ammoType;
 		m_magazine.push_back(l_cartridge);
 	}
 
-	VERIFY((u32)AmmoElapsed.MagazineElapsed == m_magazine.size());
+	VERIFY((u32)iAmmoElapsed == m_magazine.size());
 
-	if (m_pCurrentAmmo != nullptr && !m_pCurrentAmmo->m_boxCurr && OnServer())
+	//�������� ������� ��������, ���� ��� ������
+	if (m_pCurrentAmmo && !m_pCurrentAmmo->m_boxCurr && OnServer())
 	{
-		m_pCurrentAmmo->SetDropManual(true);
+		m_pCurrentAmmo->SetDropManual(TRUE);
 	}
 
-	if (!m_bIsPumpEnabled)
-	{
-		GiveAmmoFromMagToChamber();
-	}
+	GiveAmmoFromMagToChamber();
 
 	return cnt;
 }
 
-void CWeaponMagazined::OnStateSwitch	(u8 S)
+void CWeaponMagazined::OnStateSwitch	(u32 S)
 {
 	inherited::OnStateSwitch(S);
 	switch (S)
@@ -1130,14 +878,7 @@ void CWeaponMagazined::OnStateSwitch	(u8 S)
 		}
 		else
 		{
-			if (m_eSoundsFlags.test(ESoundsFlags::sf_jam))
-			{
-				m_layered_sounds.PlaySound("sndJam", get_LastFP(), H_Parent(), GetHUDmode(), false);
-			}
-			else
-			{
-				OnEmptyClick();
-			}
+			OnEmptyClick();
 			SwitchState(eIdle);
 		}
 
@@ -1154,16 +895,10 @@ void CWeaponMagazined::OnStateSwitch	(u8 S)
 		switch2_Showing	();
 		break;
 	case eHiding:
-	{
-		if (ParentIsActor() && GetCurrentFireMode() != GetQueueSize())
-		{
-			SetQueueSize(GetCurrentFireMode());
-		}
 		if (H_Parent() && H_Parent()->cast_inventory_owner())
 			m_sounds_enabled = H_Parent()->cast_inventory_owner()->CanPlayShHdRldSounds();
-		switch2_Hiding();
+		switch2_Hiding	();
 		break;
-	}
 	case eHidden:
 		switch2_Hidden	();
 		break;
@@ -1202,31 +937,6 @@ void CWeaponMagazined::OnStateSwitch	(u8 S)
 		switch2_FiremodeCheck();
 		break;
 	}
-	case eLoadChamber:
-	{
-		switch2_ChamberLoad();
-		break;
-	}
-	case eUnloadChamber:
-	{
-		switch2_ChamberUnload();
-		break;
-	}
-	case eChamberCheck:
-	{
-		switch2_ChamberCheck();
-		break;
-	}
-	case ePump:
-	{
-		switch2_Pump();
-		break;
-	}
-	case eSafemodeSwitch:
-	{
-		switch2_Safemode();
-		break;
-	}
 	}
 
 	if (S == eIdle)
@@ -1259,11 +969,6 @@ void CWeaponMagazined::UpdateCL			()
 		case eKick:
 		case eMagCheck:
 		case eFiremodeCheck:
-		case eLoadChamber:
-		case eUnloadChamber:
-		case eChamberCheck:
-		case ePump:
-		case eSafemodeSwitch:
 			{
 				fShotTimeCounter	-=	dt;
 				clamp				(fShotTimeCounter, 0.0f, flt_max);
@@ -1271,13 +976,9 @@ void CWeaponMagazined::UpdateCL			()
 		case eFire:			
 			{
 				if (m_bAmmoInChamber && !IsGrenadeMode())
-				{
 					state_FireChamber(dt);
-				}
 				else
-				{
-					state_Fire(dt);
-				}
+					state_Fire		(dt);
 			}break;
 		case eHidden:		break;
 		}
@@ -1311,43 +1012,31 @@ void CWeaponMagazined::UpdateSounds	()
 	}
 }
 
-bool CWeaponMagazined::StopForFriendlyFire(const Fvector& Position, const Fvector& Direction, int ShotCount)
-{
-	CAI_Stalker* Stalker = H_Parent() ? H_Parent()->cast_stalker() : nullptr;
-	if (!Stalker)
-	{
-		return false;
-	}
-
-	// Early rounds can still use the origin and direction from the start of the burst.
-	const bool CountShots = !infinite_fire() || m_bIAmWeaponRPG7;
-	const int FirstShot = m_iShotNum + (CountShots ? 1 : 0);
-	const int LastShot = m_iShotNum + (CountShots ? ShotCount : 0);
-	const float Dispersion = CWeapon::GetFireDispersion(true, true);
-	if ((FirstShot <= m_iBaseDispersionedBulletsCount && Stalker->WouldHitFriendly(m_vStartPos, m_vStartDir, Dispersion)) ||
-		(LastShot > m_iBaseDispersionedBulletsCount && Stalker->WouldHitFriendly(Position, Direction, Dispersion)))
-	{
-		m_bFireSingleShot = false;
-		StopShooting();
-		return true;
-	}
-
-	return false;
-}
-
 void CWeaponMagazined::state_Fire(float dt)
 {
-	if(AmmoElapsed.MagazineElapsed > 0)
+	if(iAmmoElapsed > 0)
 	{
 		VERIFY(fOneShotTime>0.f);
 
 		Fvector					p1, d; 
 		p1.set(get_LastFP());
 		d.set(get_LastFD());
-		
+
+		if (!H_Parent())
+		{
+			StopShooting();
+			return;
+		}
+		CGameObject* GO = H_Parent()->cast_game_object();
+		if (!GO || GO->getDestroy())
+		{
+			StopShooting();
+			return;
+		}
+
 		if(!IsGameTypeSingle())
 		{
-			if (smart_cast<CMPPlayersBag*>(H_Parent()) != nullptr)
+			if (smart_cast<CMPPlayersBag*>(GO) != nullptr)
 			{
 				Msg("! WARNING: state_Fire of object [%d][%s] while parent is CMPPlayerBag...", ID(), cNameSect().c_str());
 				{
@@ -1357,30 +1046,38 @@ void CWeaponMagazined::state_Fire(float dt)
 			}
 		}
 
-		if (CEntity* entity = H_Parent() ? H_Parent()->cast_entity() : nullptr)
+		CEntity* entity = GO->cast_entity();
+		if (!entity)
 		{
-			entity->g_fireParams(this, p1,d);
-			
-			if (!entity->g_stateFire())
-				StopShooting();
+			StopShooting();
+			return;
 		}
-		
+		CInventoryOwner* inventory_owner = entity->cast_inventory_owner();
+		if (!inventory_owner || !inventory_owner->m_inventory)
+		{
+			StopShooting();
+			return;
+		}
+
+		entity->g_fireParams	(this, p1,d);
+
+		if( !entity->g_stateFire() )
+			StopShooting();
+
 		if (m_iShotNum == 0)
 		{
 			m_vStartPos = p1;
 			m_vStartDir = d;
-		}
+		};
 		
 		VERIFY(!m_magazine.empty());
 
-		while (!m_magazine.empty() && fShotTimeCounter < 0 && (IsWorking() || m_bFireSingleShot) && (m_iQueueSize < 0 || m_iShotNum < m_iQueueSize) && !m_bNeedPumpState)
+		while (	!m_magazine.empty() && 
+				fShotTimeCounter<0 && 
+				(IsWorking() || m_bFireSingleShot) && 
+				(m_iQueueSize<0 || m_iShotNum<m_iQueueSize)
+			   )
 		{
-			const bool DoubleShot = cast_weapon_bm16() && AmmoElapsed.MagazineElapsed == 2 && GetQueueSize() == 2;
-			if (StopForFriendlyFire(p1, d, DoubleShot ? 2 : 1))
-			{
-				return;
-			}
-
 			if( CheckForMisfire() )
 			{
 				StopShooting();
@@ -1389,91 +1086,28 @@ void CWeaponMagazined::state_Fire(float dt)
 
 			m_bFireSingleShot		= false;
 
-			static const bool EnableAlternateRPM = EngineExternal()[EEngineExternalGame::EnableWeaponAlternateRPMSystem];
-
-			if (EnableAlternateRPM)
-			{
-				if (m_iQueueSize == 1 && m_fSingleShootsTimeDelta > 0.0f)
-				{
-					fShotTimeCounter = m_fSingleShootsTimeDelta;
-				}
-				else if (m_fBaseDispersionedBulletsTimeDelta > 0.0f && m_iShotNum < m_iBaseDispersionedBulletsCount)
-				{
-					fShotTimeCounter = m_fBaseDispersionedBulletsTimeDelta;
-				}
-				else
-				{
-					fShotTimeCounter = fOneShotTime;
-				}
-			}
+			if (m_iQueueSize == 1 && m_fSingleShootsTimeDelta > 0.0f)
+				fShotTimeCounter += m_fSingleShootsTimeDelta;
+			else if (m_fBaseDispersionedBulletsTimeDelta > 0.0f && m_iShotNum < m_iBaseDispersionedBulletsCount)
+				fShotTimeCounter += m_fBaseDispersionedBulletsTimeDelta;
 			else
-			{
-				if (m_iQueueSize == 1 && m_fSingleShootsTimeDelta > 0.0f)
-				{
-					fShotTimeCounter += m_fSingleShootsTimeDelta;
-				}
-				else if (m_fBaseDispersionedBulletsTimeDelta > 0.0f && m_iShotNum < m_iBaseDispersionedBulletsCount)
-				{
-					fShotTimeCounter += m_fBaseDispersionedBulletsTimeDelta;
-				}
-				else
-				{
-					fShotTimeCounter += fOneShotTime;
-				}
-			}
+				fShotTimeCounter += fOneShotTime;
+			
+			if (!infinite_fire() || m_bIAmWeaponRPG7)
+				++m_iShotNum;
 			
 			if (m_bUseLastAmmoType)
 			{
 				u8 type_to_update = m_LastShotAmmoType != undefined_ammo_type ? m_LastShotAmmoType : GetTargetAmmoType();
-
-				if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-				{
-					AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, type_to_update);
-				}
+				UpdateAmmoBones(m_ammo_bones_mag, iAmmoElapsed, type_to_update);
 			}
 
-			if (DoubleShot)
-			{
-				for (u8 i = 0; i < 2; i++)
-				{
-					if (i == 1)
-					{
-						OnShot();
-					}
+			OnShot					();
 
-					if (!infinite_fire() || m_bIAmWeaponRPG7)
-					{
-						++m_iShotNum;
-					}
-
-					if (m_iShotNum > m_iBaseDispersionedBulletsCount)
-					{
-						FireTrace(p1, d);
-					}
-					else
-					{
-						FireTrace(m_vStartPos, m_vStartDir);
-					}
-				}
-			}
+			if (m_iShotNum>m_iBaseDispersionedBulletsCount)
+				FireTrace		(p1,d);
 			else
-			{
-				OnShot();
-
-				if (!infinite_fire() || m_bIAmWeaponRPG7)
-				{
-					++m_iShotNum;
-				}
-
-				if (m_iShotNum > m_iBaseDispersionedBulletsCount)
-				{
-					FireTrace(p1, d);
-				}
-				else
-				{
-					FireTrace(m_vStartPos, m_vStartDir);
-				}
-			}
+				FireTrace		(m_vStartPos, m_vStartDir);
 		}
 	
 		if(m_iShotNum == m_iQueueSize)
@@ -1482,32 +1116,19 @@ void CWeaponMagazined::state_Fire(float dt)
 		UpdateSounds			();
 	}
 
-	if (AmmoElapsed.MagazineElapsed == 0 ||
+	if (iAmmoElapsed == 0 ||
 		(m_iQueueSize > 0 && m_iShotNum >= m_iQueueSize) ||
-		!IsWorking() && H_Parent())
+		!IsWorking())
 	{
 		StopShotEffector(); 
 	}
 
-	if (fShotTimeCounter < 0)
+	if(fShotTimeCounter<0)
 	{
-		if (AmmoElapsed.MagazineElapsed == 0)
-		{
+		if(iAmmoElapsed == 0)
 			OnMagazineEmpty();
-		}
 
-		if (ParentIsActor())
-		{
-			if (m_bStopedAfterQueueFired || AmmoElapsed.MagazineElapsed == 0)
-			{
-				StopShooting();
-				SetPending(false);
-			}
-		}
-		else
-		{
-			StopShooting();
-		}
+		StopShooting();
 
 		if (ParentIsActor() && is_shooting_end_callback)
 		{
@@ -1518,7 +1139,7 @@ void CWeaponMagazined::state_Fire(float dt)
 	}
 	else
 	{
-		fShotTimeCounter -= dt;
+		fShotTimeCounter			-=	dt;
 	}
 }
 
@@ -1528,15 +1149,27 @@ void CWeaponMagazined::state_FireChamber(float dt)
 	{
 		VERIFY(fOneShotTime > 0.f);
 
-		Fvector p1, d;
+		Fvector					p1, d;
 		p1.set(get_LastFP());
 		d.set(get_LastFD());
 
+		if (!H_Parent())
+		{
+			StopShooting();
+			return;
+		}
+		CGameObject* GO = H_Parent()->cast_game_object();
+		if (!GO || GO->getDestroy())
+		{
+			StopShooting();
+			return;
+		}
+
 		if (!IsGameTypeSingle())
 		{
-			if (smart_cast<CMPPlayersBag*>(H_Parent()) != nullptr)
+			if (smart_cast<CMPPlayersBag*>(GO) != nullptr)
 			{
-				Msg("! WARNING: state_FireChamber of object [%d][%s] while parent is CMPPlayerBag...", ID(), cNameSect().c_str());
+				Msg("! WARNING: state_Fire of object [%d][%s] while parent is CMPPlayerBag...", ID(), cNameSect().c_str());
 				{
 					StopShooting();
 					return;
@@ -1544,31 +1177,38 @@ void CWeaponMagazined::state_FireChamber(float dt)
 			}
 		}
 
-		if (CEntity* entity = H_Parent() ? H_Parent()->cast_entity() : nullptr)
+		CEntity* entity = GO->cast_entity();
+		if (!entity)
 		{
-			entity->g_fireParams(this, p1, d);
-
-			if (!entity->g_stateFire())
-			{
-				StopShooting();
-			}
+			StopShooting();
+			return;
 		}
+		CInventoryOwner* inventory_owner = entity->cast_inventory_owner();
+		if (!inventory_owner || !inventory_owner->m_inventory)
+		{
+			StopShooting();
+			return;
+		}
+
+		entity->g_fireParams(this, p1, d);
+
+		if (!entity->g_stateFire())
+			StopShooting();
 
 		if (m_iShotNum == 0)
 		{
 			m_vStartPos = p1;
 			m_vStartDir = d;
-		}
+		};
 
 		VERIFY(!m_chamber.empty());
 
-		while (!m_chamber.empty() && fShotTimeCounter < 0 && (IsWorking() || m_bFireSingleShot) && (m_iQueueSize < 0 || m_iShotNum < m_iQueueSize) && !m_bNeedPumpState)
+		while (!m_chamber.empty() &&
+			fShotTimeCounter < 0 &&
+			(IsWorking() || m_bFireSingleShot) &&
+			(m_iQueueSize < 0 || m_iShotNum < m_iQueueSize)
+			)
 		{
-			if (StopForFriendlyFire(p1, d, 1))
-			{
-				return;
-			}
-
 			if (CheckForMisfire())
 			{
 				StopShooting();
@@ -1577,38 +1217,12 @@ void CWeaponMagazined::state_FireChamber(float dt)
 
 			m_bFireSingleShot = false;
 
-			static const bool EnableAlternateRPM = EngineExternal()[EEngineExternalGame::EnableWeaponAlternateRPMSystem];
-
-			if (EnableAlternateRPM)
-			{
-				if (m_iQueueSize == 1 && m_fSingleShootsTimeDelta > 0.0f)
-				{
-					fShotTimeCounter = m_fSingleShootsTimeDelta;
-				}
-				else if (m_fBaseDispersionedBulletsTimeDelta > 0.0f && m_iShotNum < m_iBaseDispersionedBulletsCount)
-				{
-					fShotTimeCounter = m_fBaseDispersionedBulletsTimeDelta;
-				}
-				else
-				{
-					fShotTimeCounter = fOneShotTime;
-				}
-			}
+			if (m_iQueueSize == 1 && m_fSingleShootsTimeDelta > 0.0f)
+				fShotTimeCounter += m_fSingleShootsTimeDelta;
+			else if (m_fBaseDispersionedBulletsTimeDelta > 0.0f && m_iShotNum < m_iBaseDispersionedBulletsCount)
+				fShotTimeCounter += m_fBaseDispersionedBulletsTimeDelta;
 			else
-			{
-				if (m_iQueueSize == 1 && m_fSingleShootsTimeDelta > 0.0f)
-				{
-					fShotTimeCounter += m_fSingleShootsTimeDelta;
-				}
-				else if (m_fBaseDispersionedBulletsTimeDelta > 0.0f && m_iShotNum < m_iBaseDispersionedBulletsCount)
-				{
-					fShotTimeCounter += m_fBaseDispersionedBulletsTimeDelta;
-				}
-				else
-				{
-					fShotTimeCounter += fOneShotTime;
-				}
-			}
+				fShotTimeCounter += fOneShotTime;
 
 			if (!infinite_fire() || m_bIAmWeaponRPG7)
 				++m_iShotNum;
@@ -1627,9 +1241,9 @@ void CWeaponMagazined::state_FireChamber(float dt)
 		UpdateSounds();
 	}
 
-	if (iAmmoChamberElapsed == 0 ||
+	if (iAmmoElapsed == 0 ||
 		(m_iQueueSize > 0 && m_iShotNum >= m_iQueueSize) ||
-		!IsWorking() && H_Parent())
+		!IsWorking())
 	{
 		StopShotEffector(); 
 	}
@@ -1637,22 +1251,9 @@ void CWeaponMagazined::state_FireChamber(float dt)
 	if (fShotTimeCounter < 0)
 	{
 		if (iAmmoChamberElapsed == 0)
-		{
 			OnMagazineEmpty();
-		}
 
-        if (ParentIsActor())
-		{
-			if (m_bStopedAfterQueueFired || iAmmoChamberElapsed == 0)
-			{
-				StopShooting();
-				SetPending(false);
-			}
-		}
-		else
-		{
-			StopShooting();
-		}
+		StopShooting();
 
 		if (ParentIsActor() && is_shooting_end_callback)
 		{
@@ -1677,135 +1278,76 @@ void CWeaponMagazined::SelectShotSound()
 	int get_elapsed = GetAmmoElapsed() + GetAmmoChamberElapsed();
 	bool parent_actor = ParentIsActor();
 
-	if ((parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_actor) || m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor)) && Sound->object_in_audiozone(get_LastFP()))
+	if (IsSilencerAttached())
 	{
-		if (IsSilencerAttached())
+		if (get_elapsed == 1 && m_eSoundsFlags.test(ESoundsFlags::sf_shoot_last_sil))
 		{
-			if (get_elapsed == 1 && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_last_sil))
+			if (parent_actor && m_eSoundsFlags.test(ESoundsFlags::sf_shoot_actor_last_sil))
 			{
-				if (parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_actor_last_sil))
-				{
-					m_sSndShotCurrent = "sndSilencerShotLastActorIndoor";
-				}
-				else
-				{
-					m_sSndShotCurrent = "sndSilencerShotLastIndoor";
-				}
+				m_sSndShotCurrent = "sndSilencerShotLastActor";
 			}
 			else
 			{
-				if (parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_actor_sil))
-				{
-					m_sSndShotCurrent = "sndSilencerShotActorIndoor";
-				}
-				else
-				{
-					m_sSndShotCurrent = m_layered_sounds.FindSoundItem("sndSilencerShotIndoor", false) ? "sndSilencerShotIndoor" : "sndShotIndoor";
-				}
+				m_sSndShotCurrent = "sndSilencerShotLast";
 			}
 		}
 		else
 		{
-			if (get_elapsed == 1 && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_last))
+			if (parent_actor && m_eSoundsFlags.test(ESoundsFlags::sf_shoot_actor_sil))
 			{
-				if (parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_actor_last))
-				{
-					m_sSndShotCurrent = "sndShotLastActorIndoor";
-				}
-				else
-				{
-					m_sSndShotCurrent = "sndShotLastIndoor";
-				}
+				m_sSndShotCurrent = "sndSilencerShotActor";
 			}
 			else
 			{
-				if (parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_actor))
-				{
-					m_sSndShotCurrent = "sndShotActorIndoor";
-				}
-				else
-				{
-					m_sSndShotCurrent = "sndShotIndoor";
-				}
+				m_sSndShotCurrent = "sndSilencerShot";
 			}
 		}
 	}
 	else
 	{
-		if (IsSilencerAttached())
+		if (get_elapsed == 1 && m_eSoundsFlags.test(ESoundsFlags::sf_shoot_last))
 		{
-			if (get_elapsed == 1 && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_last_sil))
+			if (parent_actor && m_eSoundsFlags.test(ESoundsFlags::sf_shoot_actor_last))
 			{
-				if (parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_actor_last_sil))
-				{
-					m_sSndShotCurrent = "sndSilencerShotLastActor";
-				}
-				else
-				{
-					m_sSndShotCurrent = "sndSilencerShotLast";
-				}
+				m_sSndShotCurrent = "sndShotLastActor";
 			}
 			else
 			{
-				if (parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_actor_sil))
-				{
-					m_sSndShotCurrent = "sndSilencerShotActor";
-				}
-				else
-				{
-					m_sSndShotCurrent = m_layered_sounds.FindSoundItem("sndSilencerShot", false) ? "sndSilencerShot" : "sndShot";
-				}
+				m_sSndShotCurrent = "sndShotLast";
 			}
 		}
 		else
 		{
-			if (get_elapsed == 1 && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_last))
+			if (parent_actor && m_eSoundsFlags.test(ESoundsFlags::sf_shoot_actor))
 			{
-				if (parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_actor_last))
-				{
-					m_sSndShotCurrent = "sndShotLastActor";
-				}
-				else
-				{
-					m_sSndShotCurrent = "sndShotLast";
-				}
+				m_sSndShotCurrent = "sndShotActor";
 			}
 			else
 			{
-				if (parent_actor && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_actor))
-				{
-					m_sSndShotCurrent = "sndShotActor";
-				}
-				else
-				{
-					m_sSndShotCurrent = "sndShot";
-				}
+				m_sSndShotCurrent = "sndShot";
 			}
 		}
 	}
 
-	m_layered_sounds.PlaySound(m_sSndShotCurrent.c_str(), get_LastFP(), H_Parent(), GetHUDmode(), false, true);
+	m_layered_sounds.PlaySound(m_sSndShotCurrent.c_str(), get_LastFP(), H_Parent(), !!GetHUDmode(), false, true);
 
-	if (m_eSoundsFlags2.test(ESoundsFlags2::sf_mag_shot))
+	float fAmmoElapsed = (float)get_elapsed;
+	float fmaxMagazineSize_ = GetMagCapacity() + iChamberSize;
+	float factor = fAmmoElapsed / (fmaxMagazineSize_ / 3.0f);
+	if (factor <= 1.0f)
 	{
-		float fAmmoElapsed = (float)get_elapsed;
-		float fmaxMagazineSize_ = GetMagCapacity() + iChamberSize;
-		float factor = fAmmoElapsed / (fmaxMagazineSize_ / 3.0f);
-		if (factor <= 1.0f)
-		{
-			clamp(factor, 0.0f, 1.0f);
-			factor = 1.0f - factor;
-			HUD_SOUND_ITEM::SetHudSndGlobalVolumeFactor(factor);
-			PlaySound("sndMagShot", get_LastFP());
-			HUD_SOUND_ITEM::SetHudSndGlobalVolumeFactor(1.0f);
-		}
+		clamp(factor, 0.0f, 1.0f);
+		factor = 1.0f - factor;
+		HUD_SOUND_ITEM::SetHudSndGlobalVolumeFactor(factor);
+		PlaySound("sndMagShot", get_LastFP());
+		HUD_SOUND_ITEM::SetHudSndGlobalVolumeFactor(1.0f);
 	}
 
-	if (!m_bIsPumpEnabled && m_eSoundsFlags.test(ESoundsFlags::sf_breechblock))
+	if (m_eSoundsFlags.test(ESoundsFlags::sf_breechblock))
 	{
 		if (m_eSoundsFlags.test(ESoundsFlags::sf_jam) && IsMisfire())
 		{
-			m_layered_sounds.PlaySound("sndJam", get_LastFP(), H_Parent(), GetHUDmode(), false);
+			m_layered_sounds.PlaySound("sndJam", get_LastFP(), H_Parent(), !!GetHUDmode(), false);
 		}
 		else
 		{
@@ -1816,87 +1358,32 @@ void CWeaponMagazined::SelectShotSound()
 
 void CWeaponMagazined::OnShot()
 {
-	PlayWorldMotion("shoot");
 	SelectShotSound();
 
 	ApplyPattern();
 	// Camera	
-	if (H_Parent()) 
-		AddShotEffector();
-
-	if (H_Parent() && H_Parent() == Level().CurrentControlEntity())
-	{
-		pInput->feedback(65535 * m_vibration_factor_left, 65535 * m_vibration_factor_right, m_vibration_time);
-		if (GetCurrentFireMode() != 1)
-		{
-			u8 gamepadRpm = fOneShotTimeSaved / 60;
-			GGamepadService->MachineTriggerEffect(true, 127, true, 255, 255, gamepadRpm, 255, (float)gamepadRpm/100);
-		}
-		else
-		{
-			GGamepadService->ShotTriggerEffect(true, m_trigger_effect_time);
-		}
-	}
+	AddShotEffector();
 
 	// Animation
 	PlayAnimShoot();
 
-	CActor* pActor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr;
+	// Shell Drop
+	Fvector vel;
+	PHGetLinearVell(vel);
+	OnShellDrop(get_LastSP(), vel);
 
-	if (pActor != nullptr && m_shot_cams[0].size() > 0)
-	{
-		bool aim = IsZoomed() && m_shot_cams[1].size() > 0;
-		StartCamEffector(m_shot_cams[aim ? 1 : 0], false, 33000, 33999);
-	}
+	// Огонь из ствола
+	StartFlameParticles();
 
-	u32 ammo_elapsed = GetCurrentElapsed(IsGrenadeMode());
-	u32 chamber_elapsed = GetAmmoChamberElapsed();
-
-	if (!IsMisfire() && !m_ShellMeshes.empty())
-	{
-		bool last_ammo = ammo_elapsed + chamber_elapsed == 1u;
-		const bool EjectOnReload = ReloadShellMarksAvailable && GetHUDmode();
-
-		if ((!last_ammo || m_bSpawnShellOnLastShot) && !EjectOnReload)
-		{
-			u8 lastShell = !m_chamber.empty() ? m_chamber.back().m_LocalAmmoType : !m_magazine.empty() ? m_magazine.back().m_LocalAmmoType
-																									   : GetAmmoType();
-			const auto It = m_ShellMeshes.find(lastShell);
-			const shared_str& Section = It != m_ShellMeshes.end() ? It->second : m_ShellMeshes.begin()->second;
-			if (!ScheduleShotCasing(Section))
-			{
-				if (m_fShellTime == 0.f)
-				{
-					StartShellEjection(ParentLinearVelocity(), Section);
-				}
-				else
-				{
-					g_pGameLevel->schedule_callback(this, u32(m_fShellTime * 1000u), [this, Section]
-					{
-						StartShellEjection(ParentLinearVelocity(), Section);
-					});
-				}
-			}
-		}
-	}
-	else if (!IsMisfire())
-	{
-		StartShellParticle(ParentLinearVelocity());
-	}
-
-	if (!IsMisfire())
-	{
-		EjectAdditionalShells();
-	}
-
-	StartFlameParticle();
-	StartSmokeParticle(ParentLinearVelocity());
+	//дым из ствола
+	ForceUpdateFireParticles();
+	StartSmokeParticles(get_LastFP(), vel);
 
 	if (H_Parent())
 	{
 		if (CGameObject* object = H_Parent()->cast_game_object())
 		{
-			object->callback(GameObject::eOnWeaponFired)(object->lua_game_object(), this->lua_game_object(), (u16)AmmoElapsed.MagazineElapsed, (u8)AmmoType.MagazineType);
+			object->callback(GameObject::eOnWeaponFired)(object->lua_game_object(), this->lua_game_object(), iAmmoElapsed, m_ammoType);
 		}
 	}
 }
@@ -1905,7 +1392,7 @@ void CWeaponMagazined::OnShotJammed()
 {
 	if (m_eSoundsFlags.test(ESoundsFlags::sf_jam))
 	{
-		m_layered_sounds.PlaySound("sndJam", get_LastFP(), H_Parent(), GetHUDmode(), false);
+		m_layered_sounds.PlaySound("sndJam", get_LastFP(), H_Parent(), !!GetHUDmode(), false);
 	}
 
 	PlayAnimShoot();
@@ -1913,18 +1400,10 @@ void CWeaponMagazined::OnShotJammed()
 
 void CWeaponMagazined::OnEmptyClick()
 {
-	PlaySound(ParentIsActor() && IsMisfire() && m_sounds.FindSoundItem("sndJammedClick", false) ? "sndJammedClick" : "sndEmptyClick", get_LastFP());
-
-	if (HudItemData() != nullptr && m_sFakeShootBlendParams.has_motion)
-	{
-		PlayBlendAnm(m_sFakeShootBlendParams.camera_name,
-			m_sFakeShootBlendParams.speed_power.x, m_sFakeShootBlendParams.speed_power.y,
-			m_sFakeShootBlendParams.blend_params, false, false, true,
-			g_player_hud->attached_item(1) ? 0 : 2, 0, script_layer::EBlendLayers::eNone);
-	}
+	PlaySound("sndEmptyClick", get_LastFP());
 }
 
-void CWeaponMagazined::OnAnimationEnd(u8 state) 
+void CWeaponMagazined::OnAnimationEnd(u32 state) 
 {
 	switch(state) 
 	{
@@ -1935,19 +1414,6 @@ void CWeaponMagazined::OnAnimationEnd(u8 state)
 				bMisfire = false;
 				bMisfireReload = false;
 				m_bJustAfterReload = true;
-
-				if (NeedMisfireAmmo && AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed > 0)
-				{
-					if (m_bAmmoInChamber)
-					{
-						DeleteAmmoInChamber();
-						GiveAmmoFromMagToChamber();
-					}
-					else
-					{
-						SetAmmoElapsed(AmmoElapsed.MagazineElapsed - 1);
-					}
-				}
 			}
 			else
 			{
@@ -1991,6 +1457,12 @@ void CWeaponMagazined::OnAnimationEnd(u8 state)
 		case eIdle:
 			switch2_Idle();
 		break;
+		case eEmptyClick:
+		{
+			m_bBlockEmptyClick = false;
+			SwitchState(eIdle);
+			break;
+		}
 		case eFire:
 		{
 			if (ParentIsActor())
@@ -1998,7 +1470,6 @@ void CWeaponMagazined::OnAnimationEnd(u8 state)
 				if (IsGrenadeMode())
 				{
 					bWorking = false;
-					SetPending(false);
 					SwitchState(eIdle);
 				}
 				else
@@ -2008,38 +1479,6 @@ void CWeaponMagazined::OnAnimationEnd(u8 state)
 			}
 			break;
 		}
-		case eLoadChamber:
-		{
-			LoadChamber();
-			m_bNeedPumpState = false;
-			m_bHaveShell = false;
-			SwitchState(eIdle);
-			break;
-		}
-		case eUnloadChamber:
-		{
-			UnloadChamber();
-			GiveAmmoFromMagToChamber();
-			SwitchState(eIdle);
-			break;
-		}
-		case ePump:
-		{
-			m_bNeedPumpState = false;
-			m_bHaveShell = false;
-			GiveAmmoFromMagToChamber();
-			SwitchState(eIdle);
-			break;
-		}
-		case eSuicide:
-		{
-			if (CActor* Actor = H_Parent() ? H_Parent()->cast_actor() : nullptr)
-			{
-				Actor->OnSuicideAnimEnd();
-			}
-			break;
-		}
-		case eChamberCheck:
 		case eShowing:
 		case eSwitchMode:
 		case eDevice:
@@ -2048,13 +1487,9 @@ void CWeaponMagazined::OnAnimationEnd(u8 state)
 		case eKick:
 		case eMagCheck:
 		case eFiremodeCheck:
-		case eSafemodeSwitch:
-		case eEmptyClick:
-		case eSuicideStop:
 		{
 			if (state == eSwitchMode)
 			{
-				SetQueueSize(GetCurrentFireMode());
 				UpdateFiremodeAnimations();
 			}
 			else if (state == eFire || state == eReload || state == eMisfire)
@@ -2075,12 +1510,26 @@ void CWeaponMagazined::switch2_Idle	()
 	if(m_fOldBulletSpeed != 0.f)
 		SetBulletSpeed(m_fOldBulletSpeed);
 
-	SetPending			(false);
+	SetPending			(FALSE);
 	PlayAnimIdle		();
 }
 
+#ifdef DEBUG
+#include "ai/stalker/ai_stalker.h"
+#endif
 void CWeaponMagazined::switch2_Fire	()
 {
+	if (!H_Parent()) return;
+	CInventoryOwner* io		= H_Parent()->cast_inventory_owner();
+	CInventoryItem* ii		= cast_inventory_item();
+#ifdef DEBUG
+	if (!io)
+		return;
+	//VERIFY2					(io,make_string("no inventory owner, item %s",*cName()));
+
+	if (ii != io->inventory().ActiveItem())
+		Msg					("! not an active item, item %s, owner %s, active item %s",*cName(),*H_Parent()->cName(),io->inventory().ActiveItem() ? *io->inventory().ActiveItem()->object().cName() : "no_active_item");
+
 #if USE_OLD_OBJECT_PLANNER
 	if ( !(io && (ii == io->inventory().ActiveItem())) ) 
 	{
@@ -2093,29 +1542,36 @@ void CWeaponMagazined::switch2_Fire	()
 		}
 	}
 #endif
-	
-	SetPending(false);
+#else
+	if (!io)
+		return;
+#endif // DEBUG
+
+//
+//	VERIFY2(
+//		io && (ii == io->inventory().ActiveItem()),
+//		make_string(
+//			"item[%s], parent[%s]",
+//			*cName(),
+//			H_Parent() ? *H_Parent()->cName() : "no_parent"
+//		)
+//	);
 
 	m_bStopedAfterQueueFired = false;
 	m_bFireSingleShot = true;
 	m_iShotNum = 0;
 
-	if (ParentIsActor() && GetQueueSize() > 1)
-	{
-		SetPending(true);
-	}
-
-	if ((OnClient() || Level().IsDemoPlay()) && !IsWorking())
-	{
+    if((OnClient() || Level().IsDemoPlay())&& !IsWorking())
 		FireStart();
-	}
+
 }
 
 void CWeaponMagazined::switch2_Empty()
 {
 	auto play_motion_if_exists = [&](const shared_str& motion_name)
 	{
-		SetPending(true);
+		SetPending(TRUE);
+		m_bBlockEmptyClick = true;
 		PlayHUDMotion(SetCurrentStateAnimation(motion_name), EHudMixType::eMixAll, eEmptyClick);
 		if (CActor* pActor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
 		{
@@ -2206,19 +1662,7 @@ void CWeaponMagazined::PlayReloadSound()
 		return;
 	}
 
-	s32 elapsed = AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed;
-	if (m_bUseRevolverScheme)
-	{
-		const shared_str name = shared_str().printf("sndReloadR%d", elapsed);
-
-		if (!IsChangeAmmoType() && !IsGrenadeMode() && !IsMisfire() && elapsed > 0 && m_sounds.FindSoundItem(*name, false))
-		{
-			PlaySound(*name, get_LastFP());
-			return;
-		}
-	}
-
-	bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
+	bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : iAmmoElapsed == 0;
 	CActor* actor = Level().CurrentControlEntity() != nullptr ? Level().CurrentControlEntity()->cast_actor() : nullptr;
 	bool detector = actor != nullptr && actor->GetDevice() != nullptr;
 
@@ -2258,7 +1702,7 @@ void CWeaponMagazined::switch2_Reload()
 	m_bIsReloaded = false;
 	PlayAnimReload		();
 	PlayReloadSound		();
-	SetPending			(true);
+	SetPending			(TRUE);
 }
 
 void CWeaponMagazined::switch2_Hiding()
@@ -2270,60 +1714,20 @@ void CWeaponMagazined::switch2_Hiding()
 	{
 		if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_jam) && IsMisfire())
 		{
-			PlaySound("sndHideMis", get_LastFP(), true);
+			PlaySound("sndHideMis", get_LastFP());
 		}
 		else if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_empty) && GetAmmoChamberElapsed() + GetAmmoElapsed() == 0)
 		{
-			PlaySound("sndHideEmpty", get_LastFP(), true);
+			PlaySound("sndHideEmpty", get_LastFP());
 		}
 		else
 		{
-			PlaySound("sndHide", get_LastFP(), true);
+			PlaySound("sndHide", get_LastFP());
 		}
 	}
 
 	PlayAnimHide();
-	SetPending(true);
-}
-
-void CWeaponMagazined::switch2_Bore()
-{
-	SetPending(false);
-	PlayAnimBore();
-
-	const CObject* root = H_Root();
-	if (IsMisfire() && m_eSoundsFlags2.test(ESoundsFlags2::sf_bore_jammed))
-	{
-		PlaySound("sndBoreMis", root->Position());
-	}
-	else if (iAmmoChamberElapsed + AmmoElapsed.MagazineElapsed == 0 && m_eSoundsFlags2.test(ESoundsFlags2::sf_bore_empty))
-	{
-		PlaySound("sndBoreEmpty", root->Position());
-	}
-	else
-	{
-		PlaySound("sndBore", root->Position());
-	}
-}
-
-void CWeaponMagazined::switch2_Safemode()
-{
-	SetPending(true);
-
-	CObject* parent = H_Parent();
-
-	if (CActor* pActor = parent != nullptr ? parent->cast_actor() : nullptr)
-	{
-		const bool status = pActor->IsSafemode();
-		pActor->SetSafemodeStatus(!status);
-
-		PlayHUDMotion(SetCurrentStateAnimation(status ? "anm_safemode_out" : "anm_safemode_in"), EHudMixType::eMixAll, eSafemodeSwitch);
-
-		if (m_eSoundsFlags2.test(ESoundsFlags2::sf_safemode_in_out))
-		{
-			PlaySound(status ? "sndSafemodeOut" : "sndSafemodeIn", get_LastFP());
-		}
-	}
+	SetPending(TRUE);
 }
 
 void CWeaponMagazined::switch2_Hidden()
@@ -2354,47 +1758,38 @@ void CWeaponMagazined::switch2_Showing()
 		}
 	}
 
-	SetPending(true);
+	SetPending(TRUE);
 	PlayAnimShow();
-}
-
-shared_str CWeaponMagazined::PlayWorldFireMode()
-{
-	const auto ModeName = [](int Value)
-	{
-		return Value == -1 ? xr_string("a") : xr_string::ToString(Value);
-	};
-	shared_str Name;
-	Name.printf("anm_changefiremode_from_%s_to_%s", ModeName(m_iPrevFireMode).c_str(), ModeName(GetCurrentFireMode()).c_str());
-	PlayWorldMotion(Name.c_str(), "idle");
-	return Name;
 }
 
 void CWeaponMagazined::switch2_FireMode()
 {
-	SetPending(true);
-
-	if (m_bGaussScheme)
-	{
-		if (!m_bGaussScreen)
-		{
-			PlaySound("sndMuiOn", get_LastFP());
-			PlayHUDMotion(SetCurrentStateAnimation("anm_mui_on"), EHudMixType::eMixAll, eSwitchMode);
-		}
-		else
-		{
-			PlaySound("sndMuiOff", get_LastFP());
-			PlayHUDMotion(SetCurrentStateAnimation("anm_mui_off"), EHudMixType::eMixAll, eSwitchMode);
-		}
-		return;
-	}
+	SetPending(TRUE);
 
 	if (m_sounds_enabled && m_eSoundsFlags.test(ESoundsFlags::sf_changefiremode))
 	{
 		PlaySound("sndChangeFiremode", get_LastFP());
 	}
 
-	const shared_str anim_name = PlayWorldFireMode();
+	shared_str anim_name = "anm_changefiremode_from_";
+	if (m_iPrevFireMode == -1)
+	{
+		anim_name.printf("%s%s_to_", *anim_name, "a");
+	}
+	else
+	{
+		anim_name.printf("%s%d_to_", *anim_name, m_iPrevFireMode);
+	}
+
+	if (GetQueueSize() == -1)
+	{
+		anim_name.printf("%s%s", *anim_name, "a");
+	}
+	else
+	{
+		anim_name.printf("%s%d", *anim_name, GetQueueSize());
+	}
+
 	if (HudAnimationExist(anim_name))
 	{
 		PlayHUDMotion(SetCurrentStateAnimation(anim_name), EHudMixType::eMixAll, eSwitchMode);
@@ -2403,28 +1798,11 @@ void CWeaponMagazined::switch2_FireMode()
 	{
 		PlayHUDMotion(SetCurrentStateAnimation("anm_firemode"), EHudMixType::eMixAll, eSwitchMode);
 	}
-
-	if (CActor* pActor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
-	{
-		if (CCustomDevice* Dev = pActor->GetDevice(true); Dev && (!Dev->IsHidden() || Dev->NeedActivation()))
-		{
-			bDisablePrepareAnimation = AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed == 0;
-			if (Dev->CanFiremode())
-			{
-				Dev->SwitchState(CCustomDevice::EDeviceStates::eHandFiremode);
-			}
-		}
-		else
-		{
-			bDisablePrepareAnimation = false;
-		}
-	}
 }
-
 void CWeaponMagazined::switch2_LightMis()
 {
 	//SendMessage("gunsl_light_misfire", gd_novice);
-	SetPending(true);
+	SetPending(TRUE);
 	PlaySound("sndLightMisfire", get_LastFP());
 	PlayHUDMotion(SetCurrentStateAnimation("anm_shoot_lightmisfire"), EHudMixType::eMixAll, GetState());
 
@@ -2442,176 +1820,24 @@ void CWeaponMagazined::switch2_LightMis()
 
 void CWeaponMagazined::switch2_Kick()
 {
-	SetPending(true);
+	SetPending(TRUE);
 	PlaySound("sndKick", get_LastFP());
 	PlayHUDMotion(SetCurrentStateAnimation("anm_kick"), EHudMixType::eMixAll, eKick);
 }
 
 void CWeaponMagazined::switch2_MagCheck()
 {
-	SetPending(true);
-	PlaySound(IsGrenadeMode() ? "sndMagCheckG" : "sndMagCheck", get_LastFP());
-	const shared_str anim = IsGrenadeMode() ? (AmmoElapsed.MagazineElapsed == 0 ? "anm_grenade_empty_inspect" : "anm_grenade_inspect") : "anm_magazine_inspect";
+	SetPending(TRUE);
+	PlaySound("sndMagCheck", get_LastFP());
+	const shared_str anim = IsGrenadeMode() ? (iAmmoElapsed == 0 ? "anm_grenade_empty_inspect" : "anm_grenade_inspect") : "anm_magazine_inspect";
 	PlayHUDMotion(SetCurrentStateAnimation(anim), EHudMixType::eMixAll, eMagCheck);
 }
 
 void CWeaponMagazined::switch2_FiremodeCheck()
 {
-	SetPending(true);
+	SetPending(TRUE);
 	PlaySound("sndFiremodeCheck", get_LastFP());
 	PlayHUDMotion(SetCurrentStateAnimation("anm_firemode_inspect"), EHudMixType::eMixAll, eFiremodeCheck);
-}
-
-void CWeaponMagazined::switch2_ChamberLoad()
-{
-	SetPending(true);
-	PlaySound("sndChamberLoad", get_LastFP());
-
-	if (IsGrenadeLauncherAttached() && HudAnimationExist("anm_chamber_load_w_gl"))
-	{
-		PlayHUDMotion("anm_chamber_load_w_gl", EHudMixType::eMixAll, eLoadChamber);
-	}
-	else
-	{
-		PlayHUDMotion("anm_chamber_load", EHudMixType::eMixAll, eLoadChamber);
-	}
-
-	if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-	{
-		AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, GetTargetAmmoType());
-	}
-}
-
-void CWeaponMagazined::switch2_ChamberUnload()
-{
-	SetPending(true);
-
-	PlaySound("sndChamberUnload", get_LastFP());
-
-	if (IsGrenadeLauncherAttached() && HudAnimationExist("anm_chamber_unload_w_gl"))
-	{
-		PlayHUDMotion("anm_chamber_unload_w_gl", EHudMixType::eMixAll, eUnloadChamber);
-	}
-	else
-	{
-		PlayHUDMotion("anm_chamber_unload", EHudMixType::eMixAll, eUnloadChamber);
-	}
-
-	if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-	{
-		AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, m_chamber.back().m_LocalAmmoType);
-	}
-}
-
-void CWeaponMagazined::switch2_ChamberCheck()
-{
-	SetPending(true);
-
-	bool is_empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
-
-	if (m_eSoundsFlags2.test(ESoundsFlags2::sf_chamber_check_empty) && is_empty)
-	{
-		PlaySound("sndChamberCheckEmpty", get_LastFP());
-	}
-	else
-	{
-		PlaySound("sndChamberCheck", get_LastFP());
-	}
-
-	if (is_empty && HudAnimationExist("anm_chamber_check_empty"))
-	{
-		if (IsGrenadeLauncherAttached() && HudAnimationExist("anm_chamber_check_empty_w_gl"))
-		{
-			PlayHUDMotion("anm_chamber_check_empty_w_gl", EHudMixType::eMixAll, eChamberCheck);
-		}
-		else
-		{
-			PlayHUDMotion("anm_chamber_check_empty", EHudMixType::eMixAll, eChamberCheck);
-		}
-	}
-	else
-	{
-		if (IsGrenadeLauncherAttached() && HudAnimationExist("anm_chamber_check_empty_w_gl"))
-		{
-			PlayHUDMotion("anm_chamber_check_w_gl", EHudMixType::eMixAll, eChamberCheck);
-		}
-		else
-		{
-			PlayHUDMotion("anm_chamber_check", EHudMixType::eMixAll, eChamberCheck);
-		}
-	}
-
-	if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-	{
-		AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, is_empty ? undefined_ammo_type : m_bAmmoInChamber ? m_chamber.back().m_LocalAmmoType : m_magazine.back().m_LocalAmmoType);
-	}
-
-	if (TShellBones* ShellBones = GetComponent<TShellBones>())
-	{
-		ShellBones->UpdateShellBones(this, m_bHaveShell ? m_LastShotAmmoType != undefined_ammo_type ? m_LastShotAmmoType : GetTargetAmmoType() : undefined_ammo_type);
-	}
-}
-
-shared_str CWeaponMagazined::SetCurrentPumpAnimation()
-{
-	shared_str anm = "anm_pump";
-
-	if (m_bHaveShell && iAmmoChamberElapsed + AmmoElapsed.MagazineElapsed == 0)
-	{
-		AddSuffixName(anm, "_last");
-	}
-	else if (!m_bHaveShell && (m_bAmmoInChamber && iAmmoChamberElapsed == 0 && AmmoElapsed.MagazineElapsed != 0 || AmmoElapsed.MagazineElapsed == 0))
-	{
-		AddSuffixName(anm, "_empty");
-	}
-
-	if (IsZoomed())
-	{
-		AddSuffixName(anm, "_aim");
-	}
-
-	return anm;
-}
-
-void CWeaponMagazined::switch2_Pump()
-{
-	SetPending(true);
-
-	bool is_shell = m_bHaveShell && iAmmoChamberElapsed + AmmoElapsed.MagazineElapsed == 0;
-	bool is_chamber_empty = !m_bHaveShell && (m_bAmmoInChamber && iAmmoChamberElapsed == 0 && AmmoElapsed.MagazineElapsed != 0 || AmmoElapsed.MagazineElapsed == 0);
-
-	if (IsZoomed() && m_eSoundsFlags2.test(ESoundsFlags2::sf_pump_aim))
-	{
-		if (is_shell && m_eSoundsFlags2.test(ESoundsFlags2::sf_pump_aim_last))
-		{
-			PlaySound("sndPumpAimLast", get_LastFP());
-		}
-		else if (is_chamber_empty && m_eSoundsFlags2.test(ESoundsFlags2::sf_pump_aim_empty))
-		{
-			PlaySound("sndPumpAimEmpty", get_LastFP());
-		}
-		else
-		{
-			PlaySound("sndPumpAim", get_LastFP());
-		}
-	}
-	else
-	{
-		if (is_shell && m_eSoundsFlags2.test(ESoundsFlags2::sf_pump_last))
-		{
-			PlaySound("sndPumpLast", get_LastFP());
-		}
-		else if (is_chamber_empty && m_eSoundsFlags2.test(ESoundsFlags2::sf_pump_empty))
-		{
-			PlaySound("sndPumpEmpty", get_LastFP());
-		}
-		else
-		{
-			PlaySound("sndPump", get_LastFP());
-		}
-	}
-
-	PlayHUDMotion(SetCurrentPumpAnimation(), EHudMixType::eMixAll, ePump);
 }
 
 bool CWeaponMagazined::Action(u16 cmd, u32 flags) 
@@ -2625,31 +1851,39 @@ bool CWeaponMagazined::Action(u16 cmd, u32 flags)
 	{
 	case kWPN_RELOAD:
 		{
-			if (flags & CMD_START)
+			if (flags & CMD_START && (m_bBlockReload && GetState() == eIdle || !m_bBlockReload))
 			{
-				if (!ParentIsActor() && GetNextState() != eIdle)
+				if ((iAmmoElapsed < GetMagCapacity() || IsMisfire()))
 				{
-					return false;
-				}
+					if (!unlimited_ammo() && !IsMisfire())
+					{
+						PIItem get_any = m_pInventory->GetAny(m_ammoTypes[m_ammoType].c_str());
 
-				if (m_bBlockReload && GetNextState() == eFire)
-				{
-					return false;
-				}
+						if (get_any == nullptr)
+						{
+							if (iAmmoElapsed + iAmmoChamberElapsed > 0)
+							{
+								return false;
+							}
 
-				if (IsPending())
-				{
-					return false;
-				}
+							for (u8 i = 0; i < u8(m_ammoTypes.size()); ++i)
+							{
+								get_any = m_pInventory->GetAny(m_ammoTypes[i].c_str());
+							}
 
-				if ((AmmoElapsed.MagazineElapsed < GetMagCapacity() || IsMisfire()))
-				{
+							if (get_any == nullptr || get_any->cast_weapon_ammo() == nullptr)
+							{
+								return false;
+							}
+						}
+					}
+
 					if (!SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfRELOAD))
 					{
 						return false;
 					}
 
-					if (m_fRechargeTime > 0.0f && Device.GetTimeDeltaSafe(m_iLastShotTime) < std::floor(m_fLastRechargeTime * 1000.0f))
+					if (IsPending())
 					{
 						return false;
 					}
@@ -2664,23 +1898,13 @@ bool CWeaponMagazined::Action(u16 cmd, u32 flags)
 	{
 		if (flags & CMD_START) 
 		{
-			if (m_bGaussScheme)
-			{
-				if (SetKeyRepeatFlag(cmd == kWPN_FIREMODE_NEXT ? ACTOR_DEFS::EActorKeyflags::kfNEXTFIREMODE : ACTOR_DEFS::EActorKeyflags::kfPREVFIREMODE))
-				{
-					SwitchGaussScreen();
-				}
-			}
-			else
-			{
-				ChangeFireMode(cmd);
-			}
+			ChangeFireMode(cmd);
 			return true;
 		};
 	}break;
 	case kTACTICALTORCH:
 	{
-		if (flags & CMD_START && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfTACTICALTORCH) && GetComponent<THudLightTorch>() != nullptr && !IsZoomed() && !IsPending() && GetState() != eFire)
+		if (flags & CMD_START && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfTACTICALTORCH) && m_HudLight.GetTorchInstalled() && !IsZoomed() && GetState() == eIdle)
 		{
 			m_eDevicesFlags.set(EDevicesFlags::df_tacticaltorch, true);
 			SwitchState(eDevice);
@@ -2690,7 +1914,7 @@ bool CWeaponMagazined::Action(u16 cmd, u32 flags)
 	}
 	case kLASER:
 	{
-		if (flags & CMD_START && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfLASER) && GetComponent<THudLightLaser>() != nullptr && !IsZoomed() && !IsPending() && GetState() != eFire)
+		if (flags & CMD_START && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfLASER) && /*IsLaserInstalled() &&*/ !IsZoomed() && GetState() == eIdle)
 		{
 			m_eDevicesFlags.set(EDevicesFlags::df_laser, true);
 			SwitchState(eDevice);
@@ -2700,7 +1924,7 @@ bool CWeaponMagazined::Action(u16 cmd, u32 flags)
 	}
 	case kMAG_CHECK:
 	{
-		if (flags & CMD_START && m_eAnimationsFlags.test(EAnimationsFlags::af_mag_check) && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfMAGCHECK) && !IsZoomed() && !IsPending() && GetState() != eFire)
+		if (flags & CMD_START && m_eAnimationsFlags.test(EAnimationsFlags::af_mag_check) && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfMAGCHECK) && !IsZoomed() && GetState() == eIdle)
 		{
 			SwitchState(eMagCheck);
 			return true;
@@ -2709,41 +1933,9 @@ bool CWeaponMagazined::Action(u16 cmd, u32 flags)
 	}
 	case kFIREMODE_CHECK:
 	{
-		if (flags & CMD_START && m_eAnimationsFlags.test(EAnimationsFlags::af_firemode_check) && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfFIREMODECHECK) && !IsGrenadeMode() && !IsZoomed() && !IsPending() && GetState() != eFire)
+		if (flags & CMD_START && m_eAnimationsFlags.test(EAnimationsFlags::af_firemode_check) && SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfFIREMODECHECK) && !IsGrenadeMode() && !IsZoomed() && GetState() == eIdle)
 		{
 			SwitchState(eFiremodeCheck);
-			return true;
-		}
-		break;
-	}
-	case kWPN_CHAMBER_LOAD:
-	{
-		if (flags & CMD_START && m_eAnimationsFlags.test(EAnimationsFlags::af_chamber_load) &&
-			SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfCHAMBERLOAD) && !IsGrenadeMode() &&
-			!IsZoomed() && !IsPending() && GetState() != eFire && !IsMisfire() && m_bAmmoInChamber && iAmmoChamberElapsed == 0 && !m_bHaveShell)
-		{
-			return TryReloadChamber();
-		}
-		break;
-	}
-	case kWPN_CHAMBER_UNLOAD:
-	{
-		if (flags & CMD_START && m_eAnimationsFlags.test(EAnimationsFlags::af_chamber_unload) &&
-			SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfCHAMBERUNLOAD) && !IsGrenadeMode() &&
-			!IsZoomed() && !IsPending() && GetState() != eFire && !IsMisfire() && m_bAmmoInChamber && iAmmoChamberElapsed != 0 && !m_bHaveShell)
-		{
-			SwitchState(eUnloadChamber);
-			return true;
-		}
-		break;
-	}
-	case kWPN_CHAMBER_CHECK:
-	{
-		if (flags & CMD_START && m_bAmmoInChamber && m_eAnimationsFlags.test(EAnimationsFlags::af_chamber_check) &&
-			SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfCHAMBERCHECK) && !IsGrenadeMode() &&
-			!IsZoomed() && !IsPending() && GetState() != eFire && !IsMisfire())
-		{
-			SwitchState(eChamberCheck);
 			return true;
 		}
 		break;
@@ -2988,15 +2180,12 @@ void CWeaponMagazined::InitAddons()
 			get_scope_section = GetScopeName();
 			LoadCurrentScopeParams(*get_scope_section);
 
-			m_scope_recoil.m_fScopeAttachedRecoil = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "scope_attached_recoil_factor", 1.0f);
-
-			m_scope_recoil.m_fScopeAttachedRecoilReduction = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "scope_attached_recoil_reduction", 1.0f);
-		
-
 			m_lens_zoom_params.factor_min = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "min_lens_factor", 1.0f);
 			m_lens_zoom_params.factor_max = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "max_lens_factor", 1.0f);
 			m_lens_zoom_params.need_lens_frame = READ_IF_EXISTS(pSettings, r_bool, get_scope_section, "need_lens_frame", false);
 
+			m_lens_zoom_params.factor_min = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "min_lens_factor", 1.0f);
+			m_lens_zoom_params.factor_max = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "max_lens_factor", 1.0f);
 			m_lens_zoom_params.speed = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "lens_speed", 0.0f);
 			m_lens_zoom_params.gyro_period = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "lens_gyro_sound_period", 0.0f);
 
@@ -3032,38 +2221,6 @@ void CWeaponMagazined::InitAddons()
 			m_zoom_params.m_fIronSightZoomFactor = pSettings->r_float(get_scope_section, "scope_zoom_factor");
 		}
 
-		m_scope_recoil.m_fScopeAttachedRecoil = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "scope_attached_recoil_factor", 1.0f);
-
-		m_scope_recoil.m_fScopeAttachedRecoilReduction = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "scope_attached_recoil_reduction", 1.0f);
-
-		m_zoom_params.m_sUseBinocularVision = READ_IF_EXISTS(pSettings, r_string, get_scope_section, "scope_alive_detector", 0);
-		m_zoom_params.m_sUseZoomPostprocess = READ_IF_EXISTS(pSettings, r_string, get_scope_section, "scope_nightvision", 0);
-
-		if (m_zoom_params.m_sUseBinocularVision.size() <= 0)
-		{
-			DestroyComponent<TBinocularsVision>();
-		}
-		else
-		{
-			if (TBinocularsVision* Vision = GetOrCreateComponent<TBinocularsVision>())
-			{
-				Vision->Load(m_zoom_params.m_sUseBinocularVision);
-			}
-		}
-
-		if (m_zoom_params.m_sUseZoomPostprocess.size() <= 0)
-		{
-			DestroyComponent<TWeaponNightVision>();
-		}
-		else
-		{
-			if (TWeaponNightVision* NightVision = GetOrCreateComponent<TWeaponNightVision>())
-			{
-				NightVision->SwitchNightVision(false);
-				NightVision->Load(m_zoom_params.m_sUseZoomPostprocess);
-			}
-		}
-
 		m_lens_zoom_params.factor_min = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "min_lens_factor", 1.0f);
 		m_lens_zoom_params.factor_max = READ_IF_EXISTS(pSettings, r_float, get_scope_section, "max_lens_factor", 1.0f);
 		m_lens_zoom_params.need_lens_frame = READ_IF_EXISTS(pSettings, r_bool, get_scope_section, "need_lens_frame", false);
@@ -3093,14 +2250,17 @@ void CWeaponMagazined::InitAddons()
 
 	if (IsSilencerAttached())
 	{
-		CShootingObject::fire_mode = eSilencerFire;
+		m_sFlameParticlesCurrent = m_sSilencerFlameParticles;
+		m_sSmokeParticlesCurrent = m_sSilencerSmokeParticles;
+
 		//подсветка от выстрела
 		LoadLights(*cNameSect(), "silencer_");
 		ApplySilencerKoeffs();
 	}
 	else
 	{
-		CShootingObject::fire_mode = eDefaultFire;
+		m_sFlameParticlesCurrent = m_sFlameParticles;
+		m_sSmokeParticlesCurrent = m_sSmokeParticles;
 
 		//подсветка от выстрела
 		LoadLights(*cNameSect(), "");
@@ -3129,14 +2289,13 @@ void CWeaponMagazined::LoadSilencerKoeffs()
 {
 	if ( m_eSilencerStatus == ALife::eAddonAttachable )
 	{
-		const char* sect = m_sSilencerName.c_str();
+		LPCSTR sect = m_sSilencerName.c_str();
 		m_silencer_koef.hit_power		= READ_IF_EXISTS( pSettings, r_float, sect, "bullet_hit_power_k", 1.0f );
 		m_silencer_koef.hit_impulse		= READ_IF_EXISTS( pSettings, r_float, sect, "bullet_hit_impulse_k", 1.0f );
 		m_silencer_koef.bullet_speed	= READ_IF_EXISTS( pSettings, r_float, sect, "bullet_speed_k", 1.0f );
 		m_silencer_koef.fire_dispersion	= READ_IF_EXISTS( pSettings, r_float, sect, "fire_dispersion_base_k", 1.0f );
 		m_silencer_koef.cam_dispersion	= READ_IF_EXISTS( pSettings, r_float, sect, "cam_dispersion_k", 1.0f );
 		m_silencer_koef.cam_disper_inc	= READ_IF_EXISTS( pSettings, r_float, sect, "cam_dispersion_inc_k", 1.0f );
-		m_silencer_koef.attached_recoil = READ_IF_EXISTS(pSettings, r_float, sect, "attached_recoil_f", 1.0f);
 	}
 
 	clamp( m_silencer_koef.hit_power,		0.0f, 1.0f );
@@ -3145,7 +2304,6 @@ void CWeaponMagazined::LoadSilencerKoeffs()
 	clamp( m_silencer_koef.fire_dispersion,	0.0f, 3.0f );
 	clamp( m_silencer_koef.cam_dispersion,	0.0f, 1.0f );
 	clamp( m_silencer_koef.cam_disper_inc,	0.0f, 1.0f );
-	clamp (m_silencer_koef.attached_recoil,  0.01f, 3.0f );
 }
 
 void CWeaponMagazined::ApplySilencerKoeffs()
@@ -3161,14 +2319,13 @@ void CWeaponMagazined::ResetSilencerKoeffs()
 void CWeaponMagazined::PlayAnimShow()
 {
 	VERIFY(GetState()==eShowing);
-	PlayHUDMotion(SetCurrentStateAnimation("anm_show"), SetCurrentStateAnimation("anm_draw"), EHudMixType::eNoMix, GetState());
+	PlayHUDMotion(SetCurrentStateAnimation("anm_show"), EHudMixType::eNoMix, GetState());
 }
 
 void CWeaponMagazined::PlayAnimHide()
 {
 	VERIFY(GetState()==eHiding);
-	bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
-	PlayHUDMotion(SetCurrentStateAnimation("anm_hide"), empty && HudAnimationExist("anm_close", false) && !HudAnimationExist("anm_add_cartridge", false) ? "anm_close" : SetCurrentStateAnimation("anm_holster"), EHudMixType::eMixAll, GetState());
+	PlayHUDMotion(SetCurrentStateAnimation("anm_hide"), EHudMixType::eMixAll, GetState());
 }
 
 shared_str CWeaponMagazined::SetCurrentReloadAnimation()
@@ -3177,14 +2334,6 @@ shared_str CWeaponMagazined::SetCurrentReloadAnimation()
 
 	if (H_Parent() && H_Parent() == Level().CurrentControlEntity())
 	{
-		if (m_bUseRevolverScheme && !IsGrenadeMode() && !IsMisfire() && !IsChangeAmmoType())
-		{
-			if (AddSuffixName(anim, shared_str().printf("_%d", AmmoElapsed.MagazineElapsed).c_str()))
-			{
-				return anim;
-			}
-		}
-
 		if (GetQueueSize() == -1)
 		{
 			AddSuffixName(anim, "_auto");
@@ -3194,12 +2343,7 @@ shared_str CWeaponMagazined::SetCurrentReloadAnimation()
 			AddSuffixName(anim, "_triple");
 		}
 
-		if (m_bGaussScreen)
-		{
-			AddSuffixName(anim, "_mui");
-		}
-
-		bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
+		bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : iAmmoElapsed == 0;
 		if (IsMisfire())
 		{
 			AddSuffixName(anim, "_misfire");
@@ -3224,20 +2368,19 @@ shared_str CWeaponMagazined::SetCurrentReloadAnimation()
 			AddSuffixName(anim, "_ammochange");
 		}
 
-		if (CActor* pActor = Level().CurrentControlEntity()->cast_actor())
+		CActor* actor = Level().CurrentControlEntity()->cast_actor();
+		bool detector = actor != nullptr && actor->GetDevice() != nullptr;
+
+		if (detector)
 		{
-			CCustomDevice* Dev = pActor->GetDevice(true);
-			if (Dev && (!Dev->IsHidden() || Dev->NeedActivation()))
-			{
-				AddSuffixName(anim, "_detector");
-				AddSuffixName(anim, "_det");
-			}
+			AddSuffixName(anim, "_detector");
 		}
 
 		if (ScopeAttachable() && !IsScopeAttached())
 		{
 			AddSuffixName(anim, "_noscope");
 		}
+
 	}
 
 	return anim;
@@ -3249,16 +2392,11 @@ shared_str CWeaponMagazined::SetCurrentStateAnimation(const shared_str& first_na
 
 	if (H_Parent() && H_Parent() == Level().CurrentControlEntity())
 	{
-		bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
+		bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : iAmmoElapsed == 0;
 
 		if (IsZoomed())
 		{
 			AddSuffixName(anim, "_aim");
-		}
-
-		if (m_bGaussScreen)
-		{
-			AddSuffixName(anim, "_mui");
 		}
 
 		if (GetQueueSize() == -1)
@@ -3284,41 +2422,13 @@ shared_str CWeaponMagazined::SetCurrentStateAnimation(const shared_str& first_na
 			AddSuffixName(anim, "_first");
 		}
 
-		if (const CActor* pActor = Level().CurrentControlEntity()->cast_actor())
-		{
-			if (pActor->IsSafemode())
-			{
-				AddSuffixName(anim, "_safemode");
-			}
-		}
-
 		if (ScopeAttachable() && !IsScopeAttached())
 		{
 			AddSuffixName(anim, "_noscope");
 		}
-
-		if (CActor* pActor = Level().CurrentControlEntity()->cast_actor())
-		{
-			CCustomDevice* Dev = pActor->GetDevice(true);
-			if (Dev && (!Dev->IsHidden() || Dev->NeedActivation()))
-			{
-				AddSuffixName(anim, "_detector");
-				AddSuffixName(anim, "_det");
-			}
-		}
 	}
 
 	return anim;
-}
-
-shared_str CWeaponMagazined::SetCurrentIdleAnimation()
-{
-	bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
-	if (empty && HudAnimationExist("anm_empty"))
-	{
-		return "anm_empty";
-	}
-	return inherited::SetCurrentIdleAnimation();
 }
 
 void CWeaponMagazined::PlayAnimReload()
@@ -3331,26 +2441,11 @@ void CWeaponMagazined::PlayAnimReload()
 		if (IsMisfire() && (HudAnimationExist("anm_reload_misfire") || HudAnimationExist("anm_reload_jammed")))
 		{
 			bMisfireReload = true;
-
-			if (m_bJamNotShot)
-			{
-				u8 type = !m_chamber.empty() ? m_chamber.back().m_LocalAmmoType : !m_magazine.empty() ? m_magazine.back().m_LocalAmmoType : AmmoType.MagazineType;
-
-				if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-				{
-					AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, type);
-				}
-
-				if (TMagAmmoBones* MagAmmoBones = GetComponent<TMagAmmoBones>())
-				{
-					MagAmmoBones->UpdateMagAmmoBones(this, type);
-				}
-			}
 		}
 
 		CActor* actor = Level().CurrentControlEntity()->cast_actor();
-		CCustomDevice* Dev = actor ? actor->GetDevice(true) : nullptr;
-		if (Dev && (!Dev->IsHidden() || Dev->NeedActivation()) && HudAnimationExist("anm_reload_detector"))
+		bool detector = actor != nullptr && actor->GetDevice() != nullptr;
+		if (detector && HudAnimationExist("anm_reload_detector"))
 		{
 			bDisablePrepareAnimation = true;
 		}
@@ -3364,7 +2459,7 @@ shared_str CWeaponMagazined::SetCurrentAimAnimation()
 	if (IsGrenadeLauncherAttached())
 	{
 		//Hack for original weapon configs
-		anim = IsGrenadeMode() && HudAnimationExist("anm_idle_g_aim") ? "anm_idle_g_aim" : (HudAnimationExist("anm_idle_w_gl_aim") ? "anm_idle_w_gl_aim" : (HudAnimationExist("anm_idle_gl_aim") ? "anm_idle_gl_aim" : anim));
+		anim = IsGrenadeMode() && HudAnimationExist("anm_idle_g_aim") ? "anm_idle_g_aim" : (HudAnimationExist("anm_idle_w_gl_aim") ? "anm_idle_w_gl_aim" : anim);
 	}
 
 	if (CActor* actor = H_Parent()->cast_actor())
@@ -3372,7 +2467,11 @@ shared_str CWeaponMagazined::SetCurrentAimAnimation()
 		u32 state = actor->GetMovementState(ACTOR_DEFS::EMovementStates::eReal);
 		if (state & ACTOR_DEFS::EMoveCommand::mcAnyMove)
 		{
-			if (!IsScopeAttached() || !AddSuffixName(anim, "_scope", "_moving"))
+			if (IsScopeAttached())
+			{
+				AddSuffixName(anim, "_scope", "_moving");
+			}
+			else
 			{
 				AddSuffixName(anim, "_moving");
 			}
@@ -3397,15 +2496,7 @@ shared_str CWeaponMagazined::SetCurrentAimAnimation()
 		}
 	}
 
-	const shared_str AimAnim = SetCurrentStateAnimation(anim);
-	const bool Empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 : AmmoElapsed.MagazineElapsed == 0;
-	if (Empty && !IsMisfire() && !strstr(AimAnim.c_str(), "_empty") && HudAnimationExist("anm_empty"))
-	{
-		// SoC pistols define `anim_empty` with locked slide instead of `anm_idle_aim_empty`.
-		return "anm_empty";
-	}
-
-	return AimAnim;
+	return SetCurrentStateAnimation(anim);
 }
 
 void CWeaponMagazined::PlayAnimAim()
@@ -3478,7 +2569,7 @@ void CWeaponMagazined::PlayAnimIdle()
 
 shared_str CWeaponMagazined::SetCurrentShootAnimation()
 {
-	bool last = m_bAmmoInChamber ? iAmmoChamberElapsed == 1 && AmmoElapsed.MagazineElapsed == 0 : AmmoElapsed.MagazineElapsed == 1;
+	bool last = m_bAmmoInChamber ? iAmmoChamberElapsed == 1 && iAmmoElapsed == 0 : iAmmoElapsed == 1;
 	shared_str anim = HudAnimationExist("anm_shoot") ? "anm_shoot" : HudAnimationExist("anm_shot_l") && last ? "anm_shot_l" : "anm_shots";
 
 	if (H_Parent() && H_Parent() == Level().CurrentControlEntity())
@@ -3486,11 +2577,6 @@ shared_str CWeaponMagazined::SetCurrentShootAnimation()
 		if (IsZoomed())
 		{
 			AddSuffixName(anim, "_aim");
-		}
-
-		if (m_bGaussScreen)
-		{
-			AddSuffixName(anim, "_mui");
 		}
 
 		if (IsScopeAttached())
@@ -3514,25 +2600,13 @@ shared_str CWeaponMagazined::SetCurrentShootAnimation()
 		}
 		else if (last)
 		{
-			if (!AddSuffixName(anim, "_last") && !AddSuffixName(anim, "_l") && xr_strcmp(anim, "anm_shot_l") != 0 && HudAnimationExist("anm_shot_last"))
-			{
-				// SoC weapon HUDs map `anim_shot_last` to `anm_shot_last` alongside `anm_shoot`.
-				anim = "anm_shot_last";
-				if (IsZoomed())
-				{
-					AddSuffixName(anim, "_aim");
-				}
-			}
+			AddSuffixName(anim, "_last");
+			AddSuffixName(anim, "_l");
 		}
 
 		if (m_bJustAfterReload)
 		{
 			AddSuffixName(anim, "_first");
-		}
-
-		if (Actor()->SuicideNow && Actor()->IsSuicideInreversible())
-		{
-			AddSuffixName(anim, "_suicide");
 		}
 	}
 
@@ -3545,22 +2619,11 @@ void CWeaponMagazined::PlayAnimShoot()
 
 	if (m_bAmmoInChamber && !m_chamber.empty())
 	{
-		if (TShellBones* ShellBones = GetComponent<TShellBones>())
-		{
-			ShellBones->UpdateShellBones(this, m_chamber.back().m_LocalAmmoType);
-		}
+		UpdateShellBones(iAmmoElapsed, m_chamber.back().m_LocalAmmoType);
 	}
 	else if (!m_magazine.empty())
 	{
-		if (TShellBones* ShellBones = GetComponent<TShellBones>())
-		{
-			ShellBones->UpdateShellBones(this, m_magazine.back().m_LocalAmmoType);
-		}
-	}
-
-	if (!IsMisfire())
-	{
-		m_iLastShotTime = Device.dwTimeGlobal;
+		UpdateShellBones(iAmmoElapsed, m_magazine.back().m_LocalAmmoType);
 	}
 
 	PlayHUDMotion(SetCurrentShootAnimation(), EHudMixType::eMixHands, GetState());
@@ -3646,22 +2709,12 @@ bool CWeaponMagazined::SwitchMode()
  
 void CWeaponMagazined::ChangeFireMode(u16 cmd)
 {
-	if (!HasFireModes())
-	{
-		return;
-	}
-
-	if (IsPending())
+	if (!HasFireModes() || GetState() != eIdle)
 	{
 		return;
 	}
 
 	if (m_bBlockFiremodeinGLM && IsGrenadeMode())
-	{
-		return;
-	}
-
-	if (DisableEmptyFiremode && AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed == 0)
 	{
 		return;
 	}
@@ -3678,59 +2731,27 @@ void CWeaponMagazined::ChangeFireMode(u16 cmd)
 
 	m_iPrevFireMode = GetQueueSize();
 
-	const u8 modes_count = static_cast<u8>(m_aFireModes.size());
-
 	if (cmd == kWPN_FIREMODE_NEXT)
 	{
-		m_iCurFireMode = (m_iCurFireMode + 1) % modes_count;
+		m_iCurFireMode = (m_iCurFireMode + 1 + m_aFireModes.size()) % (s8)m_aFireModes.size();
 	}
 	else
 	{
-		m_iCurFireMode = (m_iCurFireMode + modes_count - 1) % modes_count;
+		m_iCurFireMode = (m_iCurFireMode - 1 + m_aFireModes.size()) % (s8)m_aFireModes.size();
 	}
+
+	SetQueueSize(GetCurrentFireMode());
 
 	if (m_eAnimationsFlags.test(EAnimationsFlags::af_firemode))
 	{
-		SetPending(true);
 		SwitchState(eSwitchMode);
 	}
-	else
-	{
-		SetQueueSize(GetCurrentFireMode());
-		if (GetState() == eIdle)
-		{
-			PlayWorldFireMode();
-		}
-	}
 };
-
-void CWeaponMagazined::SwitchGaussScreen()
-{
-	if (IsPending() && GetNextState() != eIdle)
-	{
-		return;
-	}
-
-	if (IsZoomed())
-	{
-		return;
-	}
-
-	if (IsGrenadeMode())
-	{
-		return;
-	}
-
-	m_bGaussScreen = !m_bGaussScreen;
-
-	SetPending(true);
-	SwitchState(eSwitchMode);
-}
 
 void CWeaponMagazined::OnH_A_Chield()
 {
 	SetQueueSize(H_Parent() && H_Parent()->cast_actor() ? GetCurrentFireMode() : -1);
-	StopShooting();
+
 	inherited::OnH_A_Chield();
 };
 
@@ -3825,7 +2846,11 @@ bool CWeaponMagazined::GetBriefInfo( II_BriefInfo& info )
 		xr_sprintf(int_str, "%d", m_iQueueSize);
 		info.fire_mode = int_str;
 	}
-
+	
+	if ( m_pInventory->ModifyFrame() <= m_BriefInfo_CalcFrame )
+	{
+		return false;
+	}
 	const int at = GetSuitableAmmoTotal() - (GetAmmoElapsed() + iAmmoChamberElapsed); // update m_BriefInfo_CalcFrame
 	xr_sprintf(int_str, "%d", at);
 	info.total_ammo = int_str;
@@ -3865,30 +2890,30 @@ bool CWeaponMagazined::GetBriefInfo( II_BriefInfo& info )
     }
 	
 	auto& CurrVector = m_bAmmoInChamber ? m_chamber : m_magazine;
-	u8 CurrAmmoType = m_bAmmoInChamber ? m_ChamberAmmoType : AmmoType.MagazineType;
+	u8 CurrAmmoType = m_bAmmoInChamber ? m_ChamberAmmoType : m_ammoType;
 
 	if ( ae != 0 && CurrVector.size() != 0 )
 	{
-		const char* ammo_type = m_ammoTypes[CurrVector.back().m_LocalAmmoType].c_str();
+		LPCSTR ammo_type = m_ammoTypes[CurrVector.back().m_LocalAmmoType].c_str();
 		info.name		= g_pStringTable->translate( pSettings->r_string(ammo_type, "inv_name_short") );
 		info.icon		= ammo_type;
 	}
 	else
 	{
-		const char* ammo_type	= m_ammoTypes[CurrAmmoType].c_str();
+		LPCSTR ammo_type	= m_ammoTypes[CurrAmmoType].c_str();
 		info.name			= g_pStringTable->translate( pSettings->r_string(ammo_type, "inv_name_short") );
 		info.icon			= ammo_type;
 	}
 	return true;
 }
 
-bool CWeaponMagazined::install_upgrade_impl(const char* section, bool test)
+bool CWeaponMagazined::install_upgrade_impl(LPCSTR section, bool test)
 {
 	bool result = inherited::install_upgrade_impl(section, test);
 
-	const char* str = {};
+	LPCSTR str = {};
 
-	bool result2 = process_if_exists_set(section, "fire_modes", str, test);
+	bool result2 = process_if_exists_set(section, "fire_modes", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
 		int ModesCount = _GetItemCount(str);
@@ -3903,109 +2928,104 @@ bool CWeaponMagazined::install_upgrade_impl(const char* section, bool test)
 	}
 	result |= result2;
 
-	result |= process_if_exists_set(section, "base_dispersioned_bullets_count", m_iBaseDispersionedBulletsCount, test);
-	result |= process_if_exists_set(section, "base_dispersioned_bullets_speed", m_fBaseDispersionedBulletsSpeed, test);
+	result |= process_if_exists_set(section, "base_dispersioned_bullets_count", &CInifile::r_s32, m_iBaseDispersionedBulletsCount, test);
+	result |= process_if_exists_set(section, "base_dispersioned_bullets_speed", &CInifile::r_float, m_fBaseDispersionedBulletsSpeed, test);
 
-	result2 = process_if_exists_set(section, "snd_draw", str, test);
+	result2 = process_if_exists_set(section, "snd_draw", &CInifile::r_string, str, test);
 	if (result2 && !test) { m_sounds.LoadSound(section, "snd_draw", "sndShow", false, m_eSoundShow); }
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_holster", str, test);
+	result2 = process_if_exists_set(section, "snd_holster", &CInifile::r_string, str, test);
 	if (result2 && !test) { m_sounds.LoadSound(section, "snd_holster", "sndHide", false, m_eSoundHide); }
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_shoot", str, test);
+	result2 = process_if_exists_set(section, "snd_shoot", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
-		m_layered_sounds.LoadSound(section, "snd_shoot", "sndShot", false, m_eSoundShot, st_Shooting);
+		m_layered_sounds.LoadSound(section, "snd_shoot", "sndShot", false, m_eSoundShot);
 	}
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_shoot_actor", str, test);
+	result2 = process_if_exists_set(section, "snd_shoot_actor", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor, true);
-		m_layered_sounds.LoadSound(section, "snd_shoot_actor", "sndShotActor", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_actor, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_shoot_actor", "sndShotActor", false, m_eSoundShot);
 	}
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_shot_last", str, test);
+	result2 = process_if_exists_set(section, "snd_shot_last", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_last, true);
-		m_layered_sounds.LoadSound(section, "snd_shot_last", "sndShotLast", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_last, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_shot_last", "sndShotLast", false, m_eSoundShot);
 	}
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_shot_last_actor", str, test);
+	result2 = process_if_exists_set(section, "snd_shot_last_actor", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor_last, true);
-		m_layered_sounds.LoadSound(section, "snd_shot_last_actor", "sndShotLastActor", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_actor_last, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_shot_last_actor", "sndShotLastActor", false, m_eSoundShot);
 	}
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_empty", str, test);
+	result2 = process_if_exists_set(section, "snd_empty", &CInifile::r_string, str, test);
 	if (result2 && !test) { m_sounds.LoadSound(section, "snd_empty", "sndEmptyClick", false, m_eSoundEmptyClick); }
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_reload", str, test);
+	result2 = process_if_exists_set(section, "snd_reload", &CInifile::r_string, str, test);
 	if (result2 && !test) { m_sounds.LoadSound(section, "snd_reload", "sndReload", true, m_eSoundReload); }
 	result |= result2;
 
 	if (m_eSilencerStatus == ALife::eAddonAttachable || m_eSilencerStatus == ALife::eAddonPermanent)
 	{
-		const char* sil_ps = nullptr;
-		result |= process_if_exists_set(section, "silencer_flame_particles", sil_ps, test);
-		if(sil_ps)
-			m_sFlameSilencerParticles = sil_ps;
-		result |= process_if_exists_set(section, "silencer_smoke_particles", sil_ps, test);
-		if (sil_ps)
-			m_sSmokeSilencerParticles = sil_ps;
+		result |= process_if_exists_set(section, "silencer_flame_particles", &CInifile::r_string, m_sSilencerFlameParticles, test);
+		result |= process_if_exists_set(section, "silencer_smoke_particles", &CInifile::r_string, m_sSilencerSmokeParticles, test);
 
-		result2 = process_if_exists_set(section, "snd_silncer_shot", str, test);
+		result2 = process_if_exists_set(section, "snd_silncer_shot", &CInifile::r_string, str, test);
 		if (result2 && !test)
 		{
-			m_layered_sounds.LoadSound(section, "snd_silncer_shot", "sndSilencerShot", false, m_eSoundShot, st_Shooting);
+			m_layered_sounds.LoadSound(section, "snd_silncer_shot", "sndSilencerShot", false, m_eSoundShot);
 		}
 		result |= result2;
 
-		result2 = process_if_exists_set(section, "snd_silncer_shot_actor", str, test);
+		result2 = process_if_exists_set(section, "snd_silncer_shot_actor", &CInifile::r_string, str, test);
 		if (result2 && !test)
 		{
-			m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor_sil, true);
-			m_layered_sounds.LoadSound(section, "snd_silncer_shot_actor", "sndSilencerShotActor", false, m_eSoundShot, st_Shooting);
+			m_eSoundsFlags.set(ESoundsFlags::sf_shoot_actor_sil, TRUE);
+			m_layered_sounds.LoadSound(section, "snd_silncer_shot_actor", "sndSilencerShotActor", false, m_eSoundShot);
 		}
 		result |= result2;
 
-		result2 = process_if_exists_set(section, "snd_silencer_shot_last", str, test);
+		result2 = process_if_exists_set(section, "snd_silencer_shot_last", &CInifile::r_string, str, test);
 		if (result2 && !test)
 		{
-			m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_last_sil, true);
-			m_layered_sounds.LoadSound(section, "snd_silencer_shot_last", "sndSilencerShotLast", false, m_eSoundShot, st_Shooting);
+			m_eSoundsFlags.set(ESoundsFlags::sf_shoot_last_sil, TRUE);
+			m_layered_sounds.LoadSound(section, "snd_silencer_shot_last", "sndSilencerShotLast", false, m_eSoundShot);
 		}
 		result |= result2;
 
-		result2 = process_if_exists_set(section, "snd_silencer_shot_last_actor", str, test);
+		result2 = process_if_exists_set(section, "snd_silencer_shot_last_actor", &CInifile::r_string, str, test);
 		if (result2 && !test)
 		{
-			m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_actor_last_sil, true);
-			m_layered_sounds.LoadSound(section, "snd_silencer_shot_last_actor", "sndSilencerShotLastActor", false, m_eSoundShot, st_Shooting);
+			m_eSoundsFlags.set(ESoundsFlags::sf_shoot_actor_last_sil, TRUE);
+			m_layered_sounds.LoadSound(section, "snd_silencer_shot_last_actor", "sndSilencerShotLastActor", false, m_eSoundShot);
 		}
 		result |= result2;
 	}
 
-	result |= process_if_exists(section, "ironsight_zoom_factor", m_zoom_params.m_fIronSightZoomFactor, test);
+	result |= process_if_exists(section, "ironsight_zoom_factor", &CInifile::r_float, m_zoom_params.m_fIronSightZoomFactor, test);
 
 	if (IsScopeAttached())
 	{
-		result |= process_if_exists(section, "scope_zoom_factor", m_zoom_params.m_fScopeZoomFactor, test);
+		result |= process_if_exists(section, "scope_zoom_factor", &CInifile::r_float, m_zoom_params.m_fScopeZoomFactor, test);
 	}
 	else
 	{
 		if (IsZoomEnabled())
 		{
-			result |= process_if_exists(section, "scope_zoom_factor", m_zoom_params.m_fIronSightZoomFactor, test);
+			result |= process_if_exists(section, "scope_zoom_factor", &CInifile::r_float, m_zoom_params.m_fIronSightZoomFactor, test);
 		}
 	}
 
@@ -4045,11 +3065,11 @@ void CWeaponMagazined::FireBullet(	const Fvector& pos,
 	inherited::FireBullet(pos, shot_dir, fire_disp, cartridge, parent_id, weapon_id, send_hit);
 }
 
-void CWeaponMagazined::OnMotionMark(u8 state, const motion_marks& mark)
+void CWeaponMagazined::OnMotionMark(u32 state, const motion_marks& mark)
 {
 	inherited::OnMotionMark(state, mark);
 
-	if (ParentIsActor() && (!m_bTriStateReload || bMisfire) && state == eReload && mark.name == "Right" && !m_bIsReloaded)
+	if (ParentIsActor() && !m_bTriStateReload && state == eReload && mark.name == "Right" && !m_bIsReloaded)
 	{
 		m_bIsReloaded = true;
 		bool grenade_mode = IsGrenadeMode();
@@ -4057,19 +3077,6 @@ void CWeaponMagazined::OnMotionMark(u8 state, const motion_marks& mark)
 		{
 			bMisfire = false;
 			bMisfireReload = false;
-
-			if (NeedMisfireAmmo && AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed > 0)
-			{
-				if (m_bAmmoInChamber)
-				{
-					DeleteAmmoInChamber();
-					GiveAmmoFromMagToChamber();
-				}
-				else
-				{
-					SetAmmoElapsed(AmmoElapsed.MagazineElapsed - 1);
-				}
-			}
 		}
 		else
 		{
@@ -4100,77 +3107,6 @@ void CWeaponMagazined::OnMotionMark(u8 state, const motion_marks& mark)
 		}
 
 		m_eDevicesFlags.zero();
-	}
-
-	if (state == eSwitchMode && mark.name == "Right")
-	{
-		SetQueueSize(GetCurrentFireMode());
-	}
-
-	if (!IsGrenadeMode() && state == eMagCheck && mark.name == "Right")
-	{
-		if (CUIGameCustom* ui = CurrentGameUI())
-		{
-			if (auto magcheck = ui->AddCustomStatic("mag_check", true))
-			{
-				int CurrMagSize = GetMagCapacity();
-				int Elapsed = AmmoElapsed.MagazineElapsed;
-
-				if (Elapsed == 0)
-				{
-					magcheck->SetText("st_mag_empty");
-				}
-				else if (Elapsed == CurrMagSize)
-				{
-					magcheck->SetText("st_mag_full");
-				}
-				else
-				{
-					float mag_factor = (float)Elapsed / (float)CurrMagSize;
-
-					if (mag_factor >= 0.65f)
-					{
-						magcheck->SetText("st_mag_nearly_full");
-					}
-					else if (mag_factor >= 0.5f)
-					{
-						magcheck->SetText("st_mag_near_medium");
-					}
-					else if (mag_factor >= 0.3f)
-					{
-						magcheck->SetText("st_mag_less_half");
-					}
-					else
-					{
-						magcheck->SetText("st_mag_nearly_empty");
-					}
-				}
-			}
-		}
-	}
-
-	if (state == eChamberCheck && mark.name == "Right")
-	{
-		if (CUIGameCustom* ui = CurrentGameUI())
-		{
-			if (auto magcheck = ui->AddCustomStatic("chamber_check", true))
-			{
-				shared_str static_info = g_pStringTable->translate("st_chamber_ammo");
-
-				if (m_bHaveShell && m_bNeedPumpState)
-				{
-					static_info = g_pStringTable->translate("st_chamber_shell");
-					const char* ammo_type = m_ammoTypes[m_LastShotAmmoType].c_str();
-					static_info.printf("%s %s", static_info.c_str(), g_pStringTable->translate(pSettings->r_string(ammo_type, "inv_name_short")).c_str());
-					magcheck->SetText(static_info.c_str());
-				}
-				else if (!m_chamber.empty())
-				{
-					static_info.printf("%s %s", static_info.c_str(), m_chamber.back().m_InvShortName.c_str());
-					magcheck->SetText(static_info.c_str());
-				}
-			}
-		}
 	}
 }
 

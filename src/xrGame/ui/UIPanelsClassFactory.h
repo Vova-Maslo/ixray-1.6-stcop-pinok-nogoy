@@ -6,7 +6,7 @@
 
 class UITeamPanels;
 
-class UIPanelsClassFactory final
+class UIPanelsClassFactory
 {
 private:
 public:

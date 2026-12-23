@@ -9,6 +9,11 @@
 #define EOBJ_OMOTION_VERSION   	0x0005
 #define EOBJ_SMOTION_VERSION   	0x0007
 
+#ifdef _LW_EXPORT
+	extern void ReplaceSpaceAndLowerCase(shared_str& s);
+#endif
+
+
 //------------------------------------------------------------------------------------------
 // CCustomMotion
 //------------------------------------------------------------------------------------------
@@ -29,6 +34,9 @@ CCustomMotion::~CCustomMotion()
 
 void CCustomMotion::Save(IWriter& F)
 {
+#ifdef _LW_EXPORT
+	ReplaceSpaceAndLowerCase(name);
+#endif
 	F.w_stringZ	(name);
 	F.w_u32		(iFrameStart);
 	F.w_u32		(iFrameEnd);
@@ -180,16 +188,16 @@ float COMotion::GetLength(float* mn, float* mx)
 		if ((ln=envs[ch]->GetLength(mn,mx))>len) len=ln;
 	return len;
 }
-bool COMotion::ScaleKeys(float from_time, float to_time, float scale_factor)
+BOOL COMotion::ScaleKeys(float from_time, float to_time, float scale_factor)
 {
-	bool bRes=true;
+	BOOL bRes=TRUE;
 	for (int ch=0; ch<ctMaxChannel; ch++)
-		if (false==(bRes=envs[ch]->ScaleKeys(from_time, to_time, scale_factor, 1.f/fFPS))) break;
+		if (FALSE==(bRes=envs[ch]->ScaleKeys(from_time, to_time, scale_factor, 1.f/fFPS))) break;
 	return bRes;
 }
-bool COMotion::NormalizeKeys(float from_time, float to_time, float speed)
+BOOL COMotion::NormalizeKeys(float from_time, float to_time, float speed)
 {
-	if (to_time<from_time) return false;
+	if (to_time<from_time) return FALSE;
 	CEnvelope* E 	= Envelope(ctPositionX);
 	float new_tm	= 0;
 	float t0		= E->keys.front()->time;
@@ -233,7 +241,7 @@ bool COMotion::NormalizeKeys(float from_time, float to_time, float speed)
 		}
 	}
 */
-	return true;
+	return TRUE;
 }
 
 

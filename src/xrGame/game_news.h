@@ -8,13 +8,11 @@
 
 struct GAME_NEWS_DATA : public IPureSerializeObject<IReader,IWriter>
 {	
-	enum ENewsKind : u8
+	enum eNewsType
 	{
 		eNews = 0,
 		eTalk = 1
-	};
-
-	ENewsKind m_type;
+	} m_type;
 						GAME_NEWS_DATA		();
 
 	virtual void		load				(IReader&);
@@ -28,7 +26,6 @@ struct GAME_NEWS_DATA : public IPureSerializeObject<IReader,IWriter>
 	ALife::_TIME_ID		receive_time;
 
 	shared_str			texture_name;
-	Frect				tex_rect;
 private:
 };
 

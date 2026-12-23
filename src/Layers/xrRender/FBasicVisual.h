@@ -13,23 +13,23 @@ class					CKinematicsAnimated;
 class					CKinematics;
 class					IParticleCustom;
 
-struct IRender_Mesh	
+struct					IRender_Mesh	
 {
 	// format
 	ref_geom					rm_geom;
 
 	// verts
-	IRHIBuffer* p_rm_Vertices;
+	ID3DVertexBuffer*		p_rm_Vertices;
 	u32							vBase;
 	u32							vCount;
 
 	// indices
-	IRHIBuffer* p_rm_Indices;
+	ID3DIndexBuffer*		p_rm_Indices;
 	u32							iBase;
 	u32							iCount;
 	u32							dwPrimitives;
 
-	IRender_Mesh				()				{ p_rm_Vertices=nullptr; p_rm_Indices=nullptr;						}
+	IRender_Mesh				()				{ p_rm_Vertices=0; p_rm_Indices=0;						}
 	virtual ~IRender_Mesh		();
 private:
 	IRender_Mesh				(const IRender_Mesh& other);
@@ -37,15 +37,13 @@ private:
 };
 
 // The class itself
-class ECORE_API dxRender_Visual :
-	public IRenderVisual
+class		ECORE_API			dxRender_Visual : public IRenderVisual
 {
 public:
 #ifdef _EDITOR
     ogf_desc					desc		;
 #endif
 
-	u32 LevelShaderId = 0;
 	shared_str					dbg_name	;
 	virtual shared_str	_BCL	getDebugName() { return dbg_name; }
 
@@ -55,39 +53,16 @@ public:
 	vis_data					vis			;				// visibility-data
 	ref_shader					shader		;				// pipe state, shared
 
-#if RENDER == R_R4
-	xr_shared_ptr<u8> GetShadowLifetime()
-	{
-		auto Lifetime = ShadowLifetime.load(std::memory_order_acquire);
-		if (!Lifetime)
-		{
-			auto NewLifetime = xr_make_shared<u8>(0);
-			if (ShadowLifetime.compare_exchange_strong(Lifetime, NewLifetime))
-			{
-				Lifetime = std::move(NewLifetime);
-			}
-		}
-		return Lifetime.get() == &InvalidShadowLifetime ? xr_shared_ptr<u8>{} : Lifetime;
-	}
-	void InvalidateShadowLifetime()
-	{
-		// Keep a pending deletion from acquiring a new lifetime during scene collection.
-		ShadowLifetime.store(xr_shared_ptr<u8>(xr_shared_ptr<u8>{}, &InvalidShadowLifetime), std::memory_order_release);
-	}
-	void RestoreShadowLifetime() { ShadowLifetime.store({}, std::memory_order_release); }
-
-private:
-	static inline u8 InvalidShadowLifetime = 0;
-	std::atomic<xr_shared_ptr<u8>> ShadowLifetime;
-
-public:
-#endif
 	virtual void				Render						(float LOD)		{};		// LOD - Level Of Detail  [0..1], Ignored
 	virtual void				Load						(const char* N, IReader *data, u32 dwFlags);
 	virtual void				Release						();						// Shared memory release
 	virtual void				Copy						(dxRender_Visual* from);
 	virtual void				Spawn						()				{};
 	virtual void				Depart						()				{};
+
+//	virtual	CKinematics*		dcast_PKinematics			()				{ return 0;	}
+//	virtual	CKinematicsAnimated*dcast_PKinematicsAnimated	()				{ return 0;	}
+//	virtual IParticleCustom*	dcast_ParticleCustom		()				{ return 0;	}
 
 	virtual vis_data&	_BCL	getVisData() { return vis;}
 	virtual u32					getType()	 { return Type;}

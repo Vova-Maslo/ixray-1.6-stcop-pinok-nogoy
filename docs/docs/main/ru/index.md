@@ -9,7 +9,7 @@ hero:
   actions:
     - theme: brand
       text: Документация
-      link: /main/documentation
+      link: /main/getting-started
     - theme: alt
       text: GitHub
       link: https://github.com/ixray-team/ixray-1.6-stcop
@@ -21,7 +21,7 @@ hero:
       link: https://t.me/ixray_platform
 
 heroVideo:
-  url: https://www.youtube.com/watch?v=AS8tWao9t0A
+  url: https://www.youtube.com/watch?v=XPe_rKGrO6Y
   title: Обзор IX-Ray Platform
 
 features:

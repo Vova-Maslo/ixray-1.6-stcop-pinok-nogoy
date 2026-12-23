@@ -17,34 +17,9 @@
 #pragma warning(push)
 #pragma warning(disable:4995)
 #include <malloc.h>
-#include <Actor.h>
 #pragma warning(pop)
 
-namespace
-{
-	IReader* OpenSpawnFile(const char* SpawnName)
-	{
-		const bool SinglePlayer = g_pGamePersistent->GameType() == eGameIDSingle;
-		const char* Name = SinglePlayer ? SpawnName : "alife";
-		string_path FileName;
-		if (FS.exist(FileName, SinglePlayer ? "$game_spawn$" : "$level$", Name, ".spawn"))
-		{
-			if (IReader* File = FS.r_open(FileName))
-			{
-				return File;
-			}
-		}
-
-		string512 Message;
-		xr_sprintf(Message, "Cannot open spawn file: %s.spawn", Name);
-		Msg("! [error] %s", Message);
-		xrLogger::CloseLog();
-		Debug.do_exit(Message);
-		std::exit(EXIT_FAILURE);
-	}
-}
-
-CALifeSpawnRegistry::CALifeSpawnRegistry	(const char* section)
+CALifeSpawnRegistry::CALifeSpawnRegistry	(LPCSTR section)
 {
 	m_spawn_name				= "";
 	seed						(u32(CPU::QPC() & 0xffffffff));
@@ -56,7 +31,6 @@ CALifeSpawnRegistry::CALifeSpawnRegistry	(const char* section)
 CALifeSpawnRegistry::~CALifeSpawnRegistry	()
 {
 	if(!Device.IsEditorMode())xr_delete(m_game_graph);
-	m_spawns.clear();
 	m_chunk->close				();
 	FS.r_close					(m_file);
 }
@@ -78,7 +52,7 @@ void CALifeSpawnRegistry::save				(IWriter &memory_stream)
 	memory_stream.close_chunk	();
 }
 
-void CALifeSpawnRegistry::load				(IReader &file_stream, const char* game_name)
+void CALifeSpawnRegistry::load				(IReader &file_stream, LPCSTR game_name)
 {
 	R_ASSERT					(FS.exist(game_name));
 
@@ -94,19 +68,43 @@ void CALifeSpawnRegistry::load				(IReader &file_stream, const char* game_name)
 	chunk->r					(&guid,sizeof(guid));
 	chunk->close				();
 
+	string_path					file_name; 
+
+	if (g_pGamePersistent->GameType() == eGameIDSingle) 
+	{
+		bool file_exists = !!FS.exist(file_name, "$game_spawn$", *m_spawn_name, ".spawn");
+		R_ASSERT3(file_exists, "Can't find spawn file:", *m_spawn_name);
+	}
+	else
+	{
+		bool file_exists = !!FS.exist(file_name, "$level$", "alife", ".spawn");
+		R_ASSERT3(file_exists, "Can't find spawn file:", "alife.spawn");
+	}
+	
 	VERIFY						(!m_file);
-	m_file						= OpenSpawnFile(*m_spawn_name);
+	m_file						= FS.r_open(file_name);
 	load						(*m_file,&guid);
 
 	chunk0->close				();
 }
 
-void CALifeSpawnRegistry::load				(const char* spawn_name)
+void CALifeSpawnRegistry::load				(LPCSTR spawn_name)
 {
 	Msg							("* Loading spawn registry...");
 	m_spawn_name				= spawn_name;
+	string_path					file_name; 
+
+	if (g_pGamePersistent->GameType() == eGameIDSingle)
+	{
+		R_ASSERT3(FS.exist(file_name, "$game_spawn$", *m_spawn_name, ".spawn"), "Can't find spawn file:", *m_spawn_name);
+	}
+	else
+	{
+		R_ASSERT3(FS.exist(file_name, "$level$", "alife", ".spawn"), "Can't find spawn file:", "alife.spawn");
+	}
+	
 	VERIFY						(!m_file);
-	m_file						= OpenSpawnFile(*m_spawn_name);
+	m_file						= FS.r_open(file_name);
 	load						(*m_file);
 }
 
@@ -201,7 +199,7 @@ void CALifeSpawnRegistry::load				(IReader &file_stream, xrGUID *save_guid)
 	if (!m_chunk)
 	{
 		string_path file_name;
-		FS.update_path(file_name, _game_data_, GRAPH_NAME);
+		FS.update_path(file_name, "$game_data$", GRAPH_NAME);
 		m_chunk = FS.r_open(file_name);
 	}
 	R_ASSERT2					(m_chunk,"Spawn version mismatch - REBUILD SPAWN!");
@@ -216,26 +214,9 @@ void CALifeSpawnRegistry::load				(IReader &file_stream, xrGUID *save_guid)
 
 	build_root_spawns			();
 
-    load_spawn_position_from_smart();
-
 	Msg							("* %d spawn points are successfully loaded",m_spawns.vertex_count());
 }
 
-void CALifeSpawnRegistry::load_spawn_position_from_smart()
-{
-    SPAWN_GRAPH::vertex_iterator I = m_spawns.vertices().begin();
-    SPAWN_GRAPH::vertex_iterator E = m_spawns.vertices().end();
-    for (; I != E; ++I)
-    {
-        CSE_ALifeSmartZone* smart = (*I).second->data()->object().cast_smart_zone();
-        if (smart && g_start_position_smart != nullptr && g_start_position_smart.c_str() != nullptr && xr_strcmp(g_start_position_smart.c_str(), smart->name_replace()) == 0)
-        {
-            g_start_game_vertex_id = smart->m_tGraphID;
-            g_start_position = smart->o_Position;
-            Msg("# Start position smart name: %s", g_start_position_smart.c_str());
-        }
-    }
-}
 void CALifeSpawnRegistry::save_updates		(IWriter &stream)
 {
 	SPAWN_GRAPH::vertex_iterator			I = m_spawns.vertices().begin();

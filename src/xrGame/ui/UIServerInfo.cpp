@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UIServerInfo.h"
 
 #include "../../xrUI/Widgets/UIStatic.h"
@@ -34,7 +34,7 @@ CUIServerInfo::CUIServerInfo()
 	AttachChild						(m_text_desc);
 	m_text_desc->SetAutoDelete		(true);
 
-	m_text_body						= new CUIStatic();
+	m_text_body						= new CUITextWnd();
 	//m_text_desc->AttachChild		(m_text_body);
 	//m_text_body->SetAutoDelete		(true);
 	
@@ -70,7 +70,7 @@ void CUIServerInfo::Init()
 	CUIXmlInit::InitScrollView		(xml_doc,"server_info:text_desc",	0,	m_text_desc);
 	CUIXmlInit::InitStatic			(xml_doc,"server_info:image",		0,	m_image);
 
-	CUIXmlInit::InitStatic			(xml_doc,"server_info:text_body",	0,	m_text_body);
+	CUIXmlInit::InitTextWnd			(xml_doc,"server_info:text_body",	0,	m_text_body);
 	m_text_body->SetTextComplexMode	(true);
 	m_text_body->SetWidth			(m_text_desc->GetDesiredChildWidth());
 	m_text_desc->AddWindow			(m_text_body, true);
@@ -113,7 +113,7 @@ void CUIServerInfo::SetServerLogo(u8 const * data_ptr, u32 const data_size)
 		Msg("! ERROR: failed to create temporary dds file");
 		return;
 	}
-	tmp_writer->w((void*)data_ptr, data_size); // Р·Р°РїРёСЃС‹РІР°РµРј РёСЃС…РѕРґРЅС‹Р№ JPEG
+	tmp_writer->w((void*)data_ptr, data_size); // записываем исходный JPEG
 	FS.w_close(tmp_writer);
 
 	m_dds_file_created = true;
@@ -153,7 +153,7 @@ void CUIServerInfo::SetServerRules(u8 const * data_ptr, u32 const data_size)
 
 void		CUIServerInfo::OnSpectatorBtnClick(CUIWindow* w, void* d)
 {
-	game_cl_mp* mp_game = Game().cast_game_cl_mp();
+	game_cl_mp* mp_game = smart_cast<game_cl_mp*>(&Game());
 	VERIFY(mp_game);
 	
 	HideDialog					();
@@ -162,7 +162,7 @@ void		CUIServerInfo::OnSpectatorBtnClick(CUIWindow* w, void* d)
 
 void		CUIServerInfo::OnNextBtnClick(CUIWindow* w, void* d)
 {
-	game_cl_mp* mp_game = Game().cast_game_cl_mp();
+	game_cl_mp* mp_game = smart_cast<game_cl_mp*>(&Game());
 	VERIFY(mp_game);
 	
 	HideDialog					();

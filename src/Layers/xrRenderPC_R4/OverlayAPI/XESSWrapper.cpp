@@ -1,5 +1,5 @@
 #include "stdafx.h"
-#include "XESSWrapper.h"
+#include "XeSSWrapper.h"
 
 #if 0
 XeSSWrapper g_XESSWrapper;

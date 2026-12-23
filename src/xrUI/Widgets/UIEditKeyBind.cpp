@@ -5,7 +5,6 @@
 #include "../../xrEngine/XR_IOConsole.h"
 #include "../UIFontDefines.h"
 #include "../UITextureMaster.h"
-#include "../../xrCore/EngineExternal.h"
 
 CUIEditKeyBind::CUIEditKeyBind(bool bPrim)
 {
@@ -17,7 +16,7 @@ CUIEditKeyBind::CUIEditKeyBind(bool bPrim)
 	m_action					= nullptr;
 }
 
-UI_API u32 cut_string_by_length(CGameFont* pFont, const char* src, LPSTR dst, u32 dst_size, float length)
+UI_API u32 cut_string_by_length(CGameFont* pFont, LPCSTR src, LPSTR dst, u32 dst_size, float length)
 {
 	if ( pFont->IsMultibyte() ) {
 		u16 nPos = pFont->GetCutLengthPos( length, src );
@@ -32,21 +31,15 @@ UI_API u32 cut_string_by_length(CGameFont* pFont, const char* src, LPSTR dst, u3
 		VERIFY								(xr_strlen(src)<=dst_size);
 		xr_strcpy							(dst, dst_size, src);
 
-		const bool Utf8 = IsUTF8(dst);
-		u32 Size = xr_strlen(dst);
-		while (Size > 0 && text_len > length)
+		while(text_len > length)
 		{
-			--Size;
-			while (Utf8 && Size > 0 && (static_cast<u8>(dst[Size]) & 0xC0) == 0x80)
-			{
-				--Size;
-			}
-			dst[Size] = '\0';
-			text_len = pFont->SizeOf_(dst);
-			UI().ClientToScreenScaledWidth(text_len);
+			dst[xr_strlen(dst)-1]			= 0;
+			VERIFY							(xr_strlen(dst));
+			text_len						= pFont->SizeOf_(dst);
+			UI().ClientToScreenScaledWidth	(text_len);
 		}
 
-		return Size;
+		return xr_strlen(dst);
 	}
 }
 
@@ -68,18 +61,12 @@ void CUIEditKeyBind::InitKeyBind(Fvector2 pos, Fvector2 size)
 	CUIStatic::SetWndPos	(pos);
 	CUIStatic::SetWndSize	(size);
 
-	if (CUITextureMaster::ItemExist("ui_listline2"))
-	{
+	if (CUITextureMaster::ItemExist("ui_listline2")) // cop
 		InitTexture("ui_listline2");
-	}
-	else if (CUITextureMaster::ItemExist("ui_options_string"))
-	{
+	else if (CUITextureMaster::ItemExist("ui_options_string")) // soc
 		InitTexture("ui_options_string");
-	}
-	else
-	{
+	else if (CUITextureMaster::ItemExist("ui_options_string_back")) // cs (exists in soc also, that's why it's last)
 		InitTexture("ui_options_string_back");
-	}
 
 	TextItemControl()->SetFont	(UI().Font().GetFont(LETTERICA16_FONT_NAME));
 	SetStretchTexture		(true);
@@ -119,8 +106,8 @@ bool CUIEditKeyBind::OnMouseDown(int mouse_btn)
 	}
 	else if (mouse_btn == MOUSE_2 && m_bCursorOverWindow)
 	{
+		SetText(nullptr);
 		m_keyboard = nullptr;
-		SetValue();
 	}
 
 	return CUIStatic::OnMouseDown(mouse_btn);
@@ -155,7 +142,6 @@ bool CUIEditKeyBind::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 
 void CUIEditKeyBind::Update()
 {
-	SetValue();
 	CUIStatic::Update();
 }
 
@@ -182,12 +168,10 @@ void CUIEditKeyBind::AssignProps(const shared_str& entry, const shared_str& grou
 
 void CUIEditKeyBind::SetValue()
 {
-	const char* Name = m_keyboard ? m_keyboard->GetDisplayName() : "---";
-	if (DisplayedName != Name)
-	{
-		DisplayedName = Name;
-		SetText(Name);
-	}
+	if(m_keyboard)
+		SetText				(m_keyboard->key_local_name.c_str());
+	else
+		SetText				(nullptr);
 }
 
 void CUIEditKeyBind::SetCurrentOptValue()
@@ -246,7 +230,7 @@ void CUIEditKeyBind::BindAction2Key()
 	}	
 }
 
-void CUIEditKeyBind::OnMessage(const char* message)
+void CUIEditKeyBind::OnMessage(LPCSTR message)
 {
 	// message = "command=key"
 	int eq	= (int)strcspn(message,"=");
@@ -261,14 +245,13 @@ void CUIEditKeyBind::OnMessage(const char* message)
 	xr_strcpy			(command, message);
 	command[eq]			= 0;
 
-	const _action* OtherAction = action_name_to_ptr(command);
-	if (!OtherAction || OtherAction == m_action ||
-		is_group_not_conflicted(m_action->key_group, OtherAction->key_group) ||
-		!is_action_group_matching(m_action->action_group, OtherAction->action_group))
-	{
-		return;
-	}
+    if (0 == xr_strcmp(m_action->action_name, command))
+		return;// fuck
 
-	m_keyboard = nullptr;
-	SetValue();
+	_action* other_action	= action_name_to_ptr(command);
+	if( is_group_not_conflicted(m_action->key_group,other_action->key_group) )	
+		return;
+
+	SetText				("---");
+	m_keyboard			= nullptr;
 }

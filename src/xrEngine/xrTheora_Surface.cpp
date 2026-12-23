@@ -4,7 +4,7 @@
 
 CTheoraSurface::CTheoraSurface()
 {
-	ready				= false;
+	ready				= FALSE;
 	// streams
 	m_rgb				= 0;
 	m_alpha				= 0;
@@ -17,9 +17,9 @@ CTheoraSurface::CTheoraSurface()
 	sdl_yuv_overlay		= 0;
 #endif
 	// controls
-	playing				= false;
-	looped				= false;
-	bShaderYUV2RGB		= true;
+	playing				= FALSE;
+	looped				= FALSE;
+	bShaderYUV2RGB		= TRUE;
 	prefetch			= -2;
 }
 
@@ -39,23 +39,23 @@ void CTheoraSurface::Reset()
 	tm_play				= 0;
 }
 
-bool CTheoraSurface::Valid()
+BOOL CTheoraSurface::Valid()
 {
 	return				ready;
 }
 
-void CTheoraSurface::Play(bool _looped, u32 _time)		
+void CTheoraSurface::Play(BOOL _looped, u32 _time)		
 {	
-	playing				= true;
+	playing				= TRUE;
 	looped				= _looped;
 	tm_start			= _time;
 	prefetch			= -2;
 }
 
-bool CTheoraSurface::Update(u32 _time)
+BOOL CTheoraSurface::Update(u32 _time)
 {
 	VERIFY				(Valid());
-	bool redraw			= false;
+	BOOL redraw			= FALSE;
 	
 	if(prefetch<0) //fake. first updated frame is data loading
 	{
@@ -80,7 +80,7 @@ bool CTheoraSurface::Update(u32 _time)
 			}else
 			{
 				Stop	();
-				return	false;
+				return	FALSE;
 			}
 		}
 		if (m_rgb)		redraw|=m_rgb->Decode	(tm_play);
@@ -90,15 +90,15 @@ bool CTheoraSurface::Update(u32 _time)
 	return redraw;
 } 
 
-bool CTheoraSurface::Load(const char* fname)
+BOOL CTheoraSurface::Load(const char* fname)
 {
-	VERIFY				(false==ready);
+	VERIFY				(FALSE==ready);
 	m_rgb				= new CTheoraStream();
-	bool res			= m_rgb->Load(fname);
+	BOOL res			= m_rgb->Load(fname);
 	if (res){
 		string_path		alpha,ext;
 		xr_strcpy			(alpha,fname);
-		char* pext		= strext(alpha);
+		pstr pext		= strext(alpha);
 		if (pext){	
 			xr_strcpy		(ext,pext);
 			*pext		= 0;
@@ -106,7 +106,7 @@ bool CTheoraSurface::Load(const char* fname)
 		xr_strconcat(alpha,alpha,"#alpha",ext);
 		if (FS.exist(alpha)){
 			m_alpha		= new CTheoraStream	();
-			if (!m_alpha->Load(alpha))	res = false;
+			if (!m_alpha->Load(alpha))	res = FALSE;
 		}
 	}
 	if (res){
@@ -127,7 +127,7 @@ bool CTheoraSurface::Load(const char* fname)
 #ifdef SDL_OUTPUT
 		open_sdl_video	();
 #endif
-		ready			= true;
+		ready			= TRUE;
 	}else{
 		xr_delete		(m_rgb);
 		xr_delete		(m_alpha);

@@ -37,7 +37,7 @@ u32 NET_Packet::r_tell()
 	return			r_pos; 
 }
 
-bool NET_Packet::r_eof()
+BOOL NET_Packet::r_eof()
 {
 	INI_ASSERT		(r_eof)
 	return			(r_pos>=B.count);
@@ -280,16 +280,14 @@ void NET_Packet::r_sdir(Fvector& A)
 	A.mul			(s);
 }
 
-void NET_Packet::r_stringZ(LPSTR S)
+void NET_Packet::r_stringZ( LPSTR S )
 {
-	if (!inistream)
+ 	if(!inistream)
 	{
-		const char* data = (const char*)(&B.data[r_pos]);
-		size_t	len = xr_strlen(data);
-		r(S, (u32)len + 1);
-	}
-	else 
-	{
+		LPCSTR	data	= LPCSTR(&B.data[r_pos]);
+		size_t	len		= xr_strlen(data);
+		r				(S,(u32)len+1);
+	}else{
 		inistream->r_string(S, 4096);//???
 	}
 }
@@ -298,7 +296,7 @@ void NET_Packet::r_stringZ( xr_string& dest )
 {
  	if(!inistream)
 	{
-		dest			= (const char*)(&B.data[r_pos]);
+		dest			= LPCSTR(&B.data[r_pos]);
 		r_advance		(u32(dest.size()+1));
 	}else{
 		string4096		buff;
@@ -311,7 +309,7 @@ void NET_Packet::r_stringZ(shared_str& dest)
 {
  	if(!inistream)
 	{
-		dest			= (const char*)(&B.data[r_pos]);
+		dest			= LPCSTR(&B.data[r_pos]);
 		r_advance		(dest.size()+1);
 	}else{
 		string4096		buff;
@@ -324,7 +322,7 @@ void NET_Packet::skip_stringZ()
 {
 	if (!inistream)
 	{
-		const char*	data	= (const char*)(&B.data[r_pos]);
+		LPCSTR	data	= LPCSTR(&B.data[r_pos]);
 		u32	len		= xr_strlen(data);
 		r_advance		(len + 1);
 	} else {
@@ -342,21 +340,20 @@ void NET_Packet::r_matrix(Fmatrix& M)
 
 void NET_Packet::r_clientID(ClientID& C)
 {
-	u32 tmp;
-	r_u32(tmp);
-	C.set(tmp);
+	u32				tmp;
+	r_u32			(tmp);
+	C.set			(tmp);
 }
 
-void NET_Packet::r_stringZ_s(LPSTR string, u32 const size)
+void NET_Packet::r_stringZ_s	(LPSTR string, u32 const size)
 {
-	if (inistream) 
-	{
-		inistream->r_string(string, size);
+	if ( inistream ) {
+		inistream->r_string( string, size );
 		return;
 	}
 
-	const char* data = (const char*)(B.data + r_pos);
-	u32 length = xr_strlen(data);
-	R_ASSERT2((length + 1) <= size, "buffer overrun");
-	r(string, length + 1);
+	LPCSTR data		= LPCSTR( B.data + r_pos );
+	u32 length		= xr_strlen( data );
+	R_ASSERT2		( ( length+1 ) <= size, "buffer overrun" );
+	r				( string, length+1 );
 }

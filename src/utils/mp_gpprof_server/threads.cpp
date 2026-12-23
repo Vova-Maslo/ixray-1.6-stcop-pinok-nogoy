@@ -59,13 +59,13 @@ BOOLEAN nanosleep(LONGLONG ns) {
 	LARGE_INTEGER li;
 
 	if (!(timer = CreateWaitableTimer(NULL, TRUE, NULL))) {
-		return false;
+		return FALSE;
     }
 
 	li.QuadPart = -ns;
-	if (!SetWaitableTimer(timer, &li, 0, NULL, NULL, false)) {
+	if (!SetWaitableTimer(timer, &li, 0, NULL, NULL, FALSE)) {
 		CloseHandle(timer);
-		return false;
+		return FALSE;
 	}
 
 	WaitForSingleObject(timer, INFINITE);

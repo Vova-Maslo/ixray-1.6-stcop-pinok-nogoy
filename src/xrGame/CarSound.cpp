@@ -17,10 +17,13 @@ CCar::SCarSound::SCarSound(CCar* car)
 	relative_pos.set(0.f,0.5f,-1.f);
 }
 
-CCar::SCarSound::~SCarSound() = default;
+CCar::SCarSound::~SCarSound()
+{
+	
+}
 void CCar::SCarSound::Init()
 {
-	CInifile* ini=PKinematics(pcar->Visual())->LL_UserData();
+	CInifile* ini=smart_cast<IKinematics*>(pcar->Visual())->LL_UserData();
 	if (ini->section_exist("car_sound") && ini->line_exist("car_sound","snd_volume"))
 	{
 		volume  			= ini->r_float("car_sound","snd_volume");
@@ -29,8 +32,7 @@ void CCar::SCarSound::Init()
 		snd_engine_start.create	(READ_IF_EXISTS(ini,r_string,"car_sound","engine_start","car\\test_car_start"),st_Effect,sg_SourceType);
 		snd_engine_stop.create	(READ_IF_EXISTS(ini,r_string,"car_sound","engine_stop","car\\test_car_stop"),st_Effect,sg_SourceType);
 		float fengine_start_delay=READ_IF_EXISTS(ini,r_float,"car_sound","engine_sound_start_dellay",0.25f);
-
-		engine_start_delay = iFloor((snd_engine_start.handle() ? iFloor(snd_engine_start.get_length_sec() * 1000.0f) : 1.f) * fengine_start_delay);
+		engine_start_delay=iFloor((snd_engine_start._handle() ? iFloor(snd_engine_start.get_length_sec()*1000.0f) : 1.f)*fengine_start_delay);
 		if(ini->line_exist("car_sound","relative_pos"))
 		{
 			relative_pos.set(ini->r_fvector3("car_sound","relative_pos"));
@@ -46,66 +48,59 @@ void CCar::SCarSound::Init()
 	}
 	eCarSound=sndOff;
 }
-
-void CCar::SCarSound::SetSoundPosition(ref_sound& snd)
+void CCar::SCarSound::SetSoundPosition(ref_sound &snd)
 {
 	VERIFY(!physics_world()->Processing());
-	if (snd.is_playing())
+	if (snd._feedback())
 	{
 		Fvector pos;
-		pcar->XFORM().transform_tiny(pos, relative_pos);
-		snd.set_position(pos);
+		pcar->XFORM().transform_tiny(pos,relative_pos);
+		snd.set_position		(pos);
 	}
 }
-
 void CCar::SCarSound::UpdateStarting()
-{
+{	
 	VERIFY(!physics_world()->Processing());
 	SetSoundPosition(snd_engine_start);
 
-	if (snd_engine.is_playing())
+	if(snd_engine._feedback())
 	{
-		UpdateDrive();
-	}
-	else if (time_state_start + engine_start_delay < Device.dwTimeGlobal)
+			UpdateDrive();
+	} else
 	{
-		snd_engine.play(pcar, sm_Looped);
-		UpdateDrive();
+		
+		if(time_state_start+engine_start_delay<Device.dwTimeGlobal)
+		{
+			snd_engine.play(pcar,sm_Looped);
+			UpdateDrive();
+		}
 	}
 
-	if (!snd_engine_start.is_playing())
-	{
-		Drive();
-	}
+	if(!snd_engine_start._feedback())Drive();
 }
-
 void CCar::SCarSound::UpdateStoping()
 {
 	VERIFY(!physics_world()->Processing());
 	SetSoundPosition(snd_engine_stop);
-	if (!snd_engine_stop.is_playing())SwitchOff();
+	if(!snd_engine_stop._feedback())SwitchOff();
 }
-
 void CCar::SCarSound::UpdateStalling()
 {
 	SetSoundPosition(snd_engine_stop);
-	if (!snd_engine_stop.is_playing())SwitchOff();
+	if(!snd_engine_stop._feedback())SwitchOff();
 }
-
 void CCar::SCarSound::UpdateDrive()
 {
-	VERIFY(!physics_world()->Processing());
-	float		scale = 0.5f + 0.5f * pcar->m_current_rpm / pcar->m_torque_rpm; clamp(scale, 0.5f, 1.25f);
-	snd_engine.set_frequency(scale);
-	SetSoundPosition(snd_engine);
+VERIFY(!physics_world()->Processing());
+float		scale							= 0.5f+0.5f*pcar->m_current_rpm/pcar->m_torque_rpm; clamp(scale,0.5f,1.25f);
+			snd_engine.set_frequency		(scale);
+			SetSoundPosition(snd_engine);
 }
-
 void CCar::SCarSound::SwitchState(ESoundState new_state)
 {
 	eCarSound=new_state;
 	time_state_start=Device.dwTimeGlobal;
 }
-
 void CCar::SCarSound::Update()
 {
 	VERIFY(!physics_world()->Processing());
@@ -173,16 +168,16 @@ void CCar::SCarSound::Stop()
 void CCar::SCarSound::Drive()
 {
 	VERIFY(!physics_world()->Processing());
-	if (eCarSound == sndOff) SwitchOn();
+	if(eCarSound==sndOff) SwitchOn();
 	SwitchState(sndDrive);
-	if (!snd_engine.is_playing()) snd_engine.play(pcar, sm_Looped);
+	if(!snd_engine._feedback())snd_engine.play(pcar,sm_Looped);
 	SetSoundPosition(snd_engine);
 }
-
 void CCar::SCarSound::TransmissionSwitch()
 {
 	VERIFY(!physics_world()->Processing());
-	if (snd_transmission.handle() && eCarSound!=sndOff) {
+	if(snd_transmission._handle()&&eCarSound!=sndOff)
+	{
 		snd_transmission.play(pcar);
 		SetSoundPosition(snd_transmission);
 	}

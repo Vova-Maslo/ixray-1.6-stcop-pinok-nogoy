@@ -3,7 +3,9 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+
 #include <d3dcompiler.h>
+
 #include "../xrRenderDX9/dx9ShaderUtils.h"
 
 #include "../../xrEngine/IGame_Persistent.h"
@@ -18,33 +20,15 @@
 #include "../xrRender/dxWallMarkArray.h"
 #include "../xrRender/dxUIShader.h"
 #include "../../xrCore/git_version.h"
-#include "../../xrEngine/IGame_Actor.h"
-#include "../xrRender/RenderInterfaceShared.h"
-#include "../xrRender/ShaderCache.h"
-#include "../xrRender/dxUIRender.h"
-#include "../xrRender/FullDetailDistance.h"
-#include "../xrRender/CameraGraphDX9.h"
+
+#include "../../xrParticles/ParticlesAsyncManager.h"
 using namespace R_dsgraph;
 
-CRender RImplementation;
+CRender													RImplementation;
 
 //////////////////////////////////////////////////////////////////////////
-ShaderElement*			CRender::rimp_select_sh_dynamic	(dxRender_Visual	*pVisual, float cdist_sq, bool is_hud)
+ShaderElement*			CRender::rimp_select_sh_dynamic	(dxRender_Visual	*pVisual, float cdist_sq)
 {
-	if (!!RImplementation.val_bUI)
-	{
-		if (auto* Element = pVisual->shader->UIElement._get())
-		{
-			return Element;
-		}
-		if (auto pSh = pVisual->shader->E[SE_R1_UI]._get())
-		{
-			return pSh;
-		}
-
-		return pVisual->shader->E[SE_R1_NORMAL_LQ]._get();
-	}
-
 	switch (phase)		{
 	case PHASE_NORMAL:	return (RImplementation.L_Projector->shadowing()?pVisual->shader->E[SE_R1_NORMAL_HQ]:pVisual->shader->E[SE_R1_NORMAL_LQ])._get();
 	case PHASE_POINT:	return pVisual->shader->E[SE_R1_LPOINT]._get();
@@ -59,7 +43,7 @@ ShaderElement*			CRender::rimp_select_sh_dynamic	(dxRender_Visual	*pVisual, floa
 ShaderElement*			CRender::rimp_select_sh_static	(dxRender_Visual	*pVisual, float cdist_sq)
 {
 	switch (phase)		{
-	case PHASE_NORMAL:	return (((_sqrt(cdist_sq) - pVisual->vis.sphere.R)<200)?pVisual->shader->E[SE_R1_NORMAL_HQ]:pVisual->shader->E[SE_R1_NORMAL_LQ])._get();
+	case PHASE_NORMAL:	return (((_sqrt(cdist_sq) - pVisual->vis.sphere.R)<44)?pVisual->shader->E[SE_R1_NORMAL_HQ]:pVisual->shader->E[SE_R1_NORMAL_LQ])._get();
 	case PHASE_POINT:	return pVisual->shader->E[SE_R1_LPOINT]._get();
 	case PHASE_SPOT:	return pVisual->shader->E[SE_R1_LSPOT]._get();
 	default:			NODEFAULT;
@@ -70,7 +54,7 @@ ShaderElement*			CRender::rimp_select_sh_static	(dxRender_Visual	*pVisual, float
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CRender::create()
+void					CRender::create					()
 {
 	L_DB				= 0;
 	L_Shadows			= 0;
@@ -83,13 +67,19 @@ void CRender::create()
 	dxRenderDeviceRender::Instance().Resources->RegisterConstantSetup("L_dynamic_color",	&r1_dlight_binder_color);
 	dxRenderDeviceRender::Instance().Resources->RegisterConstantSetup("L_dynamic_xform",	&r1_dlight_binder_xform);
 
-	o.distortion = true;
+
+	// distortion
+	u32 v_dev	= CAP_VERSION(Caps.raster_major, Caps.raster_minor);
+	u32 v_need	= CAP_VERSION(1,4);
+
+	o.distortion = v_dev >= v_need && !Core.ParamsData.test(ECoreParams::nodistort);
+	Msg("* distortion: %s, dev(%d),need(%d)", o.distortion ? "used" : "unavailable", v_dev, v_need);
 
 	//	Color mapping
-	o.color_mapping = true;
+	o.color_mapping = v_dev >= v_need && !Core.ParamsData.test(ECoreParams::nocolormap);
+	Msg("* color_mapping: %s, dev(%d),need(%d)", o.color_mapping ? "used" : "unavailable", v_dev, v_need);
 
 	Engine.External.SetSkinningMode();
-	clearAllShaderOptions();
 
 	// disasm
 	o.disasm					= Core.ParamsData.test(ECoreParams::disasm);
@@ -99,10 +89,14 @@ void CRender::create()
 
 	m_bMakeAsyncSS				= false;
 
+//---------
 	Target						= new CRenderTarget		();
+//---------
+	//
 	Models						= new CModelPool		();
 	L_Dynamic					= new CLightR_Manager	();
 	PSLibrary.OnCreate			();
+//.	HWOCC.occq_create			(occq_size);
 
 	xrRender_apply_tf			();
 	::PortalTraverser.initialize();
@@ -162,13 +156,10 @@ void CRender::OnFrame()
 	Models->DeleteQueue();
 
 	//Lights Delete queue
-	xr_list<light*> DeleteQueue;
-	{
-		xrCriticalSectionGuard guard(&LightsDequeLock);
-		DeleteQueue.swap(v_all_lights_dque);
-	}
-	for (light* L : DeleteQueue)
+	for (light* L : v_all_lights_dque)
 		xr_delete(L);
+
+	v_all_lights_dque.clear();
 }
 
 // Implementation
@@ -177,13 +168,10 @@ void					CRender::ros_destroy			(IRender_ObjectSpecific* &p)			{ xr_delete(p);		
 IRenderVisual*			CRender::model_Create			(LPCSTR name, IReader* data)			{ return Models->Create(name,data);		}
 IRenderVisual*			CRender::model_CreateChild		(LPCSTR name, IReader* data)			{ return Models->CreateChild(name,data);}
 IRenderVisual*			CRender::model_Duplicate		(IRenderVisual* V)						{ return Models->Instance_Duplicate((dxRender_Visual*)V);	}
-void					CRender::model_Delete			(IRenderVisual* &V, bool bDiscard)		
+void					CRender::model_Delete			(IRenderVisual* &V, BOOL bDiscard)		
 { 
 	dxRender_Visual* pVisual = (dxRender_Visual*)V;
-	if (Models != nullptr)
-	{
-		Models->Delete(pVisual, bDiscard);
-	}
+	Models->Delete(pVisual, bDiscard);
 	V = 0;
 }
 void					CRender::model_Delete_Deffered			(IRenderVisual* &V)		
@@ -216,27 +204,32 @@ IRenderVisual*			CRender::model_CreatePE			(LPCSTR name)
 
 IRenderVisual*			CRender::model_CreateParticles	(LPCSTR name)	
 { 
-	if (PS::CPEDef* Effect = PSLibrary.FindPED(name))
-	{
-		return Models->CreatePE(Effect);
+	PS::CPEDef*	SE		= PSLibrary.FindPED	(name);
+	if (SE) return		Models->CreatePE	(SE);
+	else{
+		PS::CPGDef*	SG	= PSLibrary.FindPGD	(name);		R_ASSERT3(SG,"Particle effect or group doesn't exist",name);
+		return			Models->CreatePG	(SG);
 	}
-	if (PS::CPGDef* Group = PSLibrary.FindPGD(name))
-	{
-		return Models->CreatePG(Group);
-	}
-	return nullptr;
 }
+void					CRender::models_Prefetch		()					{ Models->Prefetch	();}
+void					CRender::models_Clear			(BOOL b_complete)	{ Models->ClearPool	(b_complete);}
 
-RHIInputElementDesc* CRender::getVB_Format(int id, size_t* Count) { *Count = DCL[id].size(); return DCL[id].begin(); }
-IRHIBuffer*	CRender::getVB					(int id)			{ VERIFY(id<int(VB.size()));		return VB[id];		}
-IRHIBuffer*	CRender::getIB					(int id)			{ VERIFY(id<int(IB.size()));		return IB[id];		}
+ref_shader				CRender::getShader				(int id)			{ VERIFY(id<int(Shaders.size()));	return Shaders[id];	}
+IRender_Portal*			CRender::getPortal				(int id)			{ VERIFY(id<int(Portals.size()));	return Portals[id];	}
+IRender_Sector*			CRender::getSector				(int id)			{ VERIFY(id<int(Sectors.size()));	return Sectors[id];	}
+IRender_Sector*			CRender::getSectorActive		()					{ return pLastSector;									}
+IRenderVisual*			CRender::getVisual				(int id)			{ VERIFY(id<int(Visuals.size()));	return Visuals[id];	}
+D3DVERTEXELEMENT9*		CRender::getVB_Format			(int id)			{ VERIFY(id<int(DCL.size()));		return DCL[id].begin();	}
+IDirect3DVertexBuffer9*	CRender::getVB					(int id)			{ VERIFY(id<int(VB.size()));		return VB[id];		}
+IDirect3DIndexBuffer9*	CRender::getIB					(int id)			{ VERIFY(id<int(IB.size()));		return IB[id];		}
+IRender_Target*			CRender::getTarget				()					{ return Target;										}
 FSlideWindowItem*		CRender::getSWI					(int id)			{ VERIFY(id<int(SWIs.size()));		return &SWIs[id];	}
 
 CRender::SurfaceParams CRender::getSurface(const char* nameTexture)
 {
 	auto texture = DEV->_CreateTexture(nameTexture);
 	SurfaceParams surface = {};
-	surface.Surface = texture->pSurface->GetRawTexture();
+	surface.Surface = texture->pSurface;
 	surface.w = texture->get_Width();
 	surface.h = texture->get_Height();
 
@@ -244,15 +237,75 @@ CRender::SurfaceParams CRender::getSurface(const char* nameTexture)
 }
 
 IRender_Light*			CRender::light_create			()					{ return L_DB->Create();								}
+
 IRender_Glow*			CRender::glow_create			()					{ return new CGlow();								}
 
-ENGINE_API	extern xr_atomic_bool g_bRendering;
+void					CRender::flush					()					{ r_dsgraph_render_graph	(0);						}
 
+BOOL					CRender::occ_visible			(vis_data& P)		{ return HOM.visible(P);								}
+BOOL					CRender::occ_visible			(sPoly& P)			{ return HOM.visible(P);								}
+BOOL					CRender::occ_visible			(Fbox& P)			{ return HOM.visible(P);								}
+ENGINE_API	extern xr_atomic_bool g_bRendering;
+void					CRender::add_Visual				(IRenderVisual* V)
+{
+	VERIFY				(g_bRendering);
+	add_leafs_Dynamic	((dxRender_Visual*)V);
+}
+void					CRender::add_Geometry			(IRenderVisual* V ){ add_Static((dxRender_Visual*)V,View->getMask());						}
+
+void CRender::add_StaticWallmark(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* verts, bool UseCameraDirection)
+{
+	if (T->suppress_wm)	return;
+	VERIFY2(_valid(P) && _valid(s) && T && verts && (s > EPS_L), "Invalid static wallmark params");
+	Wallmarks->AddStaticWallmark(T, verts, P, &*S, s, UseCameraDirection);
+}
+
+void CRender::add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V, bool UseCameraDirection)
+{
+	dxWallMarkArray* pWMA = (dxWallMarkArray*)pArray;
+	ref_shader* pShader = pWMA->dxGenerateWallmark();
+	if (pShader) add_StaticWallmark(*pShader, P, s, T, V, UseCameraDirection);
+}
+
+void CRender::add_StaticWallmark(const wm_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V)
+{
+	dxUIShader* pShader = (dxUIShader*)&*S;
+	add_StaticWallmark(pShader->hShader, P, s, T, V);
+}
+
+void					CRender::clear_static_wallmarks	()
+{
+	if (Wallmarks)
+		Wallmarks->clear				();
+}
+
+void					CRender::add_SkeletonWallmark	(intrusive_ptr<CSkeletonWallmark> wm)
+{
+	Wallmarks->AddSkeletonWallmark				(wm);
+}
+void					CRender::add_SkeletonWallmark	(const Fmatrix* xf, CKinematics* obj, ref_shader& sh, const Fvector& start, const Fvector& dir, float size)
+{
+	Wallmarks->AddSkeletonWallmark				(xf, obj, sh, start, dir, size);
+}
+void					CRender::add_SkeletonWallmark	(const Fmatrix* xf, IKinematics* obj, IWallMarkArray *pArray, const Fvector& start, const Fvector& dir, float size)
+{
+	dxWallMarkArray *pWMA = (dxWallMarkArray *)pArray;
+	ref_shader *pShader = pWMA->dxGenerateWallmark();
+	if (pShader) add_SkeletonWallmark(xf, (CKinematics*)obj, *pShader, start, dir, size);
+}
+void					CRender::add_Occluder			(Fbox2&	bb_screenspace	)
+{
+	VERIFY					(_valid(bb_screenspace));
+	HOM.occlude				(bb_screenspace);
+}
+
+#include "../../xrEngine/PS_instance.h"
 void					CRender::set_Object				(IRenderable*		O )	
 {
 	VERIFY					(g_bRendering);
 	val_pObject				= O;		// nullptr is OK, trust me :)
 	if (val_pObject)		{
+		VERIFY(dynamic_cast<CObject*>(O)||dynamic_cast<CPS_Instance*>(O));
 		if (O->renderable.pROS) { VERIFY(dynamic_cast<CROS_impl*>(O->renderable.pROS)); }
 	}
 	if (PHASE_NORMAL==phase)	{
@@ -271,15 +324,10 @@ void					CRender::set_Object				(IRenderable*		O )
 }
 void					CRender::apply_object			(IRenderable*		O )
 {
-	if (val_bUI)
-	{
-		// UI icons are not in the world: lighting left from the last world object makes them dark.
-		RCache.set_c(c_ldynamic_props, 0.5f, 0.5f, 0.5f, 0.5f);
-		return;
-	}
 	if (0==O)			return	;
 	if (PHASE_NORMAL==phase	&& O->renderable_ROS())		{
 		CROS_impl& LT		= *((CROS_impl*)O->renderable.pROS);
+		VERIFY(dynamic_cast<CObject*>(O)||dynamic_cast<CPS_Instance*>(O));
 		VERIFY(dynamic_cast<CROS_impl*>(O->renderable.pROS));
 		float o_hemi		= 0.5f*LT.get_hemi						();
 		float o_sun			= 0.5f*LT.get_sun						();
@@ -292,9 +340,9 @@ void					CRender::apply_object			(IRenderable*		O )
 
 // Misc
 float					g_fSCREEN;
-static	bool			gm_Nearer	= 0;
+static	BOOL			gm_Nearer	= 0;
 
-IC		void			gm_SetNearer		(bool bNearer)
+IC		void			gm_SetNearer		(BOOL bNearer)
 {
 	if (bNearer	!= gm_Nearer)
 	{
@@ -332,9 +380,6 @@ void CRender::Calculate				()
 {
 	Device.Statistic->RenderCALC.Begin();
 
-	// Render can skip a frame after a device reset. Never reuse borrowed HUD pointers.
-	mapHUDScopeMask.clear();
-
 	// Transfer to global space to avoid deep pointer access
 	IRender_Target* T				=	getTarget	();
 	float	fov_factor				=	_sqr		(90.f / Device.fFOV);
@@ -350,17 +395,11 @@ void CRender::Calculate				()
 	// Frustum & HOM rendering
 	ViewBase.CreateFromMatrix		(Device.mFullTransform,FRUSTUM_P_LRTB|FRUSTUM_P_FAR);
 	View							= 0;
-	if (ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC))
-	{
-		// Synchronize the current HOM raster before portal and static visibility reads.
-		HOM.MT_RENDER();
-	}
-	else
-	{
+	if (!ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC))	{
 		HOM.Enable									();
 		HOM.Render									(ViewBase);
 	}
-	gm_SetNearer					(false);
+	gm_SetNearer					(FALSE);
 	phase							= PHASE_NORMAL;
 
 	// Detect camera-sector
@@ -375,6 +414,19 @@ void CRender::Calculate				()
 		vLastCameraPos.set(Device.vCameraPosition);
 	}
 
+	// Check if camera is too near to some portal - if so force DualRender
+	if (rmPortals) 
+	{
+		Fvector box_radius;		box_radius.set(EPS_L*2,EPS_L*2,EPS_L*2);
+		Sectors_xrc.box_options	(CDB::OPT_FULL_TEST);
+		Sectors_xrc.box_query	(rmPortals,Device.vCameraPosition,box_radius);
+		for (int K=0; K<Sectors_xrc.r_count(); K++)
+		{
+			CPortal*	pPortal		= (CPortal*) Portals[rmPortals->get_tris()[Sectors_xrc.r_begin()[K].id].dummy];
+			pPortal->bDualRender	= TRUE;
+		}
+	}
+	//
 	if (L_DB)
 		L_DB->Update();
 
@@ -392,13 +444,29 @@ void CRender::Calculate				()
 			CPortalTraverser::VQ_HOM + CPortalTraverser::VQ_SSA + CPortalTraverser::VQ_FADE
 			);
 
-		const bool QueryObjects = psDeviceFlags.test(rsDrawDynamic);
-		CameraGraphDX9 Graph(*this, nullptr, QueryObjects);
+		// Determine visibility for static geometry hierrarhy
+		if  (psDeviceFlags.test(rsDrawStatic))	{
+			for (u32 s_it=0; s_it<PortalTraverser.r_sectors.size(); s_it++)
+			{
+				CSector*	sector		= (CSector*)PortalTraverser.r_sectors[s_it];
+				dxRender_Visual*	root	= sector->root();
+				for (u32 v_it=0; v_it<sector->r_frustums.size(); v_it++)
+				{
+					set_Frustum			(&(sector->r_frustums[v_it]));
+					add_Geometry		(root);
+				}
+			}
+		}
 
-		if (QueryObjects)
-		{
-			g_SpatialSpace->q_frustum(lstRenderables, ISpatial_DB::O_ORDERED,
-				ESPATIAL_TYPE::RENDERABLE | ESPATIAL_TYPE::PARTICLE | ESPATIAL_TYPE::LIGHTSOURCE, ViewBase);
+		// Traverse object database
+		if  (psDeviceFlags.test(rsDrawDynamic))	{
+			g_SpatialSpace->q_frustum
+			(
+			lstRenderables,
+			ISpatial_DB::O_ORDERED,
+			STYPE_RENDERABLE + STYPE_PARTICLE + STYPE_LIGHTSOURCE,
+			ViewBase);//nearest sorting
+
 			// Determine visibility for dynamic part of scene
 			set_Object							(0);
 
@@ -419,42 +487,22 @@ void CRender::Calculate				()
 					if (R)		R->update			(O);
 				}
 			}
-
-			const float full_detail_distance = FullDetailDistance::Get();
-
 			for (u32 o_it=0; o_it<lstRenderables.size(); o_it++)
 			{
-				ISpatial* spatial = lstRenderables[o_it].get();
-				if (0 == spatial)
-				{
-					continue;
-				}
-
-				if (FullDetailDistance::IsBeyond(*spatial, full_detail_distance))
-				{
-					light* L = (spatial->type & ESPATIAL_TYPE::LIGHTSOURCE) != ESPATIAL_TYPE::NONE ? (light*)spatial->dcast_Light() : nullptr;
-					if (!L || !L->flags.bHudMode)
-					{
-						continue;
-					}
-				}
-
-				spatial->spatial_updatesector();
-				CSector* sector = (CSector*)spatial->sector;
-				if (0 == sector)
-				{
-					continue;
-				}
+				ISpatial*	spatial		= lstRenderables[o_it].get();		spatial->spatial_updatesector	();
+				CSector*	sector		= (CSector*)spatial->spatial.sector	;
+				if	(0==sector)										
+					continue;	// disassociated from S/P structure
 
 				// Filter only not light spatial
-				if (PortalTraverser.i_marker != sector->r_marker && ((spatial->type & ESPATIAL_TYPE::RENDERABLE) != ESPATIAL_TYPE::NONE || (spatial->type & ESPATIAL_TYPE::PARTICLE) != ESPATIAL_TYPE::NONE))	continue;	// inactive (untouched) sector
+				if	(PortalTraverser.i_marker != sector->r_marker && (spatial->spatial.type&STYPE_RENDERABLE || spatial->spatial.type&STYPE_PARTICLE) )	continue;	// inactive (untouched) sector
 
-				if ((spatial->type & ESPATIAL_TYPE::RENDERABLE) != ESPATIAL_TYPE::NONE || (spatial->type & ESPATIAL_TYPE::PARTICLE) != ESPATIAL_TYPE::NONE)
+				if(spatial->spatial.type&STYPE_RENDERABLE || spatial->spatial.type&STYPE_PARTICLE)
 				{
 					for (u32 v_it=0; v_it<sector->r_frustums.size(); v_it++)
 					{
 						set_Frustum			(&(sector->r_frustums[v_it]));
-						if (!View->testSphere_dirty(spatial->sphere.P,spatial->sphere.R)) continue;
+						if (!View->testSphere_dirty(spatial->spatial.sphere.P,spatial->spatial.sphere.R)) continue;
 						// renderable
 						IRenderable*	renderable		= spatial->dcast_Renderable	();
 						if (renderable)
@@ -463,7 +511,7 @@ void CRender::Calculate				()
 							vis_data&		v_orig			= renderable->renderable.visual->getVisData();
 							vis_data		v_copy			= v_orig;
 							v_copy.box.xform				(renderable->renderable.xform);
-							auto bVisible = HOM.visible(v_copy);
+							BOOL			bVisible		= HOM.visible(v_copy);
 							v_orig.accept_frame				= v_copy.accept_frame;
 							v_orig.marker					= v_copy.marker;
 							v_orig.hom_frame				= v_copy.hom_frame;
@@ -489,14 +537,15 @@ void CRender::Calculate				()
 					}
 				}
 
-				if ((spatial->type & ESPATIAL_TYPE::LIGHTSOURCE) != ESPATIAL_TYPE::NONE)
+				if (spatial->spatial.type & STYPE_LIGHTSOURCE)
 				{
-					if ( ViewBase.testSphere_dirty(spatial->sphere.P,spatial->sphere.R) )
+					if ( ViewBase.testSphere_dirty(spatial->spatial.sphere.P,spatial->spatial.sphere.R) )
 					{
+						VERIFY(spatial->spatial.type & STYPE_LIGHTSOURCE);
 						// lightsource
 						if (light* L = (light*)spatial->dcast_Light())
 						{
-							if (L->SpatialComponent->sector)
+							if (L->SpatialComponent->spatial.sector)
 							{
 								vis_data& vis = L->get_homdata();
 								if (HOM.visible(vis))	L_DB->add_light(L);
@@ -507,7 +556,6 @@ void CRender::Calculate				()
 			}
 		}
 
-		Graph.Finish();
 		// Calculate miscelaneous stuff
 		L_Shadows->calculate								();
 		L_Projector->calculate								();
@@ -515,69 +563,56 @@ void CRender::Calculate				()
 	else
 	{
 		set_Object											(0);
+		/*
+		g_pGameLevel->pHUD->Render_First					();	
+		g_pGameLevel->pHUD->Render_Last						();	
+
+		// Calculate miscelaneous stuff
+		L_Shadows->calculate								();
+		L_Projector->calculate								();
+		*/
 	}
 
 	// End calc
 	Device.Statistic->RenderCALC.End	();
 }
 
-void CRender::RenderUI(Fcolor* color)
+void	CRender::rmNear		()
 {
-	auto& IconTint = dxRenderDeviceRender::Instance().UIIconTint;
-	IconTint = color ? *color : Fcolor{1.0f, 1.0f, 1.0f, 1.0f};
-
-	auto* UITarget = RCache.get_RT();
-	Target->u_setrt(RCache.get_width(), RCache.get_height(), UITarget, nullptr, nullptr, RDepth);
-	rmNormal();
-
-	CHK_DX(RDevice->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW));
-	CHK_DX(RDevice->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE));
-
-	auto Scissor = UIRender->GetScissor();
-	UIRender->SetScissor(&Scissor);
-	CHK_DX(RDevice->Clear(0L, nullptr, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0x0, 1.0f, 0L));
-
-	const bool UISaved = val_bUI;
-	set_UI(true);
-	r_dsgraph_render_ui();
-	r_dsgraph_render_sorted_ui();
-	set_UI(UISaved);
-
-	marker++;
-	Target->u_setrt(RCache.get_width(), RCache.get_height(), UITarget, nullptr, nullptr, nullptr);
-
-	rmNormal();
-	UIRender->SetScissor(&Scissor);
-
-	mapDistort.clear();
-	IconTint.set(1.0f, 1.0f, 1.0f, 1.0f);
+	IRender_Target* T	=	getTarget	();
+	D3DVIEWPORT9 VP		=	{0,0,T->get_width(),T->get_height(),0,0.02f };
+	CHK_DX				(RDevice->SetViewport(&VP));
+}
+void	CRender::rmFar		()
+{
+	IRender_Target* T	=	getTarget	();
+	D3DVIEWPORT9 VP		=	{0,0,T->get_width(),T->get_height(),0.99999f,1.f };
+	CHK_DX				(RDevice->SetViewport(&VP));
+}
+void	CRender::rmNormal	()
+{
+	IRender_Target* T	=	getTarget	();
+	D3DVIEWPORT9 VP		= {0,0,T->get_width(),T->get_height(),0,1.f };
+	CHK_DX				(RDevice->SetViewport(&VP));
 }
 
-void CRender::Render()
+extern u32 g_r;
+void	CRender::Render		()
 {
-	GRHI->SetRenderTargetView(RTarget, 0);
-
+	RDevice->SetRenderTarget(0, RTarget);
 	if( m_bFirstFrameAfterReset )
 	{
 		m_bFirstFrameAfterReset = false;
 		return;
 	}
 
+	g_r											= 1;
 	Device.Statistic->RenderDUMP.Begin();
-
-	if (GActorInterface)
-	{
-		Target->set_ui_target();
-		GActorInterface->RenderItemUI();							// render ui in world
-		Target->set_default_target();
-	}
-
 	// Begin
 	Target->Begin								();
-	o.vis_intersect								= false			;
+	o.vis_intersect								= FALSE			;
 	phase										= PHASE_NORMAL	;
 	r_dsgraph_render_hud						();				// hud
-	r_dsgraph_render_scope();
 	r_dsgraph_render_graph						(0);			// normal level
 	if(Details)Details->Render					();				// grass / details
 	r_dsgraph_render_lods						(true,false);	// lods - FB
@@ -586,32 +621,27 @@ void CRender::Render()
 	g_pGamePersistent->Environment().RenderClouds	();				// clouds
 
 	r_pmask										(true,false);	// disable priority "1"
-	o.vis_intersect								= true			;
+	o.vis_intersect								= TRUE			;
 	L_Dynamic->render							(0);				// addititional light sources
 	if(Wallmarks){
+		g_r										= 0;
 		Wallmarks->Render						();				// wallmarks has priority as normal geometry
 	}
 	HOM.Enable									();
-	o.vis_intersect								= false			;
+	o.vis_intersect								= FALSE			;
 	phase										= PHASE_NORMAL	;
 	r_pmask										(true,true);	// enable priority "0" and "1"
 	if(L_Shadows)L_Shadows->render				();				// ... and shadows
 	r_dsgraph_render_lods						(false,true);	// lods - FB
-
+	CParticlesAsync::Wait();
 	r_dsgraph_render_graph						(1);			// normal level, secondary priority
 	L_Dynamic->render							(1);			// addititional light sources, secondary priority
 	phase = PHASE_NORMAL;
 	PortalTraverser.fade_render					();				// faded-portals
-	r_dsgraph_render_sorted();									// strict-sorted geoms
+	r_dsgraph_render_sorted						();				// strict-sorted geoms
 	if(L_Glows)L_Glows->Render					();				// glows
 	g_pGamePersistent->Environment().RenderFlares	();				// lens-flares
 	g_pGamePersistent->Environment().RenderLast	();				// rain/thunder-bolts
-	if (ScopeSceneRequired)
-	{
-		Target->CopyScopeScene();
-		ScopeSceneRequired = false;
-	}
-	r_dsgraph_render_sorted_hud();
 
 #if DEBUG
 	for (int _priority=0; _priority<2; ++_priority)
@@ -714,10 +744,10 @@ public:
 	HRESULT __stdcall Open(D3D_INCLUDE_TYPE IncludeType, LPCSTR pFileName, LPCVOID pParentData, LPCVOID* ppData, UINT* pBytes) {
 		string_path pname;
 		xr_strconcat(pname, ::Render->getShaderPath(), pFileName);
-		IReader* R = FS.r_open(_game_shaders_, pname);
+		IReader* R = FS.r_open("$game_shaders$", pname);
 		if (0 == R) {
 			// possibly in shared directory or somewhere else - open directly
-			R = FS.r_open(_game_shaders_, pFileName);
+			R = FS.r_open("$game_shaders$", pFileName);
 			if (0 == R) {
 				return E_FAIL;
 			}
@@ -796,7 +826,18 @@ static HRESULT create_shader				(
 		}
 	}
 
-	return _result;
+	if (disasm) {
+		ID3DBlob* disasm_ = 0;
+		D3DDisassemble(buffer, buffer_size, FALSE, 0, &disasm_);
+		string_path dname;
+		xr_strconcat(dname, "disasm\\", file_name, ('v' == pTarget[0]) ? ".vs.hlsl" : ".ps.hlsl");
+		IWriter* W = FS.w_open("$logs$", dname);
+		W->w(disasm_->GetBufferPointer(), disasm_->GetBufferSize());
+		FS.w_close(W);
+		_RELEASE(disasm_);
+	}
+
+	return				_result;
 }
 
 HRESULT	CRender::shader_compile			(
@@ -817,7 +858,7 @@ HRESULT	CRender::shader_compile			(
 	char	sh_name[MAX_PATH] = "";
 	u32 len	= 0;
 
-	for (auto& [Name, Value] : m_ShaderOptions) {
+	for (auto& [Name, Value] : EngineExternal().ShadersOptions) {
 		defines[def_it++] = {
 			Name.c_str(),
 			Value.c_str()
@@ -902,15 +943,14 @@ HRESULT	CRender::shader_compile			(
 		FS.update_path(file_name, "$app_data_root$", file);
 	}
 
-	u32 RealCodeCRC = 0;
-	const bool CanUseCache = ps_r__common_flags.test(RFLAG_USE_CACHE) && ShaderCache::CalculateShaderCRC(pSrcData, SrcDataLen, RealCodeCRC);
-	if (CanUseCache && FS.exist(file_name)) {
+	u32 const RealCodeCRC = crc32(pSrcData, SrcDataLen);
+	if (FS.exist(file_name) && ps_r__common_flags.test(RFLAG_USE_CACHE)) {
 #ifdef DEBUG
 		Msg("compilied shader library found %s", file_name);
 #endif // DEBUG
 
 		IReader* file = FS.r_open(file_name);
-		if (file->length() >= 8)
+		if (file->length()>4)
 		{
 			u32 ShaderCRC = file->r_u32();
 			u32 CodeSRC = file->r_u32();
@@ -927,33 +967,36 @@ HRESULT	CRender::shader_compile			(
 
 	if (FAILED(_result))
 	{
-		includer Includer;
-		xr_vector<u8> pShaderBuf;
-		xr_vector<u8> pErrorBuf;
+		includer					Includer;
+		LPD3DBLOB					pShaderBuf = nullptr;
+		LPD3DBLOB					pErrorBuf = nullptr;
 
-		_result = GRHI->BuildShader("r1", pSrcData, SrcDataLen, "", defines, &Includer, pFunctionName, pTarget, Flags, 0, pShaderBuf, pErrorBuf);
+		_result = D3DCompile(pSrcData, SrcDataLen,
+				"",//nullptr, //LPCSTR pFileName,	//	NVPerfHUD bug workaround.
+				defines, &Includer, pFunctionName,
+				pTarget,
+				Flags, 0,
+				&pShaderBuf,
+				&pErrorBuf
+			);
 
-		if (SUCCEEDED(_result))
-		{
-			if (CanUseCache)
-			{
+		if (SUCCEEDED(_result)) {
+			if (ps_r__common_flags.test(RFLAG_USE_CACHE)) {
 				IWriter* file = FS.w_open(file_name);
-				u32 const crc = crc32(pShaderBuf.data(), pShaderBuf.size());
+				u32 const crc = crc32(pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize());
 				file->w_u32(crc);
 				file->w_u32(RealCodeCRC);
-				file->w(pShaderBuf.data(), pShaderBuf.size());
+				file->w(pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize());
 				FS.w_close				(file);
 			}
-
-			_result = create_shader(pTarget, (DWORD*)pShaderBuf.data(), pShaderBuf.size(), file_name, result, o.disasm);
+			_result					= create_shader(pTarget, (DWORD*)pShaderBuf->GetBufferPointer(), pShaderBuf->GetBufferSize(), file_name, result, o.disasm);
 		}
-		else
-		{
+		else {
 			Msg("! %s", file_name);
-			if (!pErrorBuf.empty())
-				Msg("! error: %s", (LPCSTR)pErrorBuf.data());
+			if ( pErrorBuf )
+				Msg("! error: %s",(LPCSTR)pErrorBuf->GetBufferPointer());
 			else
-				Msg("Can't compile shader hr=0x%08x", _result);
+				Msg					("Can't compile shader hr=0x%08x", _result);
 		}
 	}
 

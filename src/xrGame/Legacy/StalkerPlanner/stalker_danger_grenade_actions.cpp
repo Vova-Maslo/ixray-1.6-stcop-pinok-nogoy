@@ -29,7 +29,7 @@ using namespace StalkerDecisionSpace;
 // CStalkerActionDangerGrenadeTakeCover
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerActionDangerGrenadeTakeCover::CStalkerActionDangerGrenadeTakeCover	(CAI_Stalker *object, const char* action_name) :
+CStalkerActionDangerGrenadeTakeCover::CStalkerActionDangerGrenadeTakeCover	(CAI_Stalker *object, LPCSTR action_name) :
 	inherited				(object,action_name)
 {
 }
@@ -47,70 +47,56 @@ void CStalkerActionDangerGrenadeTakeCover::initialize						()
 	object().movement().set_movement_type		(eMovementTypeRun);
 }
 
-void CStalkerActionDangerGrenadeTakeCover::execute()
+void CStalkerActionDangerGrenadeTakeCover::execute							()
 {
-	inherited::execute();
+	inherited::execute		();
 	if (!object().memory().danger().selected())
-	{
 		return;
-	}
 
-	const CCoverPoint* point = object().agent_manager().member().member(&object()).cover();
-	if (point)
-	{
-		object().movement().set_level_dest_vertex(point->level_vertex_id());
-		object().movement().set_desired_position(&point->position());
-	}
+	const CCoverPoint		*point = object().agent_manager().member().member(&object()).cover();
+	if (point) {
+		object().movement().set_level_dest_vertex	(point->level_vertex_id());
+		object().movement().set_desired_position	(&point->position());
+	}	
 	else
-	{
-		object().movement().set_nearest_accessible_position();
-	}
+		object().movement().set_nearest_accessible_position	();
 
-	EMentalState temp;
+	EMentalState				temp;
 	{
-		if (!object().inventory().ActiveItem())
-		{
-			object().CObjectHandler::set_goal(eObjectActionIdle);
-			temp = eMentalStatePanic;
+		if (!object().inventory().ActiveItem()) {
+			object().CObjectHandler::set_goal			(eObjectActionIdle);
+			temp										= eMentalStatePanic;
 		}
-		else
-		{
-			PIItem active_item = object().inventory().ActiveItem();
-			CWeapon* weapon = active_item != nullptr ? active_item->cast_weapon() : nullptr;
-			if (weapon != nullptr && weapon->can_be_strapped() && object().best_weapon() && (object().best_weapon()->object().ID() == weapon->ID()))
-			{
-				object().CObjectHandler::set_goal(eObjectActionStrapped, object().inventory().ActiveItem());
+		else {
+			CWeapon					*weapon = smart_cast<CWeapon*>(&object().inventory().ActiveItem()->object());
+			if (weapon && weapon->can_be_strapped() && object().best_weapon() && (object().best_weapon()->object().ID() == weapon->ID())) {
+				object().CObjectHandler::set_goal			(eObjectActionStrapped,object().inventory().ActiveItem());
 				if (weapon->strapped_mode())
-				{
-					temp = eMentalStatePanic;
-				}
+					temp									= eMentalStatePanic;
 				else
-				{
-					temp = eMentalStateDanger;
-				}
+					temp									= eMentalStateDanger;
 			}
-			else
-			{
-				object().CObjectHandler::set_goal(eObjectActionIdle);
-				temp = eMentalStateDanger;
+			else {
+				object().CObjectHandler::set_goal			(eObjectActionIdle);
+				temp										= eMentalStateDanger;
 			}
 		}
 	}
 
 	if (!object().movement().path_completed()) {
-		object().movement().set_body_state(eBodyStateStand);
+		object().movement().set_body_state			(eBodyStateStand);
 		if (object().movement().distance_to_destination_greater(2.f)) {
-			object().movement().set_mental_state(temp);
-			object().sight().setup(CSightAction(SightManager::eSightTypePathDirection, true, true));
+			object().movement().set_mental_state	(temp);
+			object().sight().setup					(CSightAction(SightManager::eSightTypePathDirection,true,true));
 		}
 		else {
-			object().movement().set_mental_state(eMentalStateDanger);
-			object().sight().setup(CSightAction(SightManager::eSightTypeCover, true, true));
+			object().movement().set_mental_state	(eMentalStateDanger);
+			object().sight().setup					(CSightAction(SightManager::eSightTypeCover,true,true));
 		}
 		return;
 	}
 
-	set_property(eWorldPropertyCoverReached, true);
+	set_property								(eWorldPropertyCoverReached,true);
 }
 
 void CStalkerActionDangerGrenadeTakeCover::finalize							()
@@ -122,7 +108,7 @@ void CStalkerActionDangerGrenadeTakeCover::finalize							()
 // CStalkerActionDangerGrenadeWaitForExplosion
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerActionDangerGrenadeWaitForExplosion::CStalkerActionDangerGrenadeWaitForExplosion	(CAI_Stalker *object, const char* action_name) :
+CStalkerActionDangerGrenadeWaitForExplosion::CStalkerActionDangerGrenadeWaitForExplosion	(CAI_Stalker *object, LPCSTR action_name) :
 	inherited				(object,action_name)
 {
 }
@@ -161,7 +147,7 @@ void CStalkerActionDangerGrenadeWaitForExplosion::finalize							()
 // CStalkerActionDangerGrenadeTakeCoverAfterExplosion
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerActionDangerGrenadeTakeCoverAfterExplosion::CStalkerActionDangerGrenadeTakeCoverAfterExplosion	(CAI_Stalker *object, const char* action_name) :
+CStalkerActionDangerGrenadeTakeCoverAfterExplosion::CStalkerActionDangerGrenadeTakeCoverAfterExplosion	(CAI_Stalker *object, LPCSTR action_name) :
 	inherited				(object,action_name)
 {
 }
@@ -219,7 +205,7 @@ void CStalkerActionDangerGrenadeTakeCoverAfterExplosion::finalize							()
 // CStalkerActionDangerGrenadeLookAround
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerActionDangerGrenadeLookAround::CStalkerActionDangerGrenadeLookAround	(CAI_Stalker *object, const char* action_name) :
+CStalkerActionDangerGrenadeLookAround::CStalkerActionDangerGrenadeLookAround	(CAI_Stalker *object, LPCSTR action_name) :
 	inherited				(object,action_name)
 {
 }
@@ -263,7 +249,7 @@ void CStalkerActionDangerGrenadeLookAround::finalize							()
 // CStalkerActionDangerGrenadeSearch
 //////////////////////////////////////////////////////////////////////////
 
-CStalkerActionDangerGrenadeSearch::CStalkerActionDangerGrenadeSearch	(CAI_Stalker *object, const char* action_name) :
+CStalkerActionDangerGrenadeSearch::CStalkerActionDangerGrenadeSearch	(CAI_Stalker *object, LPCSTR action_name) :
 	inherited				(object,action_name)
 {
 }

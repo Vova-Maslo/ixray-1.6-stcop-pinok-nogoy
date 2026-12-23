@@ -1,6 +1,6 @@
 #include "stdafx.h"
 
-CCustomObject* EScene::FindObjectByName( const char* name, ObjClassID classfilter )
+CCustomObject* EScene::FindObjectByName( LPCSTR name, ObjClassID classfilter )
 {
 	if(!name)
 	return NULL;
@@ -24,7 +24,7 @@ CCustomObject* EScene::FindObjectByName( const char* name, ObjClassID classfilte
 	return object;
 }
 
-CCustomObject* EScene::FindObjectByName(const char* name, CCustomObject* pass_object)
+CCustomObject* EScene::FindObjectByName(LPCSTR name, CCustomObject* pass_object)
 {
 	CCustomObject* object = 0;
 	SceneToolsMapPairIt _I = m_SceneTools.begin();
@@ -67,111 +67,34 @@ bool EScene::FindDuplicateName()
 	return false;
 }
 
-static bool ParseNameIndex(const char* Str, u32& Index)
+
+void EScene::GenObjectName(ObjClassID cls_id, char* buffer, const char* pref)
 {
-	if (!Str[0] || (Str[0] == '0' && Str[1]))
+	for (int i = 0; true; i++)
 	{
-		return false;
-	}
-
-	u64 Value = 0;
-	for (; *Str; ++Str)
-	{
-		if (*Str < '0' || *Str > '9')
+		bool result;
+		xr_string temp;
+		if (pref && pref[0])
 		{
-			return false;
-		}
-
-		Value = Value * 10 + u64(*Str - '0');
-		if (Value >= u64(type_max(int)))
-		{
-			return false;
-		}
-	}
-
-	Index = u32(Value);
-	return true;
-}
-
-void EScene::GenObjectName(ObjClassID ClsID, char* Buffer, const char* Pref)
-{
-	const bool HasPrefix = Pref && Pref[0];
-
-	xr_string Base;
-	if (HasPrefix)
-	{
-		Base = Pref;
-	}
-	else
-	{
-		ESceneCustomOTool* ObjTool = GetOTool(ClsID);
-		VERIFY(ObjTool);
-		Base = ObjTool->ClassName();
-	}
-
-	const char* BaseStr = Base.c_str();
-	const size_t BaseLen = Base.size();
-
-	xr_vector<u32> UsedSlots;
-	for (const auto& [Key, Tool] : m_SceneTools)
-	{
-		auto* CustomTool = smart_cast<ESceneCustomOTool*>(Tool);
-		if (!CustomTool)
-		{
-			continue;
-		}
-
-		for (CCustomObject* Object : CustomTool->GetObjects())
-		{
-			const char* Name = Object->GetName();
-
-			if (!Name || _strnicmp(Name, BaseStr, BaseLen) != 0)
+			temp = pref;
+			if (i != 0)
 			{
-				continue;
-			}
-
-			const char* Tail = Name + BaseLen;
-			if (Tail[0] == 0)
-			{
-				if (HasPrefix)
-				{
-					UsedSlots.push_back(0);
-				}
-				continue;
-			}
-
-			u32 Index = 0;
-			if (Tail[0] == '_' && ParseNameIndex(Tail + 1, Index))
-			{
-				UsedSlots.push_back(HasPrefix ? Index + 1 : Index);
+				temp += "_" + xr_string::ToString(i - 1);
 			}
 		}
-	}
-
-	xr_vector<bool> Busy(UsedSlots.size() + 1, false);
-	for (u32 Slot : UsedSlots)
-	{
-		if (Slot < Busy.size())
+		else
 		{
-			Busy[Slot] = true;
+			ESceneCustomOTool* ot = GetOTool(cls_id);
+			VERIFY(ot);
+
+			temp = ot->ClassName() + xr_string("_") + xr_string::ToString(i);
+		}
+
+		FindObjectByNameCB(temp.c_str(), result);
+		if (!result)
+		{
+			xr_strcpy(buffer, 256, temp.c_str());
+			return;
 		}
 	}
-
-	u32 FreeSlot = 0;
-	while (Busy[FreeSlot])
-	{
-		++FreeSlot;
-	}
-
-	xr_string Result = Base;
-	if (!HasPrefix)
-	{
-		Result += "_" + xr_string::ToString(int(FreeSlot));
-	}
-	else if (FreeSlot != 0)
-	{
-		Result += "_" + xr_string::ToString(int(FreeSlot - 1));
-	}
-
-	xr_strcpy(Buffer, 256, Result.c_str());
 }

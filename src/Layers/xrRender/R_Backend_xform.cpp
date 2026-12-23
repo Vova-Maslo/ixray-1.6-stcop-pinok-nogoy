@@ -5,17 +5,13 @@
 
 void	R_xforms::set_W			(const Fmatrix& m)
 {
-	if (std::memcmp(m.mm, m_w.mm, sizeof(m_w.mm)) != 0)
-	{
-		m_w.set(m);
-		m_wv.mul_43(m_v, m_w);
-		m_wvp.mul(m_p, m_wv);
-		m_bInvWValid = false;
-	}
-
+	m_w.set			(m);
+	m_wv.mul_43		(m_v,m_w);
+	m_wvp.mul		(m_p,m_wv);
 	if (c_w)		RCache.set_c(c_w,	m_w);
 	if (c_wv)		RCache.set_c(c_wv,	m_wv);
 	if (c_wvp)		RCache.set_c(c_wvp,	m_wvp);
+	m_bInvWValid	= false;
 	if (c_invw)		apply_invw();
 	RCache.set_xform(D3DTS_WORLD,m);
 
@@ -100,7 +96,7 @@ void	R_xforms::apply_invw()
 		m_bInvWValid = true;
 	}
 
-	RCache.set_c(c_invw, m_invw);
+	RCache.set_c( c_invw, m_invw);
 }
 
 void R_xforms::apply_invv()
@@ -130,7 +126,6 @@ void	R_xforms::unmap			()
 	c_vp_old	= nullptr;
 	c_wvp_old	= nullptr;
 }
-
 R_xforms::R_xforms ()
 {
 	unmap			();

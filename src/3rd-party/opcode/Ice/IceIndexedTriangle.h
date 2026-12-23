@@ -36,13 +36,12 @@
 									mVRef[0] = triangle.mVRef[0];
 									mVRef[1] = triangle.mVRef[1];
 									mVRef[2] = triangle.mVRef[2];
-									mVRef[3] = triangle.mVRef[3];
 								}
 		//! Destructor
 		inline_					~IndexedTriangle()									{}
 		
 		//! Vertex-references
-				dTriIndex		mVRef[4];
+				dTriIndex		mVRef[3];
 
 		// Methods
 				void			Flip();

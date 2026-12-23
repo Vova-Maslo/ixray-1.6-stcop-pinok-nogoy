@@ -2,448 +2,545 @@
 #include "UIScrollBar.h"
 #include "UI3tButton.h"
 #include "UIScrollBox.h"
-#include "UIFrameLineWnd.h"
+#include "UIXmlInit.h"
+#include "UITextureMaster.h"
 
 CUIScrollBar::CUIScrollBar()
 {
-	_decButton = new CUI3tButton();
-	_decButton->SetAutoDelete(true);
-	AttachChild(_decButton);
+	m_iMinPos			= 1;
+	m_iMaxPos			= 1;
+	m_iPageSize			= 1;
+	m_iStepSize			= 1;
+	m_iScrollPos		= 0;
+	m_hold_delay		= 50.0f;
+	m_b_enabled			= true;
+	m_mouse_state		= 0;
 
-	_incButton = new CUI3tButton();
-	_incButton->SetAutoDelete(true);
-	AttachChild(_incButton);
-
-	_frameBackground = new CUIFrameLineWnd();
-	_frameBackground->SetAutoDelete(true);
-	AttachChild(_frameBackground);
-
-	_scrollBox = new CUIScrollBox();
-	_scrollBox->SetAutoDelete(true);
-	AttachChild(_scrollBox);
-
-	_fixedThumb = new CUI3tButton();
-	_fixedThumb->SetAutoDelete(true);
+	m_DecButton			= new CUI3tButton();	m_DecButton->SetAutoDelete(true); AttachChild(m_DecButton);
+	m_IncButton			= new CUI3tButton();	m_IncButton->SetAutoDelete(true); AttachChild(m_IncButton);
+	m_ScrollBox			= new CUIScrollBox();	m_ScrollBox->SetAutoDelete(true); AttachChild(m_ScrollBox);
+	m_FrameBackground	= new CUIFrameLineWnd();m_FrameBackground->SetAutoDelete(true); AttachChild(m_FrameBackground);
 }
 
-CUIScrollBar::~CUIScrollBar() = default;
-
-float CUIScrollBar::GetDecSpan() const
+bool CUIScrollBar::InitScrollBar(Fvector2 pos, float length, bool bIsHorizontal, LPCSTR profile)
 {
-	if (!_decButton->IsShown())
+	string256 _path;
+	CUIXml xml_doc;
+	xml_doc.Load	(CONFIG_PATH, UI_PATH, "scroll_bar.xml");
+
+	float height					= xml_doc.ReadAttribFlt(profile, 0, (bIsHorizontal)? "height" : "height_v");
+	if (height == 0.0f)
 	{
-		return 0.0f;
+		height = 16;
 	}
-	return _isHorizontal ? _decButton->GetWidth() : _decButton->GetHeight();
-}
+	R_ASSERT(height > 0.0f);
+	m_hold_delay					= xml_doc.ReadAttribFlt(profile, 0, "hold_delay", 50.0f);
 
-float CUIScrollBar::GetIncSpan() const
-{
-	if (!_incButton->IsShown())
+	inherited::SetWndPos			(pos);
+	m_bIsHorizontal					= bIsHorizontal;
+
+	// Workarounds for compatibility with old resources (SoC, CS)
+	CUIStatic* tempScroll = nullptr;
+	CUIStatic* tempBackground = nullptr;
+
+	m_FrameBackground->SetHorizontal(m_bIsHorizontal);
+	if(m_bIsHorizontal)
 	{
-		return 0.0f;
-	}
-	return _isHorizontal ? _incButton->GetWidth() : _incButton->GetHeight();
-}
+		inherited::SetWndSize		(Fvector2().set(length, height));
 
-float CUIScrollBar::mainBarSpan() const
-{
-	return _isHorizontal ? GetWidth() : GetHeight();
-}
+        xr_strconcat(_path, profile, ":left_arrow");
+		CUIXmlInit::Init3tButton	(xml_doc, _path, 0, m_DecButton);
+		m_DecButton->SetWndPos		(Fvector2().set(0,0));
 
-float CUIScrollBar::crossBarSpan() const
-{
-	return _isHorizontal ? GetHeight() : GetWidth();
-}
+		xr_strconcat(_path, profile, ":right_arrow");
+		CUIXmlInit::Init3tButton	(xml_doc, _path, 0, m_IncButton);
+		m_IncButton->SetWndPos		(Fvector2().set(length - m_IncButton->GetWidth(), 0.0f));
 
-float CUIScrollBar::thumbViewOffset() const
-{
-	return GetDecSpan() + scrollBoxInset();
-}
+		m_ScrollBox->SetHorizontal	(true);
 
-float CUIScrollBar::scrollBoxInset() const
-{
-	if (_layoutMode != ScrollLayoutMode::Fixed)
-	{
-		return 0.0f;
-	}
-	return _isHorizontal ? _scrollBoxOffset.x : _scrollBoxOffset.y;
-}
-
-void CUIScrollBar::RecalcWorkArea(float thickness)
-{
-	if (_layoutMode == ScrollLayoutMode::Fixed)
-	{
-		const float inset = 2.0f * scrollBoxInset();
-		_scrollWorkArea = std::max(0, iFloor(mainBarSpan() - GetDecSpan() - GetIncSpan() - inset));
-	}
-	else
-	{
-		float workArea = mainBarSpan() - GetDecSpan() - GetIncSpan();
-		if (workArea <= 0.0f)
+		xr_strconcat(_path, profile, ":box");
+		if (!CUIXmlInit::InitFrameLine(xml_doc, _path, 0, m_ScrollBox, false))
 		{
-			workArea = mainBarSpan() - 2.0f * thickness;
+			if (xml_doc.NavigateToNode(_path))
+			{
+				tempScroll = new CUIStatic();
+				CUIXmlInit::InitStatic(xml_doc, _path, 0, tempScroll);
+				tempScroll->Show(true);
+			}
 		}
-		_scrollWorkArea = std::max(1, iFloor(workArea));
+
+		xr_strconcat(_path, profile, ":back:texture");
+		LPCSTR texture				= xml_doc.Read(_path, 0, "");
+		R_ASSERT					(texture);
+
+		if (!m_FrameBackground->InitTexture(texture, "hud\\default", false))
+		{
+			if (xml_doc.NavigateToNode(_path))
+			{
+				tempBackground = new CUIStatic();
+				tempBackground->SetWndRect(GetWndRect());
+				xr_strconcat(_path, profile, ":back");
+				CUIXmlInit::InitStatic(xml_doc, _path, 0, tempBackground);
+				tempBackground->Show(true);
+			}	
+		}
+		m_ScrollWorkArea			= _max(0,iFloor(GetWidth()-2*height));
+	}else
+	{
+		inherited::SetWndSize		(Fvector2().set(height, length));
+
+		xr_strconcat(_path, profile, ":up_arrow");
+		CUIXmlInit::Init3tButton	(xml_doc, _path, 0, m_DecButton);
+		m_DecButton->SetWndPos		(Fvector2().set(0,0));
+
+		xr_strconcat(_path, profile, ":down_arrow");
+ 		CUIXmlInit::Init3tButton	(xml_doc, _path, 0, m_IncButton);
+		m_IncButton->SetWndPos		(Fvector2().set(0.0f, length - m_IncButton->GetHeight()));
+
+		m_ScrollBox->SetHorizontal	(false);
+
+		xr_strconcat(_path, profile, ":box_v");
+		if (!CUIXmlInit::InitFrameLine(xml_doc, _path, 0, m_ScrollBox, false))
+		{
+			if (xml_doc.NavigateToNode(_path))
+			{
+				tempScroll = new CUIStatic();
+				CUIXmlInit::InitStatic(xml_doc, _path, 0, tempScroll);
+				tempScroll->Show(true);
+			}
+		}
+
+		xr_strconcat(_path, profile, ":back_v:texture");
+		LPCSTR texture				= xml_doc.Read(_path, 0, "");
+		R_ASSERT					(texture);
+
+		if (!m_FrameBackground->InitTexture(texture, "hud\\default", false))
+		{
+			if (xml_doc.NavigateToNode(_path))
+			{
+				tempBackground = new CUIStatic();
+				tempBackground->SetWndRect(GetWndRect());
+				xr_strconcat(_path, profile, ":back_v");
+				CUIXmlInit::InitStatic(xml_doc, _path, 0, tempBackground);
+				tempBackground->Show(true);
+			}
+		}
+
+		m_ScrollWorkArea			= _max(0,iFloor(GetHeight()-2*height));
+	}	
+
+	UpdateScrollBar					();
+
+	if (tempBackground && tempBackground->IsShown())
+	{
+		if (m_bIsHorizontal)
+			SetHeight(tempBackground->GetHeight());
+		else
+			SetWidth(tempBackground->GetWidth());
+
+		m_FrameBackground->InitFrameLineWnd(GetWndPos(), GetWndSize(), m_bIsHorizontal);
+
+		m_FrameBackground->SetShader(tempBackground->GetShader());
+		m_FrameBackground->SetTextureRect(tempBackground->GetTextureRect(), CUIFrameLineWnd::flBack);
+		m_FrameBackground->SetTextureRect({ 0, 0, 0, 0 }, CUIFrameLineWnd::flFirst);
+		m_FrameBackground->SetTextureRect({ 0, 0, 0, 0 }, CUIFrameLineWnd::flSecond);
+		m_FrameBackground->SetTextureVisible(true);
 	}
+
+	if (tempScroll && tempScroll->IsShown())
+	{
+		m_ScrollBox->InitFrameLineWnd(tempScroll->GetWndPos(), GetWndSize(), m_bIsHorizontal);
+
+		m_ScrollBox->SetShader(tempScroll->GetShader());
+		m_ScrollBox->SetTextureRect(tempScroll->GetTextureRect(), CUIFrameLineWnd::flBack);
+		m_ScrollBox->SetTextureRect({ 0, 0, 0, 0 }, CUIFrameLineWnd::flFirst);
+		m_ScrollBox->SetTextureRect({ 0, 0, 0, 0 }, CUIFrameLineWnd::flSecond);
+		m_ScrollBox->SetTextureVisible(true);
+	}
+
+	bool result = true;
+
+	if (tempScroll && !tempScroll->IsShown())
+		result = false;
+
+	if (tempBackground && !tempBackground->IsShown())
+		result = false;
+
+	xr_delete(tempScroll);
+	xr_delete(tempBackground);
+
+	return result;
 }
 
-CUIWindow* CUIScrollBar::GetThumbWindow() const
-{
-	if (_partFlags.hasThumb && _fixedThumb->IsShown())
-	{
-		return _fixedThumb;
-	}
-	if (_scrollBox->IsShown())
-	{
-		return _scrollBox;
-	}
-	return nullptr;
-}
 
+//корректировка размеров скроллера
 void CUIScrollBar::SetWidth(float width)
 {
-	if (_layoutMode == ScrollLayoutMode::Fixed)
+	if(width<=0.0f) width = 1.0f;
+	inherited::SetWidth(width);
+	if(m_bIsHorizontal)
 	{
-		return;
-	}
-	if (width <= 0.0f)
-	{
-		width = 1.0f;
-	}
-	ScrollBarBase::SetWidth(width);
-	if (_isHorizontal)
-	{
-		RecalcWorkArea(_profileConfig.thickness);
+		float work_area = float(width) - m_DecButton->GetWidth() - m_IncButton->GetWidth();
+		m_ScrollWorkArea = work_area < 0.f ? 0 : int(work_area);
 	}
 	UpdateScrollBar();
 }
 
 void CUIScrollBar::SetHeight(float height)
 {
-	if (_layoutMode == ScrollLayoutMode::Fixed)
+	if(height<=0.0f) height = 1.0f;
+	inherited::SetHeight(height);
+	if(!m_bIsHorizontal)
 	{
-		return;
-	}
-	if (height <= 0.0f)
-	{
-		height = 1.0f;
-	}
-	ScrollBarBase::SetHeight(height);
-	if (!_isHorizontal)
-	{
-		RecalcWorkArea(_profileConfig.thickness);
+		float work_area = float(height) - m_DecButton->GetHeight() - m_IncButton->GetHeight();
+		m_ScrollWorkArea = work_area < 0.f ? 0 : int(work_area);
 	}
 	UpdateScrollBar();
 }
 
 void CUIScrollBar::SetStepSize(int step)
 {
-	_stepSize = step;
-	UpdateScrollBar();
+	m_iStepSize				= step;
+	UpdateScrollBar			();
 }
 
-void CUIScrollBar::SetRange(int minPos, int maxPos)
+
+void CUIScrollBar::SetRange(int iMin, int iMax) 
 {
-	_minPos = minPos;
-	_maxPos = maxPos;
-	VERIFY(maxPos >= minPos);
-	if (maxPos < minPos)
-	{
-		_maxPos = minPos;
-	}
-	UpdateScrollBar();
+	m_iMinPos				= iMin;  
+	m_iMaxPos				= iMax;
+	VERIFY					(iMax>=iMin);
+	if(iMax<iMin)			iMax=iMin;
+	UpdateScrollBar			();
+}
+void CUIScrollBar::Show(bool b)
+{
+	if(!m_b_enabled)return;
+	inherited::Show(b);
 }
 
-void CUIScrollBar::Show(bool show)
+void CUIScrollBar::Enable(bool b)
 {
-	if (!_enabled)
-	{
-		return;
-	}
-	if (!show)
-	{
-		StopStyledDrag();
-		_holdButtonDir = 0;
-		_holdTrackDir = 0;
-	}
-	ScrollBarBase::Show(show);
-}
-
-void CUIScrollBar::Update()
-{
-	ScrollBarBase::Update();
-	if (IsStyled())
-	{
-		UpdateStyled();
-	}
-}
-
-void CUIScrollBar::Enable(bool enable)
-{
-	if (!_enabled)
-	{
-		return;
-	}
-	ScrollBarBase::Enable(enable);
-}
-
-void CUIScrollBar::layoutThumbGeometry(CUIWindow* thumb, float boxSz)
-{
-	float clamped = boxSz;
-	const float maxMain = mainBarSpan() - GetIncSpan() - GetDecSpan();
-	const float minMain = std::min(crossBarSpan(), maxMain);
-	clamp(clamped, minMain, maxMain);
-
-	if (_layoutMode == ScrollLayoutMode::Fixed)
-	{
-		const float inset = 2.0f * scrollBoxInset();
-		const float fixedMin = std::min(crossBarSpan(), maxMain - inset);
-		clamp(clamped, fixedMin, maxMain - inset);
-	}
-
-	if (_isHorizontal)
-	{
-		thumb->SetWidth(clamped);
-		if (thumb == _scrollBox)
-		{
-			thumb->SetHeight(GetHeight());
-		}
-	}
-	else
-	{
-		thumb->SetHeight(clamped);
-		if (thumb == _scrollBox)
-		{
-			thumb->SetWidth(GetWidth());
-		}
-	}
-
-	const int pos = PosViewFromScroll(iFloor(clamped), iFloor(thumbViewOffset()));
-	if (_isHorizontal)
-	{
-		thumb->SetWndPos(Fvector2().set(float(pos), thumb->GetWndRect().top));
-	}
-	else
-	{
-		thumb->SetWndPos(Fvector2().set(thumb->GetWndRect().left, float(pos)));
-	}
-
-	PositionIncButton(0.0f);
+	if(!m_b_enabled)return;
+	inherited::Enable(b);
 }
 
 void CUIScrollBar::UpdateScrollBar()
 {
-	if (IsStyled())
-	{
-		LayoutStyled();
-		ApplyStyledColors();
-		return;
-	}
-
-	CUIWindow* thumb = GetThumbWindow();
-	if (!thumb)
-	{
-		return;
-	}
-
 	if (IsShown())
 	{
-		if (_minPos == _maxPos)
+		//уcтановить размер и положение каретки
+		if(m_iMaxPos==m_iMinPos)	m_iMaxPos++;
+		float box_sz				= float(m_ScrollWorkArea)*float(m_iPageSize ? m_iPageSize : 1)/float(m_iMaxPos-m_iMinPos);
+		if(IsRelevant())
 		{
-			_maxPos++;
+			if(m_bIsHorizontal)
+			{
+				// set width
+				clamp					(box_sz,_min(GetHeight(),GetWidth() - m_IncButton->GetWidth() - m_DecButton->GetWidth()),GetWidth() - m_IncButton->GetWidth() - m_DecButton->GetWidth());
+				m_ScrollBox->SetWidth	(box_sz);
+				m_ScrollBox->SetHeight	(GetHeight());
+				// set pos
+				int pos					= PosViewFromScroll(iFloor(m_ScrollBox->GetWidth()),iFloor(GetHeight()));
+				m_ScrollBox->SetWndPos	(Fvector2().set(float(pos), m_ScrollBox->GetWndRect().top));
+				m_IncButton->SetWndPos	(Fvector2().set(GetWidth() - m_IncButton->GetWidth(), 0.0f));
+			}else
+			{
+				// set height
+				clamp					(box_sz,_min(GetWidth(),GetHeight()-m_IncButton->GetHeight() - m_DecButton->GetHeight()),GetHeight()-m_IncButton->GetHeight() - m_DecButton->GetHeight());
+				m_ScrollBox->SetHeight	(box_sz);
+				m_ScrollBox->SetWidth	(GetWidth());
+				// set pos
+				int pos				= PosViewFromScroll(iFloor(m_ScrollBox->GetHeight()),iFloor(GetWidth()));
+				m_ScrollBox->SetWndPos	(Fvector2().set(m_ScrollBox->GetWndRect().left, float(pos)));
+				m_IncButton->SetWndPos	(Fvector2().set(0.0f, GetHeight() - m_IncButton->GetHeight()));
+			}
 		}
-
-		const float boxSz = float(_scrollWorkArea) * float(_pageSize ? _pageSize : 1) / float(_maxPos - _minPos);
-		layoutThumbGeometry(thumb, boxSz);
 	}
-
-	const u32 thumbColor = IsRelevant()
-		? color_rgba(255, 255, 255, 255)
-		: color_rgba(255, 255, 255, 200);
-	if (_fixedThumb->IsShown())
+	if(IsRelevant())
 	{
-		_fixedThumb->SetTextureColor(thumbColor);
-	}
-	else if (_scrollBox->IsShown())
+		m_ScrollBox->SetTextureColor(color_rgba(255,255,255,255));
+	}else
 	{
-		_scrollBox->SetTextureColor(thumbColor);
+		m_ScrollBox->SetTextureColor(color_rgba(255,255,255,0));
 	}
 
 	ClampByViewRect();
 }
 
-void CUIScrollBar::SetPosScrollFromView(float viewPos, float viewWidth, float viewOffs)
-{
-	const int scrollSize = ScrollSize();
-	const float pos = viewPos - viewOffs;
-	const float workSize = float(_scrollWorkArea) - viewWidth;
-	SetScrollPosClamped(workSize ? iFloor(((pos / workSize) * scrollSize) + _minPos) : _minPos);
+#include "../UICursor.h"
+u32 last_hold_time =0;
 
-	if (_layoutMode == ScrollLayoutMode::Fixed)
-	{
-		UpdateScrollBar();
-	}
-}
-
-int CUIScrollBar::PosViewFromScroll(int viewSize, int viewOffs)
+bool CUIScrollBar::OnKeyboardHold(int dik)
 {
-	const int workSize = _scrollWorkArea - viewSize;
-	const int scrollSize = ScrollSize();
-	return scrollSize ? (_scrollPos * workSize + scrollSize * viewOffs - _minPos * workSize) / scrollSize : 0;
-}
-
-void CUIScrollBar::SetScrollPosClamped(int pos)
-{
-	_scrollPos = pos;
-	clamp(_scrollPos, _minPos, _maxPos - _pageSize + 1);
-}
-
-void CUIScrollBar::NotifyScrollChanged()
-{
-	if (!GetMessageTarget())
+	if ( dik == MOUSE_1 && (last_hold_time + m_hold_delay) < Device.dwTimeContinual)//100
 	{
-		return;
-	}
-	if (_isHorizontal)
-	{
-		GetMessageTarget()->SendMessage(this, SCROLLBAR_HSCROLL);
-	}
-	else
-	{
-		GetMessageTarget()->SendMessage(this, SCROLLBAR_VSCROLL);
-	}
-}
-
-void CUIScrollBar::SendMessage(CUIWindow* wnd, s16 msg, void* data)
-{
-	if (IsStyled() && (wnd == _decButton || wnd == _incButton))
-	{
-		if (msg == BUTTON_DOWN)
+		if ( OnMouseDownEx() )
 		{
-			_holdButtonDir = wnd == _incButton ? 1 : -1;
-			_holdStartTime = Device.dwTimeGlobal;
-			_holdLastTime = _holdStartTime;
-			if (_holdButtonDir > 0)
-			{
-				TryScrollInc();
-			}
-			else
-			{
-				TryScrollDec();
-			}
+			last_hold_time = Device.dwTimeContinual;
+			return true;
 		}
 	}
-	else if (wnd == _decButton)
-	{
-		if (msg == BUTTON_CLICKED || msg == BUTTON_DOWN)
-		{
-			TryScrollDec();
-		}
-	}
-	else if (wnd == _incButton)
-	{
-		if (msg == BUTTON_CLICKED || msg == BUTTON_DOWN)
-		{
-			TryScrollInc();
-		}
-	}
-	else if (wnd == _scrollBox || wnd == _fixedThumb)
-	{
-		if (msg == SCROLLBOX_MOVE)
-		{
-			HandleThumbMove();
-		}
-	}
-	ScrollBarBase::SendMessage(wnd, msg, data);
+	return inherited::OnKeyboardHold(dik);
 }
 
-int CUIScrollBar::GetScrollStep(bool ByScrollbox) const
+bool CUIScrollBar::OnMouseAction(float x, float y, EUIMessages mouse_action)
 {
-	if (!ByScrollbox)
+	switch ( mouse_action )
 	{
-		return _stepSize;
-	}
-	return IsStyled() ? std::max(1, iFloor(float(_stepSize) * _style.WheelLines)) : _stepSize * 4;
+		case WINDOW_MOUSE_WHEEL_DOWN:
+			TryScrollInc(true);
+			return true;
+			break;
+		case WINDOW_MOUSE_WHEEL_UP:
+			TryScrollDec(true);
+			return true;
+			break;
+		case WINDOW_LBUTTON_UP:
+			m_mouse_state = 0;
+			break;
+	};
+
+	return inherited::OnMouseAction(x, y, mouse_action);
 }
 
-void CUIScrollBar::TryScrollInc(bool byScrollbox)
+bool CUIScrollBar::OnMouseDown( int mouse_btn )
 {
-	if (_scrollPos <= _maxPos - _pageSize + 1)
+	if ( mouse_btn == MOUSE_1 )
 	{
-		SetScrollPos(_scrollPos + GetScrollStep(byScrollbox));
-		NotifyScrollChanged();
-	}
-}
-
-void CUIScrollBar::TryScrollDec(bool byScrollbox)
-{
-	if (_scrollPos > _minPos)
-	{
-		SetScrollPos(_scrollPos > _stepSize ? _scrollPos - GetScrollStep(byScrollbox) : _minPos);
-		NotifyScrollChanged();
-	}
-}
-
-void CUIScrollBar::Reset()
-{
-	ResetAll();
-	ScrollBarBase::Reset();
-}
-
-bool CUIScrollBar::IsRelevant() const
-{
-	const bool canInc = (_scrollPos <= (_maxPos - _pageSize));
-	const bool canDec = (_scrollPos > _minPos);
-	return canInc || canDec;
-}
-
-void CUIScrollBar::Draw()
-{
-	if (_frameBackground->IsShown())
-	{
-		const float trackMain = mainBarSpan() - GetDecSpan() - GetIncSpan();
-		if (_isHorizontal)
-		{
-			_frameBackground->SetWndSize(Fvector2().set(trackMain, GetHeight()));
-			_frameBackground->SetWndPos(Fvector2().set(GetDecSpan(), 0.0f));
-		}
-		else
-		{
-			_frameBackground->SetWndSize(Fvector2().set(GetWidth(), trackMain));
-			_frameBackground->SetWndPos(Fvector2().set(0.0f, GetDecSpan()));
-		}
-	}
-	ScrollBarBase::Draw();
-}
-
-void CUIScrollBar::SyncThumbFromScrollPos()
-{
-	if (IsStyled())
-	{
-		UpdateScrollBar();
-		return;
-	}
-
-	CUIWindow* thumb = GetThumbWindow();
-	if (thumb)
-	{
-		SendMessage(thumb, SCROLLBOX_MOVE, nullptr);
-	}
-}
-
-bool CUIScrollBar::InitForProfile(CUIScrollBar& bar, Fvector2 pos, float stretchLength, bool isHorizontal, const char* profile)
-{
-	const char* profileName = (profile && profile[0]) ? profile : "default";
-
-	ScrollLayoutMode layoutMode = ScrollLayoutMode::Stretch;
-	if (QueryProfileLayout(profileName, isHorizontal, layoutMode) && layoutMode == ScrollLayoutMode::Fixed)
-	{
-		if (bar.InitScrollBar(pos, isHorizontal, profileName))
+		if ( OnMouseDownEx() )
 		{
 			return true;
 		}
 	}
+	return inherited::OnMouseDown(mouse_btn);
+}
+bool CUIScrollBar::OnMouseDownEx()
+{
+	Fvector2 cursor_pos_ = GetUICursor().GetCursorPosition();
+	Frect    box_rect, dec_rect, inc_rect;
+	m_ScrollBox->GetAbsoluteRect(box_rect);
+	m_DecButton->GetAbsoluteRect(dec_rect);
+	m_IncButton->GetAbsoluteRect(inc_rect);
 
-	return bar.InitScrollBar(pos, stretchLength, isHorizontal, profileName);
+	if ( dec_rect.in(cursor_pos_) && (m_mouse_state != 2) )
+	{
+		TryScrollDec();
+		m_mouse_state = 1;
+		return true;
+	}
+	
+	if ( inc_rect.in(cursor_pos_) && (m_mouse_state != 1) )
+	{
+		TryScrollInc();
+		m_mouse_state = 2;
+		return true;
+	}
+	
+	Frect   dec2_rect, inc2_rect;
+	if ( m_bIsHorizontal )
+	{
+		dec2_rect.set( dec_rect.x2, dec_rect.y1, box_rect.x1, box_rect.y2 );
+		inc2_rect.set( box_rect.x2, box_rect.y1, inc_rect.x1, inc_rect.y2 );
+	}
+	else
+	{
+		dec2_rect.set( dec_rect.x1, dec_rect.y2, box_rect.x2, box_rect.y1 );
+		inc2_rect.set( box_rect.x1, box_rect.y2, inc_rect.x2, inc_rect.y1 );
+	}
+		
+	if ( dec2_rect.in(cursor_pos_) && (m_mouse_state != 2) )
+	{
+		TryScrollDec(true);
+		m_mouse_state = 1;
+		return true;
+	}
+	
+	if ( inc2_rect.in(cursor_pos_) && (m_mouse_state != 1) )
+	{
+		TryScrollInc(true);
+		m_mouse_state = 2;
+		return true;
+	}
+	return false;
+}
+
+void CUIScrollBar::OnMouseUp( int mouse_btn )
+{
+	m_mouse_state = 0;
+}
+
+void CUIScrollBar::ClampByViewRect()
+{
+	if(m_bIsHorizontal)
+	{
+		if(m_ScrollBox->GetWndRect().left <= m_DecButton->GetWidth())
+			m_ScrollBox->SetWndPos	(Fvector2().set(m_DecButton->GetWidth(), m_ScrollBox->GetWndRect().top));
+		else if(m_ScrollBox->GetWndRect().right >= m_IncButton->GetWndPos().x)
+			m_ScrollBox->SetWndPos	(Fvector2().set(m_IncButton->GetWndRect().left - m_ScrollBox->GetWidth(), 
+									m_ScrollBox->GetWndRect().top));
+	}else
+	{
+		// limit vertical position (TOP) by position of button	
+		if(m_ScrollBox->GetWndRect().top <= m_DecButton->GetHeight())
+			m_ScrollBox->SetWndPos	(Fvector2().set(m_ScrollBox->GetWndRect().left, 
+									m_DecButton->GetHeight()));
+		// limit vertical position (BOTTOM) by position of button
+		else if(m_ScrollBox->GetWndRect().bottom >= m_IncButton->GetWndPos().y)
+			m_ScrollBox->SetWndPos	(Fvector2().set(m_ScrollBox->GetWndRect().left,
+									m_IncButton->GetWndPos().y - m_ScrollBox->GetHeight()));
+	}
+}
+
+void CUIScrollBar::SetPosScrollFromView(float view_pos, float view_size, float view_offs)
+{
+	int scroll_size	= ScrollSize();
+	float pos			= view_pos-view_offs;
+	float work_size	= m_ScrollWorkArea-view_size;
+	SetScrollPosClamped	(work_size?iFloor(((pos/work_size)*(scroll_size) + m_iMinPos)):0);
+}
+
+int CUIScrollBar::PosViewFromScroll(int view_size, int view_offs)
+{
+	int work_size	= m_ScrollWorkArea-view_size;
+	int scroll_size	= ScrollSize();
+	return			scroll_size?(m_iScrollPos*work_size+scroll_size*view_offs-m_iMinPos*work_size)/scroll_size:0;
+}
+
+void CUIScrollBar::SetScrollPosClamped(int iPos)
+{ 
+	m_iScrollPos = iPos; 
+	clamp(m_iScrollPos,m_iMinPos,m_iMaxPos-m_iPageSize+1);
+}
+
+void CUIScrollBar::SendMessage(CUIWindow *pWnd, s16 msg, void *pData)
+{
+	if ( pWnd == m_DecButton )
+	{
+		if ( msg == BUTTON_CLICKED || msg == BUTTON_DOWN )
+		{
+			TryScrollDec();
+		}
+	}
+	else if ( pWnd == m_IncButton )
+	{
+		if ( msg == BUTTON_CLICKED || msg == BUTTON_DOWN )
+		{
+			TryScrollInc();
+		}
+	}
+	else if ( pWnd == m_ScrollBox )
+	{
+		if ( msg == SCROLLBOX_MOVE )
+		{
+			//вычислить новое положение прокрутки
+			ClampByViewRect();
+			if ( m_bIsHorizontal )
+			{
+				SetPosScrollFromView(m_ScrollBox->GetWndPos().x,m_ScrollBox->GetWidth(),GetHeight());
+				if (GetMessageTarget())
+					GetMessageTarget()->SendMessage(this, SCROLLBAR_HSCROLL);
+			}
+			else
+			{
+				SetPosScrollFromView(m_ScrollBox->GetWndPos().y,m_ScrollBox->GetHeight(),GetWidth());
+				if (GetMessageTarget())
+					GetMessageTarget()->SendMessage(this, SCROLLBAR_VSCROLL);
+			}
+		}
+	}
+	CUIWindow::SendMessage( pWnd, msg, pData );
+}
+
+void CUIScrollBar::TryScrollInc(bool by_scrollbox)
+{
+	if(ScrollInc(by_scrollbox))
+		if(m_bIsHorizontal)
+			GetMessageTarget()->SendMessage(this, SCROLLBAR_HSCROLL);
+		else
+			GetMessageTarget()->SendMessage(this, SCROLLBAR_VSCROLL);
+}
+
+void CUIScrollBar::TryScrollDec(bool by_scrollbox)
+{
+	if(ScrollDec(by_scrollbox))
+		if(m_bIsHorizontal)
+			GetMessageTarget()->SendMessage(this, SCROLLBAR_HSCROLL);
+		else
+			GetMessageTarget()->SendMessage(this, SCROLLBAR_VSCROLL);
+
+}
+
+
+bool CUIScrollBar::ScrollDec(bool by_scrollbox)
+{
+	if(m_iScrollPos>m_iMinPos)
+	{
+		if(m_iScrollPos>m_iStepSize)
+		{
+			if(by_scrollbox)
+				SetScrollPos	(m_iScrollPos-m_iStepSize*4);
+			else
+				SetScrollPos	(m_iScrollPos-m_iStepSize);
+		}
+		else
+			SetScrollPos	(0);
+
+		return true;
+	}
+
+	return false;
+}
+
+
+bool CUIScrollBar::ScrollInc(bool by_scrollbox)
+{
+	if(m_iScrollPos<=(m_iMaxPos-m_iPageSize+1))
+	{
+		{
+			if(by_scrollbox)
+				SetScrollPos	(m_iScrollPos+m_iStepSize*4);
+			else
+				SetScrollPos	(m_iScrollPos+m_iStepSize);
+		}
+		return true;
+	}
+
+	return false;	
+}
+
+void CUIScrollBar::Reset()
+{
+	ResetAll			();
+	inherited::Reset	();
+}
+
+bool CUIScrollBar::IsRelevant()
+{
+	bool b_can_inc = (m_iScrollPos <= (m_iMaxPos - m_iPageSize));
+	bool b_can_dec = (m_iScrollPos > m_iMinPos);
+	return b_can_inc || b_can_dec;
+}
+
+void CUIScrollBar::Draw()
+{
+	if(m_bIsHorizontal)
+	{
+		float size	= GetWidth() - m_DecButton->GetWidth() - m_IncButton->GetWidth();
+
+		m_FrameBackground->SetWndSize		(Fvector2().set(size, GetHeight()));
+		m_FrameBackground->SetWndPos		(Fvector2().set(m_DecButton->GetWidth(), 0.0f) );
+	}else
+	{
+		float size	= GetHeight()- m_IncButton->GetHeight() - m_DecButton->GetHeight();
+
+		m_FrameBackground->SetWndSize		(Fvector2().set(GetWidth(), size) );
+		m_FrameBackground->SetWndPos		(Fvector2().set(0.0f, m_DecButton->GetHeight()) );
+	}
+	inherited::Draw					();
+}
+
+void CUIScrollBar::Refresh()
+{
+	SendMessage(m_ScrollBox, SCROLLBOX_MOVE, nullptr);
 }

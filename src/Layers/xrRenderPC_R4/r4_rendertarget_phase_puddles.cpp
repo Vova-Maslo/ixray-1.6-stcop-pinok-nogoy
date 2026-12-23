@@ -1,42 +1,28 @@
 #include "stdafx.h"
 #include "r4_rendertarget.h"
 
-bool CRender::PuddlesEnabled() const
+void CRenderTarget::phase_puddles()
 {
-	return ps_r2_ls_flags_ext.test(R4FLAG_PUDDLES);
-}
-
-bool CRenderTarget::phase_puddles()
-{
-	const auto& Surfaces = g_pGameLevel->Puddles.GetSurfaces();
-	const float Wetness = g_pGamePersistent->Environment().wetness_factor;
-
-	if (Surfaces.empty() || Wetness == 0.f)
-	{
-		return false;
+	if(RImplementation.m_levels_puddles.empty() || g_pGamePersistent->Environment().wetness_factor == 0.0f) {
+		return;
 	}
 
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-	RCache.set_Shader(s_puddles);
+	u_setrt(rt_Generic_0, 0, 0, RDepth);
 
-	bool Rendered = false;
-
-	for (const auto& Puddle : Surfaces)
-	{
-		const float Height = Wetness * Puddle.MaxHeight;
-		const Fvector Center = Fvector().mad(Puddle.World.c, Puddle.World.j, Height);
-		if (!RImplementation.ViewBase.testSphere_dirty(Center, Puddle.Radius))
-		{
+	for(CRender::PuddleBase& puddle : RImplementation.m_levels_puddles) {
+		if(!RImplementation.ViewBase.testSphere_dirty(puddle.m_world.c, puddle.m_radius)) {
 			continue;
 		}
 
-		RCache.set_xform_world(Puddle.World);
+		//Set xform, shader, and constants
+		RCache.set_xform_world(puddle.m_world);
 
-		RCache.set_c("puddle_constants", Height);
+		RCache.set_Shader(s_puddles);
+		RCache.set_CullMode(CULL_CCW);
+
+		RCache.set_c("puddle_constants", g_pGamePersistent->Environment().wetness_factor * puddle.m_height);
+
+		//Draw the quad
 		RCache.Render_noIA(6);
-
-		Rendered = true;
 	}
-
-	return Rendered;
 }

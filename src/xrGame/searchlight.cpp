@@ -27,7 +27,7 @@ CProjector::~CProjector()
 	glow_render.destroy		();
 }
 
-void CProjector::Load(const char* section)
+void CProjector::Load(LPCSTR section)
 {
 	inherited::Load(section);
 }
@@ -54,18 +54,18 @@ void  CProjector::BoneCallbackY(CBoneInstance *B)
 	B->mTransform.mulB_43(M);
 }
 
-bool CProjector::net_Spawn(CSE_Abstract* DC)
+BOOL CProjector::net_Spawn(CSE_Abstract* DC)
 {
 	CSE_Abstract				*e		= (CSE_Abstract*)(DC);
 	CSE_ALifeObjectProjector	*slight	= smart_cast<CSE_ALifeObjectProjector*>(e);
 	R_ASSERT				(slight);
 	
 	if (!inherited::net_Spawn(DC))
-		return			(false);
+		return			(FALSE);
 	
-	R_ASSERT				(Visual() && PKinematics(Visual()));
+	R_ASSERT				(Visual() && smart_cast<IKinematics*>(Visual()));
 
-	IKinematics* K			= PKinematics(Visual());
+	IKinematics* K			= smart_cast<IKinematics*>(Visual());
 	CInifile* pUserData		= K->LL_UserData(); 
 	R_ASSERT3				(pUserData,"Empty Projector user data!",slight->get_visual());
 	lanim					= LALib.FindItem(pUserData->r_string("projector_definition","color_animator"));
@@ -83,24 +83,24 @@ bool CProjector::net_Spawn(CSE_Abstract* DC)
 	glow_render->set_color	(clr);
 	glow_render->set_radius	(pUserData->r_float					("projector_definition","glow_radius"));
 
-	setVisible	(true);
-	setEnabled	(true);
+	setVisible	(TRUE);
+	setEnabled	(TRUE);
 
 	TurnOn		();
 	
 	//////////////////////////////////////////////////////////////////////////
-	CBoneInstance& b_x = PKinematics(Visual())->LL_GetBoneInstance(bone_x.id);
+	CBoneInstance& b_x = smart_cast<IKinematics*>(Visual())->LL_GetBoneInstance(bone_x.id);	
 	b_x.set_callback(bctCustom,BoneCallbackX,this);
 
-	CBoneInstance& b_y = PKinematics(Visual())->LL_GetBoneInstance(bone_y.id);
+	CBoneInstance& b_y = smart_cast<IKinematics*>(Visual())->LL_GetBoneInstance(bone_y.id);	
 	b_y.set_callback(bctCustom,BoneCallbackY,this);
 	
 	Direction().getHP(_current.yaw,_current.pitch);
 	_start = _target = _current;
 
 	//////////////////////////////////////////////////////////////////////////
-	SpatialComponent->type |= ESPATIAL_TYPE::LIGHT_LAMP;
-	return true;
+
+	return TRUE;
 }
 
 void CProjector::shedule_Update	(u32 dt)
@@ -116,11 +116,11 @@ void CProjector::TurnOn()
 	light_render->set_active(true);
 	glow_render->set_active (true);
 
-	IKinematics *visual = PKinematics(Visual());
+	IKinematics *visual = smart_cast<IKinematics*>(Visual());
 
-	visual->LL_SetBoneVisible			(guid_bone, true, true);
+	visual->LL_SetBoneVisible			(guid_bone, TRUE, TRUE);
 	visual->CalculateBones_Invalidate	();
-	visual->CalculateBones				(true);
+	visual->CalculateBones				(TRUE);
 }
 
 void CProjector::TurnOff()
@@ -130,7 +130,7 @@ void CProjector::TurnOff()
 	light_render->set_active(false);
 	glow_render->set_active (false);
 	
-	PKinematics(Visual())->LL_SetBoneVisible(guid_bone, false, true);
+	smart_cast<IKinematics*>(Visual())->LL_SetBoneVisible(guid_bone, FALSE, TRUE);
 }
 
 void CProjector::UpdateCL	()
@@ -152,7 +152,7 @@ void CProjector::UpdateCL	()
 			glow_render->set_color(fclr);
 		}
 
-		CBoneInstance& BI = PKinematics(Visual())->LL_GetBoneInstance(guid_bone);
+		CBoneInstance& BI = smart_cast<IKinematics*>(Visual())->LL_GetBoneInstance(guid_bone);
 		Fmatrix M;
 
 		M.mul(XFORM(),BI.mTransform);
@@ -175,9 +175,9 @@ void CProjector::renderable_Render()
 	inherited::renderable_Render	();
 }
 
-bool CProjector::UsedAI_Locations()
+BOOL CProjector::UsedAI_Locations()
 {
-	return					(false);
+	return					(FALSE);
 }
 
 bool CProjector::bfAssignWatch(CScriptEntityAction *tpEntityAction)

@@ -28,8 +28,7 @@ void CStateBloodsuckerVampireExecuteAbstract::initialize()
 		this->object->CControlledActor::install();
 	else
 	{
-		CEntityAlive* enemy = const_cast<CEntityAlive*>(this->object->EnemyMan.get_enemy());
-		actor = enemy != nullptr ? enemy->cast_actor() : nullptr;
+		actor = const_cast<CActor*>(smart_cast<const CActor*>(this->object->EnemyMan.get_enemy()));
 		if (actor)
 			this->object->CControlledActor::install(actor);
 		else
@@ -54,11 +53,12 @@ void CStateBloodsuckerVampireExecuteAbstract::initialize()
 		P.w_u8(u8(true));
 		Actor()->u_EventSend(P);
 
-		Actor()->SetMenusBlocked(EMenuBlock::Bloodsucker, true);
+		Actor()->set_inventory_disabled(true);
+		Actor()->set_pda_disabled(true);
 
-		if (Actor()->HudAnimator()->IsAnyAnimatorActive())
+		if (Actor()->HudAnimator()->IsActive())
 		{
-			Actor()->HudAnimator()->StopGetAnimator();
+			Actor()->HudAnimator()->StopAnimator();
 		}
 	}
 	else
@@ -146,7 +146,8 @@ void CStateBloodsuckerVampireExecuteAbstract::cleanup()
 {
 	if (IsGameTypeSingle())
 	{
-		Actor()->SetMenusBlocked(EMenuBlock::Bloodsucker, false);
+		Actor()->set_inventory_disabled(false);
+		Actor()->set_pda_disabled(false);
 	}
 	else
 		this->object->sendToStopVampire();
@@ -202,16 +203,14 @@ bool CStateBloodsuckerVampireExecuteAbstract::check_start_conditions()
 	if ( !this->object->WantVampire() ) 
 		return false;
 	
-	CEntityAlive* enemy_alive = const_cast<CEntityAlive*>(enemy);
-
 	// является ли враг актером
-	if (enemy_alive->cast_actor() == nullptr)
+	if ( !smart_cast<CActor const*>(enemy) )
 		return false;
 
 	if ( this->object->CControlledActor::is_controlling() )	
 		return false;
 
-	const CActor *actor = enemy_alive->cast_actor();
+	const CActor *actor = smart_cast<const CActor *>(enemy);
 	
 	VERIFY(actor);
 
@@ -271,7 +270,7 @@ void CStateBloodsuckerVampireExecuteAbstract::execute_vampire_hit()
 TEMPLATE_SPECIALIZATION
 void CStateBloodsuckerVampireExecuteAbstract::look_head()
 {
-	IKinematics *pK = PKinematics(this->object->Visual());
+	IKinematics *pK = smart_cast<IKinematics*>(this->object->Visual());
 	Fmatrix bone_transform;
 	bone_transform = pK->LL_GetTransform(pK->LL_BoneID("bip01_head"));	
 

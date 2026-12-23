@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "SQLConnect.h"
 
-#include <nlohmann/json.hpp>
+#include <json/json.hpp>
 #include <fstream>
 
 XRNETSERVER_API DBService* GSQLConnector = nullptr;
@@ -120,7 +120,6 @@ void DBService::DeleteInventory(int user_id)
 		}
 	};
 
-	xrCriticalSectionGuard guard(DelayCS);
 	TasksDelay.push_back(DeleteInvLambda);
 }
 
@@ -358,11 +357,8 @@ xr_hash_map<xr_string, int> DBService::LoadGame(shared_str need_field)
 
 void DBService::PushTask(const std::function<void()>& Functor)
 {
-	if (strstr(Core.Params, "-sql"))
-	{
-		xrCriticalSectionGuard guard(DelayCS);
-		TasksDelay.push_back(Functor);
-	}
+	xrCriticalSectionGuard guard(DelayCS);
+	TasksDelay.push_back(Functor);
 }
 
 DBService::UserDBProperty DBService::SelectProperty(int id)

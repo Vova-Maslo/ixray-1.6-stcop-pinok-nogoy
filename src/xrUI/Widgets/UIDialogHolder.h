@@ -30,7 +30,6 @@ class UI_API CDialogHolder :
 	xr_vector<dlgItem>										m_dialogsToRender;
 	xr_vector<dlgItem>										m_dialogsToRender_new;
 	bool													m_b_in_update;
-	xrCriticalSection DialogsLock;
 
 	void					StartMenu						(CUIDialogWnd* pDialog, bool bDoHideIndicators);
 	void					StopMenu						(CUIDialogWnd* pDialog);
@@ -61,9 +60,4 @@ public:
 	virtual bool 			IR_UIOnMouseWheel				(int direction);
 	virtual bool 			IR_UIOnKeyboardHold				(int dik);
 
-	virtual bool 			IR_UIOnGamepadKeyPress			(int id);
-	virtual bool 			IR_UIOnGamepadUpdateStick		(int id, Fvector2 value);
-	virtual bool 			IR_UIOnGamepadKeyHold			(int id);
-	virtual bool 			IR_UIOnGyroscopeMove			(Fvector3 value);
-	virtual bool 			IR_UIOnTouchpadMove				(Fvector2 value);
 };

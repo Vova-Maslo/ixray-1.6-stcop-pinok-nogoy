@@ -5,7 +5,7 @@ class CUIStatic;
 class CUIXml;
 class CUIStatic;
 
-class CUIRankIndicator final :
+class CUIRankIndicator :
 	public CUIWindow
 {
 	enum{max_rank=10,};

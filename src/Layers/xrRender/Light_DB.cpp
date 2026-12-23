@@ -1,9 +1,9 @@
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "../../xrEngine/_d3d_extensions.h"
 #include "../../xrEngine/xrLevel.h"
 #include "../../xrEngine/IGame_Persistent.h"
 #include "../../xrEngine/Environment.h"
-#include "../../utils/xrLevelBuilder/xrLC/Light/R_light.h"
+#include "../../utils/xrLC_Light/R_light.h"
 #include "Light_DB.h"
 
 CLight_DB::CLight_DB()
@@ -55,15 +55,14 @@ void CLight_DB::Load			(IReader *fs)
 				sun_original		= L;
 				L->set_type			(IRender_Light::DIRECT);
 				L->set_shadow		(true);
-				L->direction.set(Ldata.direction);
-				L->right.set(tmp_R);
+				L->set_rotation		(Ldata.direction,tmp_R);
+				
 				// copy to env-sun
 				sun_adapted			=	L		= Create();
 				L->flags.bStatic	=	true;
 				L->set_type			(IRender_Light::DIRECT);
 				L->set_shadow		(true);
-				L->direction.set(Ldata.direction);
-				L->right.set(tmp_R);
+				L->set_rotation		(Ldata.direction,tmp_R);
 			}
 			else
 			{
@@ -73,12 +72,11 @@ void CLight_DB::Load			(IReader *fs)
 
 				// point
 				v_static.push_back	(L);
-				L->position.set(Ldata.position);
-				L->direction.set(tmp_D);
-				L->right.set(tmp_R);
-				L->range = Ldata.range;
-				L->color.set(Ldata.diffuse);
-				L->set_active(true);
+				L->set_position		(Ldata.position		);
+				L->set_rotation		(tmp_D, tmp_R		);
+				L->set_range		(Ldata.range		);
+				L->set_color		(Ldata.diffuse		);
+				L->set_active		(true				);
 			}
 		}
 
@@ -132,7 +130,6 @@ void	CLight_DB::LoadHemi	()
 					//if (Ldata.type!=0)
 					{
 						light*		L				= Create	();
-						L->SpatialComponent->type = ESPATIAL_TYPE::LIGHTSOURCEHEMI;
 						L->flags.bStatic			= true;
 						L->set_type					(IRender_Light::POINT);
 
@@ -141,14 +138,14 @@ void	CLight_DB::LoadHemi	()
 						tmp_R.set			(1,0,0);	// right
 
 						// point
-						v_hemi.push_back(L);
-						L->position.set(Ldata.position);
-						L->direction.set(tmp_D);
-						L->right.set(tmp_R);
-						L->range = Ldata.range;
-						L->color.set(Ldata.diffuse.x, Ldata.diffuse.y, Ldata.diffuse.z, 1.f);
-						L->set_active(true);
+						v_hemi.push_back	(L);
+						L->set_position		(Ldata.position		);
+						L->set_rotation		(tmp_D, tmp_R		);
+						L->set_range		(Ldata.range		);
+						L->set_color		(Ldata.diffuse.x, Ldata.diffuse.y, Ldata.diffuse.z);
+						L->set_active		(true				);
 						L->set_attenuation_params(Ldata.attenuation0, Ldata.attenuation1, Ldata.attenuation2, Ldata.falloff);
+						L->SpatialComponent->spatial.type = STYPE_LIGHTSOURCEHEMI;
 					}
 				}
 
@@ -182,69 +179,31 @@ light*			CLight_DB::Create	()
 }
 
 #if RENDER==R_R1
-void CLight_DB::add_light(light* L)
+void			CLight_DB::add_light		(light* L)
 {
-	if (Device.dwFrame == L->frame_render)
-	{
-		return;
-	}
-	L->frame_render = Device.dwFrame;
-	if (L->flags.bStatic)
-	{
-		return; // skip static lighting, 'cause they are in lmaps
-	}
-	if (ps_r1_flags.test(R1FLAG_DLIGHTS))
-	{
-		RImplementation.L_Dynamic->add(L);
-	}
+	if (Device.dwFrame==L->frame_render)	return;
+	L->frame_render							=	Device.dwFrame;
+	if (L->flags.bStatic)					return;	// skip static lighting, 'cause they are in lmaps
+	if (ps_r1_flags.test(R1FLAG_DLIGHTS))	RImplementation.L_Dynamic->add	(L);
 }
 #endif
 
 #if (RENDER==R_R2) || (RENDER==R_R4)
-void CLight_DB::add_light(light* L)
+void			CLight_DB::add_light		(light* L)
 {
-	if (Device.dwFrame == L->frame_render)
-	{
-		return;
-	}
-	L->frame_render = Device.dwFrame;
-	if (RImplementation.o.noshadows)
-	{
-		L->flags.bShadow = false;
-	}
+	if (Device.dwFrame==L->frame_render)	return;
+	L->frame_render							=	Device.dwFrame		;
+	if (RImplementation.o.noshadows)		L->flags.bShadow		= FALSE;
 
-	if (L->flags.bStatic && !ps_r2_ls_flags.test(R2FLAG_R1LIGHTS))
-	{
-		return;
-	}
+	if (L->flags.bStatic && !ps_r2_ls_flags.test(R2FLAG_R1LIGHTS))	return;
 
-	if (Device.vCameraPosition.distance_to_sqr(L->SpatialComponent->sphere.P) > _sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))
-	{
-		return;
-	}
+	if(Device.vCameraPosition.distance_to_sqr(L->SpatialComponent->spatial.sphere.P)>_sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))	return;
 
-	if (!L->has_light_visible_from_sectors())
-	{
-		return;
-	}
+	if (!L->has_light_visible_from_sectors()) return;
 
 	L->export_(package);
 }
 #endif // (RENDER==R_R2) || (RENDER==R_R4)
-
-void CLight_DB::GetSunPoses(Fvector& OriginalDirection, Fvector& OriginalPosition, Fvector& AdaptedDirection, Fvector& AdaptedPosition)
-{
-	const Fvector& Direction = g_pGamePersistent->Environment().CurrentEnv->sun_dir;
-	OriginalDirection.set(Direction).normalize();
-	OriginalPosition.mad(Device.vCameraPosition, OriginalDirection, -500.f);
-	AdaptedDirection.set(0, -.75f, 0).add(Direction);
-	for (int Retry = 0; AdaptedDirection.magnitude() < 0.001f && Retry < 10; ++Retry)
-	{
-		AdaptedDirection.add(Direction);
-	}
-	AdaptedDirection.normalize();
-	AdaptedPosition.mad(Device.vCameraPosition, AdaptedDirection, -500.f);
-}
 
 void			CLight_DB::Update			()
 {
@@ -276,7 +235,17 @@ void			CLight_DB::Update			()
 
 		VERIFY2						(E.sun_dir.y<0,"Invalid sun direction settings in evironment-config");
 		Fvector						OD,OP,AD,AP;
-		GetSunPoses(OD, OP, AD, AP);
+		OD.set						(E.sun_dir).normalize			();
+		OP.mad						(Device.vCameraPosition,OD,-500.f);
+		AD.set(0,-.75f,0).add		(E.sun_dir);
+
+		// for some reason E.sun_dir can point-up
+		int		counter = 0;
+		while	(AD.magnitude()<0.001 && counter<10)	{
+			AD.add(E.sun_dir); counter++;
+		}
+		AD.normalize				();
+		AP.mad						(Device.vCameraPosition,AD,-500.f);
 		sun_original->set_rotation	(OD,_sun_original->right	);
 		sun_original->set_position	(OP);
 		sun_original->set_color		(E.sun_color.x,E.sun_color.y,E.sun_color.z);
@@ -286,9 +255,9 @@ void			CLight_DB::Update			()
 		sun_adapted->set_color		(E.sun_color.x*ps_r2_sun_lumscale,E.sun_color.y*ps_r2_sun_lumscale,E.sun_color.z*ps_r2_sun_lumscale);
 		sun_adapted->set_range		(600.f	);
 		
-		if (!::Render->is_sun_static() && !EngineExternal().ShadowOfChernobylMode())
+		if (!::Render->is_sun_static())
 		{
-			sun_adapted->set_rotation(OD, _sun_original->right);
+			sun_adapted->set_rotation (OD,_sun_original->right	);
 			sun_adapted->set_position (OP);
 		}
 	}

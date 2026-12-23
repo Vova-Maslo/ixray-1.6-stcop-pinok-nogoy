@@ -3,9 +3,9 @@
 class CBlender_FXAA : public IBlender
 {
 public:
-    virtual const char* getComment() { return "CBlender_FXAA"; }
-    virtual bool canBeDetailed() { return false; }
-    virtual bool canBeLMAPped() { return false; }
+    virtual LPCSTR getComment() { return "CBlender_FXAA"; }
+    virtual BOOL canBeDetailed() { return FALSE; }
+    virtual BOOL canBeLMAPped() { return FALSE; }
 
     virtual void Compile(CBlender_Compile& C);
 

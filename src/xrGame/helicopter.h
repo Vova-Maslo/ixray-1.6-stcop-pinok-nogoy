@@ -32,7 +32,7 @@ struct SHeliEnemy{
 	void Update						();
 	void save						(NET_Packet &output_packet);
 	void load						(IReader &input_packet);
-	void Load						(const char* section);
+	void Load						(LPCSTR section);
 };
 
 enum EHeliBodyState{eBodyByPath,eBodyToPoint};
@@ -55,7 +55,7 @@ struct SHeliBodyState{
 
 	void save						(NET_Packet &output_packet);
 	void load						(IReader &input_packet);
-	void Load						(const char* section);
+	void Load						(LPCSTR section);
 
 };
 
@@ -120,15 +120,15 @@ public:
 	float	GetDistanceToDestPosition	();
 	void	getPathAltitude				(Fvector& point, float base_altitude);
 	void	SetDestPosition				(Fvector* pos);
-	void	goPatrolByPatrolPath		(const char* path_name,int start_idx);
+	void	goPatrolByPatrolPath		(LPCSTR path_name,int start_idx);
 	void	CreateRoundPoints			(Fvector center, float radius, float start_h, float end_h, xr_vector<STmpPt>& round_points);
 	void	save						(NET_Packet &output_packet);
 	void	load						(IReader &input_packet);
-	void	Load						(const char* section);
+	void	Load						(LPCSTR section);
 	void	net_Destroy					();
 };
 
-class CHelicopter final : public CEntity,
+class CHelicopter : 	public CEntity,
 						public CShootingObject,
 						public CRocketLauncher,
 						public CPHSkeleton,
@@ -140,7 +140,7 @@ class CHelicopter final : public CEntity,
 					#endif
 
 {
-	using inherited = CEntity;
+	typedef CEntity inherited;
 public:
 	enum EHeliState {
 		eAlive							= u32(0),
@@ -265,10 +265,10 @@ public:
 	void							init		();
 	virtual	void					reinit		();
 
-	virtual	void					Load				(const char*		section);
-	virtual	void					reload				(const char*		section);
+	virtual	void					Load				(LPCSTR		section);
+	virtual	void					reload				(LPCSTR		section);
 
-	virtual bool					net_Spawn			(CSE_Abstract*		DC);
+	virtual BOOL					net_Spawn			(CSE_Abstract*		DC);
 	virtual void					net_Destroy			();
 	virtual void					net_Export			(NET_Packet &P) override;
 	virtual void					net_Import			(NET_Packet &P) override;
@@ -276,7 +276,7 @@ public:
 	virtual void SyncRead(NET_Packet& Packet) override;
 	virtual void SyncWrite(NET_Packet& Packet)override;
 
-	virtual bool					net_Relevant		() override;
+	virtual BOOL					net_Relevant		() override;
 	virtual void					net_Relcase			(CObject* O );
 	virtual void					save				(NET_Packet &output_packet);
 	virtual void					load				(IReader &input_packet);
@@ -284,11 +284,11 @@ public:
 	virtual void					SpawnInitPhysics	(CSE_Abstract	*D);
 	virtual CPhysicsShellHolder*	PPhysicsShellHolder	()						{return PhysicsShellHolder();}
 	virtual void					net_Save			(NET_Packet& P);
-	virtual	bool					net_SaveRelevant	()						{return (inherited::net_SaveRelevant() && bool(PPhysicsShell()!=NULL))||m_exploded;};					
+	virtual	BOOL					net_SaveRelevant	()						{return (inherited::net_SaveRelevant() && BOOL(PPhysicsShell()!=NULL))||m_exploded;};					
 
 	virtual void					renderable_Render				()			{ inherited::renderable_Render();};
-	virtual bool					renderable_ShadowGenerate		()			{ return false;	}
-	virtual bool					renderable_ShadowReceive		()			{ return true;	}
+	virtual BOOL					renderable_ShadowGenerate		()			{ return FALSE;	}
+	virtual BOOL					renderable_ShadowReceive		()			{ return TRUE;	}
 
 	virtual void					OnEvent				(NET_Packet& P, u16 type);
 	virtual void					UpdateCL			();
@@ -308,7 +308,6 @@ public:
 	virtual CExplosive* cast_explosive() { return this; }
 	virtual CHelicopter* cast_helicopter() { return this; }
 	virtual CPHSkeleton* PHSkeleton() { return this; }
-	virtual CRocketLauncher* cast_rocket_launcher() override { return this; }
 
 public:
 	//for scripting
@@ -316,7 +315,7 @@ public:
 	bool					isObjectVisible					(CObject* O);
 	bool			 		isOnAttack						()				{return m_enemy.type!=eEnemyNone;}
 
-	void					goPatrolByPatrolPath			(const char* path_name,int start_idx);
+	void					goPatrolByPatrolPath			(LPCSTR path_name,int start_idx);
 	void					goByRoundPath					(Fvector center, float radius, bool clockwise);
 	void					LookAtPoint						(Fvector point, bool do_it);
 	void					SetDestPosition					(Fvector* pos);

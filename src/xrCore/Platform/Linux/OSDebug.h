@@ -10,7 +10,6 @@ IC const char* GetCommandLineA()
 
 IC bool IsDebuggerPresent()
 {
-    /*
     int res = 0;
     int pid = fork();
 
@@ -24,15 +23,19 @@ IC bool IsDebuggerPresent()
     {
         int ppid = getppid();
 
+        /* Child */
         if (ptrace(PTRACE_ATTACH, ppid, NULL, NULL) == 0)
         {
+            /* Wait for the parent to stop and continue it */
             waitpid(ppid, NULL, 0);
             ptrace(PTRACE_CONT, NULL, NULL);
 
+            /* Detach */
             ptrace(PTRACE_DETACH, getppid(), NULL, NULL);
         }
         else
         {
+            /* Trace failed so GDB is present */
             res = 1;
         }
         exit(res);
@@ -43,15 +46,14 @@ IC bool IsDebuggerPresent()
         waitpid(pid, &status, 0);
         res = WEXITSTATUS(status);
     }
-        */
 
-    return true;
-    //return !!res;
+    return !!res;
 }
 
 inline void DebugBreak()
 {
-    __builtin_trap();
+    using BYTE = unsigned char;
+    BYTE bCrash = *(BYTE*)(nullptr);
 }
 
 inline void OutputDebugStringA(const char* data)

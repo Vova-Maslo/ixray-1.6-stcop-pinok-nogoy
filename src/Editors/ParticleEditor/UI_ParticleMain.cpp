@@ -25,17 +25,18 @@ CParticleMain::~CParticleMain()
 CCommandVar CParticleTool::CommandSelectPreviewObj(CCommandVar p1, CCommandVar p2)
 {
     SelectPreviewObject(p1);
-    return true;
+    return TRUE;
 }
 CCommandVar CParticleTool::CommandEditPreviewProps(CCommandVar p1, CCommandVar p2)
 {
-    return true;
+    return TRUE;
 }
 
 CCommandVar CParticleTool::CommandSaveXR(CCommandVar p1, CCommandVar p2)
 {
-    Save(true);
-    return true;
+    Save							(true);
+    ExecCommand						(COMMAND_UPDATE_CAPTION);
+    return TRUE;
 }
 
 CCommandVar CParticleTool::CommandLoadXR(CCommandVar p1, CCommandVar p2)
@@ -59,52 +60,67 @@ CCommandVar CParticleTool::CommandLoadXR(CCommandVar p1, CCommandVar p2)
         RImplementation.PSLibrary.Load(NormalPath.c_str());
         PTools->ResetCurrent();
         ExecCommand(COMMAND_UPDATE_PROPERTIES);
+        ExecCommand(COMMAND_UPDATE_CAPTION);
     }
-    return true;
+    return TRUE;
 }
 
 CCommandVar CParticleTool::CommandSave(CCommandVar p1, CCommandVar p2)
 {
     Save		(false);
-    return 		true;
+    ExecCommand	(COMMAND_UPDATE_CAPTION);
+    return 		TRUE;
 }
 CCommandVar CParticleTool::CommandSaveBackup(CCommandVar p1, CCommandVar p2)
 {
     ExecCommand(COMMAND_SAVE);
-    return true;
+    return TRUE;
 }
 CCommandVar CParticleTool::CommandReload(CCommandVar p1, CCommandVar p2)
 {
-    if (!IfModified()) 	return false;
+    if (!IfModified()) 	return FALSE;
     Reload				();
-    return true;
+    ExecCommand(COMMAND_UPDATE_CAPTION);
+    return TRUE;
 }
 CCommandVar CParticleTool::CommandValidate(CCommandVar p1, CCommandVar p2)
 {
 	Validate(true);
-    return true;
+    return TRUE;
 }
 CCommandVar CParticleTool::CommandClear(CCommandVar p1, CCommandVar p2)
 {
     UI->CurrentView().m_Camera.Reset();
     ResetPreviewObject();
-    return true;
+    ExecCommand(COMMAND_UPDATE_CAPTION);
+    return TRUE;
 }
 CCommandVar CParticleTool::CommandPlayCurrent(CCommandVar p1, CCommandVar p2)
 {
     PlayCurrent();
-    return true;
+    return TRUE;
 }
 CCommandVar CParticleTool::CommandStopCurrent(CCommandVar p1, CCommandVar p2)
 {
     StopCurrent(p1);
-    return true;
+    return TRUE;
+}
+
+CCommandVar CommandUpdateToolBar(CCommandVar p1, CCommandVar p2)
+{
+    /*fraLeftBar->UpdateBar();*/
+    return TRUE;
+}
+CCommandVar CommandUpdateCaption(CCommandVar p1, CCommandVar p2)
+{
+    /*frmMain->UpdateCaption();*/
+    return TRUE;
 }
 
 CCommandVar CommandJumpToItem(CCommandVar p1, CCommandVar p2)
 {
     PTools->CommandJumpToItem();
-    return true;
+    return TRUE;
 }
 
 void CParticleMain::RegisterCommands()
@@ -121,6 +137,8 @@ void CParticleMain::RegisterCommands()
     	APPEND_SUB_CMD	("Stop Immediate",		0,0);
     	APPEND_SUB_CMD	("Stop Deffered", 		1,0);
     REGISTER_SUB_CMD_END;
+	REGISTER_CMD_S	(COMMAND_UPDATE_TOOLBAR,    CommandUpdateToolBar);
+	REGISTER_CMD_S	(COMMAND_UPDATE_CAPTION,    CommandUpdateCaption);
 	REGISTER_CMD_S	(COMMAND_JUMP_TO_ITEM,     CommandJumpToItem);
 	REGISTER_CMD_C	(COMMAND_SAVE_XR,     		PTools, CParticleTool::CommandSaveXR);
 	REGISTER_CMD_C	(COMMAND_LOAD_XR,     		PTools, CParticleTool::CommandLoadXR);
@@ -168,7 +186,7 @@ void CParticleMain::ResetStatus()
 	    fraBottomBar->paStatus->Caption=""; fraBottomBar->paStatus->Repaint();
     }*/
 }
-void CParticleMain::SetStatus(const char* s, bool bOutLog)
+void CParticleMain::SetStatus(LPCSTR s, bool bOutLog)
 {
 	/*VERIFY(m_bReady);
     if (fraBottomBar->paStatus->Caption!=s){

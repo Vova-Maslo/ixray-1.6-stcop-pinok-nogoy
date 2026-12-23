@@ -10,7 +10,7 @@
 
 void	DBG_DrawBones( const Fmatrix &xform,  IKinematics *K );
 #ifdef	 DEBUG
-bool	dbg_draw_animation_movement_controller  = false;
+BOOL	dbg_draw_animation_movement_controller  = FALSE;
 u16		dbg_frame_count = 0;
 #endif
 
@@ -18,7 +18,7 @@ animation_movement_controller::animation_movement_controller(Fmatrix* _pObjXForm
 	m_startObjXForm(inital_pose),
 	m_pObjXForm(*_pObjXForm),
 	m_pKinematicsC(_pKinematicsC),
-	m_pKinematicsA(_pKinematicsC->dcast_PKinematicsAnimated()),
+	m_pKinematicsA(smart_cast<IKinematicsAnimated*>(_pKinematicsC)),
 	inital_position_blending(true),
 	stopped(false),
 	blend_linear_speed(0),
@@ -38,7 +38,7 @@ animation_movement_controller::animation_movement_controller(Fmatrix* _pObjXForm
 	if (dbg_draw_animation_movement_controller)
 	{
 		m_pKinematicsC->CalculateBones_Invalidate();
-		m_pKinematicsC->CalculateBones(true);
+		m_pKinematicsC->CalculateBones(TRUE);
 		DBG_OpenCashedDraw();
 		DBG_DrawBones(*_pObjXForm, _pKinematicsC);
 		DBG_ClosedCashedDraw(50000);
@@ -46,13 +46,13 @@ animation_movement_controller::animation_movement_controller(Fmatrix* _pObjXForm
 #endif	
 	CBoneInstance& B = m_pKinematicsC->LL_GetBoneInstance(m_pKinematicsC->LL_GetBoneRoot());
 	VERIFY(!B.callback() && !B.callback_param());
-	B.set_callback(bctCustom, RootBoneCallback, this, true);
+	B.set_callback(bctCustom, RootBoneCallback, this, TRUE);
 	B.mTransform = Fidentity;
 	GetInitalPositionBlenSpeed();
 
 	m_pKinematicsA->SetBlendDestroyCallback(this);
 	m_pKinematicsC->CalculateBones_Invalidate();
-	m_pKinematicsC->CalculateBones(true);
+	m_pKinematicsC->CalculateBones(TRUE);
 	SetPosesBlending();
 #ifdef	DEBUG
 	if (dbg_draw_animation_movement_controller)
@@ -156,7 +156,7 @@ static void get_animation_root_position( Fmatrix &pos, IKinematics* K, IKinemati
 {
 	VERIFY( KA );
 	VERIFY( K );
-	VERIFY(KA->dcast_PKinematics() == K);
+	VERIFY( smart_cast<IKinematics*>(KA) == K );
 
 	SKeyTable	keys;
 	KA->LL_BuldBoneMatrixDequatize( &K->LL_GetData( 0 ), u8(1<<0), keys );
@@ -264,16 +264,6 @@ void animation_movement_controller::NewBlend(CBlend* B, const Fmatrix& new_matri
 		SetPosesBlending();
 	else
 		m_poses_blending = poses_blending(Fidentity, Fidentity, -1.f);
-}
-
-void animation_movement_controller::RestoreTime(const Fmatrix& StartTransform, float Time)
-{
-	m_startObjXForm = StartTransform;
-	clamp(Time, 0.f, std::max(0.f, m_control_blend->timeTotal - SAMPLE_SPF));
-	m_control_blend->timeCurrent = Time;
-	m_poses_blending = poses_blending(Fidentity, Fidentity, -1.f);
-	OnFrame();
-	m_pKinematicsC->CalculateBones_Invalidate();
 }
 
 void animation_movement_controller::DBG_verify_position_not_chaged() const

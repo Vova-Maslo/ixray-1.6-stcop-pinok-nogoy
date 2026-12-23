@@ -4,7 +4,7 @@
 #include "Level.h"
 #include "xrServer.h"
 #include "Inventory.h"
-#include "AnomalyZone.h"
+#include "CustomZone.h"
 #include "../xrEngine/IGame_Persistent.h"
 #include "../xrEngine/CameraManager.h"
 #include "Actor.h"
@@ -34,44 +34,44 @@ u32			g_sv_cta_PlayerScoresDelayTime	=		3;	//3 seconds
 float		g_sv_cta_artefactsBaseRadius	=		1.0f;
 u32			g_sv_cta_rankUpToArtsCountDiv	=		1;
 //-------------------------------------------------------------
-extern	bool		g_sv_dm_bAnomaliesEnabled;
+extern	BOOL		g_sv_dm_bAnomaliesEnabled;
 extern	u32			g_sv_dm_dwAnomalySetLengthTime;
-extern	bool		g_sv_dm_bPDAHunt;
-extern	bool		g_sv_dm_bDamageBlockIndicators;
+extern	BOOL		g_sv_dm_bPDAHunt;
+extern	BOOL		g_sv_dm_bDamageBlockIndicators;
 extern	u32			g_sv_dm_dwWarmUp_MaxTime;
 extern	s32			g_sv_dm_dwTimeLimit;
 //-------------------------------------------------------------
-extern	bool		g_sv_tdm_bAutoTeamBalance;
-extern	bool		g_sv_tdm_bAutoTeamSwap;
-extern	bool		g_sv_tdm_bFriendlyIndicators;
-extern	bool		g_sv_tdm_bFriendlyNames;
+extern	BOOL		g_sv_tdm_bAutoTeamBalance;
+extern	BOOL		g_sv_tdm_bAutoTeamSwap;
+extern	BOOL		g_sv_tdm_bFriendlyIndicators;
+extern	BOOL		g_sv_tdm_bFriendlyNames;
 extern	float		g_sv_tdm_fFriendlyFireModifier;
 //-------------------------------------------------------------
 extern	int			g_sv_tdm_iTeamKillLimit;
-extern	bool		g_sv_tdm_bTeamKillPunishment;
+extern	int			g_sv_tdm_bTeamKillPunishment;
 //-------------------------------------------------------
 extern	int			g_sv_ah_iReinforcementTime;
-extern	bool		g_sv_ah_bBearerCantSprint;
+extern	BOOL		g_sv_ah_bBearerCantSprint;
 extern	int			g_sv_ah_dwArtefactsNum;
-extern	bool		g_sv_ah_bBearerCantSprint;
+extern	BOOL		g_sv_ah_bBearerCantSprint;
 //-------------------------------------------------------
-bool	game_sv_CaptureTheArtefact::isAnomaliesEnabled				() {return g_sv_dm_bAnomaliesEnabled;};
-bool	game_sv_CaptureTheArtefact::isPDAHuntEnabled				() {return g_sv_dm_bPDAHunt;};
+BOOL	game_sv_CaptureTheArtefact::isAnomaliesEnabled				() {return g_sv_dm_bAnomaliesEnabled;};
+BOOL	game_sv_CaptureTheArtefact::isPDAHuntEnabled				() {return g_sv_dm_bPDAHunt;};
 u32		game_sv_CaptureTheArtefact::Get_InvincibilityTime_msec		() {return g_sv_cta_dwInvincibleTime * 1000;};
 u32		game_sv_CaptureTheArtefact::Get_AnomalySetLengthTime_msec	() {return g_sv_dm_dwAnomalySetLengthTime * 60 * 1000;};
 u32		game_sv_CaptureTheArtefact::Get_ArtefactReturningTime_msec	() {return g_sv_cta_artefactReturningTime * 1000;};
 u32		game_sv_CaptureTheArtefact::Get_ActivatedArtefactRet		() {return g_sv_cta_activatedArtefactRet;};	
 u32		game_sv_CaptureTheArtefact::Get_PlayerScoresDelayTime_msec	() {return g_sv_cta_PlayerScoresDelayTime * 1000;};
 
-bool	game_sv_CaptureTheArtefact::isFriendlyFireEnabled	()	{return (int(g_sv_tdm_fFriendlyFireModifier*100.0f) > 0);};
+BOOL	game_sv_CaptureTheArtefact::isFriendlyFireEnabled	()	{return (int(g_sv_tdm_fFriendlyFireModifier*100.0f) > 0);};
 float	game_sv_CaptureTheArtefact::GetFriendlyFire			()	{return (int(g_sv_tdm_fFriendlyFireModifier*100.0f) > 0) ? g_sv_tdm_fFriendlyFireModifier : 0.0f;};
 int		game_sv_CaptureTheArtefact::Get_TeamKillLimit		()	{return g_sv_tdm_iTeamKillLimit;};
-bool	game_sv_CaptureTheArtefact::Get_TeamKillPunishment	()	{return g_sv_tdm_bTeamKillPunishment;};
-bool	game_sv_CaptureTheArtefact::Get_FriendlyIndicators	()	{return g_sv_tdm_bFriendlyIndicators	; };
-bool	game_sv_CaptureTheArtefact::Get_FriendlyNames		()	{return g_sv_tdm_bFriendlyNames			; };
+BOOL	game_sv_CaptureTheArtefact::Get_TeamKillPunishment	()	{return g_sv_tdm_bTeamKillPunishment;};
+BOOL	game_sv_CaptureTheArtefact::Get_FriendlyIndicators	()	{return g_sv_tdm_bFriendlyIndicators	; };
+BOOL	game_sv_CaptureTheArtefact::Get_FriendlyNames		()	{return g_sv_tdm_bFriendlyNames			; };
 int		game_sv_CaptureTheArtefact::Get_ReinforcementTime_msec	() {return g_sv_ah_iReinforcementTime ? g_sv_ah_iReinforcementTime * 1000 : 1000; };
 s32		game_sv_CaptureTheArtefact::Get_ScoreLimit				() {return g_sv_ah_dwArtefactsNum; };
-bool	game_sv_CaptureTheArtefact::Get_BearerCanSprint			() {return !g_sv_ah_bBearerCantSprint; };
+BOOL	game_sv_CaptureTheArtefact::Get_BearerCanSprint			() {return !g_sv_ah_bBearerCantSprint; };
 u32		game_sv_CaptureTheArtefact::GetWarmUpTime				() {return g_sv_dm_dwWarmUp_MaxTime; };
 s32		game_sv_CaptureTheArtefact::GetTimeLimit				() {return g_sv_dm_dwTimeLimit; };
 
@@ -80,7 +80,7 @@ s32		game_sv_CaptureTheArtefact::GetTimeLimit				() {return g_sv_dm_dwTimeLimit;
 game_sv_CaptureTheArtefact::game_sv_CaptureTheArtefact()
 {
 	m_type = eGameIDCaptureTheArtefact;
-	roundStarted = false;
+	roundStarted = FALSE;
 	teams_swaped = false;
 	m_bSpectatorMode = false;
 	
@@ -97,7 +97,7 @@ game_sv_CaptureTheArtefact::~game_sv_CaptureTheArtefact()
 {
 }
 
-const char* game_sv_CaptureTheArtefact::type_name() const
+LPCSTR game_sv_CaptureTheArtefact::type_name() const
 {
 	return "capturetheartefact";
 }
@@ -179,14 +179,14 @@ void game_sv_CaptureTheArtefact::Update()
 
 void game_sv_CaptureTheArtefact::SM_CheckViewSwitching()
 {
-	if (m_pSM_CurViewEntity == nullptr || m_pSM_CurViewEntity->cast_actor() == nullptr || m_dwSM_LastSwitchTime<Level().timeServer())
+	if (!m_pSM_CurViewEntity || !smart_cast<CActor*>(m_pSM_CurViewEntity) || m_dwSM_LastSwitchTime<Level().timeServer())
 		SM_SwitchOnNextActivePlayer();
 	
 	CUIGameCTA* gameCTA = smart_cast<CUIGameCTA*>(CurrentGameUI());
 	if (gameCTA)
 	{
-		CObject* pObject = Level().CurrentViewEntity();
-		if (pObject != nullptr && pObject->cast_actor() != nullptr)
+		CObject* pObject				= Level().CurrentViewEntity();
+		if (pObject && smart_cast<CActor*>(pObject))
 		{
 			string1024						Text;
 			xr_sprintf						(Text, "Following %s", pObject->cName().c_str());
@@ -205,13 +205,13 @@ void game_sv_CaptureTheArtefact::SM_SwitchOnPlayer(CObject* pNewObject)
 
 	if (pNewObject != m_pSM_CurViewEntity)
 	{
-		CActor* pActor = m_pSM_CurViewEntity->cast_actor();
-
+		CActor* pActor					= smart_cast<CActor*>(m_pSM_CurViewEntity);
+		
 		if (pActor)
 			pActor->inventory().Items_SetCurrentEntityHud(false);
 	}
 
-	CActor* pActor = pNewObject->cast_actor();
+	CActor* pActor = smart_cast<CActor*> (pNewObject);
 	if (pActor)
 	{
 		pActor->inventory().Items_SetCurrentEntityHud(true);
@@ -259,7 +259,7 @@ void game_sv_CaptureTheArtefact::SM_SwitchOnNextActivePlayer()
 				::Random.randI((int)tmp_functor.PPlayersCount) ];
 
 		pNewObject					=  Level().Objects.net_Find(C->ps->GameID);
-		CActor* pActor				= pNewObject != nullptr ? pNewObject->cast_actor() : nullptr;
+		CActor* pActor				= smart_cast<CActor*>(pNewObject);
 
 		if (!pActor || !pActor->g_Alive() || !pActor->inventory().ActiveItem()) return;
 	};
@@ -342,9 +342,9 @@ void game_sv_CaptureTheArtefact::net_Export_Update(NET_Packet& P, ClientID id_to
 	//P.w_u8(u8(m_bInWarmUp)); in net_Export_State
 }
 
-bool game_sv_CaptureTheArtefact::CheckForAllPlayersReady()
+BOOL game_sv_CaptureTheArtefact::CheckForAllPlayersReady()
 {
-	if (!m_server->GetServerClient()) return false;	
+	if (!m_server->GetServerClient()) return FALSE;	
 	// Check if all players ready
 	struct ready_checker
 	{
@@ -379,8 +379,8 @@ bool game_sv_CaptureTheArtefact::CheckForAllPlayersReady()
 	tmp_functor.ready = 0;
 	m_server->ForEachClientDo(tmp_functor);
 	u32		cnt		= get_players_count	();
-	if (tmp_functor.ready == cnt && tmp_functor.ready != 0) return true;
-	return false;
+	if (tmp_functor.ready == cnt && tmp_functor.ready != 0) return TRUE;
+	return FALSE;
 }
 
 void game_sv_CaptureTheArtefact::OnPlayerConnect(ClientID id_who)
@@ -425,7 +425,7 @@ void game_sv_CaptureTheArtefact::OnPlayerConnectFinished(ClientID id_who)
 	xrCData->ps->team = etSpectatorsTeam;
 	xrCData->ps->setFlag(GAME_PLAYER_FLAG_SPECTATOR);
 	xrCData->ps->m_iTeamKills = 0;
-	xrCData->ps->net_Export(P, true);
+	xrCData->ps->net_Export(P, TRUE);
 	u_EventSend(P);
 
 	SetPlayersDefItems	(xrCData->ps);
@@ -435,7 +435,7 @@ void game_sv_CaptureTheArtefact::OnPlayerConnectFinished(ClientID id_who)
 	}
 	SpawnPlayer(id_who, "spectator");
 
-	xrCData->net_Ready = true;
+	xrCData->net_Ready = TRUE;
 }
 
 void game_sv_CaptureTheArtefact::OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID)
@@ -594,7 +594,7 @@ void game_sv_CaptureTheArtefact::OnRoundStart()
 
 	bool m_bFastRestartBefore = m_bFastRestart; //fake, because next inherited::OnRoundStart() sets it to false :(
 	inherited::OnRoundStart	();
-	roundStarted			= true;
+	roundStarted			= TRUE;
 	// Respawn all players and some info
 		
 	if ((round_end_reason != eRoundEnd_Force) && (round_end_reason != eRoundEnd_GameRestartedFast))
@@ -796,7 +796,7 @@ void game_sv_CaptureTheArtefact::Money_SetStart(game_PlayerState* ps)
 
 void game_sv_CaptureTheArtefact::OnRoundEnd()
 {
-	roundStarted = false;
+	roundStarted = FALSE;
 	struct spectator_spawner
 	{
 		game_sv_CaptureTheArtefact* m_owner;
@@ -807,9 +807,10 @@ void game_sv_CaptureTheArtefact::OnRoundEnd()
 			game_PlayerState* ps	= l_pC->ps;
 			if (!ps)				return;
 			if (ps->IsSkip())		return;
-			if (l_pC->owner && Level().Objects.net_Find(l_pC->owner->ID) != nullptr && Level().Objects.net_Find(l_pC->owner->ID)->cast_actor() != nullptr)
+			if (l_pC->owner &&
+				smart_cast<CActor*>(Level().Objects.net_Find(l_pC->owner->ID)))
 			{
-				m_server->Perform_destroy(l_pC->owner, net_flags(true, true));
+				m_server->Perform_destroy(l_pC->owner, net_flags(TRUE, TRUE));
 			}
 			m_owner->SpawnPlayer(l_pC->ID, "spectator");
 		};
@@ -836,7 +837,7 @@ void game_sv_CaptureTheArtefact::OnPlayerSelectSkin(NET_Packet& P, ClientID send
 	Px.w_u32(GAME_EVENT_PLAYER_GAME_MENU_RESPOND);
 	Px.w_u8(PLAYER_CHANGE_SKIN);
 	Px.w_s8(l_pC->ps->skin);
-	m_server->SendTo(sender,Px,net_flags(true,true));
+	m_server->SendTo(sender,Px,net_flags(TRUE,TRUE));
 }
 void game_sv_CaptureTheArtefact::OnPlayerSelectTeam(NET_Packet& P, ClientID sender)
 {
@@ -852,7 +853,7 @@ void game_sv_CaptureTheArtefact::OnPlayerSelectTeam(NET_Packet& P, ClientID send
 	selTeamRespPacket.w_u32(GAME_EVENT_PLAYER_GAME_MENU_RESPOND);
 	selTeamRespPacket.w_u8(PLAYER_CHANGE_TEAM);
 	selTeamRespPacket.w_u8(l_pC->ps->team);
-	m_server->SendTo(sender,selTeamRespPacket,net_flags(true,true));
+	m_server->SendTo(sender,selTeamRespPacket,net_flags(TRUE,TRUE));
 	if (prev_team != selectedTeam)
 		KillPlayer(l_pC->ID, l_pC->ps->GameID);
 }
@@ -984,7 +985,7 @@ void game_sv_CaptureTheArtefact::LoadTeamData(ETeam eteam, const shared_str& caS
 #define MAX_ANOMALIES_COUNT			20
 
 bool game_sv_CaptureTheArtefact::LoadAnomaliesItems(
-		const char* ini_set_id, 
+		LPCSTR ini_set_id, 
 		TAnomaliesVector &destination
 	)
 {
@@ -1002,7 +1003,7 @@ bool game_sv_CaptureTheArtefact::LoadAnomaliesItems(
 		return false;
 	}
 
-	const char*		anomaly_string = 
+	LPCSTR		anomaly_string = 
 		level_ini_file->r_string(CTA_ANOMALY_SET_BASE_NAME, ini_set_id);
 
 	if (!anomaly_string)
@@ -1101,7 +1102,7 @@ void game_sv_CaptureTheArtefact::ReStartRandomAnomaly()
 void game_sv_CaptureTheArtefact::AddAnomalyChanges(
 	NET_Packet & packet,
 	TAnomaliesVector const & anomalies,
-	CAnomalyZone::EZoneState state
+	CCustomZone::EZoneState state
 	)
 {
 	typedef TAnomaliesVector::const_iterator TAnomIter;
@@ -1127,7 +1128,7 @@ void game_sv_CaptureTheArtefact::SendAnomalyStates()
 	AddAnomalyChanges(
 		event_pack, 
 		m_AnomaliesPermanent, 
-		CAnomalyZone::eZoneStateIdle
+		CCustomZone::eZoneStateIdle
 	);
 
 	typedef TAnomalySet::iterator TAnomSetIter;
@@ -1136,11 +1137,11 @@ void game_sv_CaptureTheArtefact::SendAnomalyStates()
 	// this order of for blocks is necessarily, because enabling of zones must be at last
 	for (TAnomSetIter i = m_AnomalySet.begin(); i != ie; ++i) {
 		if (!i->second)
-			AddAnomalyChanges	(event_pack, i->first, CAnomalyZone::eZoneStateDisabled);
+			AddAnomalyChanges	(event_pack, i->first, CCustomZone::eZoneStateDisabled);
 	}
 	for (TAnomSetIter i = m_AnomalySet.begin(); i != ie; ++i) {
 		if (i->second)
-			AddAnomalyChanges	(event_pack, i->first, CAnomalyZone::eZoneStateIdle);
+			AddAnomalyChanges	(event_pack, i->first, CCustomZone::eZoneStateIdle);
 	}
 	m_dwLastAnomalyStartTime = Level().timeServer();
 	u_EventSend(event_pack);
@@ -1187,7 +1188,7 @@ void game_sv_CaptureTheArtefact::LoadArtefactRPoints()
 				if (!(GameType & eGameIDCaptureTheArtefact))
 					continue;
 				
-				VERIFY2( ((team >= 0) && (team <= ETeam::endOffset)) ||
+				VERIFY2( ((team >= 0) && (team < 4)) ||
 					(type != rptActorSpawn), 
 					"Problem with team indexes. In Editor green team id = 1, blue team id = 2, but in game - 0, 1.");
 				
@@ -1333,7 +1334,7 @@ bool game_sv_CaptureTheArtefact::OnKillResult(KILL_RES KillResult, game_PlayerSt
 		{
 			pKiller->m_iRivalKills++;
 			pKiller->m_iKillsInRowCurr ++;
-			pKiller->m_iKillsInRowMax = std::max(pKiller->m_iKillsInRowCurr,pKiller->m_iKillsInRowMax);
+			pKiller->m_iKillsInRowMax = _max(pKiller->m_iKillsInRowCurr,pKiller->m_iKillsInRowMax);
 			if (pTeam)
 			{
 				s32 ResMoney = pTeam->m_iM_KillRival;
@@ -1506,8 +1507,8 @@ void game_sv_CaptureTheArtefact::OnPlayerHitPlayer_Case(
 		SHit* pHitS
 	)
 {
-	if (pHitS->hit_type != ALife::eHitTypePhysicStrike)
-	{
+	//if (pHitS->hit_type != ALife::eHitTypePhysicStrike)
+	//{
 		if (ps_hitter && ps_hitted)
 		{
 			if (ps_hitter->team == ps_hitted->team && ps_hitter != ps_hitted)
@@ -1516,12 +1517,12 @@ void game_sv_CaptureTheArtefact::OnPlayerHitPlayer_Case(
 				pHitS->impulse *= (GetFriendlyFire()>1.0f) ? GetFriendlyFire() : 1.0f;
 			}
 		}
-		if (ps_hitted && ps_hitted->testFlag(GAME_PLAYER_FLAG_INVINCIBLE))
+		if (ps_hitted->testFlag(GAME_PLAYER_FLAG_INVINCIBLE))
 		{
 			pHitS->power = 0;
 			pHitS->impulse = 0;
 		}
-	}
+//	}
 };
 
 void game_sv_CaptureTheArtefact::OnPlayerKillPlayer(game_PlayerState* ps_killer, game_PlayerState* ps_killed, KILL_TYPE KillType, SPECIAL_KILL_TYPE SpecialKillType, CSE_Abstract* pWeaponA)
@@ -1549,7 +1550,7 @@ void game_sv_CaptureTheArtefact::DropArtefact(CSE_ActorMP *aOwner, CSE_ALifeItem
 		P.w_u8(0);
 		P.w_vec3(*dropPosition);
 	}
-	//m_server->SendBroadcast(BroadcastCID, P, net_flags(true, true));*/
+	//m_server->SendBroadcast(BroadcastCID, P, net_flags(TRUE, TRUE));*/
 	m_server->Process_event_reject(P, m_server->GetServerClient()->ID, 0,
 		aOwner->ID, artefact->ID, true);
 }
@@ -1590,7 +1591,7 @@ void game_sv_CaptureTheArtefact::ProcessPlayerDeath(game_PlayerState *playerStat
 		NET_Packet				P;
 		u_EventGen				(P,GE_OWNERSHIP_REJECT, childArtefactTeam->second.artefactOwner->ID);
 		P.w_u16					(childArtefactTeam->second.artefact->ID);
-		//m_server->SendBroadcast(BroadcastCID, P, net_flags(true, true));
+		//m_server->SendBroadcast(BroadcastCID, P, net_flags(TRUE, TRUE));
 		m_server->Process_event_reject(P, m_server->GetServerClient()->ID, 0,
 			childArtefactTeam->second.artefactOwner->ID,
 			childArtefactTeam->second.artefact->ID, true);*/
@@ -1623,14 +1624,14 @@ void game_sv_CaptureTheArtefact::ReSpawnArtefacts()
 	signal_Syncronize();
 }
 
-// true=allow ownership, false=denied
-bool game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, bool bForced)
+// TRUE=allow ownership, FALSE=denied
+BOOL game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, BOOL bForced)
 {
 	CSE_ActorMP *e_who = smart_cast<CSE_ActorMP*>(m_server->ID_to_entity(eid_who));
 	
 	if (!e_who)
 	{
-		return true;
+		return TRUE;
 	}
 
 	/*VERIFY2(e_who, 
@@ -1658,7 +1659,7 @@ bool game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, bool bForc
 				te,
 				std::bind2nd(SearchOwnerIdFunctor(), e_who->ID)) != te) 
 		{
-			return false;
+			return FALSE;
 		}*/
 		
 
@@ -1689,23 +1690,23 @@ bool game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, bool bForc
 					P.w_u8(static_cast<u8>(artefactOfTeam->first));
 					P.w_clientID(xrCData->ID);
 					u_EventSend(P);
-					return false;
+					return FALSE;
 				}
 				if (std::find_if(teams.begin(), te, [e_who](const auto& team) {
 					return SearchOwnerIdFunctor()(team, e_who->ID);
 					}) != te) {
-					return false;
+					return FALSE;
 				}
 				artefactOfTeam->second.OnPlayerAttachArtefact(e_who);
-				return true;
+				return TRUE;
 			}
-			return false;
+			return FALSE;
 		} else
 		{
 			if (std::find_if(teams.begin(), te, [e_who](const auto& team) {
 				return SearchOwnerIdFunctor()(team, e_who->ID);
 				}) != te) {
-				return false;
+				return FALSE;
 			}
 			artefactOfTeam->second.OnPlayerAttachArtefact(e_who);
 			NET_Packet			P;
@@ -1715,7 +1716,7 @@ bool game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, bool bForc
 			P.w_clientID(xrCData->ID);
 			u_EventSend(P);
 
-			return true;
+			return TRUE;
 		}
 	}
 
@@ -1723,7 +1724,7 @@ bool game_sv_CaptureTheArtefact::OnTouch(u16 eid_who, u16 eid_target, bool bForc
 	return OnTouchItem(e_who, e_entity);
 }
 
-bool game_sv_CaptureTheArtefact::OnTouchItem(CSE_ActorMP *actor, CSE_Abstract *item)
+BOOL game_sv_CaptureTheArtefact::OnTouchItem(CSE_ActorMP *actor, CSE_Abstract *item)
 {
 	VERIFY(actor);
 	VERIFY(item);
@@ -1745,7 +1746,7 @@ bool game_sv_CaptureTheArtefact::OnTouchItem(CSE_ActorMP *actor, CSE_Abstract *i
 				CSE_Abstract *e_child_item = get_entity_from_eid(item->children.back());
 				if (e_child_item)
 				{
-					if (!OnTouch(actor->ID, e_child_item->ID, false))
+					if (!OnTouch(actor->ID, e_child_item->ID, FALSE))
 					{
 						NET_Packet P;
 						u_EventGen(P,GE_OWNERSHIP_REJECT, item->ID);
@@ -1775,11 +1776,11 @@ bool game_sv_CaptureTheArtefact::OnTouchItem(CSE_ActorMP *actor, CSE_Abstract *i
 		};
 				
 		//-------------------------------
-		return false;
+		return FALSE;
 		
 	};
 	//---------------------------------------------------------------
-	return true;
+	return TRUE;
 }
 
 void game_sv_CaptureTheArtefact::OnDetach(u16 eid_who, u16 eid_target)
@@ -1821,7 +1822,7 @@ void game_sv_CaptureTheArtefact::OnDetach(u16 eid_who, u16 eid_target)
 	OnDetachItem(e_who, e_item);
 }
 
-bool game_sv_CaptureTheArtefact::OnActivate(u16 eid_who, u16 eid_target)
+BOOL game_sv_CaptureTheArtefact::OnActivate(u16 eid_who, u16 eid_target)
 {
 	TeamsMap::iterator te = teams.end();
 	TeamsMap::iterator artefactOfTeam = std::find_if(teams.begin(), teams.end(),
@@ -1848,18 +1849,17 @@ bool game_sv_CaptureTheArtefact::OnActivate(u16 eid_who, u16 eid_target)
 		if (ps_who->team == artefactOfTeam->first)
 		{
 			artefactOfTeam->second.OnPlayerActivateArtefact(eid_who);
-			return true;
+			return TRUE;
 		}
 	}
-	return false;
+	return FALSE;
 }
 
 void game_sv_CaptureTheArtefact::FillDeathActorRejectItems(CSE_ActorMP *actor, xr_vector<CSE_Abstract*> & to_reject)
 {
 	R_ASSERT	(actor);
 	
-	CObject* finded_object = Level().Objects.net_Find(actor->ID);
-	CActor* pActor = finded_object != nullptr ? finded_object->cast_actor() : nullptr;
+	CActor*		pActor = smart_cast<CActor*>(Level().Objects.net_Find(actor->ID));
 	R_ASSERT	(pActor);
 
 	u16			active_slot = pActor->inventory().GetActiveSlot();
@@ -1979,8 +1979,7 @@ void game_sv_CaptureTheArtefact::MoveArtefactToPoint(CSE_ALifeItemArtefact *arte
 	VERIFY(artefact->cast_inventory_item());
 	artefact->cast_inventory_item()->State.position.set(toPoint.P);		//settings position to server object
 
-	CObject* finded_object = Level().Objects.net_Find(artefact->ID);
-	CArtefact * OArtefact = finded_object != nullptr ? finded_object->cast_artefact() : nullptr;
+	CArtefact * OArtefact = smart_cast<CArtefact*>(Level().Objects.net_Find(artefact->ID));
 
 	R_ASSERT2( OArtefact, make_string<const char*>("artefact not found. artefact_id = [%d]. CTA:MoveArtefactToPoint()", artefact->ID));
 
@@ -1992,7 +1991,7 @@ void game_sv_CaptureTheArtefact::MoveArtefactToPoint(CSE_ALifeItemArtefact *arte
 	MovePacket.w_u8(1);
 	MovePacket.w_u16(artefact->ID);
 	MovePacket.w_vec3(toPoint.P);
-	m_server->SendBroadcast(BroadcastCID, MovePacket, net_flags(true, true));	//and to all clients, because it will freeze and will not send updates...
+	m_server->SendBroadcast(BroadcastCID, MovePacket, net_flags(TRUE, TRUE));	//and to all clients, because it will freeze and will not send updates...
 }
 
 void game_sv_CaptureTheArtefact::MoveLifeActors()
@@ -2039,7 +2038,7 @@ void game_sv_CaptureTheArtefact::MoveLifeActors()
 	MovePacket.w_begin(M_MOVE_PLAYERS);
 	MovePacket.w_u8(tmp_functor.lifeActors);
 	MovePacket.w(tmp_functor.tempPacket.B.data, tmp_functor.tempPacket.B.count);
-	m_server->SendBroadcast(BroadcastCID, MovePacket, net_flags(true, true));
+	m_server->SendBroadcast(BroadcastCID, MovePacket, net_flags(TRUE, TRUE));
 }
 
 void game_sv_CaptureTheArtefact::RespawnClient(xrClientData const * pclient)
@@ -2234,9 +2233,9 @@ void game_sv_CaptureTheArtefact::PrepareClientForNewRound(IClient* client)
 	}
 	NET_Packet	P;
 	u_EventGen(P, GE_ACTOR_MAX_POWER, clientData->owner->ID);
-	m_server->SendTo(clientData->ID,P,net_flags(true,true));
+	m_server->SendTo(clientData->ID,P,net_flags(TRUE,TRUE));
 	//u_EventGen(P, GE_ACTOR_MAX_HEALTH, clientData->owner->ID);
-	//m_server->SendTo(clientData->ID,P,net_flags(true,true));
+	//m_server->SendTo(clientData->ID,P,net_flags(TRUE,TRUE));
 	assign_RP(static_cast<CSE_ALifeCreatureActor*>(clientData->owner), ps);
 }
 
@@ -2341,27 +2340,27 @@ void game_sv_CaptureTheArtefact::CheckForArtefactDelivering()
 	}
 }
 
-bool game_sv_CaptureTheArtefact::CheckForRoundEnd()
+BOOL game_sv_CaptureTheArtefact::CheckForRoundEnd()
 {
 	VERIFY(TeamList.size() >= 2);
-	if (m_dwWarmUp_CurTime != 0 || m_bInWarmUp) return false;
+	if (m_dwWarmUp_CurTime != 0 || m_bInWarmUp) return FALSE;
 	if ((teams[etGreenTeam].score >= Get_ScoreLimit()) ||
 		(teams[etBlueTeam].score >= Get_ScoreLimit()))
 	{
 		round_end_reason = eRoundEnd_ArtrefactLimit;
-		return true;
+		return TRUE;
 	}
 	if (!GetTimeLimit())
-		return false;
+		return FALSE;
 	if ( (Level().timeServer() - StartTime()) > u32(GetTimeLimit()*60000) )
 	{
 		if (teams[etGreenTeam].score != teams[etBlueTeam].score)
 		{
 			round_end_reason = eRoundEnd_TimeLimit;
-			return true;
+			return TRUE;
 		}
 	}
-	return false;
+	return FALSE;
 }
 
 bool game_sv_CaptureTheArtefact::ResetInvincibility(ClientID const clientId)
@@ -2431,7 +2430,7 @@ void game_sv_CaptureTheArtefact::RespawnPlayer(ClientID id_who, bool NoSpectator
 	}
 }
 
-bool game_sv_CaptureTheArtefact::OnPreCreate(CSE_Abstract* E)
+BOOL game_sv_CaptureTheArtefact::OnPreCreate(CSE_Abstract* E)
 {
 	return inherited::OnPreCreate(E);
 }
@@ -2458,11 +2457,11 @@ void game_sv_CaptureTheArtefact::OnPostCreate(u16 id_who)
 	if (!entity)
 		return;
 
-	CSE_ALifeAnomalyZone*	custom_zone = smart_cast<CSE_ALifeAnomalyZone*>(entity);
+	CSE_ALifeCustomZone*	custom_zone = smart_cast<CSE_ALifeCustomZone*>(entity);
 	if (!custom_zone)
 		return;
 	
-	const char*					zone_name = custom_zone->name_replace();
+	LPCSTR					zone_name = custom_zone->name_replace();
 	if (!zone_name)
 		return;
 
@@ -2516,7 +2515,7 @@ void game_sv_CaptureTheArtefact::ReadOptions(shared_str &options)
 	};
 }
 
-u16 game_sv_CaptureTheArtefact::GetMinUsedAnomalyID(const char* zone_name)
+u16 game_sv_CaptureTheArtefact::GetMinUsedAnomalyID(LPCSTR zone_name)
 {
 	typedef TMultiMap::iterator TMultiMIter;
 	
@@ -2579,7 +2578,7 @@ void game_sv_CaptureTheArtefact::ClearReadyFlagFromAll()
 	m_server->ForEachClientDo(tmp_functor);
 }
 
-void game_sv_CaptureTheArtefact::WriteGameState(CInifile& ini, const char* sect, bool bRoundResult)
+void game_sv_CaptureTheArtefact::WriteGameState(CInifile& ini, LPCSTR sect, bool bRoundResult)
 {
 	inherited::WriteGameState(ini, sect, bRoundResult);
 	ini.w_u32(sect, "team_0_score", teams[etGreenTeam].score);

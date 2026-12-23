@@ -6,15 +6,15 @@
 #pragma once
 #include "inventory_item_object.h"
 
-class CSilencer final : public CInventoryItemObject {
+class CSilencer : public CInventoryItemObject {
 private:
 	typedef CInventoryItemObject inherited;
 public:
 	CSilencer (void);
 	virtual ~CSilencer(void);
 
-	virtual bool net_Spawn			(CSE_Abstract* DC);
-	virtual void Load				(const char* section);
+	virtual BOOL net_Spawn			(CSE_Abstract* DC);
+	virtual void Load				(LPCSTR section);
 	virtual void net_Destroy		();
 
 	virtual void OnH_A_Chield		();

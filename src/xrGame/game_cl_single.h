@@ -2,20 +2,23 @@
 #include "game_cl_base.h"
 #include "../xrScripts/script_export_space.h"
 
-class game_cl_Single final : public game_cl_GameState
+class game_cl_Single :public game_cl_GameState
 {
-	using inherited = game_cl_GameState;
+	typedef game_cl_GameState	inherited;
 public :
 										game_cl_Single			();
 	virtual		CUIGameCustom*			createGameUI			();
 	virtual		char*					getTeamSection			(int Team);
 	virtual		bool					IsServerControlHits		()	{return true;};
 
+	virtual		ALife::_TIME_ID			GetStartGameTime		();
+	virtual		ALife::_TIME_ID			GetGameTime				();	
+	virtual		float					GetGameTimeFactor		();	
 	virtual		void					SetGameTimeFactor		(const float fTimeFactor);
 
+	virtual		ALife::_TIME_ID		GetEnvironmentGameTime		();
+	virtual		float				GetEnvironmentGameTimeFactor();
 	virtual		void				SetEnvironmentGameTimeFactor(const float fTimeFactor);
-
-	virtual game_cl_Single* cast_game_cl_single() override { return this; }
 
 	void		OnDifficultyChanged		();
 };
@@ -32,27 +35,6 @@ enum ESingleGameDifficulty{
 };
 
 extern ESingleGameDifficulty g_SingleGameDifficulty;
-extern xr_token difficulty_type_token[];
-
-class GameDifficultySettings
-{
-public:
-	void Load();
-	bool CanChange() const;
-	bool HasCustomList() const;
-	void Set(ESingleGameDifficulty Difficulty) const;
-	void Restore(u32 Id) const;
-
-	xr_token Available[egdCount + 1] = {};
-	u32 Count = 0;
-	ESingleGameDifficulty Default = egdStalker;
-
-private:
-	bool Contains(ESingleGameDifficulty Difficulty) const;
-	void Apply(ESingleGameDifficulty Difficulty) const;
-	bool AllowChange = true;
-};
-
-extern GameDifficultySettings g_GameDifficultySettings;
+xr_token		difficulty_type_token	[ ];
 
 typedef enum_exporter<ESingleGameDifficulty> CScriptGameDifficulty;

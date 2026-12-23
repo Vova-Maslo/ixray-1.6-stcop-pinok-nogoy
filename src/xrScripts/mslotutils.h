@@ -29,47 +29,47 @@ public:
 	inline void	 SetLen(DWORD l){m_len=l;};
 	inline DWORD GetLen()const{return m_len;};
 	
-	inline bool	r_string(char* dst){
+	inline BOOL	r_string(char* dst){
 		int sz;
 		r_int(sz);
 		Read(dst,sz+1); 
-		return true;
+		return TRUE;
 	};
 
-	inline bool	w_string(const char* dst){
+	inline BOOL	w_string(const char* dst){
 		size_t sz = _strlen(dst);
 		w_int((int)sz);
-		Write(dst,(int)(sz+1)); return true;
+		Write(dst,(int)(sz+1)); return TRUE;
 	};
 
-	inline bool	r_float(float& dst){
+	inline BOOL	r_float(float& dst){
 		Read(&dst,sizeof(float));
-		return true;
+		return TRUE;
 	};
 
-	inline bool	w_float(const float src){
+	inline BOOL	w_float(const float src){
 		Write(&src,sizeof(float));
-		return true;
+		return TRUE;
 	};
 
-	inline bool	r_int(int& dst){
+	inline BOOL	r_int(int& dst){
 		Read(&dst,sizeof(int));
-		return true;
+		return TRUE;
 	};
 	
-	inline bool	w_int(const int src){
+	inline BOOL	w_int(const int src){
 		Write(&src,sizeof(int));
-		return true;
+		return TRUE;
 	};
 
-	inline bool	r_buff(void* dst, int sz){
+	inline BOOL	r_buff(void* dst, int sz){
 		Read(dst,sz);
-		return true;
+		return TRUE;
 	};
 	
-	inline bool	w_buff(void* src, int sz){
+	inline BOOL	w_buff(void* src, int sz){
 		Write(src,sz);
-		return true;
+		return TRUE;
 	};
 };
 
@@ -82,10 +82,10 @@ inline HANDLE CreateMailSlotByName(LPSTR slotName)
  
     return hSlot; 
 }
-inline bool CheckExisting(LPSTR slotName)
+inline BOOL CheckExisting(LPSTR slotName)
 {
 	HANDLE hFile; 
-	bool res;
+	BOOL res;
 hFile = CreateFile(Platform::ANSI_TO_TCHAR(slotName),
     GENERIC_WRITE, 
     FILE_SHARE_READ,  // required to write to a mailslot 
@@ -101,8 +101,8 @@ hFile = CreateFile(Platform::ANSI_TO_TCHAR(slotName),
 	
 	return res;
 }
-inline bool SendMailslotMessage(LPSTR slotName, CMailSlotMsg& msg){
-	bool fResult; 
+inline BOOL SendMailslotMessage(LPSTR slotName, CMailSlotMsg& msg){
+	BOOL fResult; 
 	HANDLE hFile; 
 	DWORD cbWritten; 
  
@@ -132,17 +132,17 @@ fResult = WriteFile(hFile,
 	return fResult;
 }
 
-inline bool CheckMailslotMessage(HANDLE hSlot, CMailSlotMsg& msg){
+inline BOOL CheckMailslotMessage(HANDLE hSlot, CMailSlotMsg& msg){
     DWORD cbMessage, cMessage, cbRead; 
-    bool fResult; 
+    BOOL fResult; 
     HANDLE hEvent;
     OVERLAPPED ov;
  
     cbMessage = cMessage = cbRead = 0; 
 
-    hEvent = CreateEvent(NULL, false, false, L"__Slot");
+    hEvent = CreateEvent(NULL, FALSE, FALSE, L"__Slot");
     if( NULL == hEvent )
-        return false;
+        return FALSE;
     ov.Offset = 0;
     ov.OffsetHigh = 0;
     ov.hEvent = hEvent;

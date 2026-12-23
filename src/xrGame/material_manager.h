@@ -18,6 +18,7 @@ private:
 	float						m_time_to_step;
 	u32							m_step_id;
 	u16							m_my_material_idx;
+	ref_sound					m_step_sound[4];
 	CObject						*m_object;
 	CPHMovementControl			*m_movement_control;
 
@@ -27,9 +28,9 @@ protected:
 public:
 								CMaterialManager		(CObject *object, CPHMovementControl *movement_control);
 	virtual						~CMaterialManager		();
-	virtual void				Load					(const char* section);
+	virtual void				Load					(LPCSTR section);
 	virtual void				reinit					();
-	virtual void				reload					(const char* section);
+	virtual void				reload					(LPCSTR section);
 	virtual void				set_run_mode			(bool run_mode);
 	virtual void				update					(float time_delta, float volume, float step_time, bool standing);
 	IC		u16					last_material_idx		() const;

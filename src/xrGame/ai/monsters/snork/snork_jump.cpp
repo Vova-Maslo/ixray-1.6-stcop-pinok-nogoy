@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "snork.h"
 #include "snork_jump.h"
 //#include "../jump_ability.h"
@@ -19,7 +19,7 @@
 //	xr_delete(m_jumper);
 //}
 //
-//void CSnorkJump::load(const char* section)
+//void CSnorkJump::load(LPCSTR section)
 //{
 //	//m_jumper->load(section);
 //}
@@ -159,8 +159,8 @@
 //{
 //	float ret_val = flt_max;
 //	
-//	bool				enabled = m_object->getEnabled();
-//	m_object->setEnabled(false);
+//	BOOL				enabled = m_object->getEnabled();
+//	m_object->setEnabled(FALSE);
 //	collide::rq_result	l_rq;
 //
 //	Fvector			trace_from;

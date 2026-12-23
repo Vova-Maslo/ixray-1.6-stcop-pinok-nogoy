@@ -7,9 +7,8 @@
 #include "xrUITheme.h"
 #include "ImGuizmo.h"
 #include "imgui_internal.h"
-#include "font/fa7.h"
-#include "IconsFontAwesome7.h"
-#include "../xrEUI/ModernUI.h"
+#include "font/fa.h"
+#include "IconsFontAwesome6.h"
 
 XREUI_API XrUIManager* GUIManager = nullptr;
 
@@ -30,38 +29,24 @@ void LoadImGuiFont(const char* Font)
 	LazyFonts.push_back(Font);
 }
 
-void LoadImGuiFontBase(const char* Font)
+void LoadImGuiFontBase(const char* Font, float scale)
 {
-	ImGuiIO& Io = ImGui::GetIO();
-	auto Entry = FontsStorage.find(Font);
-	if (Entry == FontsStorage.end())
+	string_path FullPath;
+	xr_string FixFontName = "editors\\" + xr_string(Font);
+	FS.update_path(FullPath, _game_fonts_, FixFontName.data());
+	ImFontConfig FontConfig = {};
+	FontConfig.OversampleH = 3;
+
+	if (FS.TryLoad(FullPath))
 	{
-		const xr_string FontPath = "editors\\" + xr_string(Font);
-		auto Reader = FS.rg_open(_game_fonts_, FontPath.c_str());
-		// AddFontFromMemoryTTF requires a signed int size greater than 100 bytes.
-		if (!Reader || Reader->length() <= 100 || Reader->length() > INT_MAX)
+		if (!FontsStorage.contains(Font))
 		{
-			Msg("! Cannot read editor font [%s]", FontPath.c_str());
-			return;
+			FontsStorage[Font] = ImGui::GetIO().Fonts->AddFontFromFileTTF(Platform::ANSI_TO_UTF8(FullPath).c_str(), scale * 14.0f, &FontConfig, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
 		}
 
-		ImFontConfig FontConfig = {};
-		ImFormatString(FontConfig.Name, sizeof(FontConfig.Name), "%s", Platform::ANSI_TO_UTF8(Font).c_str());
-		FontConfig.OversampleH = 3;
-		// ImGui copies borrowed data before the FS reader closes.
-		FontConfig.FontDataOwnedByAtlas = false;
-		const float FontSize = XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::FontSize);
-		ImFont* LoadedFont = Io.Fonts->AddFontFromMemoryTTF(Reader->pointer(), static_cast<int>(Reader->length()), FontSize, &FontConfig, Io.Fonts->GetGlyphRangesCyrillic());
-		if (!LoadedFont)
-		{
-			Msg("! Cannot load editor font [%s]", FontPath.c_str());
-			return;
-		}
-		Entry = FontsStorage.emplace(Font, LoadedFont).first;
+		ImCurrentFont = Font;
+		//ImGui::GetIO().Fonts->AddFontDefault(&FontsStorage[Font]);
 	}
-
-	ImCurrentFont = Font;
-	Io.FontDefault = Entry->second;
 }
 
 void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* ini_path)
@@ -72,19 +57,8 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
 	ImGuiPlatformIO& platform_io = ImGui::GetPlatformIO();
 	ImGuiIO& io = ImGui::GetIO();
 	xr_strcpy(m_name_ini, ini_path);
-	io.IniFilename = xr_strdup(Platform::ANSI_TO_UTF8(m_name_ini).c_str());
+	io.IniFilename = m_name_ini;
 	io.ConfigWindowsMoveFromTitleBarOnly = true;
-
-#ifdef IXR_WINDOWS
-	const HDC screen = GetDC(nullptr);
-	m_ScaleDpi = GetDeviceCaps(screen, LOGPIXELSX) / 96.f;
-	ReleaseDC(nullptr, screen);
-#else
-	m_ScaleDpi = SDL_GetWindowDisplayScale(g_AppInfo.Window);
-#endif
-	ImGui::GetStyle().ScaleAllSizes(m_ScaleDpi);
-	io.ConfigDpiScaleFonts = true;
-	io.ConfigDpiScaleViewports = true;
 
 	CUIThemeManager::Get().InitDefault();
 	Push(&CUIThemeManager::Get(), false);
@@ -92,25 +66,22 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
 	FS_FileSet Files;
 	string_path Fonts = {};
 	FS.update_path(Fonts, _game_fonts_, "editors\\");
-	FS.file_list(Files, Fonts, FS_ListFiles, "*.ttf");
+	FS.file_list(Files, Fonts, 1, "*.ttf");
+
+	const HDC screen = GetDC(nullptr);
+	m_ScaleDpi = GetDeviceCaps(screen, LOGPIXELSX) / 96.f;
+	ReleaseDC(nullptr, screen);
 
 	auto OldFont = ImCurrentFont;
 	for (auto& File : Files)
 	{
 		xr_string FileName = xr_path(File.name).xfilename();
-		LoadImGuiFontBase(FileName.c_str());
+		LoadImGuiFontBase(FileName.c_str(), m_ScaleDpi);
 	}
 
-	if (io.Fonts->Fonts.empty())
+	if (!OldFont.empty())
 	{
-		Msg("! No editor fonts loaded, using ImGui default font");
-		ImCurrentFont = "Default";
-		io.FontDefault = io.Fonts->AddFontDefault();
-		FontsStorage[ImCurrentFont] = io.FontDefault;
-	}
-	else if (FontsStorage.contains(OldFont))
-	{
-		LoadImGuiFontBase(OldFont.c_str());
+		ImCurrentFont = OldFont;
 	}
 
 	io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
@@ -119,8 +90,7 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
 	static const ImWchar icons_ranges[] = { ICON_MIN_FA, ICON_MAX_FA, 0 };
 	ImFontConfig icons_config = {};
 	icons_config.MergeMode = true;
-	float FontSize = XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::FontSize);
-	FontsStorage["_fa"] = io.Fonts->AddFontFromMemoryCompressedTTF(FontAwesome_compressed_data, FontAwesome_compressed_size, FontSize * 0.75f, &icons_config, icons_ranges);
+	FontsStorage["_fa"] = io.Fonts->AddFontFromMemoryCompressedTTF(FontAwesome_compressed_data, FontAwesome_compressed_size, 16.0f, &icons_config, icons_ranges);
 
 	//io.Fonts->Build();
 
@@ -131,7 +101,6 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
 
 void XrUIManager::Destroy()
 {
-	FontsStorage.clear();
 	ImGui_ImplDX9_Shutdown();
 	ImGui_ImplSDL3_Shutdown();
 	ImGui::DestroyContext();
@@ -149,7 +118,7 @@ void XrUIManager::BeginFrame()
 {
 	for (auto str : LazyFonts)
 	{
-		LoadImGuiFontBase(str.c_str());
+		LoadImGuiFontBase(str.c_str(), m_ScaleDpi);
 	}
 
 	LazyFonts.clear();
@@ -331,29 +300,23 @@ void XrUIManager::Draw()
 	ImGui::PushFont(FontsStorage[ImCurrentFont]);
 	//ImGui::DockSpaceOverViewport();
 	{
-		m_MenuBarHeight = ScaleByDpi(64.f);
-		m_MenuBarButtonHeight = m_MenuBarHeight - XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::ButtonSize);
-
-
-		float headerSize = 0.f
-			+ XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::PanelPadding) * 2
-			- 1 // WinAPI WindowBorder
-			;
-
-
+		m_MenuBarHeight = 32;
+		int headerSize = 8;
 		ImGuiViewport* viewport = ImGui::GetMainViewport();
-		ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + m_MenuBarHeight + headerSize));
-		ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, viewport->Size.y - headerSize - m_MenuBarHeight));
+		ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + m_MenuBarHeight - headerSize));
+		ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, viewport->Size.y - headerSize));
 		ImGui::SetNextWindowViewport(viewport->ID);
 		ImGuiWindowFlags window_flags = 0
 			| ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking
 			| ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse
 			| ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove
-			| ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
-        float separatorSize = ImGui::GetStyle().DockingSeparatorSize + 1 /*WinAPI WindowBorder*/;
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(separatorSize, separatorSize));
-		ImGui::PushStyleColor(ImGuiCol_WindowBg, XRay::ImGui::GetEditorColor(XRay::ImGui::EEditorColors::BackgroundTint).Value);
-		ImGui::PushStyleColor(ImGuiCol_Border, XRay::ImGui::GetEditorColor(XRay::ImGui::EEditorColors::BackgroundTint).Value);
+			| ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus
+			| ImGuiWindowFlags_NoBackground;
+
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, UIToolBarSize / 2));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(3, 2));
 		ImGui::Begin("MyDockspace", NULL, window_flags);
 		ImGuiID dockMain = ImGui::GetID("MyDockspace");
 
@@ -361,8 +324,7 @@ void XrUIManager::Draw()
 
 		ImGui::DockSpace(dockMain);
 		ImGui::End();
-		ImGui::PopStyleColor(2); // Border, WindowBG
-		ImGui::PopStyleVar(1); // WindowPadding
+		ImGui::PopStyleVar(4);
 
 	}
 
@@ -394,7 +356,6 @@ void XrUIManager::Draw()
 	//EndFrame();
 }
 
-#if 0
 static bool ImGui_ImplWin32_UpdateMouseCursor()
 {
 	ImGuiIO& io = ImGui::GetIO();
@@ -427,5 +388,3 @@ static bool ImGui_ImplWin32_UpdateMouseCursor()
 	}
 	return true;
 }
-
-#endif

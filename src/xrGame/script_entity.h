@@ -17,7 +17,7 @@ class CGameObject;
 class CScriptEntityAction;
 class CEntity;
 class CScriptGameObject;
-class CCreature;
+class CCustomMonster;
 
 using namespace ScriptEntity;
 
@@ -48,7 +48,7 @@ protected:
 
 private:
 	CGameObject					*m_object;
-	CCreature				*m_monster;
+	CCustomMonster				*m_monster;
 	bool						m_initialized;
 	
 	bool						m_can_capture;
@@ -73,7 +73,7 @@ public:
 	virtual						~CScriptEntity			();
 			void				init					();
 	virtual	void				reinit					();
-	virtual bool				net_Spawn				(CSE_Abstract* DC);
+	virtual BOOL				net_Spawn				(CSE_Abstract* DC);
 	virtual void				net_Destroy				();
 	virtual void				shedule_Update			(u32				DT);
 	virtual void				UpdateCL				();
@@ -87,7 +87,7 @@ public:
 	virtual	void				vfFinishAction			(CScriptEntityAction		*tpEntityAction);
 	virtual	void				SetScriptControl		(const bool			bScriptControl, shared_str	caSciptName);
 	virtual	bool				GetScriptControl		() const;
-	virtual	const char*				GetScriptControlName	() const;
+	virtual	LPCSTR				GetScriptControlName	() const;
 	virtual bool				CheckObjectVisibility	(const CGameObject	*tpObject);
 	virtual bool				CheckTypeVisibility		(const char* section_name);
 	virtual bool				CheckIfCompleted		() const										{return false;};
@@ -106,9 +106,8 @@ public:
 
 	virtual void				sound_callback			(const CObject *object, int sound_type, const Fvector &position, float sound_power);
 
-	virtual const char*				GetPatrolPathName		();
+	virtual LPCSTR				GetPatrolPathName		();
 			bool				bfScriptAnimation		();
-			void				OnScriptAnimationEnd();
 			u32					GetActionCount			() const;
 	const CScriptEntityAction	*GetActionByIndex		(u32 action_index) const;
 

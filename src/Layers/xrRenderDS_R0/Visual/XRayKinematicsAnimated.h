@@ -7,7 +7,7 @@
 class CBlendInstance	// Bone Instance Blend List (per-bone data)
 {
 public:
-	typedef FixedVector<CBlend*, MAX_BLENDED>	BlendSVec;
+	typedef svector<CBlend*, MAX_BLENDED>	BlendSVec;
 	typedef BlendSVec::iterator				BlendSVecIt;
 	typedef BlendSVec::const_iterator		BlendSVecCIt;
 private:
@@ -82,7 +82,7 @@ private:
 	IBlendDestroyCallback* m_blend_destroy_callback;
 	IUpdateTracksCallback* m_update_tracks_callback;
 	// Blending
-	FixedVector<CBlend, MAX_BLENDED_POOL>			blend_pool;
+	svector<CBlend, MAX_BLENDED_POOL>			blend_pool;
 	BlendSVec									blend_cycles[MAX_PARTS];
 	BlendSVec									blend_fx;
 	animation::channels							channels;
@@ -95,7 +95,7 @@ protected:
 	void						ChannelFactorsStartup();
 	CBlend* IBlend_Create();
 private:
-	void						IBlendSetup(CBlend& B, u16 part, u8 channel, MotionID motion_ID, bool  bMixing, float blendAccrue, float blendFalloff, float Speed, bool noloop, PlayCallback Callback, LPVOID CallbackParam);
+	void						IBlendSetup(CBlend& B, u16 part, u8 channel, MotionID motion_ID, BOOL  bMixing, float blendAccrue, float blendFalloff, float Speed, BOOL noloop, PlayCallback Callback, LPVOID CallbackParam);
 	void						IFXBlendSetup(CBlend& B, MotionID motion_ID, float blendAccrue, float blendFalloff, float Power, float Speed, u16 bone);
 	//.	bool						LoadMotions				(LPCSTR N, IReader *data);
 public:
@@ -121,7 +121,6 @@ public:
 	const shared_motions& LL_MotionsSlot(u16 idx) { return m_Motions[idx].motions; }
 
 	IC CMotionDef* LL_GetMotionDef(MotionID id) { return m_Motions[id.slot].motions.motion_def(id.idx); }
-	bool LL_GetMotionBoneTransform(MotionID, float, u16, Fmatrix&) override { return false; }
 	IC CMotion* LL_GetRootMotion(MotionID id) { return &m_Motions[id.slot].bone_motions[iRoot]->at(id.idx); }
 	IC CMotion* LL_GetMotion(MotionID id, u16 bone_id) { return &m_Motions[id.slot].bone_motions[bone_id]->at(id.idx); }
 
@@ -132,8 +131,8 @@ public:
 	u16							LL_PartID(LPCSTR B);
 
 	CBlend* LL_PlayFX(u16 bone, MotionID motion, float blendAccrue, float blendFalloff, float Speed, float Power);
-	CBlend* LL_PlayCycle(u16 partition, MotionID motion, bool  bMixing, float blendAccrue, float blendFalloff, float Speed, bool noloop, PlayCallback Callback, LPVOID CallbackParam, u8 channel = 0);
-	CBlend* LL_PlayCycle(u16 partition, MotionID motion, bool bMixIn, PlayCallback Callback, LPVOID CallbackParam, u8 channel = 0);
+	CBlend* LL_PlayCycle(u16 partition, MotionID motion, BOOL  bMixing, float blendAccrue, float blendFalloff, float Speed, BOOL noloop, PlayCallback Callback, LPVOID CallbackParam, u8 channel = 0);
+	CBlend* LL_PlayCycle(u16 partition, MotionID motion, BOOL bMixIn, PlayCallback Callback, LPVOID CallbackParam, u8 channel = 0);
 	void						LL_FadeCycle(u16 partition, float	falloff, u8 mask_channel = (1 << 0));
 	void						LL_CloseCycle(u16 partition, u8 mask_channel = (1 << 0));
 	void						LL_SetChannelFactor(u16 channel, float factor);
@@ -151,9 +150,9 @@ public:
 	MotionID					ID_Cycle_Safe(LPCSTR  N);
 	MotionID					ID_Cycle(shared_str  N);
 	MotionID					ID_Cycle_Safe(shared_str  N);
-	CBlend* PlayCycle(LPCSTR  N, bool bMixIn = true, PlayCallback Callback = 0, LPVOID CallbackParam = 0, u8 channel = 0);
-	CBlend* PlayCycle(MotionID M, bool bMixIn = true, PlayCallback Callback = 0, LPVOID CallbackParam = 0, u8 channel = 0);
-	CBlend* PlayCycle(u16 partition, MotionID M, bool bMixIn = true, PlayCallback Callback = 0, LPVOID CallbackParam = 0, u8 channel = 0);
+	CBlend* PlayCycle(LPCSTR  N, BOOL bMixIn = TRUE, PlayCallback Callback = 0, LPVOID CallbackParam = 0, u8 channel = 0);
+	CBlend* PlayCycle(MotionID M, BOOL bMixIn = TRUE, PlayCallback Callback = 0, LPVOID CallbackParam = 0, u8 channel = 0);
+	CBlend* PlayCycle(u16 partition, MotionID M, BOOL bMixIn = TRUE, PlayCallback Callback = 0, LPVOID CallbackParam = 0, u8 channel = 0);
 	// fx'es
 	MotionID					ID_FX(LPCSTR  N);
 	MotionID					ID_FX_Safe(LPCSTR  N);

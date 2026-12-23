@@ -3,12 +3,31 @@
 #include "stdafx.h"
 #include "../../xrEngine/xr_input.h"
 
-#include "../xrPlay/Splash.h"
+#include "xrECore/Splash.h"
 
 extern ECORE_API xr_token2* actions_token;
 extern xr_token2 actions_token_impl[];
 
-int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLine, int nCmdShow)
+void BeginRender()
+{
+#define D3DCOLOR_RGBA(r,g,b,a) D3DCOLOR_ARGB(a,r,g,b)
+	ImVec4 clear_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+	RDevice->SetRenderState(D3DRS_ZENABLE, FALSE);
+	RDevice->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+	RDevice->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	D3DCOLOR clear_col_dx = D3DCOLOR_RGBA((int)(clear_color.x * clear_color.w * 255.0f), (int)(clear_color.y * clear_color.w * 255.0f), (int)(clear_color.z * clear_color.w * 255.0f), (int)(clear_color.w * 255.0f));
+	RDevice->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, clear_col_dx, 1.0f, 0);
+
+	RDevice->BeginScene();
+}
+
+void EndRender()
+{
+	RDevice->EndScene();
+	RDevice->Present(nullptr, nullptr, nullptr, nullptr);
+}
+
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow)
 {
 	if (!SDL_Init(SDL_INIT_AUDIO | SDL_INIT_EVENTS))
 	{
@@ -16,51 +35,42 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		return 0;
 	}
 
-	splash::SetBackground(IDB_PE);
-	std::jthread s(splash::Show);
+	splash::show(IDB_PE);
 
-	splash::SetProgressStatus(5, "Initializing Debugger");
+	splash::update(5, "Initializing Debugger");
 
 	Debug._initialize(false);
 
 	const char* FSName = "fs.ltx";
-    const char* fsgame_ltx_name = "-fsltx ";
-    string_path fsgame = "";
 
-    if (strstr(pCmdLine, fsgame_ltx_name)) {
-        int						sz = xr_strlen(fsgame_ltx_name);
-        sscanf(strstr(pCmdLine, fsgame_ltx_name) + sz, "%[^ ] ", fsgame);
-    }
-
-
-	splash::SetProgressStatus(10, "Initializing COM Library");
+	splash::update(10, "Initializing COM Library");
 
 	CoInitialize(nullptr);
 
-	splash::SetProgressStatus(20, "Core Initialization");
+	splash::update(20, "Core Initialization");
 
-    Core._initialize("Patricle", ELogCallback, 1, fsgame[0] ? fsgame : FSName);
+	Core._initialize("Patricle", ELogCallback, 1, FSName);
 
 	psDeviceFlags.set(rsFullscreen, false);
 
-	splash::SetProgressStatus(35, "Initializing Particle Tools");
+	splash::update(35, "Initializing Particle Tools");
 	actions_token = actions_token_impl;
 	Tools = new CParticleTool();
 	PTools = (CParticleTool*)Tools;
 
-	splash::SetProgressStatus(55, "Registering UI Commands");
+	splash::update(55, "Registering UI Commands");
 
 	UI = new CParticleMain();
 	UI->RegisterCommands();
 	
-	splash::SetProgressStatus(75, "Creating Main UI Form");
+	splash::update(75, "Creating Main UI Form");
 
 	UIMainForm* MainForm = new UIMainForm();
 	::MainForm = MainForm;
 	UI->Push(MainForm, false);
 
-	splash::SetProgressStatus(100, "Finalizing");
-	splash::Close();
+	splash::update(100, "Finalizing");
+	splash::hide();
 
 	//MainForm->Frame();
 	bool NeedExit = false;
@@ -71,6 +81,9 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		{
 			switch (Event.type)
 			{
+			case SDL_EVENT_WINDOW_MAXIMIZED:
+				EDevice->MaximizedWindow();
+				break;
 			case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 			{
 				SDL_WindowID MainWndID = SDL_GetWindowID(g_AppInfo.Window);
@@ -143,7 +156,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		}
 		MainForm->Frame();
 	}
-	s.join();
+
 	xr_delete(MainForm);
 	Core._destroy();
 	return 0;

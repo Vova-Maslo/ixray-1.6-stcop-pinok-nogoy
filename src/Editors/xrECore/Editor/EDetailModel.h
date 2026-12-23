@@ -1,3 +1,5 @@
+#ifndef EDetailModelH
+#define EDetailModelH
 #pragma once
 
 #include "../Layers/xrRender/DetailModel.h"
@@ -15,16 +17,50 @@ class ECORE_API EDetail: public CDetail{
 						EVertexIn	(const Fvector& _P, float _u, float _v){P.set(_P); u=_u; v=_v;};
 		IC void			set			(EVertexIn& src){P.set(src.P); u=src.u; v=src.v;};
 		IC void			set			(const Fvector& _P, float _u, float _v){P.set(_P); u=_u; v=_v;};
-		IC bool			similar		(EVertexIn& V)
+		IC BOOL			similar		(EVertexIn& V)
 		{
-			if (!fsimilar	(u,V.u,EPS_L))	return false;
-			if (!fsimilar	(v,V.v,EPS_L))	return false;
-			if (!P.similar	(V.P,EPS_L))	return false;
-			return true;
+			if (!fsimilar	(u,V.u,EPS_L))	return FALSE;
+			if (!fsimilar	(v,V.v,EPS_L))	return FALSE;
+			if (!P.similar	(V.P,EPS_L))	return FALSE;
+			return TRUE;
 		}
 		void			remapUV		(const fvfVertexIn& src, const Fvector2& offs, const Fvector2& scale, bool bRotate);
 	};
-	
+/*
+	struct fvfVertexIn{
+		Fvector 		P;
+		float			u,v;
+						fvfVertexIn	(const Fvector& _P, float _u, float _v){P.set(_P); u=_u; v=_v;};
+		void			set			(fvfVertexIn& src){P.set(src.P); u=src.u; v=src.v;};
+		void			set			(const Fvector& _P, float _u, float _v){P.set(_P); u=_u; v=_v;};
+		BOOL			similar		(fvfVertexIn& V)
+		{
+			if (!fsimilar	(u,V.u,EPS_L))	return FALSE;
+			if (!fsimilar	(v,V.v,EPS_L))	return FALSE;
+			if (!P.similar	(V.P,EPS_L))	return FALSE;
+			return TRUE;
+		}
+	};
+	struct fvfVertexOut
+	{
+		Fvector 		P;
+		DWORD			C;
+		float			u,v;
+	};
+
+	float				m_fMinScale;
+	float				m_fMaxScale;
+
+	// render
+	fvfVertexIn			*vertices;
+	DWORD				number_vertices;
+	WORD				*indices;
+	DWORD				number_indices;
+	ref_shader			shader;
+	Flags32				m_Flags;
+	Fsphere				bv_sphere;
+	Fbox				bv_bb;
+*/
 	bool                m_bLoadFromLibrary;
 	float 				m_fDensityFactor;
 
@@ -42,16 +78,16 @@ public:
 
 	bool				Load            (IReader&);
 	void				Save            (IWriter&);
-	bool   				LoadLTX			(CInifile& ini, const char* sect_name);
-	void   				SaveLTX			(CInifile& ini, const char* sect_name);
-	void				Export			(IWriter&, const char* tex_name, const Fvector2& offs, const Fvector2& scale, bool rot);
-	void				Export			(const char* name);
+	bool   				LoadLTX			(CInifile& ini, LPCSTR sect_name);
+	void   				SaveLTX			(CInifile& ini, LPCSTR sect_name);
+	void				Export			(IWriter&, LPCSTR tex_name, const Fvector2& offs, const Fvector2& scale, bool rot);
+	void				Export			(LPCSTR name);
 
-	bool				Update			(const char* name);
+	bool				Update			(LPCSTR name);
 	virtual void		Unload			();
 
-	const char*				GetName			();
-	const char*				GetTextureName	();
+	LPCSTR				GetName			();
+	LPCSTR				GetTextureName	();
 	void				OnDeviceCreate	();
 	void				OnDeviceDestroy	();
 	void				DefferedLoad	();
@@ -59,4 +95,5 @@ public:
 
 using DOVec = xr_vector<EDetail*>;
 using DOIt = DOVec::iterator;
+#endif //_INCDEF_DetailModel_H_
 

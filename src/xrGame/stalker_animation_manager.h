@@ -21,14 +21,15 @@ class CMissile;
 class CPropertyStorage;
 class CStalkerAnimationData;
 
-class CStalkerAnimationManager
-{
+class CStalkerAnimationManager {
 public:
-	using SCRIPT_ANIMATIONS		= xr_deque<CStalkerAnimationScript>;
-	using EMovementDirection	= MonsterSpace::EMovementDirection;
-	using EBodyState			= MonsterSpace::EBodyState;
-	using BLEND_ID				= CStalkerAnimationPair::BLEND_ID;
-	using ANIMATION_ID			= BLEND_ID;
+	typedef xr_deque<CStalkerAnimationScript>					SCRIPT_ANIMATIONS;
+	typedef MonsterSpace::EMovementDirection					EMovementDirection;
+	typedef MonsterSpace::EBodyState							EBodyState;
+	typedef GraphEngineSpace::_solver_value_type				_value_type;
+	typedef GraphEngineSpace::_solver_condition_type			_condition_type;
+	typedef CStalkerAnimationPair::BLEND_ID						BLEND_ID;
+	typedef BLEND_ID											ANIMATION_ID;
 
 private:
 	const CStalkerAnimationData		*m_data_storage;
@@ -54,24 +55,28 @@ private:
 private:
 	int								m_crouch_state_config;
 	int								m_crouch_state;
-
-	CAI_Stalker						*m_object;
-	IRenderVisual					*m_visual;
-	IKinematicsAnimated				*m_skeleton_animated;
-	CWeapon							*m_weapon;
-	CMissile						*m_missile;
-
-	bool							m_call_script_callback;
-	bool							m_call_global_callback;
-	bool							m_start_new_script_animation;
 	bool							m_no_move_actual;
 
 private:
-	u32								m_script_bone_part_mask;
+	CAI_Stalker						*m_object;
+	IRenderVisual					*m_visual;
+	IKinematicsAnimated				*m_skeleton_animated;
 
 private:
-	u32 LastMovingTime = 0;
-	bool Standing = true;
+	CWeapon							*m_weapon;
+	CMissile						*m_missile;
+
+private:
+	bool							m_call_script_callback;
+	bool							m_call_global_callback;
+	bool							m_start_new_script_animation;
+
+#ifdef USE_HEAD_BONE_PART_FAKE
+private:
+	u32								m_script_bone_part_mask;
+#endif // USE_HEAD_BONE_PART_FAKE
+
+private:
 	float							m_previous_speed;
 	float							m_target_speed;
 	float							m_last_non_zero_speed;
@@ -79,7 +84,7 @@ private:
 
 public:
 	typedef xr_delegate<MotionID (bool&)>	AnimationSelector;
-	typedef xr_delegate<void ()>			AnimationCallback;
+	typedef xr_delegate<void ()>				AnimationCallback;
 	typedef xr_delegate<void (CBlend*)>		AnimationModifier;
 
 private:
@@ -88,26 +93,24 @@ private:
 	AnimationModifier				m_global_modifier;
 
 public:
-	struct callback_params
+	struct callback_params 
 	{
-		Fmatrix const* m_rotation;
-		CAI_Stalker* m_object;
-		CBlend const* const* m_blend;
-		bool m_forward;
-		bool IsHead = false;
+		Fmatrix const*				m_rotation;
+		CAI_Stalker const*			m_object;
+		CBlend const* const*		m_blend;
+		bool						m_forward;
 
-		callback_params()
+							callback_params	()
 		{
-			invalidate();
+			invalidate				();
 		}
 
-		inline void invalidate()
+		inline	void		invalidate		()
 		{
-			m_rotation = 0;
-			m_object = 0;
-			m_blend = 0;
-			m_forward = false;
-			IsHead = false;
+			m_rotation				= 0;
+			m_object				= 0;
+			m_blend					= 0;
+			m_forward				= false;
 		}
 	}; // struct callback_params
 
@@ -121,10 +124,7 @@ private:
 	IC		bool					strapped				() const;
 
 public:
-	bool standing() const
-	{
-		return Standing;
-	}
+			bool					standing				() const;
 
 private:
 	IC		void					fill_object_info		();
@@ -135,12 +135,11 @@ private:
 			bool					need_look_back			() const;
 
 private:
-	MotionID aim_animation(u32 Slot, const xr_vector<CAniVector>& Actions, u32 Index) const;
-	MotionID LookBackAnimation(u32 Slot, const xr_vector<CAniVector>& Actions) const;
-	MotionID DefaultTorsoAnimation(u32 Slot, EBodyState State) const;
-	MotionID unknown_object_animation(u32 Slot, const EBodyState& State) const;
-	MotionID weapon_animation(u32 Slot, const EBodyState& State);
-	MotionID missile_animation(u32 Slot, const EBodyState& State);
+			MotionID				aim_animation			(const u32 &slot, const xr_vector<CAniVector> &animation, const u32 &index) const;
+			MotionID				no_object_animation		(const EBodyState &body_state) const;
+			MotionID				unknown_object_animation(u32 slot, const EBodyState &body_state) const;
+			MotionID				weapon_animation		(u32 slot, const EBodyState &body_state);
+			MotionID				missile_animation		(u32 slot, const EBodyState &body_state);
 
 private:
 	IC		float					legs_switch_factor		() const;
@@ -177,7 +176,6 @@ private:
 			bool 					play_global				();
 
 private:
-	void UpdateStanding();
 	IC		void 					play_head				();
 	IC		void 					play_torso				();
 			void 					play_legs				();
@@ -192,7 +190,6 @@ private:
 
 public:
 									CStalkerAnimationManager(CAI_Stalker *object);
-	virtual							~CStalkerAnimationManager() = default;
 	virtual	void					reinit					();
 	virtual	void					reload					();
 	virtual void					update					();
@@ -200,8 +197,8 @@ public:
 			void 					play_delayed_callbacks	();
 
 public:
-			void					add_script_animation	(const char* animation, bool hand_usage = false, bool use_movement_controller = false);
-			void					add_script_animation	(const char* animation, bool hand_usage, Fvector position, Fvector rotation, bool local_animation);
+			void					add_script_animation	(LPCSTR animation, bool hand_usage = false, bool use_movement_controller = false);
+			void					add_script_animation	(LPCSTR animation, bool hand_usage, Fvector position, Fvector rotation, bool local_animation);
 	IC		void					clear_script_animations	();
 	IC		void					pop_script_animation	();
 	IC		const SCRIPT_ANIMATIONS	&script_animations		() const;

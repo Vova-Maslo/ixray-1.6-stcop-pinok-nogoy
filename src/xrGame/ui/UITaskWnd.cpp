@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UITaskWnd.h"
 #include "UIMapWnd.h"
 #include "object_broker.h"
@@ -10,7 +10,7 @@
 #include "UIMapLegend.h"
 #include "../../xrUI/UIHelper.h"
 #include "../../xrUI/Widgets/UIHint.h"
-#include "../../xrEngine/xr_input.h"
+
 #include "../GameTask.h"
 #include "../map_location.h"
 #include "../map_location_defs.h"
@@ -20,11 +20,6 @@
 #include "../GametaskManager.h"
 #include "../Actor.h"
 #include "../../xrUI/Widgets/UICheckButton.h"
-#include "../../xrUI/Widgets/UIMessages.h"
-#include "../../xrEngine/string_table.h"
-#include "../../xrUI/Widgets/UIGamepadLegend.h"
-#include "PdaConstants.h"
-#include "PdaUiSound.h"
 
 CUITaskWnd::CUITaskWnd()
 	: m_background(nullptr), m_background2(nullptr),
@@ -34,27 +29,17 @@ CUITaskWnd::CUITaskWnd()
 	m_BtnTaskListWnd(nullptr), m_second_task_index(nullptr),
 	m_devider(nullptr), m_actual_frame(0),
 	m_btn_focus(nullptr), m_btn_focus2(nullptr),
+	m_cbTreasures(nullptr), m_cbQuestNpcs(nullptr),
+	m_cbSecondaryTasks(nullptr), m_cbPrimaryObjects(nullptr),
 	m_bTreasuresEnabled(false), m_bQuestNpcsEnabled(false),
 	m_bSecondaryTasksEnabled(false), m_bPrimaryObjectsEnabled(false),
-	m_bPersonalSpotsEnabled(true),
 	m_task_wnd(nullptr), m_task_wnd_show(false),
 	m_map_legend_wnd(nullptr), hint_wnd(nullptr)
 {
-	for (int i = 0; i < MAP_MARKS_FILTER_MAX; ++i)
-		m_cbFilters[i] = nullptr;
-
-	ActionRepeaters()->Register(this, kPDA_TASKS_FILTER_NEXT);
-	ActionRepeaters()->Register(this, kPDA_TASKS_FILTER_PREV);
 }
-
 CUITaskWnd::~CUITaskWnd()
 {
 	delete_data						(m_pMapWnd);
-
-	for (int i = 0; i < MAP_MARKS_FILTER_MAX; ++i)
-		m_cbFilters[i] = nullptr;
-
-	ActionRepeaters()->UnregisterOwner(this);
 }
 
 void CUITaskWnd::Init()
@@ -72,68 +57,42 @@ void CUITaskWnd::Init()
 	if (xml.NavigateToNode("task_split"))
 		m_task_split = UIHelper::CreateFrameLine(xml, "task_split", this);
 
-	m_features = DetectTaskWndFeatures(xml);
-
 	if (xml.NavigateToNode("filter_treasures"))
 	{
-		m_cbFilters[MAP_MARKS_FILTER_TREASURES] = UIHelper::CreateCheck(xml, "filter_treasures", this);
-		m_cbFilters[MAP_MARKS_FILTER_TREASURES]->SetCheck(true);
-		AddCallback(m_cbFilters[MAP_MARKS_FILTER_TREASURES], BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowTreasures));
+		m_cbTreasures = UIHelper::CreateCheck(xml, "filter_treasures", this);
+		m_cbTreasures->SetCheck(true);
+		AddCallback(m_cbTreasures, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowTreasures));
 	}
 	m_bTreasuresEnabled = true;
 
 	if (xml.NavigateToNode("filter_primary_objects"))
 	{
-		m_cbFilters[MAP_MARKS_FILTER_PRIMARY_OBJECTS] = UIHelper::CreateCheck(xml, "filter_primary_objects", this);
-		m_cbFilters[MAP_MARKS_FILTER_PRIMARY_OBJECTS]->SetCheck(true);
-		AddCallback(m_cbFilters[MAP_MARKS_FILTER_PRIMARY_OBJECTS], BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowPrimaryObjects));
+		m_cbPrimaryObjects = UIHelper::CreateCheck(xml, "filter_primary_objects", this);
+		m_cbPrimaryObjects->SetCheck(true);
+		AddCallback(m_cbPrimaryObjects, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowPrimaryObjects));
 	}
 	m_bPrimaryObjectsEnabled		= true;
 
-	if (!m_features.filterTabs && xml.NavigateToNode("filter_secondary_tasks"))
+	if (xml.NavigateToNode("filter_secondary_tasks"))
 	{
-		m_cbFilters[MAP_MARKS_FILTER_SECONDARY_TASKS] = UIHelper::CreateCheck(xml, "filter_secondary_tasks", this);
-		m_cbFilters[MAP_MARKS_FILTER_SECONDARY_TASKS]->SetCheck(true);
-		AddCallback(m_cbFilters[MAP_MARKS_FILTER_SECONDARY_TASKS], BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowSecondaryTasks));
+		m_cbSecondaryTasks = UIHelper::CreateCheck(xml, "filter_secondary_tasks", this);
+		m_cbSecondaryTasks->SetCheck(true);
+		AddCallback(m_cbSecondaryTasks, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowSecondaryTasks));
 	}
 	m_bSecondaryTasksEnabled		= true;
 
 	if (xml.NavigateToNode("filter_quest_npcs"))
 	{
-		m_cbFilters[MAP_MARKS_FILTER_NPCS] = UIHelper::CreateCheck(xml, "filter_quest_npcs", this);
-		m_cbFilters[MAP_MARKS_FILTER_NPCS]->SetCheck(true);
-		AddCallback(m_cbFilters[MAP_MARKS_FILTER_NPCS], BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowQuestNpcs));
+		m_cbQuestNpcs = UIHelper::CreateCheck(xml, "filter_quest_npcs", this);
+		m_cbQuestNpcs->SetCheck(true);
+		AddCallback(m_cbQuestNpcs, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowQuestNpcs));
 	}
 	m_bQuestNpcsEnabled				= true;
-
-	if (xml.NavigateToNode("filter_personal_spots"))
-	{
-		m_cbFilters[MAP_MARKS_FILTER_PERSONAL_SPOTS] = UIHelper::CreateCheck(xml, "filter_personal_spots", this);
-		m_cbFilters[MAP_MARKS_FILTER_PERSONAL_SPOTS]->SetCheck(true);
-		AddCallback(m_cbFilters[MAP_MARKS_FILTER_PERSONAL_SPOTS], BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowPersonalSpots));
-	}
-
-	if (xml.NavigateToNode("task_scope_story"))
-	{
-		m_btnScopeStory = UIHelper::Create3tButton(xml, "task_scope_story", this);
-		AddCallback(m_btnScopeStory, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnTaskScopeStory));
-	}
-	if (xml.NavigateToNode("task_scope_side"))
-	{
-		m_btnScopeSide = UIHelper::Create3tButton(xml, "task_scope_side", this);
-		AddCallback(m_btnScopeSide, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnTaskScopeSide));
-	}
-	if (xml.NavigateToNode("task_scope_failed"))
-	{
-		m_btnScopeFailed = UIHelper::Create3tButton(xml, "task_scope_failed", this);
-		AddCallback(m_btnScopeFailed, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnTaskScopeFailed));
-	}
 	
 	m_pMapWnd						= new CUIMapWnd(); 
 	m_pMapWnd->SetAutoDelete		(false);
 	m_pMapWnd->hint_wnd				= hint_wnd;
-	m_pMapWnd->SetUiSounds			(m_pUiSounds);
-	m_pMapWnd->Init					(PDA_TASK_XML, PdaConfig::MapSubdialogWindowName);
+	m_pMapWnd->Init					(PDA_TASK_XML,"map_wnd");
 	AttachChild						(m_pMapWnd);
 
 	m_center_background				= UIHelper::CreateStatic( xml, "center_background", this );
@@ -142,8 +101,11 @@ void CUITaskWnd::Init()
 		m_devider = UIHelper::CreateStatic(xml, "line_devider", this);
 	}
 
-	InitStorylineWidgets(xml);
-	InitStorylineFocusButton(xml);
+	m_pStoryLineTaskItem			= new CUITaskItem();
+	m_pStoryLineTaskItem->Init		(xml,"storyline_task_item");
+	AttachChild						(m_pStoryLineTaskItem);
+	m_pStoryLineTaskItem->SetAutoDelete(true);
+	AddCallback						(m_pStoryLineTaskItem, WINDOW_LBUTTON_DB_CLICK,   CUIWndCallback::void_function(this,&CUITaskWnd::OnTask1DbClicked));
 
 	if (xml.NavigateToNode("secondary_task_item"))
     {
@@ -155,18 +117,18 @@ void CUITaskWnd::Init()
         AddCallback(m_pSecondaryTaskItem, WINDOW_LBUTTON_DB_CLICK, CUIWndCallback::void_function(this, &CUITaskWnd::OnTask2DbClicked));
     }
 
+	m_btn_focus		= UIHelper::Create3tButton( xml, "btn_task_focus", this );
+	Register		(m_btn_focus);
+	AddCallback		(m_btn_focus,  BUTTON_DOWN, CUIWndCallback::void_function(this,&CUITaskWnd::OnTask1DbClicked));
+
     if (xml.NavigateToNode("btn_task_focus2"))
     {
 		m_btn_focus2 = UIHelper::Create3tButton(xml, "btn_task_focus2", this);
         Register(m_btn_focus2);
         AddCallback(m_btn_focus2, BUTTON_DOWN, CUIWndCallback::void_function(this, &CUITaskWnd::OnTask2DbClicked));
     }
-	// btn_second_task is optional: mods can move the task list toggle to the main PDA tab (eptTaskList) instead.
-	if (xml.NavigateToNode("btn_second_task"))
-	{
-		m_BtnTaskListWnd = UIHelper::Create3tButton(xml, "btn_second_task", this);
-		AddCallback(m_BtnTaskListWnd, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowTaskListWnd));
-	}
+	m_BtnTaskListWnd		= UIHelper::Create3tButton( xml, "btn_second_task", this );
+	AddCallback				(m_BtnTaskListWnd, BUTTON_CLICKED, CUIWndCallback::void_function(this, &CUITaskWnd::OnShowTaskListWnd));
 
 	if (xml.NavigateToNode("second_task_index"))
 		m_second_task_index = UIHelper::CreateStatic(xml, "second_task_index", this);
@@ -175,38 +137,19 @@ void CUITaskWnd::Init()
 	m_task_wnd->SetAutoDelete	(true);
 	m_task_wnd->hint_wnd		= hint_wnd;
 	m_task_wnd->init_from_xml	(xml, "second_task_wnd");
-	m_task_wnd->SetUiSounds		(m_pUiSounds);
+	m_task_wnd->ShowOnlySecondaryTasks(m_pSecondaryTaskItem != nullptr);
 
 	m_pMapWnd->AttachChild		(m_task_wnd);
 	m_task_wnd->SetMessageTarget(this);
 	m_task_wnd->Show			(false);
 	m_task_wnd_show				= false;
 
-	if (!m_features.filterTabs)
-	{
-		m_task_wnd->SetFilterMode(
-			m_pSecondaryTaskItem ? ETaskListFilter::Side : ETaskListFilter::All
-		);
-	}
-	else
-	{
-		OnTaskListFilterChanged(ETaskListFilter::All);
-	}
-
 	m_map_legend_wnd					= new UIMapLegend(); 
 	m_map_legend_wnd->SetAutoDelete		(true);
-	m_map_legend_wnd->SetUiSounds		(m_pUiSounds);
 	m_map_legend_wnd->init_from_xml		(xml, "map_legend_wnd");
 	m_pMapWnd->AttachChild				(m_map_legend_wnd);
 	m_map_legend_wnd->SetMessageTarget	(this);
 	m_map_legend_wnd->Show				(false);
-
-	m_gamepad_legend			= UIHelper::CreateGamepadLegend(xml, "gamepad_legend", this, false);
-
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->LoadTaskWindow(xml);
-	}
 }
 
 void CUITaskWnd::Update()
@@ -216,26 +159,19 @@ void CUITaskWnd::Update()
 		ReloadTaskInfo();
 	}
 
-	CUITaskItem* storylineHintItem = StorylineHintItem();
-
-	if (storylineHintItem && storylineHintItem->show_hint && storylineHintItem->OwnerTask())
+	if ( m_pStoryLineTaskItem->show_hint && m_pStoryLineTaskItem->OwnerTask() )
 	{
-		m_pMapWnd->ShowHintTask(storylineHintItem->OwnerTask(), storylineHintItem);
+		m_pMapWnd->ShowHintTask( m_pStoryLineTaskItem->OwnerTask(), m_pStoryLineTaskItem );
 	}
 	else if (m_pSecondaryTaskItem && m_pSecondaryTaskItem->show_hint && m_pSecondaryTaskItem->OwnerTask())
 	{
-		if (storylineHintItem)
-		{
-			storylineHintItem->show_hint = false;
-		}
+		m_pStoryLineTaskItem->show_hint = false;
 		m_pMapWnd->ShowHintTask(m_pSecondaryTaskItem->OwnerTask(), m_pSecondaryTaskItem);
 	}
 	else
 	{
 		m_pMapWnd->HideCurHint();
 	}
-	UpdateFilterHighlight();
-	UpdateGamepadLegend();
 	inherited::Update				();
 }
 
@@ -258,7 +194,7 @@ void CUITaskWnd::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
 		TaskSetTargetMap( task );
 		return;
 	}
-	if ( msg == PDA_TASK_SHOW_MAP_SPOT && pData )
+	if ( msg == PDA_TASK_SHOW_MAP_SPOT && pData && m_bSecondaryTasksEnabled)
 	{
 		CGameTask* task = static_cast<CGameTask*>( pData );
 		TaskShowMapSpot( task, true );
@@ -282,12 +218,6 @@ void CUITaskWnd::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
 		m_pMapWnd->HideCurHint();
 		return;
 	}
-	if ( msg == PDA_TASK_LIST_FILTER_CHANGED )
-	{
-		const auto mode = static_cast<ETaskListFilter>(reinterpret_cast<intptr_t>(pData));
-		OnTaskListFilterChanged(mode);
-		return;
-	}
 
 	inherited::SendMessage(  pWnd, msg, pData );
 	CUIWndCallback::OnEvent( pWnd, msg, pData );
@@ -295,75 +225,49 @@ void CUITaskWnd::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
 
 void CUITaskWnd::ReloadTaskInfo()
 {
-	CGameTask* primaryTask = nullptr;
-	CGameTask* secondaryTask = nullptr;
-	ResolveTaskRows(primaryTask, secondaryTask);
+    CGameTask* storyTask = Level().GameTaskManager()->ActiveTask(eTaskTypeStoryline);
+    m_pStoryLineTaskItem->InitTask(storyTask);
 
-	if (m_pStoryLineTaskItem)
-	{
-		m_pStoryLineTaskItem->InitTask(primaryTask);
-	}
-	if (m_pSecondaryTaskItem)
-	{
-		m_pSecondaryTaskItem->InitTask(secondaryTask);
-	}
-	if (m_features.panelStoryline)
-	{
-		m_task_wnd->UpdateStorylineTask(primaryTask);
-	}
+    CGameTask* additionalTask = nullptr;
+    if (m_pSecondaryTaskItem)
+    {
+        additionalTask = Level().GameTaskManager()->ActiveTask(eTaskTypeAdditional);
+        m_pSecondaryTaskItem->InitTask(additionalTask);
+    }
 
-	if (m_btn_focus)
-	{
-		if (!primaryTask || !primaryTask->HasActiveMapTarget())
-		{
-			m_btn_focus->Show(false);
-		}
-		else
-		{
-			m_btn_focus->Show(true);
-		}
-	}
-
-	if (m_pMapWnd)
-	{
-		m_pMapWnd->UpdateNavTaskFocusVisibility(primaryTask);
-	}
+    if (!storyTask || (storyTask->m_map_object_id == u16(-1) || storyTask->m_map_location.size() == 0))
+		m_btn_focus->Show(false);
+	else
+		m_btn_focus->Show(true);
 
 	if (m_btn_focus2)
 	{
-		if (!secondaryTask || !secondaryTask->HasActiveMapTarget())
+		if (!additionalTask || (additionalTask->m_map_object_id == u16(-1) || additionalTask->m_map_location.size() == 0))
 			m_btn_focus2->Show(false);
 		else
 			m_btn_focus2->Show(true);
 	}
 
 	Locations map_locs			= Level().MapManager().Locations();
-	Locations_it b				= map_locs.begin(),
+	Locations_it b				= map_locs.begin(), 
 				 e				= map_locs.end();
-	for (; b != e; b++)
+	for(;b!=e;b++)
 	{
-		if (b->location && b->location->IsUserDefined())
-		{
-			const bool showPersonal = !m_cbFilters[MAP_MARKS_FILTER_PERSONAL_SPOTS] || m_bPersonalSpotsEnabled;
-			showPersonal ? b->location->EnableSpot() : b->location->DisableSpot();
-			continue;
-		}
-
 		shared_str spot = b->spot_type;
-		if (spot == PdaMapSpot::Treasure)
-			m_bTreasuresEnabled ? b->location->EnableSpot() : b->location->DisableSpot();
-		else if (spot == PdaMapSpot::PrimaryObject)
-			m_bPrimaryObjectsEnabled ? b->location->EnableSpot() : b->location->DisableSpot();
-		else if (spot == PdaMapSpot::SecondaryTask || spot == PdaMapSpot::SecondaryTaskComplexTimer)
-			m_bSecondaryTasksEnabled ? b->location->EnableSpot() : b->location->DisableSpot();
-		else if (spot == PdaMapSpot::Trader || spot == PdaMapSpot::Mechanic ||
-				 spot == PdaMapSpot::Scout || spot == PdaMapSpot::QuestNpc ||
-				 spot == PdaMapSpot::Medic || spot == PdaMapSpot::ActorBox ||
-				 spot == PdaMapSpot::ActorSleep)
-			m_bQuestNpcsEnabled ? b->location->EnableSpot() : b->location->DisableSpot();
+		if(spot=="treasure")
+			m_bTreasuresEnabled?b->location->EnableSpot():b->location->DisableSpot();
+		else if(spot=="primary_object")
+			m_bPrimaryObjectsEnabled?b->location->EnableSpot():b->location->DisableSpot();
+		else if(spot=="secondary_task_location" || spot=="secondary_task_location_complex_timer")
+			(/*b->location->SpotEnabled() && */m_bSecondaryTasksEnabled)?b->location->EnableSpot():b->location->DisableSpot();
+		else if(spot=="ui_pda2_trader_location" || spot=="ui_pda2_mechanic_location" ||
+		   spot=="ui_pda2_scout_location" || spot=="ui_pda2_quest_npc_location" || 
+		   spot=="ui_pda2_medic_location" || spot=="ui_pda2_actor_box_location" ||
+		   spot=="ui_pda2_actor_sleep_location")
+			m_bQuestNpcsEnabled?b->location->EnableSpot():b->location->DisableSpot();
 	}
 
-	if (primaryTask || secondaryTask)
+	if (storyTask || additionalTask)
 	{
 		m_actual_frame = Level().GameTaskManager()->ActualFrame();
 		if (m_task_wnd->IsShown())
@@ -373,20 +277,12 @@ void CUITaskWnd::ReloadTaskInfo()
 	if (!m_second_task_index)
 		return;
 
-	const bool legacyTaskCounter = (!m_btnScopeStory || m_taskScopeMode == ETaskScopeMode::Story);
-	if (!legacyTaskCounter)
-	{
-		m_second_task_index->SetVisible(false);
-		m_second_task_index->TextItemControl()->SetText("");
-		return;
-	}
-
-	if (primaryTask && !secondaryTask)
+	if (storyTask && !additionalTask)
 	{
 		const auto task_count = Level().GameTaskManager()->GetTaskCount(eTaskStateInProgress, eTaskTypeStoryline);
 		if (task_count)
 		{
-			const auto task_index = Level().GameTaskManager()->GetTaskIndex(primaryTask, eTaskStateInProgress, eTaskTypeStoryline);
+			const auto task_index = Level().GameTaskManager()->GetTaskIndex(storyTask, eTaskStateInProgress, eTaskTypeStoryline);
 			string32 buf;
 			xr_sprintf(buf, sizeof(buf), "%d / %d", task_index, task_count);
 
@@ -400,13 +296,13 @@ void CUITaskWnd::ReloadTaskInfo()
 		}
 	}
 
-	if (secondaryTask)
+	if (additionalTask)
 	{
 		const auto task2_count = Level().GameTaskManager()->GetTaskCount(eTaskStateInProgress, eTaskTypeAdditional);
 
 		if (task2_count)
 		{
-			const auto task2_index = Level().GameTaskManager()->GetTaskIndex(secondaryTask, eTaskStateInProgress, eTaskTypeAdditional);
+			const auto task2_index = Level().GameTaskManager()->GetTaskIndex(additionalTask, eTaskStateInProgress, eTaskTypeAdditional);
 			string32 buf;
 			xr_sprintf(buf, sizeof(buf), "%d / %d", task2_index, task2_count);
 
@@ -454,12 +350,7 @@ void CUITaskWnd::OnPrevTaskClicked()
 void CUITaskWnd::OnShowTaskListWnd( CUIWindow* w, void* d )
 {
 	m_task_wnd_show = !m_task_wnd_show;
-	const bool showList = !m_task_wnd->IsShown();
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayPanel(showList);
-	}
-	m_task_wnd->Show(showList);
+	m_task_wnd->Show( !m_task_wnd->IsShown() );
 }
 
 void CUITaskWnd::Show_TaskListWnd(bool status)
@@ -468,33 +359,13 @@ void CUITaskWnd::Show_TaskListWnd(bool status)
 	m_task_wnd_show = status;
 }
 
-bool CUITaskWnd::CanUseTaskMapSpot(CGameTask* task, bool forShow) const
-{
-	if (!task)
-	{
-		return false;
-	}
-
-	if (!forShow)
-	{
-		return true;
-	}
-
-	if (task->GetTaskType() == eTaskTypeStoryline)
-	{
-		return true;
-	}
-
-	return m_bSecondaryTasksEnabled;
-}
-
 void CUITaskWnd::TaskSetTargetMap( CGameTask* task )
 {
-	if (!CanUseTaskMapSpot(task, true))
+	if (!task || !m_bSecondaryTasksEnabled)
 	{
 		return;
 	}
-
+	
 	TaskShowMapSpot( task, true );
 	CMapLocation* ml = task->LinkedMapLocation();
 	if ( ml && ml->SpotEnabled() )
@@ -506,7 +377,7 @@ void CUITaskWnd::TaskSetTargetMap( CGameTask* task )
 
 void CUITaskWnd::TaskShowMapSpot( CGameTask* task, bool show )
 {
-	if (!task || !CanUseTaskMapSpot(task, show))
+	if (!task || !m_bSecondaryTasksEnabled)
 	{
 		return;
 	}
@@ -527,33 +398,16 @@ void CUITaskWnd::TaskShowMapSpot( CGameTask* task, bool show )
 	}
 }
 
-void CUITaskWnd::FocusPrimaryTaskOnMap()
-{
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->Play(EPdaUiSound::ListSelect);
-	}
-	CGameTask* primary = nullptr;
-	CGameTask* secondary = nullptr;
-	ResolveTaskRows(primary, secondary);
-	TaskSetTargetMap(primary);
-}
-
 void CUITaskWnd::OnTask1DbClicked(CUIWindow*, void*)
 {
-	FocusPrimaryTaskOnMap();
+    CGameTask* task = Level().GameTaskManager()->ActiveTask(eTaskTypeStoryline);
+    TaskSetTargetMap(task);
 }
 
 void CUITaskWnd::OnTask2DbClicked(CUIWindow*, void*)
 {
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->Play(EPdaUiSound::ListSelect);
-	}
-	CGameTask* primary = nullptr;
-	CGameTask* secondary = nullptr;
-	ResolveTaskRows(primary, secondary);
-	TaskSetTargetMap(secondary);
+    CGameTask* task = Level().GameTaskManager()->ActiveTask(eTaskTypeAdditional);
+    TaskSetTargetMap(task);
 }
 
 void CUITaskWnd::ShowMapLegend( bool status )
@@ -563,425 +417,35 @@ void CUITaskWnd::ShowMapLegend( bool status )
 
 void CUITaskWnd::Switch_ShowMapLegend()
 {
-	const bool showLegend = !m_map_legend_wnd->IsShown();
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayPanel(showLegend);
-	}
-	m_map_legend_wnd->Show(showLegend);
+	m_map_legend_wnd->Show( !m_map_legend_wnd->IsShown() );
 }
 
 void CUITaskWnd::OnShowTreasures(CUIWindow* ui, void* d)
 {
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayFilterToggle();
-	}
 	m_bTreasuresEnabled = !m_bTreasuresEnabled;
 	ReloadTaskInfo();
 }
 void CUITaskWnd::OnShowPrimaryObjects(CUIWindow* ui, void* d)
 {
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayFilterToggle();
-	}
 	m_bPrimaryObjectsEnabled = !m_bPrimaryObjectsEnabled;
 	ReloadTaskInfo();
 }
 void CUITaskWnd::OnShowSecondaryTasks(CUIWindow* ui, void* d)
 {
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayFilterToggle();
-	}
-	SecondaryTasksEnabled(!m_bSecondaryTasksEnabled);
+	m_bSecondaryTasksEnabled = !m_bSecondaryTasksEnabled ;
+	ReloadTaskInfo();
 }
 void CUITaskWnd::OnShowQuestNpcs(CUIWindow* ui, void* d)
 {
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayFilterToggle();
-	}
 	m_bQuestNpcsEnabled = !m_bQuestNpcsEnabled;
 	ReloadTaskInfo();
 }
-
-void CUITaskWnd::OnShowPersonalSpots(CUIWindow*, void*)
-{
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayFilterToggle();
-	}
-	m_bPersonalSpotsEnabled = !m_bPersonalSpotsEnabled;
-	ReloadTaskInfo();
-}
-
-void CUITaskWnd::OnTaskScopeStory(CUIWindow*, void*)
-{
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->Play(EPdaUiSound::Tab);
-	}
-	m_taskScopeMode = ETaskScopeMode::Story;
-	ReloadTaskInfo();
-}
-
-void CUITaskWnd::OnTaskScopeSide(CUIWindow*, void*)
-{
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->Play(EPdaUiSound::Tab);
-	}
-	m_taskScopeMode = ETaskScopeMode::Side;
-	ReloadTaskInfo();
-}
-
-void CUITaskWnd::OnTaskScopeFailed(CUIWindow*, void*)
-{
-	if (m_pUiSounds)
-	{
-		m_pUiSounds->Play(EPdaUiSound::Tab);
-	}
-	m_taskScopeMode = ETaskScopeMode::Failed;
-	ReloadTaskInfo();
-}
-
-void CUITaskWnd::ResolveTaskRows(CGameTask*& outPrimary, CGameTask*& outSecondary) const
-{
-	outPrimary = nullptr;
-	outSecondary = nullptr;
-
-	CGameTaskManager* tm = Level().GameTaskManager();
-	if (!m_btnScopeStory)
-	{
-		outPrimary = tm->ActiveTask(eTaskTypeStoryline);
-		if (m_pSecondaryTaskItem)
-			outSecondary = tm->ActiveTask(eTaskTypeAdditional);
-		return;
-	}
-
-	switch (m_taskScopeMode)
-	{
-	case ETaskScopeMode::Story:
-		outPrimary = tm->ActiveTask(eTaskTypeStoryline);
-		if (m_pSecondaryTaskItem)
-			outSecondary = tm->ActiveTask(eTaskTypeAdditional);
-		break;
-	case ETaskScopeMode::Side:
-		outPrimary = tm->ActiveTask(eTaskTypeAdditional);
-		outSecondary = nullptr;
-		break;
-	case ETaskScopeMode::Failed:
-		outPrimary = tm->IterateGet(nullptr, eTaskStateFail, eTaskTypeStoryline, true);
-		if (m_pSecondaryTaskItem)
-			outSecondary = tm->IterateGet(nullptr, eTaskStateFail, eTaskTypeAdditional, true);
-		break;
-	default:
-		break;
-	}
-}
-
-void CUITaskWnd::SecondaryTasksEnabled(bool enable)
-{
-	if (m_features.filterTabs)
-	{
-		return;
-	}
-
-	ApplySecondaryTasksMapFilter(enable);
-}
-
-void CUITaskWnd::ApplySecondaryTasksMapFilter(bool enable)
-{
-	m_bSecondaryTasksEnabled = enable;
-	if (m_cbFilters[MAP_MARKS_FILTER_SECONDARY_TASKS])
-	{
-		m_cbFilters[MAP_MARKS_FILTER_SECONDARY_TASKS]->SetCheck(enable);
-	}
-	ReloadTaskInfo();
-}
-
-void CUITaskWnd::OnTaskListFilterChanged(ETaskListFilter mode)
-{
-	if (!m_features.filterTabs)
-	{
-		return;
-	}
-
-	const bool enableSecondary = mode != ETaskListFilter::Story;
-	ApplySecondaryTasksMapFilter(enableSecondary);
-}
-
-CUITaskItem* CUITaskWnd::StorylineHintItem() const
-{
-	if (m_pStoryLineTaskItem)
-	{
-		return m_pStoryLineTaskItem;
-	}
-
-	if (m_features.panelStoryline && m_task_wnd)
-	{
-		return m_task_wnd->GetStorylineTaskItem();
-	}
-
-	return nullptr;
-}
-
-void CUITaskWnd::InitStorylineWidgets(CUIXml& xml)
-{
-	if (!m_features.legacyHeader)
-	{
-		return;
-	}
-
-	m_pStoryLineTaskItem = new CUITaskItem();
-	m_pStoryLineTaskItem->Init(xml, PdaTaskXml::LegacyStorylineItem);
-	AttachChild(m_pStoryLineTaskItem);
-	m_pStoryLineTaskItem->SetAutoDelete(true);
-	AddCallback(
-		m_pStoryLineTaskItem,
-		WINDOW_LBUTTON_DB_CLICK,
-		CUIWndCallback::void_function(this, &CUITaskWnd::OnTask1DbClicked)
-	);
-}
-
-void CUITaskWnd::InitStorylineFocusButton(CUIXml& xml)
-{
-	if (!m_features.legacyHeader || !xml.NavigateToNode(PdaTaskXml::LegacyTaskFocus))
-	{
-		return;
-	}
-
-	m_btn_focus = UIHelper::Create3tButton(xml, PdaTaskXml::LegacyTaskFocus, this);
-	Register(m_btn_focus);
-	AddCallback(m_btn_focus, BUTTON_DOWN, CUIWndCallback::void_function(this, &CUITaskWnd::OnTask1DbClicked));
-}
-
-bool CUITaskWnd::OnMouseAction(float x, float y, EUIMessages mouse_action)
-{
-	if (m_pMapWnd && IsShown()
-		&& (mouse_action == WINDOW_MOUSE_WHEEL_UP || mouse_action == WINDOW_MOUSE_WHEEL_DOWN))
-	{
-		if (m_pMapWnd->ApplyMouseWheelZoom(mouse_action))
-		{
-			return true;
-		}
-	}
-
-	return inherited::OnMouseAction(x, y, mouse_action);
-}
-
-bool CUITaskWnd::OnGamepadKeyAction(int id, EUIMessages gamepad_action)
-{
-	if (gamepad_action == WINDOW_KEY_PRESSED)
-	{
-		switch (get_binded_action(id, agUITaskMenu))
-		{
-			case kPDA_TASKS_MAP_SHOW_ME:
-			{
-				if (!m_task_wnd->IsShown())
-				{
-					m_pMapWnd->ViewActor();
-					return true;
-				}
-				break;
-			}
-			case kPDA_TASKS_TOGGLE_LIST:
-			{
-				OnShowTaskListWnd(this, nullptr);
-				return true;
-			}
-			case kPDA_TASKS_TOGGLE_LEGEND:
-			{
-				Switch_ShowMapLegend();
-				return true;
-			}
-			case kPDA_TASKS_FILTER_NEXT:
-			{
-				if (!any_binded_key_for_action_pressed_c(kPDA_TASKS_FILTER_PREV))
-					SwitchToNextFilter(false);
-				ActionRepeaters()->SetActionStarted(this, kPDA_TASKS_FILTER_NEXT);
-				return true;
-			}
-			case kPDA_TASKS_FILTER_PREV:
-			{
-				if (!any_binded_key_for_action_pressed_c(kPDA_TASKS_FILTER_NEXT))
-					SwitchToPrevFilter(false);
-				ActionRepeaters()->SetActionStarted(this, kPDA_TASKS_FILTER_PREV);
-				return true;
-			}
-			case kPDA_TASKS_FILTER_TOGGLE:
-			{
-				if (!m_task_wnd->IsShown())
-				{
-					if (m_cbFilters[m_currentFilterIndex])
-					{
-						CUICheckButton* pChkButton = m_cbFilters[m_currentFilterIndex];
-						if (pChkButton)
-						{
-							pChkButton->SetCheck(!pChkButton->GetCheck());
-							GetMessageTarget()->SendMessage(pChkButton, BUTTON_CLICKED, nullptr);
-						}
-					}
-					else
-					{
-						OnTask1DbClicked(this, nullptr);
-					}
-					return true;
-				}
-				break;
-			}
-		}
-	}
-
-	return inherited::OnGamepadKeyAction(id, gamepad_action);
-}
-
-bool CUITaskWnd::OnGamepadKeyHold(int id)
-{
-	switch (get_binded_action(id, agUITaskMenu))
-	{
-		case kPDA_TASKS_FILTER_NEXT:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kPDA_TASKS_FILTER_NEXT) && !any_binded_key_for_action_pressed_c(kPDA_TASKS_FILTER_PREV))
-				SwitchToNextFilter(false);
-			return true;
-		}
-		case kPDA_TASKS_FILTER_PREV:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kPDA_TASKS_FILTER_PREV) && !any_binded_key_for_action_pressed_c(kPDA_TASKS_FILTER_NEXT))
-				SwitchToPrevFilter(false);
-			return true;
-		}
-	}
-
-	return inherited::OnGamepadKeyHold(id);
-}
-
-bool CUITaskWnd::SwitchToNextFilter(bool bLoop)
-{
-	for (u32 step = 0; step < MAP_MARKS_FILTER_MAX; ++step)
-	{
-		int newFilterIndex = m_currentFilterIndex + 1;
-		if (newFilterIndex >= MAP_MARKS_FILTER_MAX)
-		{
-			if (bLoop)
-				newFilterIndex = 0;
-			else
-				return false;
-		}
-		m_currentFilterIndex = newFilterIndex;
-		if (m_cbFilters[m_currentFilterIndex])
-		{
-			if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayFilterToggle();
-	}
-			return true;
-		}
-	}
-	return false;
-}
-
-bool CUITaskWnd::SwitchToPrevFilter(bool bLoop)
-{
-	for (u32 step = 0; step < MAP_MARKS_FILTER_MAX; ++step)
-	{
-		int newFilterIndex = m_currentFilterIndex - 1;
-		if (newFilterIndex < 0)
-		{
-			if (bLoop)
-				newFilterIndex = MAP_MARKS_FILTER_MAX - 1;
-			else
-				return false;
-		}
-		m_currentFilterIndex = newFilterIndex;
-		if (m_cbFilters[m_currentFilterIndex])
-		{
-			if (m_pUiSounds)
-	{
-		m_pUiSounds->PlayFilterToggle();
-	}
-			return true;
-		}
-	}
-	return false;
-}
-
-void CUITaskWnd::UpdateFilterHighlight()
-{
-	for (int i = 0; i < MAP_MARKS_FILTER_MAX; ++i)
-	{
-		if (m_cbFilters[i])
-		{
-			m_cbFilters[i]->SetHighlighted(i == m_currentFilterIndex && pInput->GetControllerMode());
-		}
-	}
-
-}
-
-void CUITaskWnd::UpdateGamepadLegend()
-{
-	if (!m_gamepad_legend)
-	{
-		return;
-	}
-
-	CUIWindow* actionAccept = m_gamepad_legend->FindChild("action_accept");
-	if (actionAccept)
-	{
-		if (CUIStatic* actionAcceptS = actionAccept->ui_cast_static())
-		{
-			{
-				bool hasAnyFilter = false;
-				for (int fi = 0; fi < MAP_MARKS_FILTER_MAX; ++fi)
-				{
-					if (m_cbFilters[fi])
-					{
-						hasAnyFilter = true;
-						break;
-					}
-				}
-				actionAcceptS->SetTextST(m_task_wnd->IsShown() ? "ui_tasks_show_on_map" : hasAnyFilter ? "ui_tasks_filter_toggle" : "ui_tasks_show_on_map_main");
-			}
-		}
-	}
-
-	CUIWindow* showMissions = m_gamepad_legend->FindChild("show_missions");
-	if (showMissions)
-	{
-		if (CUIStatic* showMissionsS = showMissions->ui_cast_static())
-		{
-			showMissionsS->SetTextST(m_task_wnd->IsShown() ? "ui_pda_hide_mission" : "ui_pda_show_mission");
-		}
-	}
-
-	CUIWindow* filterNext = m_gamepad_legend->FindChild("filter_next");
-	if (filterNext)
-	{
-		{
-			bool hasAnyFilter = false;
-			for (int fi = 0; fi < MAP_MARKS_FILTER_MAX; ++fi)
-			{
-				if (m_cbFilters[fi])
-				{
-					hasAnyFilter = true;
-					break;
-				}
-			}
-			filterNext->Show(hasAnyFilter);
-		}
-	}
-
-}
-
 // --------------------------------------------------------------------------------------------------
 CUITaskItem::CUITaskItem() : m_owner(nullptr), show_hint_can(false), show_hint(false), m_hint_wt(500) {}
 
-CUIStatic* init_static_field(CUIXml& uiXml, const char* path, const char* path2);
+CUIStatic* init_static_field(CUIXml& uiXml, LPCSTR path, LPCSTR path2);
 
-void CUITaskItem::Init(CUIXml& uiXml, const char* path)
+void CUITaskItem::Init(CUIXml& uiXml, LPCSTR path)
 {
 	CUIXmlInit::InitWindow			(uiXml,path,0,this);
 	m_hint_wt						= uiXml.ReadAttribInt(path, 0, "hint_wt", 500);
@@ -1023,17 +487,6 @@ void CUITaskItem::InitTask(CGameTask* task)
 		{
 			S->InitTexture			(task->m_icon_texture_name.c_str());
 			S->TextureOn();
-			Frect emptyRect = Frect().set(0.f, 0.f, 0.f, 0.f);
-			if (!task->m_icon_rect.cmp(emptyRect))
-			{
-				Frect r = task->m_icon_rect;
-				Frect texture_rect;
-
-				texture_rect.lt.set(r.x1, r.y1);
-				texture_rect.rb.set(r.x2, r.y2);
-				texture_rect.rb.add(texture_rect.lt);
-				S->SetTextureRect(texture_rect);
-			}
 			S->SetStretchTexture	(true);
 			m_info["t_icon_over"]->Show(true);
 		}
@@ -1045,12 +498,7 @@ void CUITaskItem::InitTask(CGameTask* task)
 	}
 
 	S								= m_info["t_caption"];
-	shared_str finalStr = "";
-	if (task)
-	{
-		finalStr = g_pStringTable->ParseStringFromScript(task->m_Title);
-	}
-	S->TextItemControl()->SetTextST	(finalStr.c_str());
+	S->TextItemControl()->SetTextST	((task) ? task->m_Title.c_str() : "");
 }
 
 void CUITaskItem::OnFocusReceive()

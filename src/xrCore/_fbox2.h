@@ -23,65 +23,65 @@ public:
 		};
 	};
 
-	ICF _box2()
+	IC _box2()
 	{
 		x1 = y1 = x2 = y2 = static_cast<T>(0);
 	}
 
-	ICF 	SelfRef	set			(const Tvector &_min, const Tvector &_max)	{ min.set(_min);	max.set(_max);	return *this;	};
-	ICF	SelfRef	set			(T x1_, T y1_, T x2_, T y2_)	{ min.set(x1_,y1_);	max.set(x2_,y2_);					return *this;	};
-	ICF	SelfRef	set			(SelfCRef b)				{ min.set(b.min);	max.set(b.max);					return *this;	};
+	IC 	SelfRef	set			(const Tvector &_min, const Tvector &_max)	{ min.set(_min);	max.set(_max);	return *this;	};
+	IC	SelfRef	set			(T x1_, T y1_, T x2_, T y2_)	{ min.set(x1_,y1_);	max.set(x2_,y2_);					return *this;	};
+	IC	SelfRef	set			(SelfCRef b)				{ min.set(b.min);	max.set(b.max);					return *this;	};
 
-	ICF	SelfRef	null		()							{ min.set(0.f,0.f);	max.set(0.f,0.f);				return *this;	};
-	ICF	SelfRef	identity	()							{ min.set(-0.5,-0.5,-0.5);	max.set(0.5,0.5,0.5);	return *this;	};
-	ICF	SelfRef	invalidate	()							{ min.set(type_max(T),type_max(T)); max.set(type_min(T),type_min(T)); return *this;	}
+	IC	SelfRef	null		()							{ min.set(0.f,0.f);	max.set(0.f,0.f);				return *this;	};
+	IC	SelfRef	identity	()							{ min.set(-0.5,-0.5,-0.5);	max.set(0.5,0.5,0.5);	return *this;	};
+	IC	SelfRef	invalidate	()							{ min.set(type_max(T),type_max(T)); max.set(type_min(T),type_min(T)); return *this;	}
 
-	ICF	SelfRef	shrink		(T s)						{ min.add(s); max.sub(s);				return *this;	};
-	ICF	SelfRef	shrink		(const Tvector& s)			{ min.add(s); max.sub(s);				return *this;	};
-	ICF	SelfRef	grow		(T s)						{ min.sub(s); max.add(s);				return *this;	};
-	ICF	SelfRef	grow		(const Tvector& s)			{ min.sub(s); max.add(s);				return *this;	};
+	IC	SelfRef	shrink		(T s)						{ min.add(s); max.sub(s);				return *this;	};
+	IC	SelfRef	shrink		(const Tvector& s)			{ min.add(s); max.sub(s);				return *this;	};
+	IC	SelfRef	grow		(T s)						{ min.sub(s); max.add(s);				return *this;	};
+	IC	SelfRef	grow		(const Tvector& s)			{ min.sub(s); max.add(s);				return *this;	};
 
-	ICF	SelfRef	add			(const Tvector &p)			{ min.add(p); max.add(p);				return *this;	};
-	ICF	SelfRef	offset		(const Tvector &p)			{ min.add(p); max.add(p);				return *this;	};
-	ICF	SelfRef	add			(SelfCRef b, const Tvector &p)	{ min.add(b.min, p); max.add(b.max, p);	return *this;	};
+	IC	SelfRef	add			(const Tvector &p)			{ min.add(p); max.add(p);				return *this;	};
+	IC	SelfRef	offset		(const Tvector &p)			{ min.add(p); max.add(p);				return *this;	};
+	IC	SelfRef	add			(SelfCRef b, const Tvector &p)	{ min.add(b.min, p); max.add(b.max, p);	return *this;	};
 
-	ICF	bool	contains	(T x, T y)					{ return (x>=x1) && (x<=x2) && (y>=y1) && (y<=y2); };
-	ICF	bool	contains	(const Tvector &p)			{ return contains(p.x,p.y);	};
-	ICF	bool	contains	(SelfCRef b)				{ return contains(b.min) && contains(b.max); };
+	IC	BOOL	contains	(T x, T y)					{ return (x>=x1) && (x<=x2) && (y>=y1) && (y<=y2); };
+	IC	BOOL	contains	(const Tvector &p)			{ return contains(p.x,p.y);	};
+	IC	BOOL	contains	(SelfCRef b)				{ return contains(b.min) && contains(b.max); };
 
-	ICF	bool	similar		(SelfCRef b)				{ return min.similar(b.min) && max.similar(b.max); };
+	IC	BOOL	similar		(SelfCRef b)				{ return min.similar(b.min) && max.similar(b.max); };
 
-	ICF	SelfRef	modify		(const Tvector &p)			{ min.min(p); max.max(p);				return *this;	}
-	ICF	SelfRef	merge		(SelfCRef b)				{ modify(b.min); modify(b.max);			return *this;	};
-	ICF	SelfRef	merge		(SelfCRef b1, SelfCRef b2)	{ invalidate(); merge(b1); merge(b2);	return *this;	}
+	IC	SelfRef	modify		(const Tvector &p)			{ min.min(p); max.max(p);				return *this;	}
+	IC	SelfRef	merge		(SelfCRef b)				{ modify(b.min); modify(b.max);			return *this;	};
+	IC	SelfRef	merge		(SelfCRef b1, SelfCRef b2)	{ invalidate(); merge(b1); merge(b2);	return *this;	}
 
-	ICF	void	getsize		(Tvector& R )	const 		{ R.sub( max, min ); };
-	ICF	void	getradius	(Tvector& R )	const 		{ getsize(R); R.mul(0.5f); };
-	ICF	T		getradius	()				const 		{ Tvector R; getsize(R); R.mul(0.5f);	return R.magnitude(); };
+	IC	void	getsize		(Tvector& R )	const 		{ R.sub( max, min ); };
+	IC	void	getradius	(Tvector& R )	const 		{ getsize(R); R.mul(0.5f); };
+	IC	T		getradius	()				const 		{ Tvector R; getsize(R); R.mul(0.5f);	return R.magnitude(); };
 
-	ICF	void	getcenter	(Tvector& C )	const 	
+	IC	void	getcenter	(Tvector& C )	const 	
 	{
 		C.x = (min.x + max.x) * 0.5f;
 		C.y = (min.y + max.y) * 0.5f;
 	};
-	ICF	void	getsphere	(Tvector &C, T &R) const 
+	IC	void	getsphere	(Tvector &C, T &R) const 
 	{
 		getcenter(C);
 		R = C.distance_to(max);
 	};
 
 	// Detects if this box intersect other
-	ICF	bool	intersect(SelfCRef box )
+	IC	BOOL	intersect(SelfCRef box )
 	{
-		if( max.x < box.min.x )	return false;
-		if( max.y < box.min.y )	return false;
-		if( min.x > box.max.x )	return false;
-		if( min.y > box.max.y )	return false;
-		return true;
+		if( max.x < box.min.x )	return FALSE;
+		if( max.y < box.min.y )	return FALSE;
+		if( min.x > box.max.x )	return FALSE;
+		if( min.y > box.max.y )	return FALSE;
+		return TRUE;
 	};
 
 	// Make's this box valid AABB
-    ICF SelfRef sort()
+    IC SelfRef sort()
 	{
     	T tmp;
 		if( min.x > max.x ) { tmp = min.x; min.x = max.x; max.x = tmp; }
@@ -90,7 +90,7 @@ public:
 	};
 
 	// Does the vector3 intersects box
-	ICF bool Pick( const Tvector& start, const Tvector& dir ){
+	IC BOOL Pick( const Tvector& start, const Tvector& dir ){
 		T		alpha,xt,yt;
 		Tvector rvmin,rvmax;
 
@@ -120,14 +120,14 @@ public:
 		}
 		return false;
 	};
-	ICF bool pick_exact	( const Tvector& start, const Tvector& dir ){
+	ICF BOOL pick_exact	( const Tvector& start, const Tvector& dir ){
 		T		alpha,xt,yt;
 		Tvector rvmin,rvmax;
 
 		rvmin.sub	( min, start );
 		rvmax.sub	( max, start );
 
-		if(std::abs(dir.x)!=0 ){
+		if( _abs(dir.x)!=0 ){
 			alpha	= rvmin.x / dir.x;
 			yt		= alpha * dir.y;
 			if( yt >= rvmin.y - EPS && yt <= rvmax.y + EPS)		return true;
@@ -135,7 +135,7 @@ public:
 			yt		= alpha * dir.y;
 			if( yt >= rvmin.y - EPS && yt <= rvmax.y + EPS)		return true;
 		}
-		if(std::abs(dir.y)!=0 ){
+		if( _abs(dir.y)!=0 ){
 			alpha	= rvmin.y / dir.y;
 			xt		= alpha * dir.x;
 			if( xt >= rvmin.x - EPS && xt <= rvmax.x + EPS)		return true;
@@ -146,9 +146,9 @@ public:
 		return false;
 	};
 
-	ICF u32& IR(T &x) { return (u32&)x; }
-	ICF bool Pick2(const Tvector& origin, const Tvector& dir, Tvector& coord){
-		bool Inside = true;
+	IC u32& IR(T &x) { return (u32&)x; }
+	IC BOOL Pick2(const Tvector& origin, const Tvector& dir, Tvector& coord){
+		BOOL Inside = TRUE;
 		Tvector	MaxT;
 		MaxT.x=MaxT.y=-1.0f;
 		
@@ -156,22 +156,22 @@ public:
 		{
 			if(origin[0] < min[0]) {
 				coord[0]	= min[0];
-				Inside		= false;
+				Inside		= FALSE;
 				if(IR(dir[0]))	MaxT[0] = (min[0] - origin[0]) / dir[0]; // Calculate T distances to candidate planes
 			} else if(origin[0] > max[0]) {
 				coord[0]	= max[0];
-				Inside		= false;
+				Inside		= FALSE;
 				if(IR(dir[0]))	MaxT[0] = (max[0] - origin[0]) / dir[0]; // Calculate T distances to candidate planes
 			}
 		}
 		{
 			if(origin[1] < min[1]) {
 				coord[1]	= min[1];
-				Inside		= false;
+				Inside		= FALSE;
 				if(IR(dir[1]))	MaxT[1] = (min[1] - origin[1]) / dir[1]; // Calculate T distances to candidate planes
 			} else if(origin[1] > max[1]) {
 				coord[1]	= max[1];
-				Inside		= false;
+				Inside		= FALSE;
 				if(IR(dir[1]))	MaxT[1] = (max[1] - origin[1]) / dir[1]; // Calculate T distances to candidate planes
 			}
 		}
@@ -204,7 +204,7 @@ public:
 		}
 	}
 	
-	ICF void getpoint( int index,  Tvector& result ){
+	IC void getpoint( int index,  Tvector& result ){
 		switch( index ){
 		case 0: result.set( min.x, min.y ); break;
 		case 1: result.set( min.x, min.y ); break;
@@ -212,7 +212,7 @@ public:
 		case 3: result.set( max.x, min.y ); break;
 		default: result.set(0.f,0.f); break; }
 	};
-	ICF void getpoints(Tvector* result){
+	IC void getpoints(Tvector* result){
 		result[0].set( min.x, min.y );
 		result[1].set( min.x, min.y );
 		result[2].set( max.x, min.y );
@@ -224,4 +224,4 @@ using Fbox2 = _box2<float>;
 using Dbox2 = _box2<double>;
 
 template <class T>
-bool	_valid			(const _box2<T>& c)	{ return _valid(c.min) && _valid(c.max); }
+BOOL	_valid			(const _box2<T>& c)	{ return _valid(c.min) && _valid(c.max); }

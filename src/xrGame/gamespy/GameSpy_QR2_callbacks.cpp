@@ -22,12 +22,12 @@ void __cdecl callback_serverkey(int keyid, qr2_buffer_t outbuf, void *userdata)
 
 	
 
-	game_sv_mp* gmMP = pServer->game != nullptr ? pServer->game->cast_game_sv_mp() : nullptr;
-	game_sv_Deathmatch* gmDM = pServer->game != nullptr ? pServer->game->cast_game_sv_deathmatch() : nullptr;
-	game_sv_TeamDeathmatch* gmTDM = pServer->game != nullptr ? pServer->game->cast_game_sv_teamdeathmatch() : nullptr;
-	game_sv_ArtefactHunt* gmAhunt = pServer->game != nullptr ? pServer->game->cast_game_sv_artefacthunt() : nullptr;
+	game_sv_mp* gmMP = smart_cast<game_sv_mp*>(pServer->game);
+	game_sv_Deathmatch* gmDM = smart_cast<game_sv_Deathmatch*>(pServer->game);
+	game_sv_TeamDeathmatch* gmTDM = smart_cast<game_sv_TeamDeathmatch*>(pServer->game);
+	game_sv_ArtefactHunt* gmAhunt = smart_cast<game_sv_ArtefactHunt*>(pServer->game);
 
-	const char* time_str = InventoryUtilities::GetTimeAsString( Device.dwTimeGlobal, InventoryUtilities::etpTimeToSecondsAndDay ).c_str();
+	LPCSTR time_str = InventoryUtilities::GetTimeAsString( Device.dwTimeGlobal, InventoryUtilities::etpTimeToSecondsAndDay ).c_str();
 
 	string4096		game_version;
 
@@ -178,7 +178,7 @@ void __cdecl callback_teamkey(int keyid, int index, qr2_buffer_t outbuf, void *u
 	CGameSpy_QR2* pQR2 = pServer->QR2();
 	if (!pQR2) return;
 
-	game_sv_Deathmatch* gmDM = pServer->game != nullptr ? pServer->game->cast_game_sv_deathmatch() : nullptr;
+	game_sv_Deathmatch* gmDM = smart_cast<game_sv_Deathmatch*>(pServer->game);
 	if (!gmDM || u32(index) >= gmDM->GetNumTeams()) return;
 
 	switch (keyid)
@@ -295,7 +295,7 @@ int __cdecl callback_count(qr2_key_type keytype, void *userdata)
 				case eGameIDTeamDeathmatch:
 				case eGameIDArtefactHunt:
 				case eGameIDCaptureTheArtefact:
-				case eGameIDCapturePoints:
+				case eGameIDTeamDominationZone:
 					return 2;
 				default : 
 					R_ASSERT(0);

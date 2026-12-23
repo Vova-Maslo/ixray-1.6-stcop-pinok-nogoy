@@ -25,7 +25,7 @@ private:
 		shared_str			name;
 		dxRender_Visual*		model;
         u32					refs;
-        ModelDef()			{ refs=0;model=nullptr; }
+        ModelDef()			{ refs=0;model=0; }
 	};
 
 	typedef xr_multimap<shared_str,dxRender_Visual*,str_pred>	POOL;
@@ -38,8 +38,8 @@ private:
 	xr_set<dxRender_Visual*>	ModelsToDeleteDeffer;		// 
 	REGISTRY					Registry;			// Just pairing of pointer / Name
 	POOL						Pool;				// Unused / Inactive
-    bool						bForceDiscard;
-    bool						bAllowChildrenDuplicate;
+    BOOL						bForceDiscard;
+    BOOL						bAllowChildrenDuplicate;
 	xrCriticalSection			deffered_del_lock;
 	void						Destroy	();
 public:
@@ -47,24 +47,24 @@ public:
 	virtual 				~CModelPool			();
 	dxRender_Visual*		Instance_Create		(u32 Type);
 	dxRender_Visual*		Instance_Duplicate	(dxRender_Visual* V);
-	dxRender_Visual*		Instance_Load		(const char* N, bool allow_register);
-	dxRender_Visual*		Instance_Load		(const char* N, IReader* data, bool allow_register);
+	dxRender_Visual*		Instance_Load		(const char* N, BOOL allow_register);
+	dxRender_Visual*		Instance_Load		(const char* N, IReader* data, BOOL allow_register);
 	void					Instance_Register	(const char* N, dxRender_Visual* V);
 	dxRender_Visual*		Instance_Find		(const char* N);
 
 	dxRender_Visual*		CreatePE			(PS::CPEDef* source);
 	dxRender_Visual*		CreatePG			(PS::CPGDef* source);
-	dxRender_Visual*		Create				(const char* name, IReader* data=nullptr);
+	dxRender_Visual*		Create				(const char* name, IReader* data=0);
 	dxRender_Visual*		CreateChild			(const char* name, IReader* data);
-	void					Delete				(dxRender_Visual* &V, bool bDiscard=false);
+	void					Delete				(dxRender_Visual* &V, BOOL bDiscard=FALSE);
 	void					DeleteDeffered		(dxRender_Visual* &V);
-	void					Discard				(dxRender_Visual* &V, bool b_complete);
-	void					DeleteInternal		(dxRender_Visual* &V, bool bDiscard=false);
+	void					Discard				(dxRender_Visual* &V, BOOL b_complete);
+	void					DeleteInternal		(dxRender_Visual* &V, BOOL bDiscard=FALSE);
 	void					DeleteQueue			();
 	void					DeleteQueuedDeffer	();
 	
 	void					Prefetch			();
-	void					ClearPool			( bool b_complete );
+	void					ClearPool			( BOOL b_complete );
 
 #ifdef _EDITOR    
 	void					OnDeviceDestroy		();

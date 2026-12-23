@@ -7,7 +7,7 @@
 
 class CApplication;
 
-class UILoadingScreen final :
+class UILoadingScreen : 
     public ILoadingScreen, 
     public CUIWindow 
 {

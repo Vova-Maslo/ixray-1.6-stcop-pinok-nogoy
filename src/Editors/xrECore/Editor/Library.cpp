@@ -65,7 +65,7 @@ void ELibrary::CleanLibrary()
     }
 }
 //----------------------------------------------------
-void ELibrary::ReloadObject(const char* nm)
+void ELibrary::ReloadObject(LPCSTR nm)
 {
 	VERIFY(m_bReady);
 	R_ASSERT(nm&&nm[0]);
@@ -111,7 +111,7 @@ void ELibrary::EvictObjects()
 }
 //----------------------------------------------------
 
-CEditableObject* ELibrary::LoadEditObject(const char* name)
+CEditableObject* ELibrary::LoadEditObject(LPCSTR name)
 {
 	VERIFY(m_bReady);
     CEditableObject* m_EditObject = new CEditableObject(name);
@@ -135,11 +135,11 @@ CEditableObject* ELibrary::LoadEditObject(const char* name)
         }
     }
     xr_delete(m_EditObject);
-	return nullptr;
+	return 0;
 }
 //---------------------------------------------------------------------------
 
-CEditableObject* ELibrary::CreateEditObject(const char* nm)
+CEditableObject* ELibrary::CreateEditObject(LPCSTR nm)
 {
 	VERIFY(m_bReady);
     R_ASSERT(nm&&nm[0]);
@@ -147,12 +147,12 @@ CEditableObject* ELibrary::CreateEditObject(const char* nm)
     xr_string name		= xr_string(nm);
     xr_strlwr(name);
     // file exist - find in already loaded
-    CEditableObject* m_EditObject = nullptr;
+    CEditableObject* m_EditObject = 0;
 	EditObjPairIt it 	= m_EditObjects.find(name);
 
     if (it!=m_EditObjects.end())
         m_EditObject = it->second;
-    else if (nullptr!=(m_EditObject=LoadEditObject(name.c_str())))
+    else if (0!=(m_EditObject=LoadEditObject(name.c_str())))
 		m_EditObjects[name]	= m_EditObject;
 
     if (m_EditObject)	m_EditObject->m_RefCount++;
@@ -167,7 +167,7 @@ void ELibrary::RemoveEditObject(CEditableObject*& object)
     	R_ASSERT(object->m_RefCount>=0);
 		if ((object->m_RefCount==0)&&EPrefs->object_flags.is(epoDiscardInstance))
 			if (!object->IsModified()) UnloadEditObject(object->GetName());
-        object=nullptr;
+        object=0;
 	}
 }
 //---------------------------------------------------------------------------
@@ -211,10 +211,10 @@ int ELibrary::GetObjects(FS_FileSet& files)
 }
 //---------------------------------------------------------------------------
 
-void ELibrary::RemoveObject(const char* _fname, EItemType type, bool& res)   
+void ELibrary::RemoveObject(LPCSTR _fname, EItemType type, bool& res)   
 {
 	if (TYPE_FOLDER==type){
-    	FS.dir_delete			(_objects_,_fname,false);
+    	FS.dir_delete			(_objects_,_fname,FALSE);
         res 					= true;
 		return;
     }else if (TYPE_OBJECT==type){
@@ -239,10 +239,10 @@ void ELibrary::RemoveObject(const char* _fname, EItemType type, bool& res)
 }
 //---------------------------------------------------------------------------
 
-void ELibrary::RenameObject(const char* nm0, const char* nm1, EItemType type)
+void ELibrary::RenameObject(LPCSTR nm0, LPCSTR nm1, EItemType type)
 {
 	if (TYPE_FOLDER==type){
-    	FS.dir_delete			(_objects_,nm0,false);
+    	FS.dir_delete			(_objects_,nm0,FALSE);
     }else if (TYPE_OBJECT==type){
         string_path fn0,fn1,temp;
         // rename base file
@@ -269,7 +269,7 @@ void ELibrary::RenameObject(const char* nm0, const char* nm1, EItemType type)
 }
 //---------------------------------------------------------------------------
 
-void ELibrary::UnloadEditObject(const char* full_name)
+void ELibrary::UnloadEditObject(LPCSTR full_name)
 {
     EditObjPairIt it 	= m_EditObjects.find(full_name);
     if (it!=m_EditObjects.end()){

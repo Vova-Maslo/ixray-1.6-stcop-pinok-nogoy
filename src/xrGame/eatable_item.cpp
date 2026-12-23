@@ -20,13 +20,29 @@
 #include "Actor.h"
 #include "ActorCondition.h"
 
-DLL_Pure* CEatableItem::_construct()
+CEatableItem::CEatableItem()
 {
-	m_physic_item = smart_cast<CPhysicItem*>(this);
-	return inherited::_construct();
+	m_physic_item = nullptr;
+	m_fWeightFull = 0;
+	m_fWeightEmpty = 0;
+
+	m_iMaxUses = 1;
+	m_iRemainingUses = 1;
+	m_bRemoveAfterUse = true;
+	m_bConsumeChargeOnUse = true;
 }
 
-void CEatableItem::Load(const char* section)
+CEatableItem::~CEatableItem()
+{
+}
+
+DLL_Pure *CEatableItem::_construct	()
+{
+	m_physic_item	= smart_cast<CPhysicItem*>(this);
+	return			(inherited::_construct());
+}
+
+void CEatableItem::Load(LPCSTR section)
 {
 	inherited::Load(section);
 
@@ -55,21 +71,17 @@ void CEatableItem::Load(const char* section)
 
 	UseText = READ_IF_EXISTS(pSettings, r_string, section, "use_text", "st_use");
 
-	m_bRemoveAfterUse = READ_IF_EXISTS(pSettings, r_bool, section, "remove_after_use", true);
-	m_bConsumeChargeOnUse = READ_IF_EXISTS(pSettings, r_bool, section, "consume_charge_on_use", true);
+	m_bRemoveAfterUse = READ_IF_EXISTS( pSettings, r_bool, section, "remove_after_use", TRUE );
+	m_bConsumeChargeOnUse = READ_IF_EXISTS(pSettings, r_bool, section, "consume_charge_on_use", TRUE);
 	m_fWeightFull = m_weight;
 	m_fWeightEmpty = READ_IF_EXISTS(pSettings, r_float, section, "empty_weight", 0.0f);
 
 	if (IsUsingCondition())
 	{
 		if (m_iMaxUses > 0)
-		{
 			SetCondition((float)(m_iRemainingUses / m_iMaxUses));
-		}
 		else
-		{
-			SetCondition(0.0f);
-		}
+			SetCondition(0);
 	}
 }
 
@@ -85,101 +97,76 @@ void CEatableItem::save(NET_Packet& packet)
 	packet.w_u8(m_iRemainingUses);
 }
 
-bool CEatableItem::net_Spawn(CSE_Abstract* DC)
+BOOL CEatableItem::net_Spawn(CSE_Abstract* DC)
 {
-	if (!inherited::net_Spawn(DC))
-	{
-		return false;
-	}
+	if (!inherited::net_Spawn(DC)) return FALSE;
 
 	if (IsUsingCondition())
 	{
 		if (m_iMaxUses > 0)
-		{
 			SetCondition((float)(m_iRemainingUses / m_iMaxUses));
-		}
 		else
-		{
-			SetCondition(0.0f);
-		}
+			SetCondition(0);
 	}
 
-	return true;
+	return TRUE;
 };
 
 bool CEatableItem::Useful() const
 {
-	if (!inherited::Useful())
-	{
-		return false;
-	}
+	if(!inherited::Useful()) return false;
 
 	//проверить не все ли еще съедено
-	if (m_iRemainingUses == 0 && CanDelete())
-	{
-		return false;
-	}
+	if (m_iRemainingUses == 0 && CanDelete()) return false;
 
 	return true;
 }
 
-void CEatableItem::OnH_A_Independent()
+void CEatableItem::OnH_A_Independent() 
 {
 	inherited::OnH_A_Independent();
-	if (!Useful())
-	{
-		if (object().Local() && OnServer())
-		{
-			object().DestroyObject();
-		}
-	}
+	if(!Useful()) {
+		if (object().Local() && OnServer())	object().DestroyObject	();
+	}	
 }
 
 void CEatableItem::OnH_B_Independent(bool just_before_destroy)
 {
-	if (!Useful())
+	if(!Useful()) 
 	{
-		object().setVisible(false);
-		object().setEnabled(false);
-		if (m_physic_item != nullptr)
-		{
-			m_physic_item->m_ready_to_destroy = true;
-		}
+		object().setVisible(FALSE);
+		object().setEnabled(FALSE);
+		if (m_physic_item)
+			m_physic_item->m_ready_to_destroy	= true;
 	}
-
 	inherited::OnH_B_Independent(just_before_destroy);
 }
 
 bool CEatableItem::UseBy(CEntityAlive* entity_alive)
 {
-	if (object().object_removed())
-	{
-		return false;
-	}
-
-	CInventoryOwner* IO = entity_alive != nullptr ? entity_alive->cast_inventory_owner() : nullptr;
+	CInventoryOwner* IO = smart_cast<CInventoryOwner*>(entity_alive);
 	R_ASSERT(IO);
 	R_ASSERT(m_pInventory == IO->m_inventory);
 	R_ASSERT(object().H_Parent()->ID() == entity_alive->ID());
 
-	CActor* actor = IO->cast_actor();
+	CActor* actor = smart_cast<CActor*>(IO);
 
 	bool use_animator = m_sUseAnimator.size() > 0;
 
 	if (!use_animator || use_animator && !actor)
 	{
 		SMedicineInfluenceValues V;
-		V.Load(m_section_id);
+		V.Load(m_physic_item->cNameSect());
 
-		entity_alive->conditions().ApplyInfluence(V, m_section_id, !use_animator);
+		entity_alive->conditions().ApplyInfluence(V, m_physic_item->cNameSect(), !use_animator);
 
 		for (u8 i = 0; i < (u8)eBoostMaxCount; i++)
 		{
-			if (pSettings->line_exist(m_section_id, ef_boosters_section_names[i]))
+			if (pSettings->line_exist(m_physic_item->cNameSect().c_str(), ef_boosters_section_names[i]))
 			{
 				SBooster B;
-				B.Load(m_section_id, (EBoostParams)i);
-				entity_alive->conditions().ApplyBooster(B, m_section_id, !use_animator);
+				B.Load(m_physic_item->cNameSect(), (EBoostParams)i);
+				entity_alive->conditions().ApplyBooster(B, m_physic_item->cNameSect(), !use_animator);
 			}
 		}
 	}
@@ -191,7 +178,7 @@ bool CEatableItem::UseBy(CEntityAlive* entity_alive)
 			if (actor && actor->HudAnimator())
 			{
 				actor->StartAnimator(m_iMaxUses > 1 && m_iRemainingUses == 1 && m_sLastUseAnimator.size() > 0 ? m_sLastUseAnimator : m_sUseAnimator);
-				actor->HudAnimator()->ItemAnimator()->SetLeftCallback({ this, &CEatableItem::EatableEffects });
+				actor->HudAnimator()->SetLeftCallback({this, &CEatableItem::EatableEffects});
 			}
 		}
 	}
@@ -207,7 +194,7 @@ bool CEatableItem::UseBy(CEntityAlive* entity_alive)
 	if (!use_animator || use_animator && !actor)
 	{
 		// If uses 255, then skip the decrement for infinite usages
-		if (m_iRemainingUses != u8(-1))
+		if (m_iRemainingUses != (-1))
 		{
 			if (m_iRemainingUses > 0)
 			{
@@ -222,18 +209,14 @@ bool CEatableItem::UseBy(CEntityAlive* entity_alive)
 		if (IsUsingCondition())
 		{
 			if (m_iMaxUses > 0)
-			{
 				SetCondition((float)(m_iRemainingUses / m_iMaxUses));
-			}
 			else
-			{
-				SetCondition(0.0f);
-			}
+				SetCondition(0);
 		}
 
-		if (CurrentGameUI()->GetActiveInventoryWindow() && GetMaxUses() > 1)
+		if (CurrentGameUI() && GetMaxUses() > 1)
 		{
-			CurrentGameUI()->GetActiveInventoryWindow()->RefreshCurrentItemCell();
+			CurrentGameUI()->ActorMenu().RefreshCurrentItemCell();
 		}
 	}
 
@@ -244,23 +227,23 @@ void CEatableItem::EatableEffects()
 {
 	CActor* actor = Level().CurrentControlEntity() ? Level().CurrentControlEntity()->cast_actor() : nullptr;
 
-	if (actor == nullptr)
+	if (!actor)
 	{
 		return;
 	}
 
 	SMedicineInfluenceValues V;
-	V.Load(m_section_id);
+	V.Load(m_physic_item->cNameSect());
 
-	actor->conditions().ApplyInfluence(V, m_section_id, false);
+	actor->conditions().ApplyInfluence(V, m_physic_item->cNameSect(), false);
 
 	for (u8 i = 0; i < (u8)eBoostMaxCount; i++)
 	{
-		if (pSettings->line_exist(m_section_id, ef_boosters_section_names[i]))
+		if (pSettings->line_exist(m_physic_item->cNameSect().c_str(), ef_boosters_section_names[i]))
 		{
 			SBooster B;
-			B.Load(m_section_id, (EBoostParams)i);
-			actor->conditions().ApplyBooster(B, m_section_id, false);
+			B.Load(m_physic_item->cNameSect(), (EBoostParams)i);
+			actor->conditions().ApplyBooster(B, m_physic_item->cNameSect(), false);
 		}
 	}
 
@@ -279,18 +262,14 @@ void CEatableItem::EatableEffects()
 	if (IsUsingCondition())
 	{
 		if (m_iMaxUses > 0)
-		{
 			SetCondition((float)(m_iRemainingUses / m_iMaxUses));
-		}
 		else
-		{
-			SetCondition(0.0f);
-		}
+			SetCondition(0);
 	}
 
-	if (CurrentGameUI() && CurrentGameUI()->GetActiveInventoryWindow() && GetMaxUses() > 1)
+	if (CurrentGameUI() && GetMaxUses() > 1)
 	{
-		CurrentGameUI()->GetActiveInventoryWindow()->RefreshCurrentItemCell();
+		CurrentGameUI()->ActorMenu().RefreshCurrentItemCell();
 	}
 
 	if (Empty() && CanDelete())
@@ -306,7 +285,7 @@ float CEatableItem::Weight() const
 	if (IsUsingCondition())
 	{
 		float net_weight = m_fWeightFull - m_fWeightEmpty;
-		float use_weight = m_iMaxUses > 0 ? (net_weight / m_iMaxUses) : 0.0f;
+		float use_weight = m_iMaxUses > 0 ? (net_weight / m_iMaxUses) : 0.f;
 
 		res = m_fWeightEmpty + (m_iRemainingUses * use_weight);
 	}
@@ -322,22 +301,22 @@ void CEatableItem::Hit(SHit* pHDS)
 using namespace luabind;
 
 #pragma optimize("s",on)
-void CEatableItem::script_register(lua_State* L)
+void CEatableItem::script_register(lua_State *L)
 {
 	module(L)
 		[
 			class_<CEatableItem>("CEatableItem")
-				.def("Empty", &CEatableItem::Empty)
-				.def("CanDelete", &CEatableItem::CanDelete)
-				.def("GetMaxUses", &CEatableItem::GetMaxUses)
-				.def("GetRemainingUses", &CEatableItem::GetRemainingUses)
-				.def("SetRemainingUses", &CEatableItem::SetRemainingUses)
+			.def("Empty", &CEatableItem::Empty)
+			.def("CanDelete", &CEatableItem::CanDelete)
+			.def("GetMaxUses", &CEatableItem::GetMaxUses)
+			.def("GetRemainingUses", &CEatableItem::GetRemainingUses)
+			.def("SetRemainingUses", &CEatableItem::SetRemainingUses)
 
-				.def_readwrite("m_bRemoveAfterUse", &CEatableItem::m_bRemoveAfterUse)
-				.def_readwrite("m_fWeightFull", &CEatableItem::m_fWeightFull)
-				.def_readwrite("m_fWeightEmpty", &CEatableItem::m_fWeightEmpty)
+			.def_readwrite("m_bRemoveAfterUse", &CEatableItem::m_bRemoveAfterUse)
+			.def_readwrite("m_fWeightFull", &CEatableItem::m_fWeightFull)
+			.def_readwrite("m_fWeightEmpty", &CEatableItem::m_fWeightEmpty)
 
-				.def("Weight", &CEatableItem::Weight)
-				.def("Cost", &CEatableItem::Cost)
+			.def("Weight", &CEatableItem::Weight)
+			.def("Cost", &CEatableItem::Cost)
 		];
 }

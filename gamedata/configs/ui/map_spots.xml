@@ -1,4 +1,4 @@
-<map_spots>
+﻿<map_spots>
 
 #include "ui\map_spots_mp.xml"
 #include "ui\map_spots_relations.xml"
@@ -166,14 +166,13 @@
 
         <treasure hint="st_ui_pda_secret">
                 <level_map spot="treasure_spot" pointer="quest_pointer"/>
-                <mini_map spot="treasure_spot_mini"/>
+                <mini_map  spot="treasure_spot_mini"/>
         </treasure>
         <treasure_spot width="20" height="20" alignment="c" stretch="1">
                 <texture>ui_inGame2_PDA_icon_secret</texture>
         </treasure_spot>
         <treasure_spot_mini width="17" height="17" alignment="c" stretch="1">
                 <texture>ui_inGame2_PDA_icon_secret</texture>
-                <compass max_dist="50" vert_align="center"></compass>
         </treasure_spot_mini>
 
 
@@ -708,7 +707,6 @@
         </ui_pda2_mechanic_location_spot>
         <ui_pda2_mechanic_location_mini_spot width="14" height="14" stretch="1" alignment="c" location_level="-1">
                 <texture>ui_inGame2_PDA_icon_Stalker_machanik_small</texture>
-                <compass max_dist="150" vert_align="center"></compass>
         </ui_pda2_mechanic_location_mini_spot>
 
         <ui_pda2_trader_location hint="st_ui_pda_legend_trader">
@@ -720,7 +718,6 @@
         </ui_pda2_trader_location_spot>
         <ui_pda2_trader_location_mini_spot width="14" height="14" stretch="1" alignment="c" location_level="-1">
                 <texture>ui_inGame2_PDA_icon_Stalker_Trader_small</texture>
-                <compass max_dist="150" vert_align="center"></compass>
         </ui_pda2_trader_location_mini_spot>
 
         <ui_pda2_scout_location hint="st_ui_pda_legend_scout">
@@ -732,7 +729,6 @@
         </ui_pda2_scout_location_spot>
         <ui_pda2_scout_location_mini_spot width="14" height="14" stretch="1" alignment="c" location_level="-1">
                 <texture>ui_inGame2_PDA_icon_Stalker_guide_small</texture>
-                <compass max_dist="150" vert_align="center"></compass>
         </ui_pda2_scout_location_mini_spot>
 
         <ui_pda2_quest_npc_location hint="st_ui_pda_legend_vip">
@@ -744,7 +740,6 @@
         </ui_pda2_quest_npc_location_spot>
         <ui_pda2_quest_npc_location_mini_spot width="14" height="14" stretch="1" alignment="c" location_level="-1">
                 <texture>ui_inGame2_PDA_icon_Stalker_VIP</texture>
-                <compass max_dist="150" vert_align="center"></compass>
         </ui_pda2_quest_npc_location_mini_spot>
 
         <ui_pda2_medic_location hint="st_ui_pda_legend_medic">
@@ -756,7 +751,6 @@
         </ui_pda2_medic_location_spot>
         <ui_pda2_medic_location_mini_spot width="14" height="14" stretch="1" alignment="c" location_level="-1">
                 <texture>ui_inGame2_PDA_icon_Stalker_Medic_small</texture>
-                <compass max_dist="150" vert_align="center"></compass>
         </ui_pda2_medic_location_mini_spot>
 
         <ui_pda2_actor_box_location hint="st_ui_pda_actor_box">

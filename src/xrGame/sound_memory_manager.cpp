@@ -14,7 +14,7 @@
 #include "visual_memory_manager.h"
 #include "enemy_manager.h"
 #include "memory_space_impl.h"
-#include "Creature.h"
+#include "CustomMonster.h"
 #include "ai_object_location.h"
 #include "level_graph.h"
 #include "sound_user_data_visitor.h"
@@ -26,7 +26,7 @@
 #include "../xrEngine/IGame_Persistent.h"
 
 #ifndef MASTER_GOLD
-#	include "Actor.h"
+#	include "actor.h"
 #	include "ai_debug.h"
 #endif // MASTER_GOLD
 
@@ -53,7 +53,7 @@ CSoundMemoryManager::~CSoundMemoryManager		()
 #endif
 }
 
-void CSoundMemoryManager::Load					(const char* section)
+void CSoundMemoryManager::Load					(LPCSTR section)
 {
 }
 
@@ -69,7 +69,7 @@ void CSoundMemoryManager::reinit				()
 #endif
 }
 
-void CSoundMemoryManager::reload				(const char* section)
+void CSoundMemoryManager::reload				(LPCSTR section)
 {
 	m_max_sound_count		= READ_IF_EXISTS(pSettings,r_s32,section,"DynamicSoundsCount",1);
 	m_min_sound_threshold	= READ_IF_EXISTS(pSettings,r_float,section,"sound_threshold",0.05f);
@@ -77,7 +77,7 @@ void CSoundMemoryManager::reload				(const char* section)
 	m_sound_decrease_quant	= READ_IF_EXISTS(pSettings,r_u32,section,"self_decrease_quant",250);
 	m_decrease_factor		= READ_IF_EXISTS(pSettings,r_float,section,"self_decrease_factor",.95f);
 
-	const char*					sound_perceive_section = READ_IF_EXISTS(pSettings,r_string,section,"sound_perceive_section",section);
+	LPCSTR					sound_perceive_section = READ_IF_EXISTS(pSettings,r_string,section,"sound_perceive_section",section);
 	m_weapon_factor			= READ_IF_EXISTS(pSettings,r_float,sound_perceive_section,"weapon",10.f);
 	m_item_factor			= READ_IF_EXISTS(pSettings,r_float,sound_perceive_section,"item",1.f);
 	m_npc_factor			= READ_IF_EXISTS(pSettings,r_float,sound_perceive_section,"npc",1.f);
@@ -85,7 +85,7 @@ void CSoundMemoryManager::reload				(const char* section)
 	m_world_factor			= READ_IF_EXISTS(pSettings,r_float,sound_perceive_section,"world",1.f);
 }
 
-float CSoundMemoryManager::CalculateSoundThreshold() const
+IC	void CSoundMemoryManager::update_sound_threshold			()
 {
 	VERIFY		(_valid(m_self_sound_factor));
 	VERIFY		(_valid(m_sound_threshold));
@@ -93,7 +93,7 @@ float CSoundMemoryManager::CalculateSoundThreshold() const
 	VERIFY		(!fis_zero(m_decrease_factor));
 	VERIFY		(m_sound_decrease_quant);
 	// t = max(t*f^((tc - tl)/tq),min_threshold)
-	return std::max(
+	m_sound_threshold		= _max(
 		m_self_sound_factor*
 		m_sound_threshold*
 		exp(
@@ -103,12 +103,7 @@ float CSoundMemoryManager::CalculateSoundThreshold() const
 		),
 		m_min_sound_threshold
 	);
-}
-
-IC void CSoundMemoryManager::update_sound_threshold()
-{
-	m_sound_threshold = CalculateSoundThreshold();
-	VERIFY(_valid(m_sound_threshold));
+	VERIFY		(_valid(m_sound_threshold));
 }
 
 IC	u32	 CSoundMemoryManager::priority	(const MemorySpace::CSoundObject &sound) const
@@ -133,11 +128,6 @@ void CSoundMemoryManager::enable		(const CObject *object, bool enable)
 IC	bool is_sound_type(int s, const ESoundTypes &t)
 {
 	return	((s & t) == t);
-}
-
-bool CSoundMemoryManager::HearsWorldSound(float Power) const
-{
-	return m_sounds && Power > EPS_S && Power * m_world_factor >= CalculateSoundThreshold();
 }
 
 void CSoundMemoryManager::feel_sound_new(CObject* object, int sound_type, CSound_UserDataPtr user_data, const Fvector& position, float sound_power)
@@ -210,7 +200,7 @@ void CSoundMemoryManager::feel_sound_new(CObject* object, int sound_type, CSound
 
 	m_last_sound_time = Device.dwTimeGlobal;
 	VERIFY(_valid(m_sound_threshold));
-	m_sound_threshold = std::max(m_sound_threshold, sound_power);
+	m_sound_threshold = _max(m_sound_threshold, sound_power);
 	VERIFY(_valid(m_sound_threshold));
 }
 
@@ -261,6 +251,9 @@ void CSoundMemoryManager::add(const CObject* O, int sound_type, const Fvector& p
 	const CEntityAlive* who_entity_alive = object ? object->cast_entity_alive() : NULL;
 	// we do not want to save sounds from the teammates and neutrals
 	if (who_entity_alive && me_entity_alive && (me_entity_alive->tfGetRelationType(who_entity_alive) == ALife::eRelationTypeFriend || me_entity_alive->tfGetRelationType(who_entity_alive) == ALife::eRelationTypeNeutral))
+		return;
+
+	if (who_entity_alive && !m_object->memory().enemy().is_useful(who_entity_alive))
 		return;
 
 	const CGameObject* game_object = object ? object->cast_game_object() : NULL;
@@ -489,10 +482,8 @@ void CSoundMemoryManager::load	(IReader &packet)
 
 		const CClientSpawnManager::CSpawnCallback	*spawn_callback = Level().client_spawn_manager().callback(delayed_object.m_object_id,m_object->ID());
 		if (!spawn_callback || !spawn_callback->m_object_callback)
-		{
-			if (!g_dedicated_server)
-				Level().client_spawn_manager().add(delayed_object.m_object_id, m_object->ID(), callback);
-		}
+			if(!g_dedicated_server)
+				Level().client_spawn_manager().add	(delayed_object.m_object_id,m_object->ID(),callback);
 #ifdef DEBUG
 		else {
 			if (spawn_callback && spawn_callback->m_object_callback) {

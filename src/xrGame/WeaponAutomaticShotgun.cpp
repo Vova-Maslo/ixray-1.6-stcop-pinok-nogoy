@@ -8,7 +8,6 @@
 #include "Actor.h"
 #include "script_game_object.h"
 #include "../xrScripts/script_callback_ex.h"
-#include "Weapons/Components/WeaponAmmoBones.h"
 
 CWeaponAutomaticShotgun::CWeaponAutomaticShotgun()
 {
@@ -20,7 +19,7 @@ CWeaponAutomaticShotgun::~CWeaponAutomaticShotgun()
 {
 }
 
-void CWeaponAutomaticShotgun::Load(const char* section)
+void CWeaponAutomaticShotgun::Load(LPCSTR section)
 {
 	if (pSettings->line_exist(section, "tri_state_reload"))
 	{
@@ -30,7 +29,7 @@ void CWeaponAutomaticShotgun::Load(const char* section)
 	inherited::Load(section);
 }
 
-void CWeaponAutomaticShotgun::LoadSounds(const char* section)
+void CWeaponAutomaticShotgun::LoadSounds(LPCSTR section)
 {
 	inherited::LoadSounds(section);
 
@@ -67,9 +66,9 @@ void CWeaponAutomaticShotgun::LoadSounds(const char* section)
 	}
 }
 
-void CWeaponAutomaticShotgun::OnAnimationEnd(u8 state) 
+void CWeaponAutomaticShotgun::OnAnimationEnd(u32 state) 
 {
-	if (!m_bTriStateReload || state != eReload || state == eReload && (bMisfireReload || bReloadEmptyByScheme))
+	if (!m_bTriStateReload || state != eReload || state == eReload && IsMisfire() && (HudAnimationExist("anm_reload_jammed") || HudAnimationExist("anm_reload_misfire")))
 	{
 		bStopReloadSignal = false;
 		return inherited::OnAnimationEnd(state);
@@ -110,10 +109,6 @@ void CWeaponAutomaticShotgun::OnAnimationEnd(u8 state)
 		}break;
 		case eSubstateReloadEnd:
 		{
-			if (iAmmoChamberElapsed == 0 && m_bNeedPumpReloadEnd)
-			{
-				m_bNeedPumpState = true;
-			}
 			bStopReloadSignal = false;
 			SwitchState(eIdle);
 		}break;
@@ -123,9 +118,6 @@ void CWeaponAutomaticShotgun::OnAnimationEnd(u8 state)
 
 void CWeaponAutomaticShotgun::Reload() 
 {
-	bMisfireReload = false;
-	bReloadEmptyByScheme = false;
-
 	bool is_misfire = IsMisfire() && (HudAnimationExist("anm_reload_jammed") || HudAnimationExist("anm_reload_misfire"));
 
 	if (is_misfire)
@@ -133,14 +125,7 @@ void CWeaponAutomaticShotgun::Reload()
 		bMisfireReload = true;
 	}
 
-	bool empty_reload = m_bUseMosinScheme && !IsScopeAttached() && iAmmoChamberElapsed + AmmoElapsed.MagazineElapsed == 0 && HaveCartridgeInInventory(GetMagCapacity());
-
-	if (empty_reload)
-	{
-		bReloadEmptyByScheme = true;
-	}
-
-	if (m_bTriStateReload && !is_misfire && !empty_reload)
+	if (m_bTriStateReload && !is_misfire)
 		TriStateReload();
 	else
 		inherited::Reload();
@@ -157,9 +142,10 @@ void CWeaponAutomaticShotgun::TriStateReload()
 	SwitchState	(eReload);
 }
 
-void CWeaponAutomaticShotgun::OnStateSwitch	(u8 S)
+void CWeaponAutomaticShotgun::OnStateSwitch	(u32 S)
 {
-	if (!m_bTriStateReload || S != eReload || S == eReload && (bMisfireReload || bReloadEmptyByScheme))
+	bool is_misfire = S == eReload && IsMisfire() && (HudAnimationExist("anm_reload_jammed") || HudAnimationExist("anm_reload_misfire"));
+	if (!m_bTriStateReload || S != eReload || is_misfire)
 	{
 		bStopReloadSignal = false;
 		m_bIsPreloaded = false;
@@ -205,22 +191,13 @@ void CWeaponAutomaticShotgun::OnStateSwitch	(u8 S)
 void CWeaponAutomaticShotgun::switch2_StartReload()
 {
 	u8 type_to_update = m_bUseLastAmmoType && m_LastShotAmmoType != undefined_ammo_type ? m_LastShotAmmoType : GetTargetAmmoType();
+	UpdateAmmoBones(m_ammo_bones_mag, iAmmoElapsed, type_to_update);
+	UpdateMagAmmoBones(m_mag_bone_type, type_to_update);
 
-	if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-	{
-		AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, type_to_update);
-	}
-
-	if (TMagAmmoBones* MagAmmoBones = GetComponent<TMagAmmoBones>())
-	{
-		MagAmmoBones->UpdateMagAmmoBones(this, type_to_update);
-	}
-
-	PlayWorldMotion(GetAmmoElapsed() + GetAmmoChamberElapsed() == 0 ? "reload_empty_start" : "reload_start", "reload_start");
 	PlayAnimOpenWeapon();
-	SetPending(true);
+	SetPending(TRUE);
 
-	if (ParentIsActor() && m_sounds.FindSoundItem("sndOpenEmpty", false) && AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed == 0)
+	if (ParentIsActor() && m_sounds.FindSoundItem("sndOpenEmpty", false) && iAmmoElapsed + iAmmoChamberElapsed == 0)
 	{
 		PlaySound("sndOpenEmpty", get_LastFP());
 	}
@@ -232,18 +209,11 @@ void CWeaponAutomaticShotgun::switch2_StartReload()
 
 void CWeaponAutomaticShotgun::switch2_AddCartgidge()
 {
-	if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-	{
-		AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, GetTargetAmmoType());
-	}
-
-	if (TMagAmmoBones* MagAmmoBones = GetComponent<TMagAmmoBones>())
-	{
-		MagAmmoBones->UpdateMagAmmoBones(this, GetTargetAmmoType());
-	}
+	UpdateAmmoBones(m_ammo_bones_mag, iAmmoElapsed, GetTargetAmmoType());
+	UpdateMagAmmoBones(m_mag_bone_type, GetTargetAmmoType());
 	m_bIsReloaded = false;
 
-	if (ParentIsActor() && m_sounds.FindSoundItem("sndAddCartridgeEmpty", false) && AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed == 0)
+	if (ParentIsActor() && m_sounds.FindSoundItem("sndAddCartridgeEmpty", false) && iAmmoElapsed + iAmmoChamberElapsed == 0)
 	{
 		PlaySound("sndAddCartridgeEmpty", get_LastFP());
 	}
@@ -256,28 +226,19 @@ void CWeaponAutomaticShotgun::switch2_AddCartgidge()
 		PlaySound("sndAddCartridge", get_LastFP());
 	}
 
-	SetPending(true);
-	PlayWorldMotion(m_bIsPreloaded ? "reload_empty_second_ammo" : "reload_ammo", "reload_ammo");
+	SetPending(TRUE);
 	PlayAnimAddOneCartridgeWeapon();
 }
 
 void CWeaponAutomaticShotgun::switch2_EndReload()
 {
-	if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-	{
-		AmmoBones->UpdateAmmoBones(this, AmmoElapsed.MagazineElapsed, GetTargetAmmoType());
-	}
+	UpdateAmmoBones(m_ammo_bones_mag, iAmmoElapsed, GetTargetAmmoType());
+	UpdateMagAmmoBones(m_mag_bone_type, GetTargetAmmoType());
+	SetPending(TRUE);
 
-	if (TMagAmmoBones* MagAmmoBones = GetComponent<TMagAmmoBones>())
-	{
-		MagAmmoBones->UpdateMagAmmoBones(this, GetTargetAmmoType());
-	}
-	SetPending(true);
-
-	PlayWorldMotion("reload_end");
 	PlayAnimCloseWeapon();
 
-	if (ParentIsActor() && m_sounds.FindSoundItem("sndCloseEmpty", false) && AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed == 0)
+	if (ParentIsActor() && m_sounds.FindSoundItem("sndCloseEmpty", false) && iAmmoElapsed + iAmmoChamberElapsed == 0)
 	{
 		PlaySound("sndCloseEmpty", get_LastFP());
 	}
@@ -297,7 +258,7 @@ shared_str CWeaponAutomaticShotgun::SelectOpenWeaponAnimation()
 
 	if (ParentIsActor())
 	{
-		if (AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed == 0)
+		if (iAmmoElapsed + iAmmoChamberElapsed == 0)
 		{
 			AddSuffixName(anim, "_empty");
 			m_bIsPreloaded = true;
@@ -329,7 +290,7 @@ shared_str CWeaponAutomaticShotgun::SelectAddCartridgeWeaponAnimation()
 
 	if (ParentIsActor())
 	{
-		if (AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed == 0)
+		if (iAmmoElapsed + iAmmoChamberElapsed == 0)
 		{
 			AddSuffixName(anim, "_empty");
 		}
@@ -361,7 +322,7 @@ shared_str CWeaponAutomaticShotgun::SelectCloseWeaponAnimation()
 			m_bIsPreloaded = false;
 		}
 
-		if (AmmoElapsed.MagazineElapsed + iAmmoChamberElapsed >= GetMagCapacity() && AddSuffixName(anim, "_final"))
+		if (iAmmoElapsed + iAmmoChamberElapsed >= GetMagCapacity() && AddSuffixName(anim, "_final"))
 		{
 			m_bJustAfterReload = true;
 		}
@@ -377,9 +338,9 @@ void CWeaponAutomaticShotgun::PlayAnimCloseWeapon()
 	PlayHUDMotion(SelectCloseWeaponAnimation(), EHudMixType::eNoMix, eReload);
 }
 
-bool CWeaponAutomaticShotgun::net_Spawn(CSE_Abstract* DC)
+BOOL CWeaponAutomaticShotgun::net_Spawn(CSE_Abstract* DC)
 {
-	bool bResult = inherited::net_Spawn(DC);
+	BOOL bResult = inherited::net_Spawn(DC);
 
 	CSE_ALifeItemWeaponShotGun* E = smart_cast<CSE_ALifeItemWeaponShotGun*>(DC);
 
@@ -443,7 +404,7 @@ void CWeaponAutomaticShotgun::net_Import(NET_Packet& P)
 	}
 }
 
-void CWeaponAutomaticShotgun::OnMotionMark(u8 state, const motion_marks& mark)
+void CWeaponAutomaticShotgun::OnMotionMark(u32 state, const motion_marks& mark)
 {
 	inherited::OnMotionMark(state, mark);
 
@@ -451,7 +412,7 @@ void CWeaponAutomaticShotgun::OnMotionMark(u8 state, const motion_marks& mark)
 	{
 		if (m_sub_state == EWeaponSubStates::eSubstateReloadBegin)
 		{
-			if (AmmoElapsed.MagazineElapsed < GetMagCapacity())
+			if (iAmmoElapsed < GetMagCapacity())
 			{
 				m_bIsReloaded = true;
 				AddCartridge(1);
@@ -459,7 +420,7 @@ void CWeaponAutomaticShotgun::OnMotionMark(u8 state, const motion_marks& mark)
 		}
 		else if (m_sub_state == EWeaponSubStates::eSubstateReloadInProcess)
 		{
-			if (AmmoElapsed.MagazineElapsed < GetMagCapacity())
+			if (iAmmoElapsed < GetMagCapacity())
 			{
 				m_bIsReloaded = true;
 				AddCartridge(1);
@@ -469,26 +430,10 @@ void CWeaponAutomaticShotgun::OnMotionMark(u8 state, const motion_marks& mark)
 
 	if (ParentIsActor() && state == eReload && m_bTriStateReload && mark.name == "Left")
 	{
-		u32 current_configuration = AmmoElapsed.MagazineElapsed + 1;
-
-		if (TAmmoBones* AmmoBones = GetComponent<TAmmoBones>())
-		{
-			AmmoBones->UpdateAmmoBones(this, current_configuration, GetTargetAmmoType());
-		}
-
-		if (TLiteAmmoBones* LiteAmmoBones = GetComponent<TLiteAmmoBones>())
-		{
-			LiteAmmoBones->UpdateLiteAmmoBones(this, current_configuration);
-		}
-
-		if (TGrenadeLauncherAmmoBones* GLAmmoBones = GetComponent<TGrenadeLauncherAmmoBones>())
-		{
-			GLAmmoBones->UpdateGLAmmoBones(this, GetTargetAmmoType(true));
-		}
-
-		if (TMagAmmoBones* MagAmmoBones = GetComponent<TMagAmmoBones>())
-		{
-			MagAmmoBones->UpdateMagAmmoBones(this, GetTargetAmmoType(IsGrenadeMode()));
-		}
+		u32 current_configuration = iAmmoElapsed + iAmmoChamberElapsed + 1;
+		bool for_grenade = IsGrenadeMode();
+		UpdateAmmoBones(for_grenade ? m_ammo_bones_gl : m_ammo_bones_mag, current_configuration, GetTargetAmmoType(for_grenade));
+		UpdateLiteAmmoBones(current_configuration);
+		UpdateMagAmmoBones(m_mag_bone_type, GetTargetAmmoType(for_grenade));
 	}
 }

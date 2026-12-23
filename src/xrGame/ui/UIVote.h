@@ -3,13 +3,14 @@
 #include "../../xrUI/Widgets/UIDialogWnd.h"
 
 class CUIStatic;
+class CUITextWnd;
 class CUI3tButton;
 class CUIListBox;
 class CUIFrameWindow;
 
 
 
-class CUIVote final : public CUIDialogWnd
+class CUIVote : public CUIDialogWnd 
 {
 public:
 
@@ -20,13 +21,13 @@ public:
 			void 	OnBtnYes	();
 			void 	OnBtnNo		();
 			void 	OnBtnCancel	();
-			void 	SetVoting	(const char* txt);
+			void 	SetVoting	(LPCSTR txt);
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 
 protected:
-	CUIStatic*		msg;
-	CUIStatic*		cap[3];
+	CUITextWnd*		msg;
+	CUITextWnd*		cap[3];
 	CUIFrameWindow* frame[3];
 	CUIListBox*		list[3];
 

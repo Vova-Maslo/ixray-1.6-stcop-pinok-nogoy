@@ -1,9 +1,13 @@
 #include "stdafx.h"
 #include "occRasterizer.h"
 
+static occTri*	currentTri	= 0;
+static u32		dwPixels	= 0;
+static float	currentA[3],currentB[3],currentC[3];
+
 const int BOTTOM = 0, TOP = 1;
 
-void occRasterizer::OrderVertices(float* A, float* B, float* C)
+void i_order	(float* A, float* B, float* C)
 {
 	float *min, *max, *mid;
 	if (A[1] <= B[1])
@@ -39,9 +43,9 @@ void occRasterizer::OrderVertices(float* A, float* B, float* C)
 			}
 	}
 	
-	CurrentA[0]	= min[0]+2;	CurrentB[0]	= mid[0]+2;	CurrentC[0]	= max[0]+2;
-	CurrentA[1]	= min[1]+2;	CurrentB[1]	= mid[1]+2;	CurrentC[1]	= max[1]+2;
-	CurrentA[2]	= min[2];	CurrentB[2]	= mid[2];	CurrentC[2]	= max[2];
+	currentA[0]	= min[0]+2;	currentB[0]	= mid[0]+2;	currentC[0]	= max[0]+2;
+	currentA[1]	= min[1]+2;	currentB[1]	= mid[1]+2;	currentC[1]	= max[1]+2;
+	currentA[2]	= min[2];	currentB[2]	= mid[2];	currentC[2]	= max[2];
 }
 
 // Find the closest min/max pixels of a point
@@ -49,15 +53,15 @@ IC void Vclamp(int& v, int a, int b)
 {
 	if (v<a)	v=a; else if (v>=b) v=b-1;
 }
-IC bool shared(occTri* T1, occTri* T2)
+IC BOOL shared(occTri* T1, occTri* T2)
 {
-	if (T1==T2)					return true;
-	if (T1->adjacent[0]==T2)	return true;
-	if (T1->adjacent[1]==T2)	return true;
-	if (T1->adjacent[2]==T2)	return true;
-	return false;
+	if (T1==T2)					return TRUE;
+	if (T1->adjacent[0]==T2)	return TRUE;
+	if (T1->adjacent[1]==T2)	return TRUE;
+	if (T1->adjacent[2]==T2)	return TRUE;
+	return FALSE;
 }
-IC bool lesser(float& a, float& b)
+IC BOOL lesser(float& a, float& b)
 {
 	u32* A = (u32*)(&a);
 	u32* B = (u32*)(&b);
@@ -67,7 +71,7 @@ IC bool lesser(float& a, float& b)
 const float		one_div_3	= 1.f/3.f;
 
 // Rasterize a scan line between given X point values, corresponding Z values and current color
-void occRasterizer::ScanLine(int curY, float leftX, float lhx, float rightX, float rhx, float startZ, float endZ)
+void i_scan		(int curY, float leftX, float lhx, float rightX, float rhx, float startZ, float endZ)
 {
 	// calculate span(s)
 	float	start_c	= leftX+lhx;
@@ -103,11 +107,11 @@ void occRasterizer::ScanLine(int curY, float leftX, float lhx, float rightX, flo
 
 	// Move to far my dz/5 to place the pixel at the center of face that it covers. 
 	// This will make sure that objects will not be clipped for just standing next to the home from outside.
-	Z				+= 0.5f* std::abs(dZ);
+	Z				+= 0.5f*_abs(dZ);
 
 	// gain access to buffers
-	occTri** pFrame	= get_frame();
-	float*	pDepth	= get_depth();
+	occTri** pFrame	= Raster.get_frame();
+	float*	pDepth	= Raster.get_depth();
 	
 	// left connector
 	int	i_base		= curY*occ_dim;
@@ -115,10 +119,10 @@ void occRasterizer::ScanLine(int curY, float leftX, float lhx, float rightX, flo
 	int limit		= i_base+limLeft;
 	for (; i<limit; i++, Z+=dZ)
 	{
-		if (shared(CurrentTriangle,pFrame[i-1]))
+		if (shared(currentTri,pFrame[i-1])) 
 		{
 			//float ZR = (Z+2*pDepth[i-1])*one_div_3;
-			if (Z<pDepth[i])	{ pFrame[i]	= CurrentTriangle; pDepth[i]	= std::max(Z,pDepth[i-1]); PixelCount++; }
+			if (Z<pDepth[i])	{ pFrame[i]	= currentTri; pDepth[i]	= __max(Z,pDepth[i-1]); dwPixels++; }
 		}
 	}
 
@@ -126,7 +130,7 @@ void occRasterizer::ScanLine(int curY, float leftX, float lhx, float rightX, flo
 	limit				= i_base+maxX;
 	for (; i<limit; i++, Z+=dZ) 
 	{
-		if (Z<pDepth[i])		{ pFrame[i]	= CurrentTriangle; pDepth[i] = Z;  PixelCount++; }
+		if (Z<pDepth[i])		{ pFrame[i]	= currentTri; pDepth[i] = Z;  dwPixels++; }
 	}
 	
 	// right connector
@@ -135,13 +139,72 @@ void occRasterizer::ScanLine(int curY, float leftX, float lhx, float rightX, flo
 	Z				= Zend-dZ;
 	for (; i>=limit; i--, Z-=dZ)
 	{
-		if (shared(CurrentTriangle,pFrame[i+1]))
+		if (shared(currentTri,pFrame[i+1])) 
 		{
 			//float ZR = (Z+2*pDepth[i+1])*one_div_3;
-			if (Z<pDepth[i])	{ pFrame[i]	= CurrentTriangle; pDepth[i]	= std::max(Z,pDepth[i+1]); PixelCount++; }
+			if (Z<pDepth[i])	{ pFrame[i]	= currentTri; pDepth[i]	= __max(Z,pDepth[i+1]); dwPixels++; }
 		}
 	}
 }
+
+IC void i_test_micro( int x, int y)
+{
+	if (x<1) return; else if (x>=occ_dim-1)	return;
+	if (y<1) return; else if (y>=occ_dim-1)	return;
+	int	pos		= y*occ_dim+x;
+	int	pos_up	= pos-occ_dim;
+	int	pos_down= pos+occ_dim;
+	
+	occTri**	pFrame	= Raster.get_frame();
+	occTri* T1	= pFrame[pos_up		];
+	occTri* T2	= pFrame[pos_down	];
+	if (T1 && shared(T1,T2))	
+	{
+		float*		pDepth	= Raster.get_depth();
+		float ZR			= (pDepth[pos_up]+pDepth[pos_down])/2;
+		if (ZR<pDepth[pos])	{ pFrame[pos] = T1; pDepth[pos] = ZR; }
+	}
+}
+void i_test		( int x, int y)
+{
+	i_test_micro	(x,y-1);
+	i_test_micro	(x,y+1);
+	i_test_micro	(x,y);
+}
+
+void i_edge		( int x1, int y1, int x2, int y2)
+{
+    int dx	= _abs(x2 - x1);
+    int dy	= _abs(y2 - y1);
+
+    int sx = x2 >= x1 ? 1 : -1;
+    int sy = y2 >= y1 ? 1 : -1;
+	
+    if ( dy <= dx ){
+        int d  = ( dy << 1 ) - dx;
+        int d1 = dy << 1;
+        int d2 = ( dy - dx ) << 1;
+		
+		i_test(x1,y1);
+        for  (int x = x1 + sx, y = y1, i = 1; i <= dx; i++, x += sx){
+            if ( d > 0) { d += d2; y += sy; }
+			else        d += d1;
+			i_test(x,y);
+        }
+    }else{
+        int d  = ( dx << 1 ) - dy;
+        int d1 = dx << 1;
+        int d2 = ( dx - dy ) << 1;
+		
+		i_test(x1,y1);
+        for  (int x = x1, y = y1 + sy, i = 1; i <= dy; i++, y += sy ){
+            if ( d > 0) { d += d2; x += sx; }
+            else        d += d1;
+			i_test(x,y);
+        }
+    }
+}
+
 
 /* 
 Rasterises 1 section of the triangle a 'section' of a triangle is the portion of a triangle between 
@@ -150,7 +213,7 @@ p2.y >= p1.y, p1, p2 are start/end vertices
 E1 E2 are the triangle edge differences of the 2 bounding edges for this section
 */
 
-void occRasterizer::RasterizeSection(int Sect, bool bMiddle)
+IC void i_section	(int Sect, BOOL bMiddle)
 {
 	// Find the start/end Y pixel coord, set the starting pts for scan line ends
 	int		startY, endY;
@@ -158,32 +221,32 @@ void occRasterizer::RasterizeSection(int Sect, bool bMiddle)
 	float	E1[3], E2[3];
 
 	if (Sect == BOTTOM) { 
-		startY	= iCeil(CurrentA[1]); endY = iFloor(CurrentB[1])-1;
-		startp1 = startp2 = CurrentA;
+		startY	= iCeil(currentA[1]); endY = iFloor(currentB[1])-1; 
+		startp1 = startp2 = currentA;
 		if (bMiddle)	endY ++;
 		
 		// check 'endY' for out-of-triangle 
-		int test = iFloor(CurrentC[1]);
+		int test = iFloor(currentC[1]);
 		if (endY   >=test) endY --;
 
 		// Find the edge differences
-		E1[0] = CurrentB[0]-CurrentA[0]; E2[0] = CurrentC[0]-CurrentA[0];
-		E1[1] = CurrentB[1]-CurrentA[1]; E2[1] = CurrentC[1]-CurrentA[1];
-		E1[2] = CurrentB[2]-CurrentA[2]; E2[2] = CurrentC[2]-CurrentA[2];
+		E1[0] = currentB[0]-currentA[0]; E2[0] = currentC[0]-currentA[0];
+		E1[1] = currentB[1]-currentA[1]; E2[1] = currentC[1]-currentA[1];
+		E1[2] = currentB[2]-currentA[2]; E2[2] = currentC[2]-currentA[2];
 	}
 	else { 
-		startY  = iCeil(CurrentB[1]); endY = iFloor(CurrentC[1]);
-		startp1 = CurrentA; startp2 = CurrentB;
+		startY  = iCeil(currentB[1]); endY = iFloor(currentC[1]); 
+		startp1 = currentA; startp2 = currentB;
 		if (bMiddle)	startY --;
 		
 		// check 'startY' for out-of-triangle 
-		int test = iCeil(CurrentA[1]);
+		int test = iCeil(currentA[1]);
 		if (startY < test) startY ++;
 
 		// Find the edge differences
-		E1[0] = CurrentC[0]-CurrentA[0]; E2[0] = CurrentC[0]-CurrentB[0];
-		E1[1] = CurrentC[1]-CurrentA[1]; E2[1] = CurrentC[1]-CurrentB[1];
-		E1[2] = CurrentC[2]-CurrentA[2]; E2[2] = CurrentC[2]-CurrentB[2];
+		E1[0] = currentC[0]-currentA[0]; E2[0] = currentC[0]-currentB[0];
+		E1[1] = currentC[1]-currentA[1]; E2[1] = currentC[1]-currentB[1];
+		E1[2] = currentC[2]-currentA[2]; E2[2] = currentC[2]-currentB[2];
 	}
 	Vclamp(startY,0,occ_dim);
 	Vclamp(endY,  0,occ_dim);
@@ -229,20 +292,36 @@ void occRasterizer::RasterizeSection(int Sect, bool bMiddle)
 	float rhx = right_dX/2;	rightX	+= rhx;	// half pixel
 	for (; startY<=endY; startY++) 
 	{
-		ScanLine	(startY, leftX, lhx, rightX, rhx, leftZ, rightZ);
+		i_scan	(startY, leftX, lhx, rightX, rhx, leftZ, rightZ);
 		leftX	+= left_dX; rightX += right_dX;
 		leftZ	+= left_dZ; rightZ += right_dZ;
 	}
 }
 
+void  i_section_b0	()
+{	i_section	(BOTTOM,0);	}
+void  i_section_b1	()
+{	i_section	(BOTTOM,1);	}
+void  i_section_t0	()
+{	i_section	(TOP,0);	}
+void  i_section_t1	()
+{	i_section	(TOP,1);	}
+
 u32 occRasterizer::rasterize	(occTri* T)
 {
 	// Order the vertices by Y
-	CurrentTriangle = T;
-	PixelCount = 0;
-	OrderVertices(&T->raster[0].x, &T->raster[1].x, &T->raster[2].x);
-	const bool IncludeMiddleInBottom = CurrentB[1] - iFloor(CurrentB[1]) > .5f;
-	RasterizeSection(BOTTOM, IncludeMiddleInBottom);
-	RasterizeSection(TOP, !IncludeMiddleInBottom);
-	return PixelCount;
+	currentTri			= T;
+	dwPixels			= 0;
+	i_order				(&(T->raster[0].x), &(T->raster[1].x),&(T->raster[2].x));
+
+	// Rasterize sections
+	if (currentB[1]-iFloor(currentB[1]) > .5f)	
+	{
+		i_section_b1	();	// Rasterise First Section
+		i_section_t0	();	// Rasterise Second Section
+	} else {
+		i_section_b0	();	// Rasterise First Section
+		i_section_t1	();	// Rasterise Second Section
+	}
+	return				dwPixels;
 }

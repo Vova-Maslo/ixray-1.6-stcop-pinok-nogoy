@@ -139,15 +139,8 @@ void UIObjectList::Update()
 
 void UIObjectList::Show()
 {
-	if (Form == nullptr)
-	{
-		Form = new UIObjectList();
-	}
-
-	if (!Form->bOpen)
-	{
-		Refresh();
-	}
+	if (Form == nullptr)Form = new UIObjectList();
+	Refresh();
 }
 
 void UIObjectList::Close()

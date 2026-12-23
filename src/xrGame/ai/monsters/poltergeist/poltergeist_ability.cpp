@@ -1,31 +1,27 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "poltergeist.h"
 #include "../../../../xrPhysics/PhysicsShell.h"
 #include "../../../Level.h"
 #include "../../../material_manager.h"
 #include "../../../level_debug.h"
-#include "../../../ParticlesObject.h"
 
-IPolter::IPolter(CPoltergeist* polter) : m_particles_hidden(nullptr),
-                                         m_particles_damage(nullptr),
-                                         m_particles_death(nullptr),
-                                         m_particles_idle(nullptr),
-                                         m_last_hit_frame(0)
+
+CPolterSpecialAbility::CPolterSpecialAbility(CPoltergeist *polter)
 {
-	poltergeist = polter;
+	m_object					= polter;
 
-	m_particles_object = nullptr;
-	m_particles_object_electro = nullptr;
+	m_particles_object			= 0;
+	m_particles_object_electro	= 0;
 }
 
 
-IPolter::~IPolter()
+CPolterSpecialAbility::~CPolterSpecialAbility()
 {
 	Particles::Details::Destroy	(m_particles_object);
 	Particles::Details::Destroy	(m_particles_object_electro);
 }
 
-void IPolter::load(const char* section)
+void CPolterSpecialAbility::load(LPCSTR section)
 {
 	m_particles_hidden					= pSettings->r_string(section,"Particles_Hidden");
 	m_particles_damage					= pSettings->r_string(section,"Particles_Damage");
@@ -37,61 +33,61 @@ void IPolter::load(const char* section)
 	m_last_hit_frame					= 0;
 }
 
-void IPolter::update_schedule()
+void CPolterSpecialAbility::update_schedule()
 {
-	if (poltergeist->g_Alive()) {
-		if (!m_sound_base.is_playing()) m_sound_base.play_at_pos(poltergeist, poltergeist->Position());
-		else m_sound_base.set_position(poltergeist->Position());
+	if (m_object->g_Alive()) {
+		if (!m_sound_base._feedback()) m_sound_base.play_at_pos(m_object, m_object->Position());
+		else m_sound_base.set_position(m_object->Position());
 	}
 }
 
-void IPolter::on_hide()
+void CPolterSpecialAbility::on_hide()
 {
 	VERIFY(m_particles_object == 0);
-	if (!poltergeist->g_Alive())
+	if (!m_object->g_Alive())
 		return;
 
- 	m_particles_object			= poltergeist->PlayParticles	(m_particles_hidden, poltergeist->Position(),Fvector().set(0.0f,0.1f,0.0f), false);
- 	m_particles_object_electro	= poltergeist->PlayParticles	(m_particles_idle, poltergeist->Position(),Fvector().set(0.0f,0.1f,0.0f), false);
+ 	m_particles_object			= m_object->PlayParticles	(m_particles_hidden, m_object->Position(),Fvector().set(0.0f,0.1f,0.0f), false);
+ 	m_particles_object_electro	= m_object->PlayParticles	(m_particles_idle, m_object->Position(),Fvector().set(0.0f,0.1f,0.0f), false);
 }
 
-void IPolter::on_show()
+void CPolterSpecialAbility::on_show()
 {
 	if (m_particles_object)			Particles::Details::Destroy(m_particles_object);
 	if (m_particles_object_electro) Particles::Details::Destroy(m_particles_object_electro);
 }
 
-void IPolter::update_frame()
+void CPolterSpecialAbility::update_frame()
 {
-	if (m_particles_object)			m_particles_object->SetXFORM		(poltergeist->XFORM());
-	if (m_particles_object_electro)	m_particles_object_electro->SetXFORM(poltergeist->XFORM());
+	if (m_particles_object)			m_particles_object->SetXFORM		(m_object->XFORM());
+	if (m_particles_object_electro)	m_particles_object_electro->SetXFORM(m_object->XFORM());
 }
 
-void IPolter::on_die()
+void CPolterSpecialAbility::on_die()
 {
-	Fvector particles_position	= poltergeist->m_current_position;
-	particles_position.y		+= poltergeist->target_height;
+	Fvector particles_position	= m_object->m_current_position;
+	particles_position.y		+= m_object->target_height;
 
-	poltergeist->PlayParticles			(m_particles_death, particles_position, Fvector().set(0.0f,1.0f,0.0f), true, false);
+	m_object->PlayParticles			(m_particles_death, particles_position, Fvector().set(0.0f,1.0f,0.0f), TRUE, FALSE);
 
 	Particles::Details::Destroy		(m_particles_object_electro);
 	Particles::Details::Destroy		(m_particles_object);
 }
 
-void IPolter::on_hit(SHit* pHDS)
+void CPolterSpecialAbility::on_hit(SHit* pHDS)
 {
-	if (poltergeist->g_Alive() && (pHDS->hit_type == ALife::eHitTypeFireWound) && (Device.dwFrame != m_last_hit_frame)) {
+	if (m_object->g_Alive() && (pHDS->hit_type == ALife::eHitTypeFireWound) && (Device.dwFrame != m_last_hit_frame)) {
 		if(BI_NONE != pHDS->bone()) {
 
 			//вычислить координаты попадания
-			IKinematics* V = PKinematics(poltergeist->Visual());
+			IKinematics* V = smart_cast<IKinematics*>(m_object->Visual());
 
 			Fvector start_pos = pHDS->bone_space_position();
 			Fmatrix& m_bone = V->LL_GetBoneInstance(pHDS->bone()).mTransform;
 			m_bone.transform_tiny	(start_pos);
-			poltergeist->XFORM().transform_tiny	(start_pos);
+			m_object->XFORM().transform_tiny	(start_pos);
 
-			poltergeist->PlayParticles(m_particles_damage, start_pos, Fvector().set(0.f,1.f,0.f));
+			m_object->PlayParticles(m_particles_damage, start_pos, Fvector().set(0.f,1.f,0.f));
 		}
 	} 
 
@@ -103,19 +99,22 @@ void IPolter::on_hit(SHit* pHDS)
 // Other
 //////////////////////////////////////////////////////////////////////////
 
+
+#define IMPULSE					10.f
+#define IMPULSE_RADIUS			5.f
+#define TRACE_DISTANCE			10.f
+#define TRACE_ATTEMPT_COUNT		3
+
 void CPoltergeist::PhysicalImpulse	(const Fvector &position)
 {
-	g_SpatialSpace->q_sphere(m_nearest,0,ESPATIAL_TYPE::COLLIDEABLE,position,IMPULSE_RADIUS);
-	if (m_nearest.empty()) return;
+	m_nearest.resize(0);
+	Level().ObjectSpace.GetNearest	(m_nearest,position, IMPULSE_RADIUS, nullptr); 
+	//xr_vector<CObject*> &m_nearest = Level().ObjectSpace.q_nearest;
+	if (m_nearest.empty())			return;
 	
-	u32 index = Random.randI(m_nearest.size());
-
-	ISpatial* S = m_nearest[index].get();
-	if (!S) return;
-	CObject* O = S->dcast_CObject();
-	if (!O || O->getDestroy()) return;
+	u32 index = Random.randI		(m_nearest.size());
 	
-	CPhysicsShellHolder  *obj = O->cast_physics_shell_holder();
+	CPhysicsShellHolder  *obj = smart_cast<CPhysicsShellHolder *>(m_nearest[index]);
 	if (!obj || !obj->m_pPhysicsShell) return;
 
 	Fvector dir;
@@ -129,7 +128,7 @@ void CPoltergeist::PhysicalImpulse	(const Fvector &position)
 
 void CPoltergeist::StrangeSounds(const Fvector &position)
 {
-	if (m_strange_sound.is_playing()) return;
+	if (m_strange_sound._feedback()) return;
 	
 	for (u32 i = 0; i < TRACE_ATTEMPT_COUNT; i++) {
 		Fvector dir;
@@ -140,8 +139,8 @@ void CPoltergeist::StrangeSounds(const Fvector &position)
 			if (l_rq.range < TRACE_DISTANCE) {
 
 				// Получить пару материалов
-				CDB::TRI&	pTri	= Level().ObjectSpace.GetStaticTris()[l_rq.element];
-				SGameMtlPair* mtl_pair = GMLib.GetMaterialPair(material().self_material_idx(),pTri.material);
+				CDB::TRI*	pTri	= Level().ObjectSpace.GetStaticTris() + l_rq.element;
+				SGameMtlPair* mtl_pair = GMLib.GetMaterialPair(material().self_material_idx(),pTri->material);
 				if (!mtl_pair) continue;
 
 				// Играть звук

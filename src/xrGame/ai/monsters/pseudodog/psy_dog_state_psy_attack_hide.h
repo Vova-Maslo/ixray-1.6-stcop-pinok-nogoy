@@ -13,7 +13,7 @@ class CStatePsyDogHide : public CState<_Object> {
 
 public:
 					CStatePsyDogHide		(_Object *obj) : inherited(obj) {}
-	virtual			~CStatePsyDogHide		() = default;
+	virtual			~CStatePsyDogHide		() {}
 
 	virtual void	initialize				();
 	virtual void	execute					();

@@ -16,12 +16,8 @@
 #include "GameFont.h"
 #include "Render.h"
 
-extern ENGINE_API xr_atomic_bool g_bRendering;
-
-float psCamInert = 0.f;
-float psCamFovInert = 0.9f;
-float psCamFarInert = 0.9f;
-float psCamAspectInert = 0.9f;
+float	psCamInert		= 0.f;
+float	psCamSlideInert	= 0.25f;
 
 SPPInfo		pp_identity;
 SPPInfo		pp_zero;
@@ -33,9 +29,9 @@ SPPInfo& SPPInfo::add (const SPPInfo &ppi)
 	duality.h		+= ppi.duality.h; 
 	duality.v		+= ppi.duality.v;
 	
-	noise.intensity	= std::max(noise.intensity, ppi.noise.intensity);
-	noise.grain		= std::max(noise.grain, ppi.noise.grain);
-	noise.fps		= std::max(noise.fps, ppi.noise.fps);
+	noise.intensity	= _max(noise.intensity, ppi.noise.intensity);
+	noise.grain		= _max(noise.grain, ppi.noise.grain);
+	noise.fps		= _max(noise.fps, ppi.noise.fps);
 	color_base		+= ppi.color_base;
 	color_gray		+= ppi.color_gray;
 	color_add		+= ppi.color_add;
@@ -52,7 +48,7 @@ SPPInfo& SPPInfo::add (const SPPInfo &ppi)
 			cm_influence	= ppi.cm_influence;
 			cm_interpolate	= 0.0f;
 		}
-		cm_influence		= std::max(cm_influence, ppi.cm_influence);
+		cm_influence		= _max(cm_influence, ppi.cm_influence);
 	}
 	return			*this;
 }
@@ -82,7 +78,7 @@ SPPInfo::SPPInfo				()
 void SPPInfo::normalize() 
 {}
 
-void SPPInfo::validate(const char* str)
+void SPPInfo::validate(LPCSTR str)
 {
 	VERIFY2(_valid(duality.h),str);
 	VERIFY2(_valid(duality.v),str);
@@ -225,10 +221,6 @@ CCameraManager::~CCameraManager()
 {
 	for (EffectorCamIt it=m_EffectorsCam.begin(); it!=m_EffectorsCam.end(); it++ )
 		xr_delete(*it);
-	for (CEffectorCam* Effector : m_EffectorsCam_added_deffered)
-	{
-		xr_delete(Effector);
-	}
 	for (EffectorPPIt it=m_EffectorsPP.begin(); it!=m_EffectorsPP.end(); it++ )
 		xr_delete(*it);
 
@@ -350,49 +342,51 @@ void CCameraManager::UpdateFromCamera(const CCameraBase* C)
 	Update(C->vPosition,C->vDirection,C->vNormal, C->f_fov, C->f_aspect, g_pGamePersistent->Environment().CurrentEnv->far_plane, C->m_Flags.flags); 
 }
 
-float CCameraManager::ApplyFovInertia(float Current, float Target)
-{
-	return _inertion(Current, Target, powf(psCamFovInert, Device.fTimeDelta * 144.f));
-}
-
 void CCameraManager::Update(const Fvector& P, const Fvector& D, const Fvector& N, float fFOV_Dest, float fASPECT_Dest, float fFAR_Dest, u32 flags)
 {
 #ifdef DEBUG
-	if (!Device.Paused())
-	{
-		VERIFY(dbg_upd_frame != Device.dwFrame); // already updated !!!
-		dbg_upd_frame = Device.dwFrame;
+	if (!Device.Paused()) {
+		VERIFY				(dbg_upd_frame!=Device.dwFrame);// already updated !!!
+		dbg_upd_frame		= Device.dwFrame;
 	}
-#endif
+#endif // DEBUG
+	// camera
+	if (flags&CCameraBase::flPositionRigid)
+		m_cam_info.p.set		(P);
+	else
+		m_cam_info.p.inertion	(P,	psCamInert);
+	if (flags&CCameraBase::flDirectionRigid)
+	{
+		m_cam_info.d.set		(D);
+		m_cam_info.n.set		(N);
+	}else{
+		m_cam_info.d.inertion	(D,	psCamInert);
+		m_cam_info.n.inertion	(N,	psCamInert);
+	}
 	
-	m_cam_info.p.set(P);
-	m_cam_info.d.set(D).normalize();
-	m_cam_info.n.set(N).normalize();
-	
-	m_cam_info.r.crossproduct(m_cam_info.n, m_cam_info.d);
-	m_cam_info.n.crossproduct(m_cam_info.d, m_cam_info.r);
+	// Normalize
+	m_cam_info.d.normalize	();
+	m_cam_info.n.normalize	();
+	m_cam_info.r.crossproduct	(m_cam_info.n, m_cam_info.d);
+	m_cam_info.n.crossproduct	(m_cam_info.d, m_cam_info.r);
 
 	float aspect = float(Device.TargetHeight) / float(Device.TargetWidth);
+	float src = 10 * Device.fTimeDelta;	clamp(src, 0.f, 1.f);
+	float dst = 1 - src;
 	
-	float sfov = ApplyFovInertia(m_cam_info.fFov, fFOV_Dest);
-	float sfar = _inertion(m_cam_info.fFar, fFAR_Dest, powf(psCamFarInert, Device.fTimeDelta * 144.f));
-	float saspect = _inertion(m_cam_info.fAspect, fASPECT_Dest * aspect, psCamAspectInert);
+	m_cam_info.fFov = m_cam_info.fFov * dst + fFOV_Dest * src;
+	m_cam_info.fFar				= m_cam_info.fFar*dst		+ fFAR_Dest*src;
+	m_cam_info.fAspect			= m_cam_info.fAspect*dst	+ (fASPECT_Dest*aspect)*src;
+	m_cam_info.dont_apply			= false;
 
-	m_cam_info.fFov = m_cam_info.first_init ? fFOV_Dest : sfov;
-	m_cam_info.fFar = m_cam_info.first_init ? fFAR_Dest : sfar;
-	m_cam_info.fAspect = m_cam_info.first_init ? fASPECT_Dest * aspect : saspect;
-	m_cam_info.dont_apply = false;
+	UpdateCamEffectors			();
 
-	UpdateCamEffectors();
-	UpdatePPEffectors();
+	UpdatePPEffectors			();
 
-	if (false == m_cam_info.dont_apply && m_bAutoApply)
-	{
-		ApplyDevice(Device.fViewportNear);
-	}
+	if (false==m_cam_info.dont_apply && m_bAutoApply)
+			ApplyDevice		(Device.fViewportNear);
 
-	UpdateDeffered();
-	m_cam_info.first_init = false;
+	UpdateDeffered			();
 }
 
 bool CCameraManager::ProcessCameraEffector(CEffectorCam* eff)
@@ -499,15 +493,6 @@ void CCameraManager::ApplyDevice (float _viewport_near)
 	Device.fASPECT				= m_cam_info.fAspect;
 	Device.mProject.build_projection(deg2rad(m_cam_info.fFov), m_cam_info.fAspect, _viewport_near, m_cam_info.fFar);
 
-	if(Device.dwPrecacheFrame==0u)
-	{
-		Device.CalculateTransforms();
-		if (::Render && g_AppInfo.IsPrimaryThread() && !g_bRendering.load(std::memory_order_relaxed))
-		{
-			::Render->OnCameraUpdated();
-		}
-	}
-
 	if( g_pGamePersistent && g_pGamePersistent->m_pMainMenu->IsActive() )
 		ResetPP					();
 	else
@@ -574,4 +559,3 @@ void CCameraManager::Dump()
 	Log("CCameraManager::Dump::vNormal    = ",_U);
 	Log("CCameraManager::Dump::vRight     = ",_R);
 }
-

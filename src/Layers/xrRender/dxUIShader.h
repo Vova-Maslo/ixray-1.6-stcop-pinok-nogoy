@@ -13,10 +13,9 @@ class dxUIShader : public IUIShader
 public:
 	virtual		~dxUIShader(){;}
 	virtual void Copy(IUIShader &_in);
-	virtual void create(const char* sh, const char* tex=nullptr);
+	virtual void create(LPCSTR sh, LPCSTR tex=0);
 	virtual bool inited() {return hShader;}
 	virtual void destroy();
-	TextureSurface GetTextureSurface() const override;
 private:
 	ref_shader		hShader;
 };

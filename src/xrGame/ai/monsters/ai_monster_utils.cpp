@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ai_monster_utils.h"
 #include "../../Entity.h"
 #include "../../ai_object_location.h"
@@ -33,33 +33,23 @@ bool object_position_valid(const CEntity *entity)
 		);
 }
 
-Fvector get_bone_position(CObject *object, const char* bone_name)
+Fvector get_bone_position	(CObject *object, LPCSTR bone_name)
 {
-	if (object == nullptr)
-	{
-		return zero_vel;
-	}
-
-	u16 bone_id	= PKinematics(object->Visual())->LL_BoneID(bone_name);
-	if (bone_id == BI_NONE)
-	{
-		return zero_vel;
-	}
-
-	CBoneInstance &bone = PKinematics(object->Visual())->LL_GetBoneInstance(bone_id);
+	u16 bone_id			= smart_cast<IKinematics*>(object->Visual())->LL_BoneID				(bone_name);
+	CBoneInstance &bone = smart_cast<IKinematics*>(object->Visual())->LL_GetBoneInstance	(bone_id);
 
 	Fmatrix	global_transform;
-	global_transform.mul(object->XFORM(), bone.mTransform);
+	global_transform.mul	(object->XFORM(),bone.mTransform);
 
-	return	global_transform.c;
+	return	(global_transform.c);
 }
 
 Fvector get_head_position(CObject *object) 
 {
-	const char* bone_name =	"bip01_head";
-	if (CBaseMonster* monster = object != nullptr ? object->cast_base_monster() : nullptr)
+	pcstr bone_name		=	"bip01_head";
+	if ( CBaseMonster* monster = smart_cast<CBaseMonster*>(object) )
 	{
-		bone_name =	monster->get_head_bone_name();
+		bone_name		=	monster->get_head_bone_name();
 	}
 
 	return get_bone_position(object, bone_name);

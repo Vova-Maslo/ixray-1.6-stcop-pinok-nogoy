@@ -2,7 +2,6 @@
 #include "HUDManager.h"
 #include "HUDTarget.h"
 #include "Actor.h"
-#include "EliteDetector.h"
 #include "../xrEngine/IGame_Level.h"
 #include "../xrEngine/xr_input.h"
 #include "GamePersistent.h"
@@ -18,12 +17,8 @@
 #include "PHDebug.h"
 #endif
 #include "../../xrUI/UIFontDefines.h"
-#include "../../xrUI/UIHelper.h"
 
-CUIGameCustom* CurrentGameUI()
-{
-	return g_hud ? HUD().GetGameUI() : nullptr;
-}
+extern CUIGameCustom* CurrentGameUI() {return HUD().GetGameUI();}
 
 //--------------------------------------------------------------------
 CHUDManager::CHUDManager() : pUIGame(nullptr), m_pHUDTarget(new CHUDTarget())
@@ -63,10 +58,10 @@ void CHUDManager::OnFrameMT()
 		return;
 	PROF_EVENT("CHUDManager::OnFrameMT");
 
-	xrCriticalSectionGuard Guard(ui_lock);
 	if (Device.dwPrecacheFrame == 0)
 		Level().GameTaskManager()->UpdateTasks();
 
+	xrCriticalSectionGuard guard(&ui_lock);
 	if (pUIGame) 
 		pUIGame->OnFrame();
 }
@@ -104,10 +99,10 @@ void CHUDManager::Render_First()
 	}
 
 	// only shadow 
-	::Render->set_Invisible			(true);
+	::Render->set_Invisible			(TRUE);
 	::Render->set_Object			(O->H_Root());
 	O->renderable_Render			();
-	::Render->set_Invisible			(false);
+	::Render->set_Invisible			(FALSE);
 }
 
 bool need_render_hud()
@@ -141,10 +136,10 @@ void CHUDManager::Render_Last()
 
 	CObject*	O					= g_pGameLevel->CurrentViewEntity();
 	// hud itself
-	::Render->set_HUD				(true);
+	::Render->set_HUD				(TRUE);
 	::Render->set_Object			(O->H_Root());
 	O->OnHUDDraw					(this);
-	::Render->set_HUD				(false);
+	::Render->set_HUD				(FALSE);
 }
 
 #include "player_hud.h"
@@ -165,11 +160,10 @@ void   CHUDManager::RenderActiveItemUI()
 	if (!psHUD_Flags.is(HUD_DRAW_RT2))	
 		return;
 
-	xrCriticalSectionGuard Guard(ui_lock);
 	g_player_hud->render_item_ui		();
 }
 
-extern ENGINE_API bool bShowPauseString;
+extern ENGINE_API BOOL bShowPauseString;
 //отрисовка элементов интерфейса
 void  CHUDManager::RenderUI()
 {
@@ -184,41 +178,28 @@ void  CHUDManager::RenderUI()
 		if(pUIGame)
 		{
 			xrCriticalSectionGuard guard(&ui_lock);
-			auto* View = g_pGameLevel ? g_pGameLevel->CurrentViewEntity() : nullptr;
-			if (auto* Owner = View ? View->cast_actor() : nullptr; Owner && !Owner->HUDview() && Owner->g_Alive())
-			{
-				if (auto* Detector = smart_cast<CEliteDetector*>(Owner->GetDevice(true)))
-				{
-					Detector->RenderWorldScreen();
-				}
-			}
 			pUIGame->Render();
 		}
 
-		m_pHUDTarget->Render();
 		UI().RenderFont				();
 	}
 
-	if( Device.Paused() && bShowPauseString)
-	{
-		if (m_pPauseStatic)
-		{
-			m_pPauseStatic->Draw();
-		}
-		else
-		{
-			CGameFont* pFont = UI().Font().GetFont(GRAFFITI50_FONT_NAME);
-			pFont->SetColor(0x80FF0000);
-			const char* _str = g_pStringTable->translate("st_game_paused").c_str();
+		m_pHUDTarget->Render();
 
-			Fvector2 _pos;
-			_pos.set(UI_BASE_WIDTH / 2.0f, UI_BASE_HEIGHT / 2.0f);
-			UI().ClientToScreenScaled(_pos);
-			pFont->SetAligment(CGameFont::alCenter);
-			pFont->Out(_pos.x, _pos.y, _str);
-			pFont->OnRender();
-		}
+
+	if( Device.Paused() && bShowPauseString){
+		CGameFont* pFont	= UI().Font().GetFont(GRAFFITI50_FONT_NAME);
+		pFont->SetColor		(0x80FF0000	);
+		LPCSTR _str			= g_pStringTable->translate("st_game_paused").c_str();
+		
+		Fvector2			_pos;
+		_pos.set			(UI_BASE_WIDTH/2.0f, UI_BASE_HEIGHT/2.0f);
+		UI().ClientToScreenScaled(_pos);
+		pFont->SetAligment	(CGameFont::alCenter);
+		pFont->Out			(_pos.x, _pos.y, _str);
+		pFont->OnRender		();
 	}
+
 }
 
 void CHUDManager::OnEvent(EVENT E, u64 P1, u64 P2)
@@ -228,11 +209,6 @@ void CHUDManager::OnEvent(EVENT E, u64 P1, u64 P2)
 collide::rq_result&	CHUDManager::GetCurrentRayQuery	() 
 {
 	return m_pHUDTarget->GetRQ();
-}
-
-const SPickParam& CHUDManager::GetCurrentRayPick() const
-{
-	return m_pHUDTarget->GetPick();
 }
 
 void CHUDManager::SetCrosshairDisp	(float dispf, float disps)
@@ -256,6 +232,7 @@ void CHUDManager::HitMarked( int idx, float power, const Fvector& dir )
 {
 	HitMarker.Hit			(dir);
 	clamp					(power,0.0f,1.0f);
+	pInput->feedback		(u16(iFloor(u16(-1)*power)), u16(iFloor(u16(-1)*power)), 0.5f);
 }
 
 bool CHUDManager::AddGrenade_ForMark( CGrenade* grn )
@@ -268,12 +245,12 @@ void CHUDManager::Update_GrenadeView( Fvector& pos_actor )
 	HitMarker.Update_GrenadeView( pos_actor );
 }
 
-void CHUDManager::SetHitmarkType( const char* tex_name )
+void CHUDManager::SetHitmarkType( LPCSTR tex_name )
 {
 	HitMarker.InitShader( tex_name );
 }
 
-void CHUDManager::SetGrenadeMarkType( const char* tex_name )
+void CHUDManager::SetGrenadeMarkType( LPCSTR tex_name )
 {
 	HitMarker.InitShader_Grenade( tex_name );
 }
@@ -292,23 +269,11 @@ void CHUDManager::Load()
 	{
 		pUIGame->SetClGame	(&Game());
 	}
-	InitializePauseStatic();
-}
-
-void CHUDManager::InitializePauseStatic()
-{
-	CUIXml xml;
-	if (xml.Load(CONFIG_PATH, UI_PATH, "backend\\pause.xml"))
-	{
-		m_pPauseStatic = UIHelper::CreateStatic(xml, "pause_static", nullptr);
-	}
 }
 
 void CHUDManager::OnScreenResolutionChanged()
 {
 	pUIGame->HideShownDialogs			();
-	xr_delete							(m_pPauseStatic);
-	InitializePauseStatic				();
 
 	xr_delete							(pWpnScopeXml);
 

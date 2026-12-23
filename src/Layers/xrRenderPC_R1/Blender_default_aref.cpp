@@ -19,7 +19,7 @@ CBlender_default_aref::CBlender_default_aref()
 	oAREF.value			= 32;
 	oAREF.min			= 0;
 	oAREF.max			= 255;
-	oBlend.value		= false;
+	oBlend.value		= FALSE;
 }
 
 CBlender_default_aref::~CBlender_default_aref()
@@ -42,7 +42,7 @@ void	CBlender_default_aref::Load(	IReader& fs , u16 version)
 	{
 	case 0: 
 		xrPREAD_PROP	(fs,xrPID_INTEGER,	oAREF);
-		oBlend.value	= false;
+		oBlend.value	= FALSE;
 		break;
 	case 1:
 	default:
@@ -58,10 +58,10 @@ void CBlender_default_aref::Compile(CBlender_Compile& C)
 	if (C.bEditor)	{
 		//C.PassBegin		();
 		//{
-		//	C.PassSET_ZB			(true,true);
-		//	if (oBlend.value)		C.PassSET_Blend			(true, D3DBLEND_SRCALPHA,D3DBLEND_INVSRCALPHA,	true,oAREF.value);
-		//	else					C.PassSET_Blend			(true, D3DBLEND_ONE, D3DBLEND_ZERO,				true,oAREF.value);
-		//	C.PassSET_LightFog		(true,true);
+		//	C.PassSET_ZB			(TRUE,TRUE);
+		//	if (oBlend.value)		C.PassSET_Blend			(TRUE, D3DBLEND_SRCALPHA,D3DBLEND_INVSRCALPHA,	TRUE,oAREF.value);
+		//	else					C.PassSET_Blend			(TRUE, D3DBLEND_ONE, D3DBLEND_ZERO,				TRUE,oAREF.value);
+		//	C.PassSET_LightFog		(TRUE,TRUE);
 		//	
 		//	// Stage0 - Base texture
 		//	C.StageBegin		();
@@ -77,29 +77,24 @@ void CBlender_default_aref::Compile(CBlender_Compile& C)
 			RImplementation.addShaderOption("FORWARD_ONLY", "1");
 		}
 
-		uber_deffer(C, true, "deffer_base", "deffer_base", !oBlend.value, nullptr, true);
+		uber_deffer(C, true, "deffer_base", "deffer_base", !oBlend.value, 0, true);
 
 		if(!!oBlend.value) {
-		//	C.PassSET_ZB(true, false);
-			C.PassSET_Blend(true, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, true, 0);
+		//	C.PassSET_ZB(TRUE, FALSE);
+			C.PassSET_Blend(TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, true, 0);
 		}
 
 		C.r_End();
 	} else {
 		if (C.L_textures.size()<2)	Debug.fatal	(DEBUG_INFO,"Not enought textures for shader, base tex: %s",*C.L_textures[0]);
-		if (C.iElement <= SE_R1_LSPOT)
-		{
-			ApplyR1DXT1Correction(C);
-		}
-
 		switch (C.iElement)
 		{
 		case SE_R1_NORMAL_HQ:
 			{
-				const char*					sname	= "lmap";
+				LPCSTR					sname	= "lmap";
 				if (C.bDetail_Diffuse)	sname	= "lmap_dt";
-				if (oBlend.value)	C.r_Pass	(sname,sname,true,true,true,true,D3DBLEND_SRCALPHA,	D3DBLEND_INVSRCALPHA,	true,oAREF.value);
-				else				C.r_Pass	(sname,sname,true,true,true,true,D3DBLEND_ONE,		D3DBLEND_ZERO,			true,oAREF.value);
+				if (oBlend.value)	C.r_Pass	(sname,sname,TRUE,TRUE,TRUE,TRUE,D3DBLEND_SRCALPHA,	D3DBLEND_INVSRCALPHA,	TRUE,oAREF.value);
+				else				C.r_Pass	(sname,sname,TRUE,TRUE,TRUE,TRUE,D3DBLEND_ONE,		D3DBLEND_ZERO,			TRUE,oAREF.value);
 				C.r_Sampler	("s_base",	C.L_textures[0]);
 				C.r_Sampler	("s_lmap",	C.L_textures[1]);
 				C.r_Sampler	("s_detail",C.detail_texture);
@@ -109,9 +104,9 @@ void CBlender_default_aref::Compile(CBlender_Compile& C)
 			break;
 		case SE_R1_NORMAL_LQ:
 			{
-				const char*					sname	= "lmap";
-				if (oBlend.value)	C.r_Pass	(sname,sname,true,true,true,true,D3DBLEND_SRCALPHA,	D3DBLEND_INVSRCALPHA,	true,oAREF.value);
-				else				C.r_Pass	(sname,sname,true,true,true,true,D3DBLEND_ONE,		D3DBLEND_ZERO,			true,oAREF.value);
+				LPCSTR					sname	= "lmap";
+				if (oBlend.value)	C.r_Pass	(sname,sname,TRUE,TRUE,TRUE,TRUE,D3DBLEND_SRCALPHA,	D3DBLEND_INVSRCALPHA,	TRUE,oAREF.value);
+				else				C.r_Pass	(sname,sname,TRUE,TRUE,TRUE,TRUE,D3DBLEND_ONE,		D3DBLEND_ZERO,			TRUE,oAREF.value);
 				C.r_Sampler	("s_base",	C.L_textures[0]);
 				C.r_Sampler	("s_lmap",	C.L_textures[1]);
 				C.r_Sampler_clf	("s_hemi",*C.L_textures[2]);
@@ -121,7 +116,7 @@ void CBlender_default_aref::Compile(CBlender_Compile& C)
 		case SE_R1_LPOINT:
 			if (!oBlend.value)	
 			{
-				C.r_Pass		("lmap_point","add_point",false,true,false,true,D3DBLEND_ONE,D3DBLEND_ONE,true,oAREF.value);
+				C.r_Pass		("lmap_point","add_point",FALSE,TRUE,FALSE,TRUE,D3DBLEND_ONE,D3DBLEND_ONE,TRUE,oAREF.value);
 				C.r_Sampler		("s_base",	C.L_textures[0]		);
 				C.r_Sampler_clf	("s_lmap",	TEX_POINT_ATT		);
 				C.r_Sampler_clf	("s_att",	TEX_POINT_ATT		);
@@ -131,7 +126,7 @@ void CBlender_default_aref::Compile(CBlender_Compile& C)
 		case SE_R1_LSPOT:
 			if (!oBlend.value)	
 			{
-				C.r_Pass		("lmap_spot","add_spot",false,true,false,true,D3DBLEND_ONE,D3DBLEND_ONE,true,oAREF.value);
+				C.r_Pass		("lmap_spot","add_spot",FALSE,TRUE,FALSE,TRUE,D3DBLEND_ONE,D3DBLEND_ONE,TRUE,oAREF.value);
 				C.r_Sampler		("s_base",	C.L_textures[0]);
 				C.r_Sampler_clf	("s_lmap",	"internal\\internal_light_att",		true);
 				C.r_Sampler_clf	("s_att",	TEX_SPOT_ATT		);
@@ -140,7 +135,7 @@ void CBlender_default_aref::Compile(CBlender_Compile& C)
 			break;
 		case SE_R1_LMODELS:
 			// Lighting only, not use alpha-channel
-			C.r_Pass		("lmap_l","lmap_l",false);
+			C.r_Pass		("lmap_l","lmap_l",FALSE);
 			C.r_Sampler		("s_base",C.L_textures[0]);
 			C.r_Sampler		("s_lmap",C.L_textures[1]);
 			C.r_Sampler_clf	("s_hemi",*C.L_textures[2]);

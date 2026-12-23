@@ -12,12 +12,10 @@
 #include "../xrPhysics/MathUtils.h"
 #include "CharacterPhysicsSupport.h"
 #include "Inventory.h"
-#include "InventoryWeaponSlotLayout.h"
 #include "../xrEngine/IGame_Persistent.h"
 #include "../xrSound/ai_sounds.h"
-#include "Grenade.h"
 #ifdef DEBUG
-#	include "PHDebug.h"
+#	include "phdebug.h"
 #endif
 
 #define PLAYING_ANIM_TIME 10000
@@ -40,6 +38,15 @@ void create_force_progress()
 	xml_init.InitProgressShape		(uiXml, "progress", 0, g_MissileForceShape);
 }
 
+CMissile::CMissile(void) 
+{
+	m_dwStateTime		= 0;
+}
+
+CMissile::~CMissile(void) 
+{
+}
+
 void CMissile::reinit		()
 {
 	inherited::reinit	();
@@ -47,43 +54,31 @@ void CMissile::reinit		()
 	m_constpower = false;
 	m_fThrowForce		= 0;
 	m_dwDestroyTime		= 0xffffffff;
-	SetPending			(false);
+	SetPending			(FALSE);
 	m_fake_missile		= nullptr;
 	SetState			( eHidden );
 }
 
-void CMissile::Load(const char* section)
+void CMissile::Load(LPCSTR section) 
 {
-	inherited::Load(section);
+	inherited::Load		(section);
 
-	pSettings->read_if_exists<bool>(m_bUseAltThrow, section, "use_alt_throw");
-	pSettings->read_if_exists<bool>(m_bUseHudPosition, section, "use_hud_position");
+	m_fMinForce			= pSettings->r_float(section,"force_min");
+	m_fConstForce		= pSettings->r_float(section,"force_const");
+	m_fMaxForce			= pSettings->r_float(section,"force_max");
+	m_fForceGrowSpeed	= pSettings->r_float(section,"force_grow_speed");
 
-	if (!m_bUseAltThrow)
-	{
-		m_fConstForce = pSettings->r_float(section, "force_const");
-		m_fForceGrowSpeed = pSettings->r_float(section, "force_grow_speed");
-	}
-
-	m_fMinForce = pSettings->r_float(section, "force_min");
-	m_fMaxForce = pSettings->r_float(section, "force_max");
-
-	m_dwDestroyTimeMax = pSettings->r_u32(section, "destroy_time");
-
-	m_vThrowPoint = pSettings->r_fvector3(section, "throw_point");
-	m_vThrowDir = pSettings->r_fvector3(section, "throw_dir");
+	m_dwDestroyTimeMax	= pSettings->r_u32(section,"destroy_time");
+	
+	m_vThrowPoint		= pSettings->r_fvector3(section,"throw_point");
+	m_vThrowDir			= pSettings->r_fvector3(section,"throw_dir");
 
 	m_ef_weapon_type	= READ_IF_EXISTS(pSettings,r_u32,section,"ef_weapon_type",u32(-1));
-
-	SuicideFailDestroyTime = pSettings->read_if_exists<u32>(section, "suicide_fail_destroy_time", 700);
-	SuicideFailForce = pSettings->read_if_exists<float>(section, "suicide_fail_force", 20.0f);
-	SuicideReadyForce = pSettings->read_if_exists<float>(section, "suicide_ready_force", 8.0f);
-	ControllerGAttackMinDist = pSettings->read_if_exists<float>(section, "controller_g_attack_min_dist", 10.0f);
 
 	if (pSettings->line_exist(section, "checkout_bones"))
 	{
 		m_sCheckoutBones.clear();
-		const char* lineStr = pSettings->r_string(section, "checkout_bones");
+		LPCSTR lineStr = pSettings->r_string(section, "checkout_bones");
 		for (int j = 0, cnt = _GetItemCount(lineStr); j < cnt; ++j)
 		{
 			string128 bone_name;
@@ -93,70 +88,44 @@ void CMissile::Load(const char* section)
 	}
 }
 
-void CMissile::LoadSounds(const char* section)
+void CMissile::LoadSounds(LPCSTR section)
 {
 	inherited::LoadSounds(section);
 
 	if (pSettings->line_exist(section, "snd_draw"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_draw, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_draw, TRUE);
 		m_sounds.LoadSound(section, "snd_draw", "SndShow", false, ESoundTypes(SOUND_TYPE_ITEM_TAKING));
 	}
 
 	if (pSettings->line_exist(section, "snd_holster"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_holster, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_holster, TRUE);
 		m_sounds.LoadSound(section, "snd_holster", "SndHide", false, ESoundTypes(SOUND_TYPE_ITEM_HIDING));
 	}
 
 	if (pSettings->line_exist(section, "snd_throw_begin"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_throw_begin, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_throw_begin, TRUE);
 		m_sounds.LoadSound(section, "snd_throw_begin", "sndThrowBegin", false, ESoundTypes(SOUND_TYPE_ITEM_TAKING));
 	}
 
 	if (pSettings->line_exist(section, "snd_throw"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_throw, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_throw, TRUE);
 		m_sounds.LoadSound(section, "snd_throw", "sndThrow", false, ESoundTypes(SOUND_TYPE_ITEM_HIDING));
-	}
-
-	if (pSettings->line_exist(section, "snd_throw_low"))
-	{
-		m_sounds.LoadSound(section, "snd_throw_low", "sndThrowLow", false, ESoundTypes(SOUND_TYPE_ITEM_HIDING));
-	}
-
-	if (pSettings->line_exist(section, "snd_throw_cancel"))
-	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_throw_cancel, true);
-		m_sounds.LoadSound(section, "snd_throw_cancel", "sndThrowCancel", false, ESoundTypes(SOUND_TYPE_ITEM_HIDING));
-	}
-
-	if (pSettings->line_exist(section, "snd_throw_cancel_low"))
-	{
-		m_sounds.LoadSound(section, "snd_throw_cancel_low", "sndThrowCancelLow", false, ESoundTypes(SOUND_TYPE_ITEM_HIDING));
-	}
-
-	if (pSettings->line_exist(section, "snd_suicide_begin"))
-	{
-		m_sounds.LoadSound(section, "snd_suicide_begin", "sndSuicideBegin", true, ESoundTypes(SOUND_TYPE_ITEM_HIDING));
-	}
-
-	if (pSettings->line_exist(section, "snd_suicide_stop"))
-	{
-		m_sounds.LoadSound(section, "snd_suicide_stop", "sndSuicideStop", true, ESoundTypes(SOUND_TYPE_ITEM_HIDING));
 	}
 }
 
-bool CMissile::net_Spawn(CSE_Abstract* DC) 
+BOOL CMissile::net_Spawn(CSE_Abstract* DC) 
 {
-	bool l_res = inherited::net_Spawn(DC);
+	BOOL l_res = inherited::net_Spawn(DC);
 
 	dwXF_Frame					= 0xffffffff;
 
 	m_throw_direction.set(0.0f, 1.0f, 0.0f);
 	m_throw_matrix.identity();
-	SpatialComponent->type |= ESPATIAL_TYPE::MISSILE;
+
 	return l_res;
 }
 
@@ -183,11 +152,11 @@ void CMissile::PH_A_CrPr		()
 		if(!obj.PPhysicsShell()->isFullActive())
 		{
 			K->CalculateBones_Invalidate();
-			K->CalculateBones(true);
+			K->CalculateBones(TRUE);
 		}
 		obj.PPhysicsShell()->GetGlobalTransformDynamic(&obj.XFORM());
 		K->CalculateBones_Invalidate();
-		K->CalculateBones(true);
+		K->CalculateBones(TRUE);
 		obj.spatial_move();
 		m_just_after_spawn = false;
 	}
@@ -231,13 +200,13 @@ void CMissile::spawn_fake_missile()
 			true
 		);
 
-		CSE_ALifeObject* alife_object = object->cast_alife_object();
+		CSE_ALifeObject				*alife_object = smart_cast<CSE_ALifeObject*>(object);
 		VERIFY						(alife_object);
-		alife_object->m_flags.set	(CSE_ALifeObject::flCanSave,false);
+		alife_object->m_flags.set	(CSE_ALifeObject::flCanSave,FALSE);
 
 		NET_Packet			P;
-		object->Spawn_Write	(P,true);
-		Level().Send		(P,net_flags(true));
+		object->Spawn_Write	(P,TRUE);
+		Level().Send		(P,net_flags(TRUE));
 		F_entity_Destroy	(object);
 	}
 }
@@ -247,23 +216,6 @@ void CMissile::OnH_A_Chield()
 	inherited::OnH_A_Chield();
 }
 
-
-bool CMissile::SendDeactivateItem(bool Force)
-{
-	const u8 NextState = GetNextState();
-	if (NextState >= eThrowCancel && NextState <= eThrowEnd)
-	{
-		const bool CanCancel = (NextState == eThrowStart || NextState == eReady) &&
-			cast_grenade() && H_Parent() && H_Parent()->cast_stalker();
-		if (!CanCancel)
-		{
-			return false;
-		}
-		m_throw = false;
-	}
-
-	return inherited::SendDeactivateItem(Force);
-}
 
 void CMissile::OnH_B_Independent(bool just_before_destroy) 
 {
@@ -309,17 +261,18 @@ void CMissile::UpdateCL()
 		}
 	}
 
-	if (GetState() == eReady)
+
+	if(GetState() == eReady) 
 	{
-		if (m_throw)
-		{
+		if(m_throw)
+		{ 
 			SwitchState(eThrow);
-		}
-		else if (!m_bUseAltThrow)
+		}else 
 		{
-			if (CActor* actor = H_Parent() ? H_Parent()->cast_actor() : nullptr)
-			{
-				m_fThrowForce += (m_fForceGrowSpeed * Device.dwTimeDelta) * .001f;
+			CActor	*actor = H_Parent() ? H_Parent()->cast_actor() : NULL;
+			if (actor) 
+			{				
+				m_fThrowForce		+= (m_fForceGrowSpeed * Device.dwTimeDelta) * .001f;
 				clamp(m_fThrowForce, m_fMinForce, m_fMaxForce);
 			}
 		}
@@ -360,249 +313,168 @@ void CMissile::shedule_Update(u32 dt)
 		}
 	}
 }
-
-void CMissile::State(u8 state)
+#include "player_hud.h"
+void CMissile::State(u32 state) 
 {
-	switch (GetState())
+	switch(GetState()) 
 	{
-		case eShowing:
-		{
-			SetPending(true);
-
-			PlayHUDMotion("anm_show", EHudMixType::eNoMix, GetState(), m_disable_random_animations);
+	case eShowing:
+        {
+			SetPending			(TRUE);
+			PlayHUDMotion("anm_show", EHudMixType::eNoMix, GetState());
 
 			if (m_eSoundsFlags.test(ESoundsFlags::sf_draw))
 			{
 				PlaySound("SndShow", Position());
 			}
-		}
-		break;
-		case eIdle:
+		} break;
+	case eIdle:
 		{
-			SetPending(false);
-			PlayAnimIdle();
-		}
-		break;
-		case eHiding:
+			SetPending			(FALSE);
+			PlayAnimIdle		();
+		} break;
+	case eHiding:
 		{
-			if (H_Parent())
+			if(H_Parent())
 			{
-				PlayHUDMotion("anm_hide", EHudMixType::eMixAll, GetState(), m_disable_random_animations);
-				SetPending(true);
+				SetPending			(TRUE);
+				PlayHUDMotion		("anm_hide", EHudMixType::eMixAll, GetState());
 				if (m_eSoundsFlags.test(ESoundsFlags::sf_holster))
 				{
 					PlaySound("SndHide", Position());
 				}
 			}
-		}
-		break;
-		case eHidden:
+		} break;
+	case eHidden:
 		{
-			StopCurrentAnimWithoutCallback();
-
-			if (H_Parent())
+			
+			if (1 /*GetHUD()*/) 
 			{
-				setVisible(false);
-				setEnabled(false);
+				StopCurrentAnimWithoutCallback	();
 			};
-
-			SetPending(false);
-		}
-		break;
-		case eThrowCancel:
+			
+			if (H_Parent())
+			{				
+				setVisible(FALSE);
+				setEnabled(FALSE);				
+			};
+			SetPending			(FALSE);
+		} break;
+	case eThrowStart:
 		{
-			SetPending(true);
-			PlayHUDMotion((!m_bUseAltThrow || m_constpower) ? "anm_throw_cancel" : "anm_throw_cancel_low", EHudMixType::eMixAll, GetState());
-
-			if (m_bUseAltThrow && !m_constpower && m_sounds.FindSoundItem("sndThrowCancelLow", false))
+			SetPending			(TRUE);
+			m_fThrowForce		= m_fMinForce;
+			if (m_eSoundsFlags.test(ESoundsFlags::sf_throw_begin))
 			{
-				PlaySound("sndThrowCancelLow", Position());
+				PlaySound("sndThrowBegin", Position());
 			}
-			else if (m_eSoundsFlags.test(ESoundsFlags::sf_throw_cancel))
-			{
-				PlaySound("sndThrowCancel", Position());
-			}
+			PlayHUDMotion		("anm_throw_begin", EHudMixType::eMixAll, GetState());
 
-			m_constpower = false;
-
-			break;
-		}
-		case eThrowStart:
-		{
-			SetPending(true);
-
-			if (Actor() == H_Parent() && Actor()->ControlledTimeRemains > 0)
+			if (CActor* actor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
 			{
-				PlayHUDMotion("anm_suicide_begin", EHudMixType::eMixAll, GetState());
-				PlaySound("sndSuicideBegin", Position());
-				m_constpower = true;
-				m_throw = false;
-				SuicideThrow = true;
-			}
-			else
-			{
-				m_fThrowForce = m_fMinForce;
-				if (m_eSoundsFlags.test(ESoundsFlags::sf_throw_begin))
+				if (CCustomDevice* dev = actor->GetDevice())
 				{
-					PlaySound("sndThrowBegin", Position());
-				}
-
-				PlayHUDMotion((!m_bUseAltThrow || m_constpower) ? "anm_throw_begin" : "anm_throw_begin_low", EHudMixType::eMixAll, GetState(), m_disable_random_animations);
-
-				if (CActor* actor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
-				{
-					if (CCustomDevice* dev = actor->GetDevice())
+					if (dev->CanThrowHand())
 					{
-						if (dev->CanThrowHand())
-						{
-							dev->SwitchState(CCustomDevice::EDeviceStates::eHandThrowStart);
-						}
+						dev->SwitchState(CCustomDevice::EDeviceStates::eHandThrowStart);
 					}
 				}
 			}
-		}
-		break;
-		case eReady:
+		} break;
+	case eReady:
 		{
-			PlayHUDMotion((!m_bUseAltThrow || m_constpower) ? "anm_throw_idle" : "anm_throw_idle_low", EHudMixType::eMixAll, GetState(), m_disable_random_animations);
-		}
-		break;
-		case eThrow:
-		{
-			SetPending(true);
-			m_throw = false;
-
-			if (Actor() == H_Parent() && SuicideThrow)
+			PlayHUDMotion		("anm_throw_idle", EHudMixType::eMixAll, GetState());
+			if (CActor* actor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
 			{
-				Actor()->NotifySuicideStopCallbackIfNeeded();
-				set_destroy_time_max(SuicideFailDestroyTime);
-				PrepareGrenadeForSuicideThrow(SuicideFailForce);
-
-				PlayHUDMotion("anm_suicide_stop", EHudMixType::eMixAll, GetState());
-				PlaySound("sndSuicideStop", Position());
-			}
-			else
-			{
-				if (m_bUseAltThrow && !m_constpower && m_sounds.FindSoundItem("sndThrowLow", false))
+				if (CCustomDevice* dev = actor->GetDevice())
 				{
-					PlaySound("sndThrowLow", Position());
-				}
-				else if (m_eSoundsFlags.test(ESoundsFlags::sf_throw))
-				{
-					PlaySound("sndThrow", Position());
-				}
-
-				PlayHUDMotion((!m_bUseAltThrow || m_constpower) ? "anm_throw" : "anm_throw_low", "anm_throw_act", EHudMixType::eMixAll, GetState(), m_disable_random_animations);
-				m_motion_marks_available = m_current_motion_def ? !m_current_motion_def->marks.empty() : false;
-
-				if (CActor* actor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
-				{
-					if (CCustomDevice* dev = actor->GetDevice())
+					if (dev->CanThrowHand())
 					{
-						if (dev->CanThrowHand())
-						{
-							dev->SwitchState(CCustomDevice::EDeviceStates::eHandThrowEnd);
-						}
+						dev->SwitchState(CCustomDevice::EDeviceStates::eHandThrowIdle);
 					}
 				}
 			}
-		}
-		break;
-		case eThrowEnd:
+		} break;
+	case eThrow:
 		{
-			if (!m_motion_marks_available)
+			SetPending			(TRUE);
+			m_throw				= false;
+			if (m_eSoundsFlags.test(ESoundsFlags::sf_throw))
 			{
-				PlayHUDMotion("anm_throw_end", EHudMixType::eMixAll, GetState(), m_disable_random_animations);
+				PlaySound("sndThrow", Position());
 			}
-			SwitchState(eShowing);
-		}
-		break;
+			PlayHUDMotion		("anm_throw", EHudMixType::eMixAll, GetState());
+
+			if (CActor* actor = H_Parent() != nullptr ? H_Parent()->cast_actor() : nullptr)
+			{
+				if (CCustomDevice* dev = actor->GetDevice())
+				{
+					if (dev->CanThrowHand())
+					{
+						dev->SwitchState(CCustomDevice::EDeviceStates::eHandThrowEnd);
+					}
+				}
+			}
+
+		} break;
+	case eThrowEnd:
+		{
+			SwitchState			(eShowing); 
+		} break;
+/*	case eBore:
+		{
+			PlaySound			(sndPlaying,Position());
+			PlayHUDMotion		("anm_bore", TRUE, GetState());
+		} break;
+*/
 	}
 }
 
-void CMissile::OnStateSwitch	(u8 S)
+void CMissile::OnStateSwitch	(u32 S)
 {
 	m_dwStateTime				= 0;
 	inherited::OnStateSwitch	(S);
 	State						(S);
 }
 
-void CMissile::OnAnimationEnd(u8 state)
+
+void CMissile::OnAnimationEnd(u32 state) 
 {
-	if (SuicideThrow && Actor()->ControlledTimeRemains > 0)
+	switch(state) 
 	{
-		Actor()->NotifySuicideShotCallbackIfNeeded();
-		m_dwDestroyTime = 0xffffffff;
-		cast_grenade()->SetInitiator(H_Parent()->ID());
-		XFORM().set(HudItemData()->m_item_transform);
-		Destroy();
-		return;
-	}
-
-	switch (state)
-	{
-		case eHiding:
+	case eHiding:
 		{
-			setVisible(false);
+			setVisible(FALSE);
 			SwitchState(eHidden);
-		}
-		break;
-		case eShowing:
+		} break;
+	case eShowing:
 		{
-			setVisible(true);
+			setVisible(TRUE);
 			SwitchState(eIdle);
-		}
-		break;
-		case eThrowStart:
+		} break;
+	case eThrowStart:
 		{
-			if (GetNextState() == eHiding)
-			{
-				break;
-			}
+			if(H_Parent() && !m_fake_missile && !H_Parent()->cast_missile())
+				spawn_fake_missile	();
 
-			if (H_Parent() && !m_fake_missile && !H_Parent()->cast_missile())
-			{
-				spawn_fake_missile();
-			}
-
-			if (m_throw)
-			{
-				SwitchState(eThrow);
-			}
-			else
-			{
+			if(m_throw) 
+				SwitchState(eThrow); 
+			else 
 				SwitchState(eReady);
-			}
-		}
-		break;
-		case eThrow:
+		} break;
+	case eThrow:
 		{
-			SwitchState(eThrowEnd);
-			if (!m_motion_marks_available && !m_throw)
-			{
-				if (H_Parent())
-				{
-					Throw();
-				}
-			}
-		}
-		break;
-		case eThrowEnd:
+			SwitchState	(eThrowEnd);
+		} break;
+	case eThrowEnd:
 		{
-			SwitchState(eShowing);
-		}
-		break;
-		case eThrowCancel:
-		{
-			SwitchState(eIdle);
-			break;
-		}
-		default:
-		{
-			inherited::OnAnimationEnd(state);
-		}
+			SwitchState	(eShowing);
+		} break;
+	default:
+		inherited::OnAnimationEnd(state);
 	}
 }
+
 
 void CMissile::UpdatePosition(const Fmatrix& trans)
 {
@@ -620,7 +492,7 @@ void CMissile::UpdateXForm	()
 		// Get access to entity and its visual
 		CGameObject* GO = H_Parent()->cast_game_object(); if (!GO || GO->cast_trader()) return;
 		CEntityAlive* E = GO->cast_entity_alive(); if(!E) return;
-		CInventoryOwner	*IO = GO->cast_inventory_owner();
+		CInventoryOwner	*IO = GO->cast_inventory_owner(); if (IO && IO->use_simplified_visual()) return;
 
 		if (IO->attached(this))
 			return;
@@ -628,9 +500,9 @@ void CMissile::UpdateXForm	()
 		IKinematics* V = PKinematics(E->Visual());
 
 		// Get matrices
-		u16					boneL = BI_NONE, boneR = BI_NONE, boneR2 = BI_NONE;
+		int					boneL = -1, boneR = -1, boneR2 = -1;
 		E->g_WeaponBones	(boneL,boneR,boneR2);
-		if (boneR == BI_NONE)	return;
+		if (boneR == -1)	return;
 
 
 		boneL = boneR2;
@@ -660,7 +532,7 @@ void CMissile::UpdateXForm	()
 	}
 }
 
-void CMissile::setup_throw_params(bool bForce = false)
+void CMissile::setup_throw_params()
 {
 	if (!H_Parent()) return;
 	CGameObject* GO = H_Parent()->cast_game_object();
@@ -672,7 +544,7 @@ void CMissile::setup_throw_params(bool bForce = false)
 	Fmatrix					trans;
 	trans.identity			();
 	Fvector					FirePos, FireDir;
-	if (this == inventory_owner->inventory().ActiveItem() || bForce)
+	if (this == inventory_owner->inventory().ActiveItem())
 	{
 		entity->g_fireParams(this, FirePos, FireDir);
 	}
@@ -688,17 +560,16 @@ void CMissile::setup_throw_params(bool bForce = false)
 	m_throw_direction.set	(trans.k);
 }
 
-void CMissile::OnMotionMark(u8 state, const motion_marks& M)
+void CMissile::OnMotionMark(u32 state, const motion_marks& M)
 {
 	inherited::OnMotionMark(state, M);
-	if (state == eThrow && !m_throw)
+	if(state==eThrow && !m_throw)
 	{
 		if (H_Parent())
-		{
-			Throw();
-		}
+			Throw	();
 	}
 }
+
 
 void CMissile::Throw() 
 {
@@ -710,59 +581,7 @@ void CMissile::Throw()
 	if (pActor && pActor == Level().CurrentControlEntity() || Local())
 	{
 		VERIFY(H_Parent()->cast_entity());
-		const bool HudMode = GetHUDmode();
-		const bool Hidden = IsHidden();
-		setup_throw_params(Hidden && HudMode);
-
-		if (m_bUseHudPosition && HudMode)
-		{
-			const Fmatrix* HudTransform = nullptr;
-			if (Hidden)
-			{
-				if (g_player_hud)
-				{
-					const auto* Animator = g_player_hud->GetAnimator();
-					if (Animator && Animator->IsPlaying && Animator->m_item &&
-						Animator->m_upd_firedeps_frame != u32(-1))
-					{
-						HudTransform = &Animator->m_item_transform;
-					}
-				}
-			}
-			else if (const auto* HudItem = HudItemData(); HudItem && HudItem->m_upd_firedeps_frame != u32(-1))
-			{
-				HudTransform = &HudItem->m_item_transform;
-			}
-
-			if (HudTransform)
-			{
-				m_throw_matrix.set(*HudTransform);
-				Device.transform_hud2world(m_throw_matrix.c);
-
-				const Fsphere& BoundingSphere = m_fake_missile->Visual()->getVisData().sphere;
-				const float Clearance = BoundingSphere.R + 0.01f;
-				Fvector ThrowCenter;
-				m_throw_matrix.transform_tiny(ThrowCenter, BoundingSphere.P);
-
-				const Fvector& CameraPosition = Device.vCameraPosition;
-				Fvector Direction = Fvector().sub(ThrowCenter, CameraPosition);
-				const float DistanceSqr = Direction.square_magnitude();
-				if (DistanceSqr > EPS * EPS)
-				{
-					const float Distance = _sqrt(DistanceSqr);
-					Direction.mul(1.f / Distance);
-
-					collide::rq_result RayQuery;
-					if (g_pGameLevel->ObjectSpace.RayPick(
-							CameraPosition, Direction, Distance + Clearance, collide::rqtBoth, RayQuery, H_Parent()
-						))
-					{
-						const float SafeDistance = RayQuery.range - Clearance;
-						m_throw_matrix.c.mad(Direction, SafeDistance - Distance);
-					}
-				}
-			}
-		}
+		setup_throw_params();
 
 		m_fake_missile->m_throw_direction = m_throw_direction;
 		m_fake_missile->m_throw_matrix = m_throw_matrix;
@@ -771,14 +590,7 @@ void CMissile::Throw()
 		VERIFY(inventory_owner);
 		if (inventory_owner->use_default_throw_force())
 		{
-			if (m_bUseAltThrow)
-			{
-				m_fake_missile->m_fThrowForce = m_constpower ? m_fMaxForce : m_fMinForce;
-			}
-			else
-			{
-				m_fake_missile->m_fThrowForce = m_constpower ? m_fConstForce : m_fThrowForce;
-			}
+			m_fake_missile->m_fThrowForce = m_constpower ? m_fConstForce : m_fThrowForce;
 		}
 		else
 		{
@@ -822,16 +634,9 @@ void CMissile::OnEvent(NET_Packet& P, u16 type)
 
 			CObject* O = Level().Objects.net_Find(id); if (!O || O->getDestroy()) break;
 			CMissile* missile = O->cast_missile(); if (!missile) break;
-			const bool JustBeforeDestroy = !P.r_eof() && P.r_u8();
-			missile->H_SetParent(nullptr, JustBeforeDestroy);
-			missile->SetCanTake(false);
-
-			// Start the grenade fuse and contact delay when it leaves the thrower.
-			const bool ArmedGrenade = missile->cast_grenade() && missile->destroy_time() != u32(-1);
-			if (IsFakeMissile && (OnClient() || (!JustBeforeDestroy && ArmedGrenade)))
-			{
+			missile->H_SetParent(0,!P.r_eof() && P.r_u8());
+			if (IsFakeMissile && OnClient()) 
 				missile->set_destroy_time(m_dwDestroyTimeMax);
-			}
 			break;
 		}
 	}
@@ -842,87 +647,51 @@ void CMissile::Destroy()
 	if (Local())		DestroyObject();
 }
 
-bool CMissile::Action(u16 cmd, u32 flags)
+bool CMissile::Action(u16 cmd, u32 flags) 
 {
-	if (inherited::Action(cmd, flags))
-	{
-		return true;
-	}
+	if(inherited::Action(cmd, flags)) return true;
 
-	switch (cmd)
+	switch(cmd) 
 	{
-		case kWPN_FIRE:
-		case kWPN_ZOOM:
+	case kWPN_FIRE:
 		{
-			return ThrowAction(cmd, flags);
-			break;
-		}
-		case kWPN_RELOAD:
-		{
-			if (HudAnimationExist("anm_throw_cancel") && GetNextState() == eReady && !m_throw)
+			m_constpower = true;			
+			if(flags&CMD_START) 
 			{
-				SwitchState(eThrowCancel);
-			}
-			break;
-		}
-	}
+				if (GetState() == eIdle || GetState() == eBore)
+				{
+					m_throw = true;
+					SwitchState(eThrowStart);
+				}
+			} 
+			return true;
+		}break;
 
-	return false;
-}
-
-bool CMissile::ThrowAction(u16 cmd, u32 flags)
-{
-	const u8 NextState = GetNextState();
-
-	if (NextState == eHiding)
-	{
-		return false;
-	}
-
-	const bool IsConst = (cmd & kWPN_FIRE) != 0;
-
-	if (flags & CMD_START)
-	{
-		if (IsConst && !m_bUseAltThrow)
+	case kWPN_ZOOM:
 		{
-			if (!IsPending() || NextState == eIdle)
-			{
-				m_constpower = true;
-				m_throw = true;
-				SwitchState(eThrowStart);
-				return true;
-			}
-		}
-		else
-		{
-			if (!m_bUseAltThrow || IsConst == m_constpower)
+			m_constpower = false;
+        	if(flags&CMD_START) 
 			{
 				m_throw = false;
-			}
+				if (GetState() == eIdle || GetState() == eBore)
+					SwitchState(eThrowStart);
+				else 
+				if(GetState()==eReady)
+				{
+					m_throw = true; 
+				}
 
-			if (!IsPending() || NextState == eIdle)
+			} 
+			else 
+			if(GetState()==eReady || GetState()==eThrowStart || GetState()==eIdle) 
 			{
-				m_constpower = IsConst;
-				SwitchState(eThrowStart);
-				return true;
+				m_throw = true; 
+				if(GetState()==eReady) 
+					SwitchState(eThrow);
 			}
-		}
-	}
-	else if ((!IsConst || m_bUseAltThrow) && (NextState == eReady || NextState == eThrowStart))
-	{
-		if (m_bUseAltThrow && m_constpower != IsConst)
-		{
-			return false;
-		}
-
-		m_throw = true;
-		if (NextState == eReady)
-		{
-			SwitchState(eThrow);
 			return true;
-		}
+		}break;
 	}
-
 	return false;
 }
 
@@ -965,7 +734,7 @@ void CMissile::activate_physic_shell()
 		if(m_pPhysicsShell&&m_pPhysicsShell->isActive()&&!IsGameTypeSingle())
 		{
 				m_pPhysicsShell->add_ObjectContactCallback		(ExitContactCallback);
-				m_pPhysicsShell->set_CallbackData	(H_Root() != nullptr ? H_Root()->cast_physics_shell_holder() : nullptr);
+				m_pPhysicsShell->set_CallbackData	(smart_cast<CPhysicsShellHolder*>(H_Root()));
 		}
 		return;
 	}
@@ -982,8 +751,8 @@ void CMissile::activate_physic_shell()
 		fi				= ::Random.randF(0.f,2.f*M_PI);
 		teta			= ::Random.randF(0.f,M_PI);
 		r				= ::Random.randF(2.f*M_PI,3.f*M_PI);
-		float			rxy = r* std::sin(teta);
-		a_vel.set		(rxy* std::cos(fi),rxy* std::sin(fi),r* std::cos(teta));
+		float			rxy = r*_sin(teta);
+		a_vel.set		(rxy*_cos(fi),rxy*_sin(fi),r*_cos(teta));
 	}
 	else
 		a_vel.set		(0.f,0.f,0.f);
@@ -1004,7 +773,7 @@ void CMissile::activate_physic_shell()
 //	m_pPhysicsShell->AddTracedGeom		();
 	m_pPhysicsShell->SetAllGeomTraced	();
 	m_pPhysicsShell->add_ObjectContactCallback		(ExitContactCallback);
-	m_pPhysicsShell->set_CallbackData	(H_Root()->cast_physics_shell_holder());
+	m_pPhysicsShell->set_CallbackData	(H_Root()->cast_game_object());
 //	m_pPhysicsShell->remove_ObjectContactCallback	(ExitContactCallback);
 	m_pPhysicsShell->SetAirResistance	(0.f,0.f);
 	m_pPhysicsShell->set_DynamicScales	(1.f,1.f);
@@ -1019,19 +788,17 @@ void CMissile::activate_physic_shell()
 		{
 			bone_id = kinematics->LL_BoneID(boneName);
 			if (bone_id != BI_NONE && kinematics->LL_GetBoneVisible(bone_id))
-				kinematics->LL_SetBoneVisible(bone_id, false, true);
+				kinematics->LL_SetBoneVisible(bone_id, FALSE, TRUE);
 		}
 	}
-	kinematics->CalculateBones			(true);
+	kinematics->CalculateBones			(TRUE);
 }
-void CMissile::net_Relcase(CObject* O)
+void	CMissile::net_Relcase(CObject* O)
 {
 	inherited::net_Relcase(O);
-
-	if (PPhysicsShell() != nullptr && PPhysicsShell()->isActive())
+	if(PPhysicsShell()&&PPhysicsShell()->isActive())
 	{
-		const CPhysicsShellHolder* ReleasedHolder = O->cast_physics_shell_holder();
-		if (ReleasedHolder != nullptr && PPhysicsShell()->get_CallbackData() == ReleasedHolder)
+		if(O==smart_cast<CObject*>((CPhysicsShellHolder*)PPhysicsShell()->get_CallbackData()))
 		{
 			PPhysicsShell()->remove_ObjectContactCallback(ExitContactCallback);
 			PPhysicsShell()->set_CallbackData(nullptr);
@@ -1039,7 +806,6 @@ void CMissile::net_Relcase(CObject* O)
 	}
 
 }
-
 void CMissile::create_physic_shell	()
 {
 	//create_box2sphere_physic_shell();
@@ -1054,7 +820,7 @@ void CMissile::setup_physic_shell	()
 	IKinematics					*kinematics = PKinematics(Visual());
 	R_ASSERT					(kinematics);
 	kinematics->CalculateBones_Invalidate();
-	kinematics->CalculateBones			(true);
+	kinematics->CalculateBones			(TRUE);
 }
 
 u32	CMissile::ef_weapon_type		() const
@@ -1068,24 +834,18 @@ bool CMissile::render_item_ui_query()
 {
 	bool b_is_active_item = m_pInventory && m_pInventory->ActiveItem() && m_pInventory->ActiveItem() == this;
 	bool parent_actor = H_Parent() ? H_Parent()->cast_actor() : nullptr;
-	return b_is_active_item && !m_bUseAltThrow && (GetState() == eReady) && !m_throw && parent_actor;
+	return b_is_active_item && (GetState() == eReady) && !m_throw && parent_actor;
 }
 
 void CMissile::render_item_ui()
 {
-	if (!H_Parent() || !H_Parent()->cast_actor())
-	{
-		return;
-	}
+	if (!H_Parent() || !H_Parent()->cast_actor()) return;
 
-	if (!g_MissileForceShape)
-	{
+	if(!g_MissileForceShape) 
 		create_force_progress();
-	}
-
-	float k = (m_fThrowForce - m_fMinForce) / (m_fMaxForce - m_fMinForce);
-	g_MissileForceShape->SetPos(k);
-	g_MissileForceShape->Draw();
+	float k = (m_fThrowForce-m_fMinForce)/(m_fMaxForce-m_fMinForce);
+	g_MissileForceShape->SetPos	(k);
+	g_MissileForceShape->Draw	();
 }
 
 void CMissile::ExitContactCallback(bool& do_colide,bool bo1,dContact& c,SGameMtl * /*material_1*/,SGameMtl * /*material_2*/)
@@ -1108,12 +868,14 @@ void CMissile::ExitContactCallback(bool& do_colide,bool bo1,dContact& c,SGameMtl
 
 	if (do_colide)
 	{
-		const Fvector ContactPosition = Fvector().set(c.geom.pos[0], c.geom.pos[1], c.geom.pos[2]);
-		ExitContactCallback_Patch(bo1 ? c.geom.g1 : c.geom.g2, ContactPosition);
+		ExitContactCallback_Patch(c.geom.g2);
+		ExitContactCallback_Patch(c.geom.g1);
 	}
 }
 
-void CMissile::ExitContactCallback_Patch(dGeomID dxGeom, const Fvector& ContactPosition)
+#include "Grenade.h"
+
+void CMissile::ExitContactCallback_Patch(dGeomID dxGeom)
 {
 	dxGeomUserData* geom_data = PHRetrieveGeomUserData(dxGeom);
 
@@ -1124,12 +886,12 @@ void CMissile::ExitContactCallback_Patch(dGeomID dxGeom, const Fvector& ContactP
 
 	CGrenade* grenade = smart_cast<CGrenade*>(geom_data->ph_ref_object);
 
-	if (!grenade || grenade->H_Parent() || grenade->getDestroy())
+	if (grenade == nullptr)
 	{
 		return;
 	}
 
-	const auto& contact_params = grenade->ContactParams();
+	auto& contact_params = grenade->ContactParams();
 
 	u32 destroy_time = grenade->destroy_time();
 	u32 now = Device.dwTimeGlobal;
@@ -1139,39 +901,46 @@ void CMissile::ExitContactCallback_Patch(dGeomID dxGeom, const Fvector& ContactP
 		return;
 	}
 
-	const u32 RemainingTime = destroy_time - now;
-	const u32 MaxTime = grenade->destroy_time_max();
-	const u32 TimeFromThrow = MaxTime - std::min(MaxTime, RemainingTime);
+	u32 time_from_throw = grenade->destroy_time_max() - (destroy_time - now);
 
-	if (TimeFromThrow < contact_params.SafeTime)
+	u32 safe_time = contact_params.SafeTime;
+	u32 delay_time = contact_params.DelayTime;
+
+	if (safe_time != 0 && safe_time > time_from_throw)
 	{
-		grenade->set_destroy_time_now(u32(-1));
-		return;
+		grenade->set_destroy_time_now(0xffffffff);
 	}
-
-	if (contact_params.ExplosionOnKick && TimeFromThrow >= contact_params.DelayTime)
+	else if (delay_time != 0 && delay_time > time_from_throw)
 	{
-		Fvector Velocity = zero_vel;
-		if (contact_params.MinExplosionSpeed > 0.0f)
-		{
-			grenade->PPhysicsShell()->get_LinearVel(Velocity);
-		}
-
-		if (Velocity.magnitude() >= contact_params.MinExplosionSpeed)
-		{
-			grenade->set_destroy_time_now(u32(-1));
-			grenade->Destroy();
-			return;
-		}
-
-		if (contact_params.DeactivateOnLowSpeedContact)
-		{
-			grenade->set_destroy_time_now(u32(-1));
-			return;
-		}
+		// Просто пропускаем контакт
 	}
-
-	grenade->OnImpact(ContactPosition);
+	else if (contact_params.ExplosionOnKick)
+	{
+		u32 new_destroy_time = now;
+		float min_speed = contact_params.MinExplosionSpeed;
+		if (min_speed > 0.0f)
+		{
+			CPhysicsShellHolder* cpsh = smart_cast<CPhysicsShellHolder*>(grenade);
+			if (cpsh)
+			{
+				Fvector linear_vel = zero_vel;
+				cpsh->m_pPhysicsShell->get_LinearVel(linear_vel);
+				float speed = linear_vel.magnitude();
+				if (speed < min_speed)
+				{
+					if (contact_params.DeactivateOnLowSpeedContact)
+					{
+						new_destroy_time = 0xffffffff;
+					}
+					else
+					{
+						new_destroy_time = destroy_time;
+					}
+				}
+			}
+		}
+		grenade->set_destroy_time_now(new_destroy_time);
+	}
 }
 
 bool CMissile::GetBriefInfo( II_BriefInfo& info )
@@ -1183,19 +952,12 @@ bool CMissile::GetBriefInfo( II_BriefInfo& info )
 
 bool CMissile::NeedBlockSprint() const
 {
-	u8 state = GetState();
+	u32 state = GetState();
 	const static bool isDelayedWeaponActions = EngineExternal()[EEngineExternalGame::EnableDelayedWeaponActions];
 	if (isDelayedWeaponActions)
 	{
-		return state != eIdle && state != eSprintStart && state != eSprintEnd;
+		return state != eIdle && state != eSprintStart;
 	}
 
-	return false;//state == eSprintEnd;
-}
-
-void CMissile::PrepareGrenadeForSuicideThrow(float force)
-{
-	m_fMinForce = force;
-	m_fMaxForce = force;
-	m_fConstForce = force;
+	return state == eSprintEnd;
 }

@@ -14,7 +14,7 @@ class SoundVoiceChat : ISoundVoiceChat
 {
 public:
 	SoundVoiceChat(ALCcontext* pContext);
-	virtual ~SoundVoiceChat();
+	~SoundVoiceChat();
 
 	ISoundRecorder* CreateRecorder(IVoicePacketSender* sender);
 

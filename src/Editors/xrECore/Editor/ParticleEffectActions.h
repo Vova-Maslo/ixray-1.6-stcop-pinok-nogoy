@@ -1,13 +1,11 @@
 #pragma once
-#include "../../Include/xrRender/ParticleCustom.h"
-#include "../../Layers/xrRender/particle_core/particle_actions_collection.h"
 
 struct PBool
 {
-	bool		val;
-    PBool		():val(false){}
-    PBool		(bool _val):val(_val){}
-    void 		set(bool v){val=v;}
+	BOOL		val;
+    PBool		():val(FALSE){}
+    PBool		(BOOL _val):val(_val){}
+    void 		set(BOOL v){val=v;}
 };
 
 struct PFloat{
@@ -18,7 +16,6 @@ struct PFloat{
     PFloat		(float _val, float _mn, float _mx):val(_val),mn(_mn),mx(_mx){}
     void 		set(float v){val=v;}
 };
-
 struct PInt{
     int			val;
     int			mn;
@@ -27,7 +24,6 @@ struct PInt{
     PInt		(int _val, int _mn, int _mx):val(_val),mn(_mn),mx(_mx){}
     void 		set(int v){val=v;}
 };
-
 struct PVector{
     Fvector		val;
     float		mn;
@@ -44,28 +40,6 @@ struct PVector{
     void 		set(const Fvector& v){val.set(v);}
     void 		set(float x, float y, float z){val.set(x,y,z);}
 };
-
-struct PString
-{
-	shared_str val;
-	PString():val(""){}
-	PString(shared_str _val):val(_val){}
-	PString(const char* _val):val(_val){}
-	void set(shared_str v){val=v;}
-	void set(const char* v){val=v;}
-};
-
-struct PEnum
-{
-	xr_token* tokens = nullptr;
-	u32 value = 0;
-	u8 EnumSize = 0;
-	PEnum() = default;
-	PEnum(xr_token* _tokens, u8 _EnumSize):tokens(_tokens),EnumSize(_EnumSize){}
-	PEnum(xr_token* _tokens, u8 _EnumSize, u32 _value):tokens(_tokens),EnumSize(_EnumSize),value(_value){}
-	void set(u32 v){value=v;}
-};
-
 struct ECORE_API PDomain
 {
 public:
@@ -90,7 +64,7 @@ protected:
 	void  OnTypeChange(PropValue* sender);
 public:
 	PDomain 	(){}
-	PDomain		(EType et, bool renderable, u32 color=0x00000000, PAPI::PDomainEnum type = PAPI::PDPoint,	
+	PDomain		(EType et, BOOL renderable, u32 color=0x00000000, PAPI::PDomainEnum type = PAPI::PDPoint,	
     												float inA0 = 0.0f,	float inA1 = 0.0f,	float inA2 = 0.0f,
 													float inA3 = 0.0f,	float inA4 = 0.0f,	float inA5 = 0.0f,
 													float inA6 = 0.0f,	float inA7 = 0.0f,	float inA8 = 0.0f	);
@@ -104,27 +78,31 @@ public:
 	Fvector&	GetCenter();
 	
     void 		Load		(IReader& F);
-    void 		Save		(IWriter& F) const;
+    void 		Save		(IWriter& F);
 
 	void 		Load2		(CInifile& ini, const shared_str& sect);
-    void 		Save2		(CInifile& ini, const shared_str& sect) const;
+    void 		Save2		(CInifile& ini, const shared_str& sect);
     
 	void 		Render		(u32 color, const Fmatrix& parent);
-    void 		FillProp	(PropItemVec& items, const char* pref, u32 clr);
+    void 		FillProp	(PropItemVec& items, LPCSTR pref, u32 clr);
 };
 struct EParticleAction
-{		
-	enum class EVersion : u32
-	{
-		Old,
-		Original,
-		Extended,
-		SomeVasnyaBranch,
-		MAX,
-		Current = MAX - 1,
-	};
-	
-	PS::CPEDef*		parent = nullptr;
+{
+    using PDomainMap = xr_map<AnsiString, PDomain>;
+    using PDomainMapIt = PDomainMap::iterator;
+
+    using PBoolMap = xr_map<AnsiString, PBool>;
+    using PBoolMapIt = PBoolMap::iterator;
+
+    using PFloatMap = xr_map<AnsiString, PFloat>;
+    using PFloatMapIt = PFloatMap::iterator;
+
+    using PIntMap = xr_map<AnsiString, PInt>;
+    using PIntMapIt = PIntMap::iterator;
+
+    using PVectorMap = xr_map<AnsiString, PVector>;
+    using PVectorMapIt = PVectorMap::iterator;
+
     shared_str 		actionName;
 	shared_str 		actionType;
     shared_str		hint;
@@ -134,15 +112,12 @@ struct EParticleAction
     };
 	Flags32				flags;
     PAPI::PActionEnum	type;
-	EVersion Version;
 
-    xr_map<AnsiString, PDomain> domains;
-	xr_map<AnsiString, PBool> bools;
-    xr_map<AnsiString, PFloat> floats;
-	xr_map<AnsiString, PInt> ints;
-    xr_map<AnsiString, PVector> vectors;
-	xr_map<AnsiString, PString> strings;
-	xr_map<AnsiString, PEnum> enums;
+	PDomainMap		domains;
+	PBoolMap		bools;
+	PFloatMap		floats;
+    PIntMap			ints;
+	PVectorMap		vectors;
 
     enum EValType{
     	tpDomain,
@@ -150,16 +125,11 @@ struct EParticleAction
         tpFloat,
         tpBool,
         tpInt,
-    	tpString,
-    	tpEnum,
     };
     struct SOrder{
     	EValType	type;
-    	EChooseMode string_type = smCustom;
     	xr_string	name;
-    	EVersion min_version = EVersion::Original;
-    	SOrder(EValType _type, xr_string _name, EVersion _min_version = EVersion::Original);
-        SOrder(EValType	_type, xr_string _name, EChooseMode _string_type, EVersion _min_version = EVersion::Original);
+        SOrder(EValType	_type, xr_string _name):type(_type),name(_name){}
     };
     using OrderVec = xr_vector<SOrder>;
     using OrderVecIt = OrderVec::iterator;
@@ -171,57 +141,27 @@ struct EParticleAction
     	flags.assign(flEnabled);
         type		= _type;
     }
-
-    virtual ~EParticleAction() = default;
-
 public:
-	SOrder&	appendFloat	(const char* name, float v, float mn, float mx);
-	SOrder&	appendInt	(const char* name, int v, int mn=-int_max, int mx=int_max);
-	SOrder&	appendVector(const char* name, PVector::EType type, float vx, float vy, float vz, float mn=-flt_max, float mx= flt_max);
-	SOrder&	appendDomain(const char* name, PDomain v);
-	SOrder&	appendBool	(const char* name, bool b);
-	SOrder&	appendString(const char* name, const shared_str& v, EChooseMode _string_type = smCustom);
-	SOrder&	appendString(const char* name, const char* v, EChooseMode _string_type = smCustom);
-	SOrder& appendEnum(const char* name, xr_token* variants, u8 EnumSize, u32 index);
-	template<XRay::Concepts::Enum T>
-	SOrder& appendEnum(const char* name, xr_token* variants, T index){ return appendEnum(name, variants, sizeof(T), (u32)index); }
-	PFloat& _float(const char* name){auto it=floats.find(name); R_ASSERT2(it!=floats.end(),name);	return it->second;}
-	PInt& _int(const char* name){auto it=ints.find(name); R_ASSERT2(it!=ints.end(),name); return it->second;}
-	PVector& _vector(const char* name){auto it=vectors.find(name); R_ASSERT2(it!=vectors.end(),name); return it->second;}
-	PDomain& _domain(const char* name){auto it=domains.find(name); R_ASSERT2(it!=domains.end(),name); return it->second;}
-	PBool& _bool(const char* name){auto it=bools.find(name); R_ASSERT2(it!=bools.end(),name); return it->second;}
-	PBool* _bool_safe(const char* name){auto it=bools.find(name); return (it!=bools.end())?&it->second:nullptr;}
-	PString& _string(const char* name){auto it=strings.find(name); R_ASSERT(it!=strings.end(),name); return it->second;}
-	PEnum& _enum(const char* name){auto it = enums.find(name); R_ASSERT(it!=enums.end(),name); return it->second;}
-public:
-	void FillPropInit(PropItemVec& items, const char* pref);
-	
+	void			appendFloat	(LPCSTR name, float v, float mn, float mx);
+	void			appendInt	(LPCSTR name, int v, int mn=-P_MAXINT, int mx=P_MAXINT);
+	void			appendVector(LPCSTR name, PVector::EType type, float vx, float vy, float vz, float mn=-P_MAXFLOAT, float mx=P_MAXFLOAT);
+	void			appendDomain(LPCSTR name, PDomain v);
+	void			appendBool	(LPCSTR name, BOOL b);
+	PFloat&			_float		(LPCSTR name){PFloatMapIt 	it=floats.find(name); 	R_ASSERT2(it!=floats.end(),name);	return it->second;}
+	PInt&			_int		(LPCSTR name){PIntMapIt 	it=ints.find(name); 	R_ASSERT2(it!=ints.end(),name);		return it->second;}
+	PVector&		_vector		(LPCSTR name){PVectorMapIt 	it=vectors.find(name); 	R_ASSERT2(it!=vectors.end(),name);	return it->second;}
+	PDomain&		_domain		(LPCSTR name){PDomainMapIt 	it=domains.find(name); 	R_ASSERT2(it!=domains.end(),name);	return it->second;}
+	PBool&			_bool		(LPCSTR name){PBoolMapIt 	it=bools.find(name); 	R_ASSERT2(it!=bools.end(),name); 	return it->second;}
+	PBool*			_bool_safe	(LPCSTR name){PBoolMapIt 	it=bools.find(name); 	return (it!=bools.end())?&it->second:0;}
+public:    
     virtual void	Compile		(IWriter& F)=0;
-    virtual void 	FillProp	(PropItemVec& items, const char* pref, u32 clr);
+    virtual void 	FillProp	(PropItemVec& items, LPCSTR pref, u32 clr);
 
     virtual void 	Load		(IReader& F);
     virtual void 	Save		(IWriter& F);
     virtual void 	Load2		(CInifile& ini, const shared_str& sect);
     virtual void 	Save2		(CInifile& ini, const shared_str& sect);
     virtual void 	Render		(const Fmatrix& parent);
-private:
-	
-	template <int count>
-	const char* GenerateKey_Extended(char (&buff)[count], const char* type, const char* sect_ref, const char* id)
-	{
-		xr_string str_id = id;
-		xr_strlwr(str_id);
-		std::ranges::replace(str_id, ' ', '_');
-		std::ranges::replace(str_id, '\\', '_');
-		if (sect_ref)
-		{
-			xr_sprintf(buff, "%s_%s_%s", type, sect_ref, str_id.c_str());
-		} else
-		{
-			xr_sprintf(buff, "%s_%s", type, str_id.c_str());
-		}
-		return buff;
-	};
 };
 
 struct EPAAvoid : public EParticleAction
@@ -370,6 +310,7 @@ struct EPATargetColor : public EParticleAction
 {
 					EPATargetColor();
     virtual void	Compile		(IWriter& F);
+    virtual void 	Load        (IReader& F);
 };
 
 struct EPATargetSize : public EParticleAction
@@ -408,64 +349,6 @@ public:
     virtual void 	Render		(const Fmatrix& parent);
 };
 
-// Binders
-
-struct EPABindColorValue: public EParticleAction
-{
-	EPABindColorValue();
-	virtual void Compile(IWriter& F);
-};
-
-struct EPABindColorAlpha: public EParticleAction
-{
-	EPABindColorAlpha();
-	virtual void Compile(IWriter& F);
-};
-
-struct EPABindSizeValue: public EParticleAction
-{
-	EPABindSizeValue();
-	virtual void Compile(IWriter& F);
-};
-
-struct EPABindRotateValue: public EParticleAction
-{
-	EPABindRotateValue();
-	virtual void Compile(IWriter& F);
-};
-
-struct EPABindVelocityValue: public EParticleAction
-{
-	EPABindVelocityValue();
-	virtual void Compile(IWriter& F);
-};
-
-// Animators
-
-struct EPAColorAnimator : public EParticleAction
-{
-	EPAColorAnimator();
-	virtual void Compile(IWriter& F);
-};
-
-struct EPASizeAnimator : public EParticleAction
-{
-	EPASizeAnimator();
-	virtual void Compile(IWriter& F);
-};
-
-struct EPAVelocityAnimator : public EParticleAction
-{
-	EPAVelocityAnimator();
-	virtual void Compile(IWriter& F);
-};
-
-struct EPAVelocityRotationAnimator : public EParticleAction
-{
-	EPAVelocityRotationAnimator();
-	virtual void Compile(IWriter& F);
-};
-
 extern ECORE_API xr_token2* actions_token;
 
 typedef EParticleAction* (*_CreateEAction)(PAPI::PActionEnum type);
@@ -475,24 +358,5 @@ enum EEditMode
 {
     emNone,
     emEffect,
-    emGroup,
-	emAction,
-	emEffectSlot,
-	emAnimCurve,
+    emGroup
 };
-
-namespace PEd
-{
-	using ListTypeBase = u8;
-	enum class LisType: ListTypeBase
-	{
-		Groups = 1 << 0,
-		Effects = 1 << 1,
-		AnimCurve = 1 << 2,
-		// add new here
-		All = Groups | Effects | AnimCurve
-	};
-
-	ListTypeBase operator|(PEd::LisType lis, PEd::LisType rhs);
-	
-}

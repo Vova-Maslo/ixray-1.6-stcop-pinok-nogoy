@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "game_sv_freemp.h"
 #include "Level.h"
 
@@ -24,18 +24,14 @@ game_sv_freemp::game_sv_freemp()
 	m_type = eGameIDFreeMP;
 
 #ifdef IXR_MP_SQL
-	if (strstr(Core.Params, "-sql"))
-	{
-		GSQLConnector = new DBService;
-		GSQLConnector->Connect();
-		GSQLConnector->Test();
-		
-		map_items.clear();
-		map_items = GSQLConnector->LoadGame("game_items");
-		map_quest.clear();
-		map_quest = GSQLConnector->LoadGame("game_quests");
-	}
+	GSQLConnector = new DBService;
+	GSQLConnector->Connect();
+	GSQLConnector->Test();
 
+	map_items.clear();
+	map_items = GSQLConnector->LoadGame("game_items");
+	map_quest.clear();
+	map_quest = GSQLConnector->LoadGame("game_quests");
 #endif
 }
 
@@ -46,7 +42,7 @@ game_sv_freemp::~game_sv_freemp()
 #endif
 }
 
-void game_sv_freemp::SpawnItemToActor(u16 actorId, const char* name)
+void game_sv_freemp::SpawnItemToActor(u16 actorId, LPCSTR name)
 {
 	if (!name) return;
 
@@ -54,14 +50,14 @@ void game_sv_freemp::SpawnItemToActor(u16 actorId, const char* name)
 	E->ID_Parent = actorId;
 	E->s_flags.assign(M_SPAWN_OBJECT_LOCAL);	// flags
 
-	CSE_ALifeItemWeapon* pWeapon = E->cast_item_weapon();
+	CSE_ALifeItemWeapon* pWeapon = smart_cast<CSE_ALifeItemWeapon*>(E);
 	if (pWeapon)
 	{
 		u16 ammo_magsize = pWeapon->get_ammo_magsize();
-		pWeapon->a_elapsed.MagazineElapsed = ammo_magsize;
+		pWeapon->a_elapsed = ammo_magsize;
 	}
 
-	CSE_ALifeItemPDA* pPda = E->cast_item_pda();
+	CSE_ALifeItemPDA* pPda = smart_cast<CSE_ALifeItemPDA*>(E);
 	if (pPda)
 	{
 		pPda->m_original_owner = actorId;
@@ -140,7 +136,7 @@ void game_sv_freemp::Create(shared_str& options)
 
 	switch_Phase(GAME_PHASE_PENDING);
 
-	::Random.seed(SDL_GetTicks());
+	::Random.seed(GetTickCount());
 	m_CorpseList.clear();
 }
 
@@ -185,9 +181,9 @@ void game_sv_freemp::OnPlayerConnectFinished(ClientID id_who)
 		xrCData->ps->team = 0;
 		xrCData->ps->setFlag(GAME_PLAYER_FLAG_SPECTATOR);
 		xrCData->ps->setFlag(GAME_PLAYER_FLAG_READY);
-		xrCData->ps->net_Export(P, true);
+		xrCData->ps->net_Export(P, TRUE);
 		u_EventSend(P);
-		xrCData->net_Ready = true;
+		xrCData->net_Ready = TRUE;
 	};
 }
 
@@ -288,8 +284,8 @@ void game_sv_freemp::RespawnPlayer(ClientID id_who, bool NoSpectator)
 
 
 	string_path fname = {};
-	FS.update_path(fname, _game_config_, "mp\\fmp_respawn_items.ltx");
-	CInifile Ini(fname, true);
+	FS.update_path(fname, "$game_config$", "mp\\fmp_respawn_items.ltx");
+	CInifile Ini(fname, TRUE);
 
 	if (!Ini.section_exist("spawn"))
 	{
@@ -347,7 +343,7 @@ void game_sv_freemp::OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID)
 
 #ifdef IXR_MP_SQL
 
-	if (GSQLConnector && actor)
+	if (actor)
 	{
 		int cur_user_id = GSQLConnector->GetUserIdByName(actor->Name());
 		if (cur_user_id > 0)
@@ -371,7 +367,7 @@ void game_sv_freemp::OnPlayerDisconnect(ClientID id_who, LPSTR Name, u16 GameID)
 					if (item->cNameSect() == "wpn_binoc")
 						continue;
 
-					CWeaponMagazined* wpn = item->cast_weapon_magazined();
+					CWeaponMagazined* wpn = smart_cast<CWeaponMagazined*>(item);
 
 					if (wpn != nullptr && wpn->WpnCanShoot())
 					{
@@ -441,8 +437,7 @@ void game_sv_freemp::OnPlayerRepairItem(NET_Packet& P, ClientID const& clientID)
 	if (!ps) return;
 	u16 itemId = P.r_u16();
 	s32 cost = P.r_s32();
-	CObject* finded_object = Level().Objects.net_Find(itemId);
-	PIItem item = finded_object != nullptr ? finded_object->cast_inventory_item() : nullptr;
+	PIItem item = smart_cast<CInventoryItem*>(Level().Objects.net_Find(itemId));
 	if (!item) return;
 	if (ps->money_for_round < cost) return;
 	AddMoneyToPlayer(ps, -cost);
@@ -486,9 +481,7 @@ void game_sv_freemp::OnEvent(NET_Packet& P, u16 type, u32 time, ClientID sender)
 		u8 KeyEvent = P.r_u8();
 		bool IsHold = !!P.r_u8();
 
-		CObject* finded_object = Level().Objects.net_Find(CarID);
-
-		if (CCar* CarPtr = finded_object != nullptr ? finded_object->cast_car() : nullptr)
+		if (CCar* CarPtr = smart_cast<CCar*>(Level().Objects.net_Find(CarID)))
 		{
 			if (IsHold)
 			{
@@ -510,9 +503,6 @@ void game_sv_freemp::OnEvent(NET_Packet& P, u16 type, u32 time, ClientID sender)
 	case GAME_EVENT_MP_ACTOR_SPAWN:
 	{
 #ifdef IXR_MP_SQL
-		if (!GSQLConnector)
-			break;
-
 		game_PlayerState* ps = nullptr;
 		if (xrClientData* xrCData = (xrClientData*)m_server->ID_to_client(sender))
 		{
@@ -593,15 +583,15 @@ void game_sv_freemp::Update()
 	DoSpawnList.clear();
 }
 
-bool game_sv_freemp::OnTouch(u16 eid_who, u16 eid_what, bool bForced)
+BOOL game_sv_freemp::OnTouch(u16 eid_who, u16 eid_what, BOOL bForced)
 {
 	CSE_ActorMP* e_who = smart_cast<CSE_ActorMP*>(m_server->ID_to_entity(eid_who));
 	if (!e_who)
-		return true;
+		return TRUE;
 
 	CSE_Abstract* e_entity = m_server->ID_to_entity(eid_what);
 	if (!e_entity)
-		return false;
+		return FALSE;
 
 	// pick up players bag
 	if (e_entity->m_tClassID == CLSID_OBJECT_PLAYERS_BAG)
@@ -609,5 +599,5 @@ bool game_sv_freemp::OnTouch(u16 eid_who, u16 eid_what, bool bForced)
 		return OnTouchPlayersBag(e_who, e_entity);
 	}
 
-	return true;
+	return TRUE;
 }

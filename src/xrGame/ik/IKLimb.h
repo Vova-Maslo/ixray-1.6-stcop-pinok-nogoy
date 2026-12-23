@@ -1,22 +1,23 @@
 #pragma once
+
+
 #include "limb.h"
-#include "IKFoot.h"
+#include "ikfoot.h"
 
 #include "../../Include/xrRender/KinematicsAnimated.h"
-#include "ik_anim_state.h"
-#include "ik_calculate_data.h"
-#include "ik_limb_state.h"
-#include "ik_collide_data.h"
-#include "ik_limb_state_predict.h"
-#include "../xrCore/Collision/xrCDB.h"
+#include "../ik_anim_state.h"
+#include "../ik_calculate_data.h"
+#include "../ik_limb_state.h"
+#include "../ik_collide_data.h"
+#include "../ik_limb_state_predict.h"
 
-class	IKinematics;
+class	IKinematics	;
+class	CDB::TRI	;
 struct	SCalculateData;
 struct	SIKCollideData;
 class	CGameObject;
 class	motion_marks;
 class	ik_goal_matrix;
-
 namespace extrapolation { class points; };
 class CIKLimb {
 private:

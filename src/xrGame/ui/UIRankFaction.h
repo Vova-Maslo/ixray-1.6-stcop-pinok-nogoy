@@ -11,22 +11,23 @@
 
 class CUIXml;
 class CUIStatic;
+class CUITextWnd;
 class CUIProgressBar;
 class CActor;
 
-class CUIRankFaction final : public CUIWindow
+class CUIRankFaction : public CUIWindow
 {
 private:
 	FactionState	m_faction_state;
 
-	CUIStatic*		m_sn;
-	CUIStatic*		m_name;
+	CUITextWnd*		m_sn;
+	CUITextWnd*		m_name;
 	CUIStatic*		m_icon;
 	CUIStatic*		m_icon_over;
-	CUIStatic*		m_location_static;
-	CUIStatic*		m_location_value;
-	CUIStatic*		m_power_static;
-	CUIStatic*		m_power_value;
+	CUITextWnd*		m_location_static;
+	CUITextWnd*		m_location_value;
+	CUITextWnd*		m_power_static;
+	CUITextWnd*		m_power_value;
 	
 	CUIProgressBar*		m_relation_minus;
 	CUIProgressBar*		m_relation_center_minus;
@@ -36,8 +37,8 @@ private:
 	CUIStatic*		m_origin_static;
 	CUIStatic*		m_border_minus;
 	CUIStatic*		m_border_plus;
-	CUIStatic*		m_enemy_static;
-	CUIStatic*		m_frined_static;
+	CUITextWnd*		m_enemy_static;
+	CUITextWnd*		m_frined_static;
 
 	CUIStatic*		m_rating_up;
 	CUIStatic*		m_rating_down;

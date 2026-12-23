@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "monster_corpse_memory.h"
 #include "basemonster/base_monster.h"
 #include "../../memory_manager.h"
@@ -12,7 +12,9 @@ CMonsterCorpseMemory::CMonsterCorpseMemory()
 	time_memory		= 10000; 
 }
 
-CMonsterCorpseMemory::~CMonsterCorpseMemory() = default;
+CMonsterCorpseMemory::~CMonsterCorpseMemory()
+{
+}
 
 void CMonsterCorpseMemory::init_external(CBaseMonster *M, TTime mem_time) 
 {
@@ -23,17 +25,10 @@ void CMonsterCorpseMemory::init_external(CBaseMonster *M, TTime mem_time)
 
 void CMonsterCorpseMemory::update() 
 {
-	for (xr_vector<const CGameObject *>::const_iterator I = monster->memory().item().objects().begin(); I != monster->memory().item().objects().end(); ++I)
-	{
-		if (monster->memory().visual().visible_now(*I))
-		{
-			CGameObject* object = const_cast<CGameObject*>(*I);
-			const CEntityAlive *p_corpse = object != nullptr ? object->cast_entity_alive() : nullptr;
-			if (p_corpse == nullptr || p_corpse->g_Alive())
-			{
-				continue;
-			}
-
+	for (xr_vector<const CGameObject *>::const_iterator I = monster->memory().item().objects().begin(); I != monster->memory().item().objects().end(); ++I) {
+		if (monster->memory().visual().visible_now(*I)) {
+			const CEntityAlive *p_corpse = smart_cast<const CEntityAlive*>(*I);
+			if (!p_corpse || p_corpse->g_Alive()) continue;
 			add_corpse(p_corpse);
 		}
 	}
@@ -44,7 +39,6 @@ void CMonsterCorpseMemory::update()
 
 void CMonsterCorpseMemory::add_corpse(const CEntityAlive *corpse)
 {
-	if (!corpse) return;
 	if (const_cast<CEntityAlive *>(corpse)->is_locked_corpse()) return;
 	SMonsterCorpse corpse_info;
 	corpse_info.position	= corpse->Position();

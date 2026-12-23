@@ -2,13 +2,13 @@
 #include "../basemonster/base_monster.h"
 #include "../../../../xrScripts/script_export_space.h"
 
-class CChimera final : public CBaseMonster 
+class CChimera : public CBaseMonster 
 {
 public:
 							CChimera					();
 	virtual					~CChimera					();	
 
-	virtual void			Load						(const char* section);
+	virtual void			Load						(LPCSTR section);
 	virtual void			reinit						();
 	virtual	void			UpdateCL					();
 

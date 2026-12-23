@@ -14,11 +14,11 @@ CUIVote::CUIVote()
 {
 	m_prev_upd_time		= 0;
 	bkgrnd				= new CUIStatic();	bkgrnd->SetAutoDelete(true);	AttachChild(bkgrnd);
-	msg					= new CUIStatic();	msg->SetAutoDelete(true);		AttachChild(msg);
+	msg					= new CUITextWnd();	msg->SetAutoDelete(true);		AttachChild(msg);
 
 	for (int i = 0; i<3; i++)
 	{
-		cap[i]			= new CUIStatic();		cap[i]->SetAutoDelete(true);	AttachChild(cap[i]);
+		cap[i]			= new CUITextWnd();		cap[i]->SetAutoDelete(true);	AttachChild(cap[i]);
 		frame[i]		= new CUIFrameWindow();	frame[i]->SetAutoDelete(true);	AttachChild(frame[i]);
 		list[i]			= new CUIListBox();		list[i]->SetAutoDelete(true);	AttachChild(list[i]);
 	}	
@@ -36,14 +36,14 @@ void CUIVote::Init()
 	xml_doc.Load			(CONFIG_PATH, UI_PATH, "voting_category.xml");
 	CUIXmlInit::InitWindow	(xml_doc, "vote",				0, this);
 	CUIXmlInit::InitStatic	(xml_doc, "vote:background",	0, bkgrnd);
-	CUIXmlInit::InitStatic	(xml_doc, "vote:msg",			0, msg);
+	CUIXmlInit::InitTextWnd	(xml_doc, "vote:msg",			0, msg);
 
 	string256 path;
 
 	for (int i = 0; i<3; i++)
 	{
 		xr_sprintf						(path, "vote:list_cap_%d", i+1);
-		CUIXmlInit::InitStatic			(xml_doc, path, 0, cap[i]);
+		CUIXmlInit::InitTextWnd			(xml_doc, path, 0, cap[i]);
 		xr_sprintf						(path, "vote:list_back_%d", i+1);
 		CUIXmlInit::InitFrameWindow		(xml_doc, path, 0, frame[i], false);
 		xr_sprintf						(path, "vote:list_%d", i+1);
@@ -55,7 +55,7 @@ void CUIVote::Init()
 	CUIXmlInit::Init3tButton(xml_doc, "vote:btn_cancel", 0, btn_cancel);
 }
 
-void CUIVote::SetVoting(const char* txt)
+void CUIVote::SetVoting(LPCSTR txt)
 {
 	msg->SetText(txt);
 }
@@ -64,6 +64,7 @@ void CUIVote::Update()
 {
 	CUIDialogWnd::Update();
 
+	static string512 teaminfo;
 	if (m_prev_upd_time > Device.dwTimeContinual - 1000)
 		return;
 	m_prev_upd_time = Device.dwTimeContinual;

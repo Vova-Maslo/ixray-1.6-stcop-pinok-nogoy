@@ -47,7 +47,7 @@ void CHangingLamp::RespawnInit()
 		IKinematics* K = PKinematics(Visual());
 		K->LL_SetBonesVisibleAll();
 		K->CalculateBones_Invalidate();
-		K->CalculateBones	(true);
+		K->CalculateBones	(TRUE);
 	}
 }
 
@@ -65,7 +65,7 @@ float CHangingLamp::Radius	() const
 	return (renderable.visual)?renderable.visual->getVisData().sphere.R:EPS;
 }
 
-void CHangingLamp::Load		(const char* section)
+void CHangingLamp::Load		(LPCSTR section)
 {
 	inherited::Load			(section);
 }
@@ -80,7 +80,7 @@ void CHangingLamp::net_Destroy()
 	inherited::net_Destroy	();
 }
 
-bool CHangingLamp::net_Spawn(CSE_Abstract* DC)
+BOOL CHangingLamp::net_Spawn(CSE_Abstract* DC)
 {
 	CSE_Abstract			*e		= (CSE_Abstract*)(DC);
 	CSE_ALifeObjectHangingLamp	*lamp	= smart_cast<CSE_ALifeObjectHangingLamp*>(e);
@@ -143,7 +143,7 @@ bool CHangingLamp::net_Spawn(CSE_Abstract* DC)
 	if (Visual() && Visual()->dcast_PKinematicsAnimated())Visual()->dcast_PKinematicsAnimated()->PlayCycle("idle");
 	if (PKinematics(Visual())){
 		PKinematics(Visual())->CalculateBones_Invalidate	();
-		PKinematics(Visual())->CalculateBones(true);
+		PKinematics(Visual())->CalculateBones(TRUE);
 		//.intepolate_pos
 	}
 	if (lamp->flags.is(CSE_ALifeObjectHangingLamp::flPhysic)&&!Visual())
@@ -156,12 +156,10 @@ bool CHangingLamp::net_Spawn(CSE_Abstract* DC)
 		TurnOff					();	// -> and here is disable :)
 	}
 	
-	setVisible					((bool)!!Visual());
-	setEnabled					((bool)!!collidable.model);
+	setVisible					((BOOL)!!Visual());
+	setEnabled					((BOOL)!!collidable.model);
 
-	SpatialComponent->type |= ESPATIAL_TYPE::LIGHT_LAMP;
-
-	return						(true);
+	return						(TRUE);
 }
 
 
@@ -171,7 +169,7 @@ void	CHangingLamp::SpawnInitPhysics	(CSE_Abstract	*D)
 	if (lamp->flags.is(CSE_ALifeObjectHangingLamp::flPhysic))		CreateBody(lamp);
 	if (PKinematics(Visual())){
 		PKinematics(Visual())->CalculateBones_Invalidate	();
-		PKinematics(Visual())->CalculateBones(true);
+		PKinematics(Visual())->CalculateBones(TRUE);
 		//.intepolate_pos
 	}
 }
@@ -189,9 +187,9 @@ void	CHangingLamp::net_Save			(NET_Packet& P)
 	CPHSkeleton::SaveNetState(P);
 }
 
-bool	CHangingLamp::net_SaveRelevant	()
+BOOL	CHangingLamp::net_SaveRelevant	()
 {
-	return (true);
+	return (TRUE);
 }
 
 void	CHangingLamp::	save			(NET_Packet &output_packet)
@@ -222,10 +220,8 @@ void CHangingLamp::UpdateCL	()
 
 	if (Alive() && light_render->get_active())
 	{
-		if (Visual() && Render->ViewBase.testSphere_dirty(SpatialComponent->sphere.P, SpatialComponent->sphere.R + light_render->get_homdata().sphere.R))
-		{
-			PKinematics(Visual())->CalculateBones();
-		}
+		if(Visual()&&Render->ViewBase.testSphere_dirty(SpatialComponent->spatial.sphere.P, SpatialComponent->spatial.sphere.R+light_render->get_homdata().sphere.R))
+			PKinematics(Visual())->CalculateBones	();
 
 		// update T&R from light (main) bone
 		Fmatrix xf;
@@ -292,10 +288,10 @@ void CHangingLamp::TurnOn	()
 	if (Visual())
 	{
 		IKinematics* K				= PKinematics(Visual());
-		K->LL_SetBoneVisible		(light_bone, true, true);
+		K->LL_SetBoneVisible		(light_bone, TRUE, TRUE);
 		K->CalculateBones_Invalidate();
-		K->CalculateBones			(true);
-		K->LL_SetBoneVisible		(light_bone, true, true); //hack		
+		K->CalculateBones			(TRUE);
+		K->LL_SetBoneVisible		(light_bone, TRUE, TRUE); //hack		
 	}
 	processing_activate		();
 	m_bState				= 1;
@@ -313,7 +309,7 @@ void CHangingLamp::TurnOff	()
 	{
 		IKinematics *K = PKinematics(Visual());
 		VERIFY( K );
-		K->LL_SetBoneVisible(light_bone, false, true);
+		K->LL_SetBoneVisible(light_bone, FALSE, TRUE);
 		VERIFY2( K->LL_GetBonesVisible()._visimask.flags != 0, make_string<const char*>("can not Turn Off lamp: %s, visual %s - because all bones become invisible", cNameVisual().c_str(), cName().c_str() ));
 	}
 	processing_deactivate();
@@ -321,9 +317,12 @@ void CHangingLamp::TurnOff	()
 		
 }
 
-bool CHangingLamp::IsActive()
+BOOL CHangingLamp::IsOn() //FNAS
 {
-	return Alive() && m_bState;
+	if (!Alive() || m_bState < 1)
+		return FALSE;
+
+	return TRUE;
 }
 
 //void CHangingLamp::Hit(float P,Fvector &dir, CObject* who,s16 element,
@@ -338,7 +337,7 @@ void	CHangingLamp::Hit					(SHit* pHDS)
 		smart_cast<const CGameObject*>(HDS.who)->lua_game_object(),
 		HDS.bone()
 		);
-	bool	bWasAlive		= Alive		();
+	BOOL	bWasAlive		= Alive		();
 
 	if(m_pPhysicsShell) m_pPhysicsShell->applyHit(pHDS->p_in_bone_space,pHDS->dir,pHDS->impulse,pHDS->boneID,pHDS->hit_type);
 
@@ -359,7 +358,7 @@ void CHangingLamp::CreateBody(CSE_ALifeObjectHangingLamp	*lamp)
 	m_pPhysicsShell			= P_create_Shell();
 
 	bone_map					.clear();
-	const char*	fixed_bones=*lamp->fixed_bones;
+	LPCSTR	fixed_bones=*lamp->fixed_bones;
 	if(fixed_bones){
 		int count =					_GetItemCount(fixed_bones);
 		for (int i=0 ;i<count; ++i){
@@ -396,7 +395,7 @@ void CHangingLamp::CreateBody(CSE_ALifeObjectHangingLamp	*lamp)
 	SAllDDOParams disable_params;
 	disable_params.Load(PKinematics(Visual())->LL_UserData());
 	m_pPhysicsShell->set_DisableParams(disable_params);
-	ApplySpawnIniToPhysicShell(&lamp->spawn_ini(),m_pPhysicsShell,fixed_bones && fixed_bones[0]!='\0');
+	ApplySpawnIniToPhysicShell(&lamp->spawn_ini(),m_pPhysicsShell,fixed_bones[0]!='\0');
 }
 
 void CHangingLamp::net_Export(NET_Packet& P)
@@ -409,9 +408,9 @@ void CHangingLamp::net_Import(NET_Packet& P)
 	VERIFY					(Remote());
 }
 
-bool CHangingLamp::UsedAI_Locations()
+BOOL CHangingLamp::UsedAI_Locations()
 {
-	return					(false);
+	return					(FALSE);
 }
 
 #pragma optimize("s",on)
@@ -423,6 +422,6 @@ void CHangingLamp::script_register(lua_State *L)
 			.def(luabind::constructor<>())
 			.def("turn_on",		&CHangingLamp::TurnOn)
 			.def("turn_off",	&CHangingLamp::TurnOff)
-			.def("is_on",		&CHangingLamp::IsActive) // FNAS
+			.def("is_on",		&CHangingLamp::IsOn) // FNAS
 	];
 }

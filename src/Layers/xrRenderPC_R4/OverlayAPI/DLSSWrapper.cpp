@@ -1,291 +1,128 @@
 #include "stdafx.h"
 
 #include "DLSSWrapper.h"
-#include "../../../xrCore/Platform/OSVersion.h"
 
-// CRender::destroy releases NGX before device teardown. DLL shutdown is too late.
-static_assert(std::is_trivially_destructible_v<DLSSWrapper>);
 DLSSWrapper g_DLSSWrapper;
 
+bool DLSSInited = false;
 extern ENGINE_API u32 ps_render_scale_preset;
 extern ENGINE_API float ps_render_scale;
 
-u32 DLSSWrapper::GetOptimalPresetForScale(float scale)
+static shared_str GetOptimalPresetForScale(float scale) {
+	if (scale >= 0.9f) return NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA;
+	else if (scale >= 0.7f) return NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality;
+	else if (scale >= 0.6f) return NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced;
+	else if (scale >= 0.5f) return NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance;
+	else return NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance;
+}
+
+void DLSSWrapper::Create(const ContextParameters& Parameters)
 {
-	if (ps_render_scale_preset == 5)
+	PROF_EVENT("DLSSWrapper::Create");
+	if (m_created)
 	{
-		if (scale >= 0.9f)
-		{
-			return 0;
-		}
-		else if (scale >= 0.7f)
-		{
-			return 1;
-		}
-		else if (scale >= 0.6f)
-		{
-			return 2;
-		}
-		else if (scale >= 0.5f)
-		{
-			return 3;
-		}
-		else
-		{
-			return 4;
-		}
+		Destroy();
 	}
 	
-	return ps_render_scale_preset;
-}
-
-// DLSS on D3D11 reads its inputs from CUDA through interop. On some launches it saw a different image
-// in the color render target than D3D11 did (black sky, dark scene), and the output stayed black until
-// vid_restart reallocated the targets. Feed it a plain texture that is only written by a copy instead
-ID3D11Texture2D* DLSSWrapper::GetColorInput(ID3D11Texture2D* Source)
-{
-	D3D11_TEXTURE2D_DESC SourceDesc;
-	Source->GetDesc(&SourceDesc);
-
-	if (ColorInput != nullptr)
-	{
-		D3D11_TEXTURE2D_DESC Desc;
-		ColorInput->GetDesc(&Desc);
-
-		if (Desc.Width != SourceDesc.Width || Desc.Height != SourceDesc.Height || Desc.Format != SourceDesc.Format)
-		{
-			_RELEASE(ColorInput);
-		}
-	}
-
-	if (ColorInput == nullptr)
-	{
-		D3D11_TEXTURE2D_DESC Desc = SourceDesc;
-		Desc.Usage = D3D11_USAGE_DEFAULT;
-		Desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-		Desc.CPUAccessFlags = 0;
-		Desc.MiscFlags = 0;
-
-		if (FAILED(RDevice->CreateTexture2D(&Desc, nullptr, &ColorInput)))
-		{
-			return Source;
-		}
-	}
-
-	RContext->CopyResource(ColorInput, Source);
-	return ColorInput;
-}
-
-void DLSSWrapper::Create()
-{
-	if (Platform::IsWindows7OrOlder())
-	{
-		return;
-	}
-
-	Destroy();
-
 	if (RFeatureLevel < D3D_FEATURE_LEVEL_11_1)
 	{
 		return;
 	}
 
 #ifdef IXR_X64
-	NVSDK_NGX_Result Result;
-
+	NVSDK_NGX_Result result;
 	if (!DLSSInited)
 	{
-		Result = NVSDK_NGX_D3D11_Init(1602, L"", RDevice);
-
-		if (Result != NVSDK_NGX_Result_Success)
-		{
+		result = NVSDK_NGX_D3D11_Init(1602, L"", RDevice);
+		if (result != NVSDK_NGX_Result_Success) {
 			return;
 		}
 
 		DLSSInited = true;
 	}
 
-	Result = NVSDK_NGX_D3D11_GetCapabilityParameters(&NgxParameters);
-
-	if (Result != NVSDK_NGX_Result_Success)
+	result = NVSDK_NGX_D3D11_GetCapabilityParameters(&NgxParameters);
+	if (result != NVSDK_NGX_Result_Success)
 	{
 		return;
 	}
 
-	uint32_t NeedsUpdatedDriver = 1;
-	Result = NgxParameters->Get(NVSDK_NGX_Parameter_SuperSampling_NeedsUpdatedDriver, &NeedsUpdatedDriver);
-
-	if (NeedsUpdatedDriver)
+	uint32_t needsUpdatedDriver = 1;
+	result = NgxParameters->Get(NVSDK_NGX_Parameter_SuperSampling_NeedsUpdatedDriver, &needsUpdatedDriver);
+	if (needsUpdatedDriver)
 	{
 		Msg("! PLEASE UPDATE YOUR DRIVER");
 	}
 
-	uint32_t DlssAvailable = 0;
-	Result = NgxParameters->Get(NVSDK_NGX_Parameter_SuperSampling_Available, &DlssAvailable);
-
-	if (!DlssAvailable)
+	uint32_t dlssAvailable = 0;
+	result = NgxParameters->Get(NVSDK_NGX_Parameter_SuperSampling_Available, &dlssAvailable);
+	if (!dlssAvailable)
 	{
 		NVSDK_NGX_D3D11_DestroyParameters(NgxParameters);
 		NgxParameters = nullptr;
 		return;
 	}
-
-	Created = true;
-#endif
-}
-
-bool DLSSWrapper::GetRenderScale(float& RenderScale)
-{
-	if (!Created || !NgxParameters)
-	{
-		Msg("! GetRenderScale DLSSWrapper not valid. Fallback!");
-		return false;
-	}
-
-	u32 PresetID = GetOptimalPresetForScale(ps_render_scale);
-	if (PresetID == 0)
-	{
-		RenderScale = 1.0f;
-		return true;
-	}
-
-	NVSDK_NGX_PerfQuality_Value PerfQualityValue = NVSDK_NGX_PerfQuality_Value_DLAA;
-
-	switch (PresetID)
-	{
-		case 4:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_UltraPerformance;
-			break;
-		}
-		case 3:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_MaxPerf;
-			break;
-		}
-		case 2:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_Balanced;
-			break;
-		}
-		case 1:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_MaxQuality;
-			break;
-		}
-		default:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_DLAA;
-			break;
-		}
-	}
-
-	u32 RenderW = 0, RenderH = 0, MaxW = 0, MinW = 0, MaxH = 0, MinH = 0; float Sharp = 0;
-	NVSDK_NGX_Result Result = NGX_DLSS_GET_OPTIMAL_SETTINGS(NgxParameters, Device.TargetWidth, Device.TargetHeight, PerfQualityValue, &RenderW, &RenderH, &MaxW, &MaxH, &MinW, &MinH, &Sharp);
-
-	if (Result != NVSDK_NGX_Result_Success)
-	{
-		Msg("! NGX_DLSS_GET_OPTIMAL_SETTINGS not valid. Fallback!");
-		return false;
-	}
-
-	Msg("* DLSS Target - %dx%d, Min - %dx%d, Max - %dx%d, Sharp - %f", RenderW, RenderH, MaxW, MaxH, MinW, MinH, Sharp);
-	RenderScale = float(RenderH) / float(Device.TargetHeight);
-
-	return true;
-}
-
-void DLSSWrapper::Resize(const ContextParameters& Parameters)
-{
-	PROF_EVENT("DLSSWrapper::Resize");
-
-	if (!Created)
-	{
-		return;
-	}
-
-#ifdef IXR_X64
 	// Устанавливаем пресет для выбранного режима качества
-	u32 PresetID = GetOptimalPresetForScale(ps_render_scale);
 
-	NVSDK_NGX_PerfQuality_Value PerfQualityValue = NVSDK_NGX_PerfQuality_Value_DLAA;
-	shared_str RenderPreset = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA;
+	shared_str presetParameter = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA;
 
-	switch (PresetID)
+	if (ps_render_scale_preset == 5)
 	{
+		presetParameter = GetOptimalPresetForScale(ps_render_scale);
+	}
+	else
+	{
+		switch (ps_render_scale_preset) {
 		case 4:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_UltraPerformance;
-			RenderPreset = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance;
+			presetParameter = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance;
 			break;
-		}
 		case 3:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_MaxPerf;
-			RenderPreset = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance;
+			presetParameter = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance;
 			break;
-		}
 		case 2:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_Balanced;
-			RenderPreset = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced;
+			presetParameter = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced;
 			break;
-		}
 		case 1:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_MaxQuality;
-			RenderPreset = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality;
+			presetParameter = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality;
 			break;
-		}
+		case 0:
+			presetParameter = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA;
+			break;
 		default:
-		{
-			PerfQualityValue = NVSDK_NGX_PerfQuality_Value_DLAA;
-			RenderPreset = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA;
-			break;
+			presetParameter = NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA;
 		}
 	}
 
-	NgxParameters->Set(*RenderPreset, static_cast<int>(NVSDK_NGX_DLSS_Hint_Render_Preset_K));
+	NgxParameters->Set(presetParameter.c_str(), static_cast<int>(NVSDK_NGX_DLSS_Hint_Render_Preset_F));
 
-	Msg("* Resize DLSSWrapper Render Preset [%s]", *RenderPreset);
+	int32_t flags = 0;
+	flags |= NVSDK_NGX_DLSS_Feature_Flags_MVLowRes;
+	flags |= NVSDK_NGX_DLSS_Feature_Flags_IsHDR;
+	//flags |= NVSDK_NGX_DLSS_Feature_Flags_DoSharpening;
 
-	NVSDK_NGX_DLSS_Create_Params DLSSCreateParams = {};
-
-	DLSSCreateParams.Feature.InWidth = Parameters.renderSize.x;
-	DLSSCreateParams.Feature.InHeight = Parameters.renderSize.y;
-
-	DLSSCreateParams.Feature.InTargetWidth = Parameters.displaySize.x;
-	DLSSCreateParams.Feature.InTargetHeight = Parameters.displaySize.y;
-
-	DLSSCreateParams.Feature.InPerfQualityValue = PerfQualityValue;
-	DLSSCreateParams.InFeatureCreateFlags = 0;
-
-	DLSSCreateParams.InFeatureCreateFlags |= NVSDK_NGX_DLSS_Feature_Flags_IsHDR;
-	DLSSCreateParams.InFeatureCreateFlags |= NVSDK_NGX_DLSS_Feature_Flags_MVLowRes;
-	DLSSCreateParams.InFeatureCreateFlags |= NVSDK_NGX_DLSS_Feature_Flags_AutoExposure;
-
-	if (Handle != nullptr)
+	NVSDK_NGX_DLSS_Create_Params dlssCreateParams = {};
+	dlssCreateParams.Feature.InWidth = Parameters.renderSize.x;
+	dlssCreateParams.Feature.InHeight = Parameters.renderSize.y;
+	dlssCreateParams.Feature.InTargetWidth = Parameters.displaySize.x;
+	dlssCreateParams.Feature.InTargetHeight = Parameters.displaySize.y;
+	dlssCreateParams.InFeatureCreateFlags = flags;
+	result = NGX_D3D11_CREATE_DLSS_EXT(RContext, &Handle, NgxParameters, &dlssCreateParams);
+	if (result != NVSDK_NGX_Result_Success)
 	{
-		NVSDK_NGX_D3D11_ReleaseFeature(Handle);
-		Handle = nullptr;
-	}
-
-	NVSDK_NGX_Result Result = NGX_D3D11_CREATE_DLSS_EXT(RContext, &Handle, NgxParameters, &DLSSCreateParams);
-
-	if (Result != NVSDK_NGX_Result_Success)
-	{
-		Msg("! NGX_D3D11_CREATE_DLSS_EXT not valid. Need use FSR");
-		Handle = nullptr;
 		return;
 	}
 
-	HistoryValid = false;
-#endif
+	m_created = true;
+#endif // IXR_X64
 }
 
 void DLSSWrapper::Destroy() 
 {
 #ifdef IXR_X64
+	//if (!m_created) {
+	//    return;
+	//}
+
 	if (Handle != nullptr)
 	{
 		NVSDK_NGX_D3D11_ReleaseFeature(Handle);
@@ -298,65 +135,64 @@ void DLSSWrapper::Destroy()
 		NgxParameters = nullptr;
 	}
 
-	_RELEASE(ColorInput);
-
 	if (DLSSInited)
 	{
 		NVSDK_NGX_D3D11_Shutdown1(nullptr);
 		DLSSInited = false;
 	}
 
-	Created = false;	
-#endif
+	m_created = false;
+#endif // IXR_X64
 }
 
 bool DLSSWrapper::Draw(const DrawParameters& params)
 {
-	if (!Created || !Handle)
+	if(!m_created)
 	{
 		Msg("! DLSSWrapper not created. Need use FSR");
 		return false;
 	}
 
 #ifdef IXR_X64
-	NVSDK_NGX_D3D11_DLSS_Eval_Params DLSSEvalParams = {};
+	ID3D11Resource* resourceInput = params.unresolvedColorResource;
+	ID3D11Resource* resourceMv = params.motionvectorResource;
+	ID3D11Resource* resourceDepth = params.depthbufferResource;
+	ID3D11Resource* resourceOutput = params.resolvedColorResource;
 
-	DLSSEvalParams.Feature.pInColor = GetColorInput(params.unresolvedColorResource);
-	DLSSEvalParams.Feature.pInOutput = params.resolvedColorResource;
-	DLSSEvalParams.Feature.InSharpness = params.sharpness;
+	NVSDK_NGX_D3D11_DLSS_Eval_Params dlssEvalParams = {};
 
-	DLSSEvalParams.pInDepth = params.depthbufferResource;
-	DLSSEvalParams.pInMotionVectors = params.motionvectorResource;
+	dlssEvalParams.Feature.pInColor = resourceInput;
+	dlssEvalParams.Feature.pInOutput = resourceOutput;
+	dlssEvalParams.Feature.InSharpness = params.sharpness;
 
-	DLSSEvalParams.InRenderSubrectDimensions.Width = params.renderWidth;
-	DLSSEvalParams.InRenderSubrectDimensions.Height = params.renderHeight;
+	dlssEvalParams.pInDepth = resourceDepth;
+	dlssEvalParams.pInMotionVectors = resourceMv;
 
-	DLSSEvalParams.InJitterOffsetX = params.cameraJitterX;
-	DLSSEvalParams.InJitterOffsetY = params.cameraJitterY;
+	dlssEvalParams.InRenderSubrectDimensions.Width = params.renderWidth;
+	dlssEvalParams.InRenderSubrectDimensions.Height = params.renderHeight;
 
-	// The history is stale for a new feature or after frames without evaluation (loading, main menu, reset).
-	// Without a reset, a single invalid frame stays in the history and the auto exposure forever
-	const bool HistoryStale = !HistoryValid || LastDrawFrame + 1 != Device.dwFrame;
-	DLSSEvalParams.InReset = params.cameraReset || HistoryStale;
+	dlssEvalParams.InJitterOffsetX = params.cameraJitterX;
+	dlssEvalParams.InJitterOffsetY = params.cameraJitterY;
 
-	DLSSEvalParams.InMVScaleX = -(float)params.renderWidth * 0.5f;
-	DLSSEvalParams.InMVScaleY = (float)params.renderHeight * 0.5f;
+	dlssEvalParams.InReset = params.cameraReset;
 
-	DLSSEvalParams.pInTransparencyMask = params.transparencyAndCompositionResource;
-	DLSSEvalParams.InFrameTimeDeltaInMsec = params.frameTimeDelta;
+	dlssEvalParams.InMVScaleX = -(float)params.renderWidth * 0.5f;    // adjust the x direction in motion vector to fit FSR2's requirement
+	dlssEvalParams.InMVScaleY = (float)params.renderHeight * 0.5f;
 
-	NVSDK_NGX_Result Result = NGX_D3D11_EVALUATE_DLSS_EXT(RContext, Handle, NgxParameters, &DLSSEvalParams);
-
-	if(Result != NVSDK_NGX_Result_Success)
+	dlssEvalParams.pInTransparencyMask = params.transparencyAndCompositionResource;
+	
+	NVSDK_NGX_Result result = NGX_D3D11_EVALUATE_DLSS_EXT(RContext, Handle, NgxParameters, &dlssEvalParams);
+	if(result != NVSDK_NGX_Result_Success)
 	{
 		Msg("! NGX_D3D11_EVALUATE_DLSS_EXT not valid. Need use FSR");
-		HistoryValid = false;
 		return false;
 	}
-
-	HistoryValid = true;
-	LastDrawFrame = Device.dwFrame;
-#endif
+#endif // IXR_X64
 
 	return true;
+}
+
+DLSSWrapper::~DLSSWrapper()
+{
+	Destroy();
 }

@@ -20,16 +20,16 @@ void CDS0_UISequenceVideoItem::ResetTexture()
 {
 }
 
-bool CDS0_UISequenceVideoItem::video_IsPlaying()
+BOOL CDS0_UISequenceVideoItem::video_IsPlaying()
 {
-	return false;
+	return FALSE;
 }
 
 void CDS0_UISequenceVideoItem::video_Sync(u32 _time)
 {
 }
 
-void CDS0_UISequenceVideoItem::video_Play(bool looped, u32 _time)
+void CDS0_UISequenceVideoItem::video_Play(BOOL looped, u32 _time)
 {
 }
 

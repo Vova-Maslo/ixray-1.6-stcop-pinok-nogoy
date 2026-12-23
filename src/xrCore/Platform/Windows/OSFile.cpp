@@ -1,6 +1,6 @@
 #include "stdafx.h"
 
-bool Platform::OpenFileWnd(char* buffer, size_t sz_buf, FS_Path* P, int start_flt_ext, string1024 flt, const char* offset, bool bMulti)
+bool Platform::OpenFileWnd(char* buffer, size_t sz_buf, FS_Path* P, int start_flt_ext, string1024 flt, LPCSTR offset, bool bMulti)
 {
 	OPENFILENAME ofn;
 	Memory.mem_fill(&ofn, 0, sizeof(ofn));
@@ -9,7 +9,7 @@ bool Platform::OpenFileWnd(char* buffer, size_t sz_buf, FS_Path* P, int start_fl
 	{
 		string_path		dr;
 		if (!(buffer[0] == '\\' && buffer[1] == '\\')) { // if !network
-			_splitpath(buffer, dr, nullptr, nullptr, nullptr);
+			_splitpath(buffer, dr, 0, 0, 0);
 
 			if (0 == dr[0])
 			{

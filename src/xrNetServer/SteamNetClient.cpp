@@ -3,7 +3,7 @@
 #include "SteamNetServer.h"
 #include "ip_address.h"
 #include "WinsocksHelper.h"
-#include <steam/isteamnetworkingutils.h>
+#include "GameNetworkingSockets/steam/isteamnetworkingutils.h"
 
 SteamNetClient* GClientCallback = nullptr;
 
@@ -139,7 +139,7 @@ void SteamNetClient::DestroyConnection()
 
 	xrCriticalSectionGuard lock(&csConnection);
 
-	net_Disconnected = true;
+	net_Disconnected = TRUE;
 
 	if (m_pInterface == nullptr)
 	{
@@ -253,7 +253,7 @@ void SteamNetClient::OnSteamNetConnectionStatusChanged(SteamNetConnectionStatusC
 		}
 
 		net_Connected = EnmConnectionFails;
-		net_Disconnected = true;
+		net_Disconnected = TRUE;
 
 		switch (pInfo->m_info.m_eEndReason)
 		{
@@ -317,7 +317,7 @@ void SteamNetClient::SendClientData()
 	xr_strcpy(client_data.name, m_user_name.c_str());
 	xr_strcpy(client_data.pass, m_user_pass.c_str());
 
-	SendTo_LL(&client_data, sizeof(MSYS_CLIENT_DATA), net_flags(true, true, false, false));
+	SendTo_LL(&client_data, sizeof(MSYS_CLIENT_DATA), net_flags(TRUE, TRUE, FALSE, FALSE));
 }
 
 // -----------------------------------------------------------------------------

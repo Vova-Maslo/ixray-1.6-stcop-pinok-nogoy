@@ -39,7 +39,7 @@ bool CSHGameMtlPairTools::OnCreate()
 
 void CSHGameMtlPairTools::OnDestroy()
 {
-    m_bModified = false;
+    m_bModified = FALSE;
 }
 //---------------------------------------------------------------------------
 
@@ -85,25 +85,25 @@ void CSHGameMtlPairTools::FillItemList()
 
 void CSHGameMtlPairTools::Load()
 {
-    m_bLockUpdate		= true;
+    m_bLockUpdate		= TRUE;
 
     ResetCurrentItem	();
 
-    m_bLockUpdate		= false;
+    m_bLockUpdate		= FALSE;
 }
 //---------------------------------------------------------------------------
 
 bool CSHGameMtlPairTools::Save()
 {
-    m_bLockUpdate		= true;
+    m_bLockUpdate		= TRUE;
 
     // save
     string_path 		fn;
     FS.update_path		(fn,_game_data_,GAMEMTL_FILENAME);
     EFS.MarkFile		(fn,false);
     bool bRes			= GameMaterialLibraryEditors->Save();
-    m_bLockUpdate		= false;
-    if (bRes)			m_bModified	= false;
+    m_bLockUpdate		= FALSE;
+    if (bRes)			m_bModified	= FALSE;
     return bRes;
 }
 //---------------------------------------------------------------------------
@@ -146,7 +146,7 @@ void CSHGameMtlPairTools::OnDeactivate()
     Ext.m_Items->m_Flags.assign(m_StoreFlags);
 }
 
-void CSHGameMtlPairTools::SetCurrentItem(const char* name, bool bView)
+void CSHGameMtlPairTools::SetCurrentItem(LPCSTR name, bool bView)
 {
     if (m_bLockUpdate) return;
 	SGameMtlPair* S=GameMaterialLibraryEditors->GetMaterialPair(name);

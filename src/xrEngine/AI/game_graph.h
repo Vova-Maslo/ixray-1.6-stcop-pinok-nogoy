@@ -48,14 +48,13 @@ public:
 	virtual				~IGameGraph();
 	virtual		void	save						(IWriter &stream);
 				bool	Search						(u32 start_vertex_id, u32 dest_vertex_id,xr_vector<u32>& OutPath,const xr_vector<GameGraph::STerrainPlace>* VertexTypes = nullptr, float MaxRange = type_max(float), u32 MaxIterationCount = 0xFFFFFFFF,u32 MaxVisitedNodeCount = 0xFFFFFFFF) const;
-	bool Search(u32 start_vertex_id, u32 dest_vertex_id, xr_vector<u32>& OutPath, const xr_vector<GameGraph::STerrainPlace>* VertexTypes, float MaxRange, u32 MaxIterationCount, u32 MaxVisitedNodeCount, const xr_vector<u8>* AvoidVertices) const;
 				bool	SearchNearestVertex			(u32 start_vertex_id,u8 LevelID,u32&Result) const;
 	
 	IC	const IGameLevelCrossTable	&cross_table			() const;
 
 public:
 	IC		const CHeader			&header					() const;
-	IC		bool					mask					(const FixedVector<_LOCATION_ID,GameGraph::LOCATION_TYPE_COUNT> &M, const _LOCATION_ID E[GameGraph::LOCATION_TYPE_COUNT]) const;
+	IC		bool					mask					(const svector<_LOCATION_ID,GameGraph::LOCATION_TYPE_COUNT> &M, const _LOCATION_ID E[GameGraph::LOCATION_TYPE_COUNT]) const;
 	IC		bool					mask					(const _LOCATION_ID M[GameGraph::LOCATION_TYPE_COUNT], const _LOCATION_ID E[GameGraph::LOCATION_TYPE_COUNT]) const;
 	IC		float					distance				(const _GRAPH_ID tGraphID0, const _GRAPH_ID tGraphID1) const;
 	IC		bool					accessible				(u32 vertex_id) const;

@@ -56,9 +56,9 @@ void CCustomObject::OnDetach()
 //.        Name 				= new_name;
 //.        Scene->AppendObject	(this,false);
     }
-   	m_CO_Flags.set			(flObjectInGroup,false);
+   	m_CO_Flags.set			(flObjectInGroup,FALSE);
     Select					(true);
-    FParentTools->SetChanged(true);
+    FParentTools->SetChanged(TRUE);
 }
 
 void CCustomObject::OnAttach(CCustomObject* owner)
@@ -68,10 +68,10 @@ void CCustomObject::OnAttach(CCustomObject* owner)
     m_pOwnerObject 			= owner;
 //.    Scene->RemoveObject		(this,false,false);
 	if(owner->FClassID==OBJCLASS_GROUP)
-    	m_CO_Flags.set(flObjectInGroup,true);
+    	m_CO_Flags.set(flObjectInGroup,TRUE);
         
     Select					(false);
-    FParentTools->SetChanged(true);
+    FParentTools->SetChanged(TRUE);
 }
 
 void CCustomObject::Move(Fvector& amount)
@@ -81,10 +81,10 @@ void CCustomObject::Move(Fvector& amount)
     Fvector r = FRotation;
     if (Tools->GetSettings(etfMTSnap))
     {
-        bool bVis = Visible();
-        bool bSel = Selected();
-        Show(false);
-        Select(false);
+        BOOL bVis = Visible();
+        BOOL bSel = Selected();
+        Show(FALSE);
+        Select(FALSE);
         SnapMove(v, r, FTransformRP, amount);
         Show(bVis);
         Select(bSel);
@@ -206,7 +206,7 @@ void CCustomObject::OnNameChange(PropValue* sender)
 	ExecCommand		(COMMAND_UPDATE_PROPERTIES);
 }
 
-void CCustomObject::FillProp(const char* pref, PropItemVec& items)
+void CCustomObject::FillProp(LPCSTR pref, PropItemVec& items)
 {
     PropValue* V;
     EName = GetName();

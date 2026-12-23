@@ -12,7 +12,7 @@
 #include "level_graph.h"
 
 #ifdef DEBUG
-#	include "Creature.h"
+#	include "custommonster.h"
 	extern bool show_restrictions(CRestrictedObject *object);
 #endif
 
@@ -114,7 +114,7 @@ bool CDetailPathManager::compute_tangent(
 			distance		= start_circle.center.distance_to(dest_circle.center);
 			// radius difference
 			float			r_diff = start_circle.radius - dest_circle.radius;
-			float			r_diff_abs = std::abs(r_diff);
+			float			r_diff_abs = _abs(r_diff);
 			if ((r_diff_abs > distance) && !fsimilar(r_diff_abs,distance,EPS_S))
 				return		(false);
 			// angle between external tangents and circle centers segment
@@ -170,7 +170,7 @@ bool CDetailPathManager::build_circle_trajectory(
 	const float			min_dist = .1f;
 	STravelPathPoint	t;
 	t.velocity			= velocity;
-	if (position.radius* std::abs(position.angle) <= min_dist) {
+	if (position.radius*_abs(position.angle) <= min_dist) {
 		if (!path) {
 			if (vertex_id)
 				*vertex_id	= position.vertex_id;
@@ -206,7 +206,7 @@ bool CDetailPathManager::build_circle_trajectory(
 	if (fis_zero(position.angular_velocity))
 		n				= 1;
 	else {
-		int				m = std::min(iFloor(std::abs(angle)/position.angular_velocity*10.f + 1.5f),iFloor(position.radius* std::abs(angle)/min_dist + 1.5f));
+		int				m = _min(iFloor(_abs(angle)/position.angular_velocity*10.f + 1.5f),iFloor(position.radius*_abs(angle)/min_dist + 1.5f));
 #ifdef DEBUG
 		if (m>=10000) {
 			Msg			("! [position.radius=%f],[angle=%f],[m=%d]",position.radius,angle,m);
@@ -222,8 +222,8 @@ bool CDetailPathManager::build_circle_trajectory(
 
 	sina				= -direction.x;
 	cosa				= direction.y;
-	sinb				= std::sin(angle/float(n));
-	cosb				= std::cos(angle/float(n));
+	sinb				= _sin(angle/float(n));
+	cosb				= _cos(angle/float(n));
 	sini				= 0.f;
 	cosi				= 1.f;
 
@@ -317,13 +317,13 @@ bool CDetailPathManager::build_trajectory(
 {
 	time			= flt_max;
 	SDist			dist[4];
-	float			straight_velocity = std::abs(velocity(velocity2).linear_velocity);
+	float			straight_velocity = _abs(velocity(velocity2).linear_velocity);
 	{
 		for (u32 i=0; i<tangent_count; ++i) {
 			dist[i].index = i;
 			dist[i].time = 
-				std::abs(tangents[i][0].angle)/start.angular_velocity +
-				std::abs(tangents[i][1].angle)/dest.angular_velocity +
+				_abs(tangents[i][0].angle)/start.angular_velocity +
+				_abs(tangents[i][1].angle)/dest.angular_velocity +
 				tangents[i][0].point.distance_to(tangents[i][1].point)*
 				(fis_zero(straight_velocity) ? 0 : 1.f/straight_velocity); 
 		}
@@ -486,6 +486,7 @@ bool CDetailPathManager::init_build(
 	VERIFY								(level_path.size() > intermediate_index);
 
 	m_current_travel_point				= 0;
+	m_path.clear						();
 
 	start.position						= ai().level_graph().v2d(m_start_position);
 	start.direction						= ai().level_graph().v2d(m_start_direction);
@@ -520,6 +521,7 @@ bool CDetailPathManager::init_build(
 	float								min_linear_velocity = flt_max;
 	straight_line_index					= u32(-1);
 	straight_line_index_negative		= u32(-1);
+	m_start_params.clear				();
 	VELOCITIES::const_iterator			I = m_movement_params.begin();
 	VELOCITIES::const_iterator			E = m_movement_params.end();
 	for ( ; I != E; ++I) {
@@ -678,69 +680,77 @@ IC	bool CDetailPathManager::better_key_point(
 	return					(cos_alpha0 < cos_alpha1);
 }
 
-bool CDetailPathManager::build_path_via_key_points(STrajectoryPoint& Start, STrajectoryPoint& Dest,
-	const xr_vector<STravelParamsIndex>& FinishParams, u32 StraightLineIndex, u32 ReverseStraightLineIndex)
+void CDetailPathManager::build_path_via_key_points(
+	STrajectoryPoint		&start,
+	STrajectoryPoint		&dest,
+	xr_vector<STravelParamsIndex> &finish_params,
+	const u32				straight_line_index,
+	const u32				straight_line_index_negative
+)
 {
-	STrajectoryPoint SegmentStart = Start;
-	for (size_t Index = 1; Index < m_key_points.size(); ++Index)
-	{
-		const bool IsLastPoint = Index + 1 == m_key_points.size();
-		STrajectoryPoint SegmentEnd = Dest;
-		if (!IsLastPoint)
-		{
-			static_cast<STravelPoint&>(SegmentEnd) = m_key_points[Index];
-			SegmentEnd.direction.sub(m_key_points[Index + 1].position, SegmentEnd.position);
-			if (fis_zero(SegmentEnd.direction.magnitude()))
-			{
-				return false;
-			}
-			SegmentEnd.direction.normalize();
-		}
+	STrajectoryPoint					s,d,p;
+	s 									= start;
+	xr_vector<STravelPoint>::const_iterator	I = m_key_points.begin(), B = I;
+	xr_vector<STravelPoint>::const_iterator	E = m_key_points.end();
+	for (B != E ? ++I : I; I != E; ++I) {
+		VERIFY							(ai().level_graph().inside((*I).vertex_id,(*I).position));
 
-		VERIFY(ai().level_graph().inside(SegmentEnd.vertex_id, SegmentEnd.position));
-		if (!compute_path(SegmentStart, SegmentEnd, &m_path, m_start_params,
-			IsLastPoint ? FinishParams : m_start_params, StraightLineIndex, ReverseStraightLineIndex))
-		{
-			return false;
+		bool							last_point = (I + 1) == E;
+		if (!last_point) {
+			(STravelPoint&)d			= *I;
+			d.direction.sub				((I+1)->position,d.position);
+			VERIFY						(!fis_zero(d.direction.magnitude()));
+			d.direction.normalize		();
 		}
+		else
+			d							= dest;
 
-		if (IsLastPoint)
-		{
+		bool							succeed = compute_path(s,d,&m_path,m_start_params,last_point ? finish_params : m_start_params,straight_line_index,straight_line_index_negative);
+		if (!succeed) {
+			m_path.clear();
+			return;
+		}
+		
+		if (last_point)
 			break;
+
+		s								= d;
+		VERIFY							(m_path.size() > 1);
+		s.direction.sub					(
+			ai().level_graph().v2d(m_path[m_path.size() - 1].position),
+			ai().level_graph().v2d(m_path[m_path.size() - 2].position)
+		);
+
+		while ( fis_zero(s.direction.magnitude()) ) {
+			m_path.pop_back				();
+			VERIFY						(m_path.size() > 1);
+			s.direction.sub				(
+				ai().level_graph().v2d(m_path[m_path.size() - 1].position),
+				ai().level_graph().v2d(m_path[m_path.size() - 2].position)
+			);
 		}
 
-		SegmentStart = SegmentEnd;
-		while (m_path.size() > 1)
-		{
-			SegmentStart.direction.sub(ai().level_graph().v2d(m_path.back().position),
-				ai().level_graph().v2d(m_path[m_path.size() - 2].position));
-			if (!fis_zero(SegmentStart.direction.magnitude()))
-			{
-				break;
-			}
-			m_path.pop_back();
-		}
-		if (m_path.size() < 2)
-		{
-			return false;
+		VERIFY							(!fis_zero(s.direction.magnitude()));
+		s.direction.normalize			();
+		m_path.pop_back					();
+
+		d								= p;
+		if (!m_path.empty()) {
+			if (is_negative(velocity(m_path.back().velocity).linear_velocity))
+				s.direction.mul			(-1.f);
 		}
 
-		SegmentStart.direction.normalize();
-		m_path.pop_back();
-		if (is_negative(velocity(m_path.back().velocity).linear_velocity))
-		{
-			SegmentStart.direction.mul(-1.f);
-		}
+		VERIFY							(!fis_zero(s.direction.magnitude()));
 	}
 
-	if (m_key_points.empty() && !compute_path(Start, Dest, &m_path, m_start_params, FinishParams, StraightLineIndex, ReverseStraightLineIndex))
-	{
-		return false;
+	if ((B == E) && !compute_path(s,dest,&m_path,m_start_params,finish_params,straight_line_index,straight_line_index_negative)) {
+		m_path.clear					();
+		return;
 	}
 
-	add_patrol_point();
-	ai().level_graph().assign_y_values(m_path);
-	return valid();
+	add_patrol_point					();
+	ai().level_graph().assign_y_values	(m_path);
+	m_failed							= false;
 }
 
 void CDetailPathManager::postprocess_key_points(
@@ -769,9 +779,9 @@ void CDetailPathManager::postprocess_key_points(
 			}
 		}
 		{
-			u32 vertex_id = ai().level_graph().check_position_in_direction(m_key_points[i-1].vertex_id,m_key_points[i-1].position,key_point1.position);
+			u32				vertex_id = ai().level_graph().check_position_in_direction(m_key_points[i-1].vertex_id,m_key_points[i-1].position,key_point1.position);
 			if (!ai().level_graph().valid_vertex_id(vertex_id)) {
-				vertex_id = vertex_id;
+				vertex_id	= vertex_id;
 			}
 		}
 		{
@@ -822,70 +832,56 @@ void CDetailPathManager::add_patrol_point()
 	}
 }
 
-const char* CDetailPathManager::build_smooth_path(const xr_vector<u32>& LevelPath, u32 IntermediateIndex)
+void CDetailPathManager::build_smooth_path		(
+	const xr_vector<u32>	&level_path, 
+	u32						intermediate_index
+)
 {
 	PROF_EVENT("Build Path/Detail Path");
+	
+	m_failed							= true;
+	m_distance_to_target_actual			= false;
+	
+	u32									straight_line_index, straight_line_index_negative;
+	STrajectoryPoint					start,dest;
 
-	u32 StraightLineIndex, ReverseStraightLineIndex;
-	STrajectoryPoint Start{}, Dest{};
-	if (!init_build(LevelPath, IntermediateIndex, Start, Dest, StraightLineIndex, ReverseStraightLineIndex))
-	{
-		return "no available velocities";
-	}
+	if (!init_build(level_path,intermediate_index,start,dest,straight_line_index,straight_line_index_negative))
+		return;
 
-	m_dest_vertex_id = LevelPath.back();
-	if (m_restricted_object)
-	{
+	VERIFY								(!level_path.empty());
+	m_dest_vertex_id					= level_path.back();
+
+	if (m_restricted_object) {
 #ifdef DEBUG
-		Fvector StartPosition = ai().level_graph().v3d(Start.position);
-		StartPosition.y = ai().level_graph().vertex_plane_y(Start.vertex_id, StartPosition.x, StartPosition.z);
+		Fvector							start_pos = ai().level_graph().v3d(start.position);
+		start_pos.y						= ai().level_graph().vertex_plane_y(start.vertex_id,start_pos.x,start_pos.z);
 
-		VERIFY(ai().level_graph().vertex_id(StartPosition) == Start.vertex_id);
-		VERIFY(ai().level_graph().inside(Start.vertex_id, StartPosition));
+		u32 const vertex_id				= ai().level_graph().vertex_id(start_pos);
+		VERIFY							(vertex_id == start.vertex_id);
 
-		const bool IsVertexAccessible = m_restricted_object->accessible(Start.vertex_id);
-		const bool IsPositionAccessible = m_restricted_object->accessible(StartPosition);
-		if (IsVertexAccessible != IsPositionAccessible)
-		{
-			Msg("! vertex [%u], position [%f][%f][%f], alvi[%c], asp[%c]", Start.vertex_id, VPUSH(StartPosition),
-				IsVertexAccessible ? '+' : '-', IsPositionAccessible ? '+' : '-');
+		bool							alvi = m_restricted_object->accessible(start.vertex_id);
+		bool							asp = m_restricted_object->accessible(start_pos);
+		VERIFY							(ai().level_graph().inside(start.vertex_id,start_pos));
+		if (!((alvi && asp) || (!asp && !alvi))) {
+			Msg							("! vertex [%d], position [%f][%f][%f], alvi[%c], asp[%c]",start.vertex_id,VPUSH(start_pos), alvi ? '+' : '-', asp ? '+' : '-');
 		}
-		VERIFY3(IsVertexAccessible == IsPositionAccessible || show_restrictions(m_restricted_object),
-			"Invalid restrictions (see log for details) for object ", *m_restricted_object->object().cName());
+		VERIFY3							((alvi && asp) || (!asp && !alvi) || show_restrictions(m_restricted_object),"Invalid restrictions (see log for details) for object ",*m_restricted_object->object().cName());
 #endif
-		m_restricted_object->add_border(Start.vertex_id, Dest.vertex_id);
+		m_restricted_object->add_border	(start.vertex_id,dest.vertex_id);
 	}
-	const xr_scope_exit RemoveBorder([this]
-	{
+
+	xr_vector<STravelParamsIndex>		&finish_params = m_use_dest_orientation ? m_start_params : m_dest_params;
+
+	if (!fill_key_points(level_path,intermediate_index,start,dest)) {
 		if (m_restricted_object)
-		{
 			m_restricted_object->remove_border();
-		}
-	});
-
-	if (!fill_key_points(LevelPath, IntermediateIndex, Start, Dest))
-	{
-		return "key point selection";
+		return;
 	}
 
-	auto& FinishParams = m_use_dest_orientation ? m_start_params : m_dest_params;
-	const bool CanRetry = CanRetryKeyPoints && m_key_points.size() > 2;
-	postprocess_key_points(LevelPath, IntermediateIndex, Start, Dest, FinishParams, StraightLineIndex, ReverseStraightLineIndex);
-	if (build_path_via_key_points(Start, Dest, FinishParams, StraightLineIndex, ReverseStraightLineIndex))
-	{
-		return nullptr;
-	}
+	postprocess_key_points				(level_path,intermediate_index,start,dest,finish_params,straight_line_index,straight_line_index_negative);
 
-	// Shifting key points can leave too little room to turn. Retry the original points with the same restrictions.
-	if (CanRetry && fill_key_points(LevelPath, IntermediateIndex, Start, Dest))
-	{
-		m_path.clear();
-		if (build_path_via_key_points(Start, Dest, FinishParams, StraightLineIndex, ReverseStraightLineIndex))
-		{
-			return nullptr;
-		}
-	}
+	build_path_via_key_points			(start,dest,finish_params,straight_line_index,straight_line_index_negative);
 
-	return "trajectory";
+	if (m_restricted_object)
+		m_restricted_object->remove_border();
 }
-

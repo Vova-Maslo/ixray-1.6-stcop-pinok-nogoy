@@ -5,8 +5,6 @@
 
 #include "StdAfx.h"
 #include "BastArtifact.h"
-
-#include "ParticlesObject.h"
 #include "../xrPhysics/PhysicsShell.h"
 #include "../xrPhysics/ExtendedGeom.h"
 
@@ -80,17 +78,17 @@ void CBastArtefact::BastCollision(CEntityAlive* pEntityAlive)
 	}
 }
 
-bool CBastArtefact::net_Spawn(CSE_Abstract* DC)
+BOOL CBastArtefact::net_Spawn(CSE_Abstract* DC)
 {
-	bool result = inherited::net_Spawn(DC);
-	if(!result) return false;
+	BOOL result = inherited::net_Spawn(DC);
+	if(!result) return FALSE;
 
 	m_bStrike = false;
 	m_AttakingEntity = nullptr;
 	m_pHitedEntity = nullptr;
 	m_AliveList.clear();
 
-	return true;
+	return TRUE;
 }
 
 void CBastArtefact::net_Destroy		()
@@ -103,7 +101,7 @@ void CBastArtefact::net_Destroy		()
 	m_AliveList.clear();
 }
 
-void CBastArtefact::Load(const char* section) 
+void CBastArtefact::Load(LPCSTR section) 
 {
 	inherited::Load(section);
 
@@ -185,7 +183,7 @@ void CBastArtefact::UpdateCLChild()
 
 		if(m_fEnergy>0 && ::Random.randF(0.f, 1.0f)<(m_fEnergy/(m_fStrikeImpulse*100.f)))
 		{
-			CParticlesObject* pStaticPG = Particles::Details::Create(*m_sParticleName,true).get();
+			CParticlesObject* pStaticPG = Particles::Details::Create(*m_sParticleName,TRUE).get();
 			Fmatrix pos; 
 			pos.set(XFORM()); 
 			Fvector vel; 
@@ -259,14 +257,14 @@ void CBastArtefact::feel_touch_delete(CObject* O)
 	}
 }
 
-bool CBastArtefact::feel_touch_contact(CObject* O) 
+BOOL CBastArtefact::feel_touch_contact(CObject* O) 
 {
 	CEntityAlive* pEntityAlive = smart_cast<CEntityAlive*>(O);
 
 	if(pEntityAlive && pEntityAlive->g_Alive()) 
-		return true;
+		return TRUE;
 	else
-		return false;
+		return FALSE;
 }
 
 void CBastArtefact::setup_physic_shell	()

@@ -6,7 +6,7 @@
 #pragma once
 #include "Artefact.h"
 
-class CElectricBall final : public CArtefact 
+class CElectricBall : public CArtefact 
 {
 private:
 	typedef CArtefact inherited;
@@ -14,7 +14,7 @@ public:
 	CElectricBall(void);
 	virtual ~CElectricBall(void);
 
-	virtual void Load				(const char* section);
+	virtual void Load				(LPCSTR section);
 
 protected:
 	virtual void	UpdateCLChild	();

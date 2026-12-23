@@ -1,6 +1,4 @@
 #pragma once
-#include <future>
-
 class ESceneObjectTool;
 
 class UIObjectTool :
@@ -10,8 +8,6 @@ public:
 	UIObjectTool();
 	virtual ~UIObjectTool();
 	virtual void Draw();
-
-	void GenerateGarbage();
 
 	void DrawRandomAppend();
 
@@ -23,7 +19,7 @@ public:
 	ESceneObjectTool* ParentTools;
 
 private:
-	void FinishRefresh();
+	void RefreshListInternal();
 	void OnItemFocused(ListItem*item);
 	void SelByRefObject(bool flag);
 	void MultiSelByRefObject(bool flag);
@@ -32,8 +28,7 @@ private:
 	void LoadFromFile(xr_string& Outfile);
 
 private:
-	xr_unique_ptr<UIItemListForm> m_ObjectList;
-	std::future<xr_unique_ptr<UIItemListForm>> RefreshTask;
+	UIItemListForm* m_ObjectList;
 	UIPropertiesForm* m_Props;
 
 	bool m_MultiAppend;
@@ -49,7 +44,7 @@ private:
 	xr_string RAIFile;
 
 	ref_texture m_TextureNull;
-	ref_texture m_RealTexture;
-	ref_texture m_RemoveTexture;
-	UIPropertiesForm PropsRandomAppend;
+
+	ImTextureID m_RealTexture;
+	ImTextureID m_RemoveTexture;
 };

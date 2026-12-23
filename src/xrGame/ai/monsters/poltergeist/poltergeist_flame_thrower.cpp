@@ -1,6 +1,4 @@
-#include "StdAfx.h"
-
-#include "ParticlesObject.h"
+#include "stdafx.h"
 #include "poltergeist.h"
 #include "../../../../xrServerEntities/xrMessages.h"
 #include "../../../ai_object_location.h"
@@ -12,15 +10,15 @@
 #include "../../../ActorEffector.h"
 #include "../ai_monster_effector.h"
 
-CFlamePoltergeist::CFlamePoltergeist(CPoltergeist *polter) : inherited (polter)
+CPolterFlame::CPolterFlame(CPoltergeist *polter) : inherited (polter)
 {
 }
 
-CFlamePoltergeist::~CFlamePoltergeist()
+CPolterFlame::~CPolterFlame()
 {
 }
 
-void CFlamePoltergeist::load(const char* section) 
+void CPolterFlame::load(LPCSTR section) 
 {
 	inherited::load(section);
 
@@ -54,7 +52,7 @@ void CFlamePoltergeist::load(const char* section)
 
 	
 	// load scan effector
-	const char* ppi_section = pSettings->r_string(section, "flame_scan_effector_section");
+	LPCSTR ppi_section = pSettings->r_string(section, "flame_scan_effector_section");
 	m_scan_effector_info.duality.h			= pSettings->r_float(ppi_section,"duality_h");
 	m_scan_effector_info.duality.v			= pSettings->r_float(ppi_section,"duality_v");
 	m_scan_effector_info.gray				= pSettings->r_float(ppi_section,"gray");
@@ -75,13 +73,14 @@ void CFlamePoltergeist::load(const char* section)
 	m_scan_sound.create		(pSettings->r_string(section,"flame_scan_sound"), st_Effect,SOUND_TYPE_WORLD);
 	//-----------------------------------------------------------------------------------------
 
+	m_state_scanning	= false;
 	m_scan_next_time	= 0;
 
 
 	m_time_flame_started	= 0;
 }
 
-void CFlamePoltergeist::create_flame(const CObject *target_object)
+void CPolterFlame::create_flame(const CObject *target_object)
 {
 	Fvector position;
 	if (!get_valid_flame_position(target_object, position)) return;
@@ -92,7 +91,7 @@ void CFlamePoltergeist::create_flame(const CObject *target_object)
 	element->target_object			= target_object;
 	element->time_started			= time();
 	element->sound.clone			(m_sound, st_Effect,SOUND_TYPE_WORLD);
-	element->sound.play_at_pos		(poltergeist,element->position);
+	element->sound.play_at_pos		(m_object,element->position);
 	element->particles_object		= 0;
 	element->time_last_hit			= 0;
 
@@ -106,7 +105,7 @@ void CFlamePoltergeist::create_flame(const CObject *target_object)
 	m_time_flame_started			= time();
 }
 
-void CFlamePoltergeist::select_state(SFlameElement *elem, EFlameState state)
+void CPolterFlame::select_state(SFlameElement *elem, EFlameState state)
 {
 	elem->state			= state;
 	elem->time_started	= time();
@@ -114,31 +113,31 @@ void CFlamePoltergeist::select_state(SFlameElement *elem, EFlameState state)
 	switch(elem->state) {
 	case ePrepare:	
 		// start prepare particles
-		poltergeist->PlayParticles(m_particles_prepare,elem->position,elem->target_dir,true);
+		m_object->PlayParticles(m_particles_prepare,elem->position,elem->target_dir,TRUE);
 		break;
 	case eFire:		
 		// start fire particles
-		elem->particles_object = poltergeist->PlayParticles(m_particles_fire,elem->position,elem->target_dir,false);
+		elem->particles_object = m_object->PlayParticles(m_particles_fire,elem->position,elem->target_dir,FALSE);
 		break;
 	case eStop:		
 		// stop fire particles
 		if (elem->particles_object) Particles::Details::Destroy(elem->particles_object);
 		
 		// start finish particles
-		poltergeist->PlayParticles(m_particles_stop,elem->position,elem->target_dir,true);
+		m_object->PlayParticles(m_particles_stop,elem->position,elem->target_dir,TRUE);
 
 		break;
 	}
 }
 
 struct remove_predicate {
-	bool	operator() (CFlamePoltergeist::SFlameElement *element)	{
+	bool	operator() (CPolterFlame::SFlameElement *element)	{
 		return (!element);
 	}
 };
 
 
-void CFlamePoltergeist::update_schedule()
+void CPolterFlame::update_schedule()
 {
 	inherited::update_schedule();
 
@@ -168,8 +167,8 @@ void CFlamePoltergeist::update_schedule()
 							NET_Packet			P;
 							SHit				HS;
 							HS.GenHeader		(GE_HIT, elem->target_object->ID());	//					u_EventGen		(P,GE_HIT, element->target_object->ID());
-							HS.whoID			= (poltergeist->ID());						//					P.w_u16			(ID());
-							HS.weaponID			= (poltergeist->ID());						//					P.w_u16			(ID());
+							HS.whoID			= (m_object->ID());						//					P.w_u16			(ID());
+							HS.weaponID			= (m_object->ID());						//					P.w_u16			(ID());
 							HS.dir				= (elem->target_dir);					//					P.w_dir			(element->target_dir);
 							HS.power			= (hit_value);							//					P.w_float		(m_flame_hit_value);
 							HS.boneID			= (BI_NONE);							//					P.w_s16			(BI_NONE);
@@ -178,7 +177,7 @@ void CFlamePoltergeist::update_schedule()
 							HS.hit_type			= (ALife::eHitTypeBurn);				//					P.w_u16			(u16(ALife::eHitTypeBurn));
 
 							HS.Write_Packet			(P);
-							poltergeist->u_EventSend	(P);
+							m_object->u_EventSend	(P);
 
 							elem->time_last_hit	= time();
 						}
@@ -204,27 +203,18 @@ void CFlamePoltergeist::update_schedule()
 		m_flames.end()
 	);
 	
-	bool const detected	=	poltergeist->get_current_detection_level() >= poltergeist->get_detection_success_level();
+	bool const detected	=	m_object->get_current_detection_level() >= m_object->get_detection_success_level();
 
 	CEntityAlive const* enemy	=	Actor();
-	if (EngineExternal().ShadowOfChernobylMode() && enemy && enemy->g_Alive() && poltergeist->g_Alive() &&
-		!poltergeist->get_actor_ignore() && time() >= m_scan_next_time && m_scan_radius > 0.f &&
-		enemy->Position().distance_to_sqr(poltergeist->Position()) < _sqr(m_scan_radius))
-	{
-		m_scan_next_time = time() + (m_scan_delay_max > m_scan_delay_min ? Random.randI(m_scan_delay_min, m_scan_delay_max) : m_scan_delay_min);
-		Actor()->Cameras().AddPPEffector(new CMonsterEffector(m_scan_effector_info, m_scan_effector_time, m_scan_effector_time_attack, m_scan_effector_time_release));
-		m_scan_sound.play_at_pos(poltergeist, poltergeist->Position());
-	}
-
 	// check if we can create another flame
-	if ( poltergeist->g_Alive() && 
+	if ( m_object->g_Alive() && 
 		 enemy && 
 		 m_flames.size() < m_count &&
-		 !poltergeist->get_actor_ignore() && 
+		 !m_object->get_actor_ignore() && 
 		 detected ) {
 		// check aura radius and accessibility
-		float dist = enemy->Position().distance_to(poltergeist->Position());
-		if ((dist < m_pmt_aura_radius) && poltergeist->control().path_builder().accessible(enemy->Position())) {
+		float dist = enemy->Position().distance_to(m_object->Position());
+		if ((dist < m_pmt_aura_radius) && m_object->control().path_builder().accessible(enemy->Position())) {
 			// check timing
 			if (m_time_flame_started + m_delay < time()) {
 				create_flame(enemy);
@@ -233,7 +223,7 @@ void CFlamePoltergeist::update_schedule()
 	}
 }
 
-void CFlamePoltergeist::on_destroy()
+void CPolterFlame::on_destroy()
 {
 	inherited::on_destroy();
 
@@ -242,7 +232,7 @@ void CFlamePoltergeist::on_destroy()
 
 	// Пройти по всем объектам и проверить на хит врага
 	for ( ;I != E; ++I) {
-		if ((*I)->sound.is_playing()) (*I)->sound.stop();
+		if ((*I)->sound._feedback()) (*I)->sound.stop();
 		if ((*I)->particles_object) Particles::Details::Destroy((*I)->particles_object);
 
 		xr_delete((*I));
@@ -250,25 +240,22 @@ void CFlamePoltergeist::on_destroy()
 	
 	m_flames.clear();
 
-	if (m_scan_sound.is_playing()) m_scan_sound.stop();
+	if (m_scan_sound._feedback()) m_scan_sound.stop();
 }
 
-void CFlamePoltergeist::on_die()
+void CPolterFlame::on_die()
 {
 	inherited::on_die();
-	if (m_scan_sound.is_playing()) m_scan_sound.stop();
+	if (m_scan_sound._feedback()) m_scan_sound.stop();
 }
 
-void CFlamePoltergeist::UpdateCL()
-{
-}
+
 
 #define FIND_POINT_ATTEMPT_COUNT	5
 
-bool CFlamePoltergeist::get_valid_flame_position(const CObject *target_object, Fvector &res_pos)
+bool CPolterFlame::get_valid_flame_position(const CObject *target_object, Fvector &res_pos)
 {
-	CObject* cast_target = const_cast<CObject*>(target_object);
-	const CGameObject *Obj = cast_target != nullptr ? cast_target->cast_game_object() : nullptr;
+	const CGameObject *Obj = smart_cast<const CGameObject *>(target_object);
 	if (!Obj) return (false);
 
 	Fvector dir;
@@ -314,3 +301,4 @@ bool CFlamePoltergeist::get_valid_flame_position(const CObject *target_object, F
 
 	return (false);
 }
+

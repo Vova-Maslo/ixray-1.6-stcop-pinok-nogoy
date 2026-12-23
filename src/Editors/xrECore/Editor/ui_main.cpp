@@ -1,10 +1,8 @@
 #include "stdafx.h"
 #include "../xrEngine/xr_input.h"
-#include "../xrEngine/IGame_Actor.h"
 #include "UI_ToolsCustom.h"
 
 #include "ui_main.h"
-#include "EditorDefaults.h"
 #include "D3DUtils.h"
 #include "SoundManager.h"
 #include "../Layers/xrRender/PSLibrary.h"
@@ -16,11 +14,10 @@
 #include "UISoundEditorForm.h"
 #include "UIMinimapEditorForm.h"
 #include "UIWeatherPropForm.h"
+#include "../utils/ETools/ETools.h"
 #include "UILogForm.h"
 #include "../xrEngine/gamefont.h"
 #include "../XrEngine/XR_IOConsole.h"
-
-#include "imgui_EditorEx_Icons.h"
 
 #define TRelease(x) if (x) x->pSurface->Release()
 
@@ -37,7 +34,7 @@ TUI* UI = nullptr;
 
 TUI::TUI()
 {
-	m_HConsole = nullptr;
+	m_HConsole = 0;
 	UI				= this;
 	m_AppClosed = false;
 	m_bAppActive 	= false;
@@ -62,7 +59,7 @@ TUI::TUI()
 	int DisplayX = GetSystemMetrics(SM_CXFULLSCREEN);
 	int DisplayY = GetSystemMetrics(SM_CYFULLSCREEN);
 
-	Viewport& MainView = Views[0];
+	Viewport& MainView = Views.emplace_back();
 	ViewID = 0;
 
 	m_Size.set(DisplayX, DisplayY);
@@ -91,7 +88,7 @@ ImTextureID TUI::LoadTexture(const char* Texture) const
 
 	if (TextureStack.contains(Texture))
 	{
-		return TextureStack[Texture]->get_SRView()->GetRawSRV();
+		return TextureStack[Texture]->pSurface;
 	}
 
 	TextureStack[Texture] = EDevice->Resources->_CreateTexture(Texture);
@@ -102,7 +99,7 @@ ImTextureID TUI::LoadTexture(const char* Texture) const
 		Tex->apply_load(0);
 	}
 
-	return (void*)Tex->get_SRView()->GetRawSRV();
+	return (void*)Tex->pSurface;
 }
 
 void TUI::OnDeviceCreate()
@@ -204,7 +201,7 @@ void TUI::MousePress(TShiftState Shift, int X, int Y)
 		   
 			if(Tools->MouseStart(m_ShiftState))
 			{
-				if(Tools->HiddenMode()) ShowCursor( false );
+				if(Tools->HiddenMode()) ShowCursor( FALSE );
 				m_MouseCaptured = true;
 			}
 		}
@@ -231,7 +228,7 @@ void TUI::MouseRelease(TShiftState Shift, int X, int Y)
 			if( Tools->MouseEnd(m_ShiftState) ){
 				if(bIsHiddenMode){
 					SetCursorPos(m_StartCpH.x,m_StartCpH.y);
-					ShowCursor( true );
+					ShowCursor( TRUE );
 				}
 				m_MouseCaptured = false;
 			}
@@ -294,7 +291,7 @@ void TUI::OnAppActivate()
 	if (pInput){
 		m_ShiftState = ssNone;
 		pInput->OnAppActivate();
-		EDevice->seqAppActivate.Process<&pureAppActivate::OnAppActivate>();
+		EDevice->seqAppActivate.Process	(rp_AppActivate);
 	}
 }
 //---------------------------------------------------------------------------
@@ -306,7 +303,7 @@ void TUI::OnAppDeactivate()
 	if (pInput){
 		pInput->OnAppDeactivate();
 		m_ShiftState = ssNone;
-		EDevice->seqAppDeactivate.Process<&pureAppDeactivate::OnAppDeactivate>();
+		EDevice->seqAppDeactivate.Process(rp_AppDeactivate);
 	}
 	HideHint();
 }
@@ -354,11 +351,7 @@ void TUI::ShowHint()
 void TUI::PrepareRedraw()
 {
 	VERIFY(m_bReady);
-	if (m_Flags.is(flResize))
-	{
-		Device.secondary_tasks.wait();
-		RealResize();
-	}
+	if (m_Flags.is(flResize)) 			RealResize();
 // set render state
 	EDevice->SetRS(D3DRS_TEXTUREFACTOR,	0xffffffff);
 	// fog
@@ -367,7 +360,7 @@ void TUI::PrepareRedraw()
 	Tools->GetCurrentFog	(fog_color, fog_start, fog_end);
 
 	EDevice->SetRS( D3DRS_FOGCOLOR,		fog_color			);
-	EDevice->SetRS( D3DRS_RANGEFOGENABLE,	false				);
+	EDevice->SetRS( D3DRS_RANGEFOGENABLE,	FALSE				);
 	if (Caps.bTableFog)	{
 		EDevice->SetRS( D3DRS_FOGTABLEMODE,	D3DFOG_LINEAR 	);
 		EDevice->SetRS( D3DRS_FOGVERTEXMODE,	D3DFOG_NONE	 	);
@@ -401,7 +394,7 @@ void TUI::PrepareRedraw()
 void TUI::Invalidate()
 {
 	UI->RT.destroy();
-	UI->RT.create("$user$rt_color", UI->GetRenderWidth(), UI->GetRenderHeight(), ERHI_FORMAT::B8G8R8X8_UNORM);
+	UI->RT.create("$user$rt_color", UI->GetRenderWidth(), UI->GetRenderHeight(), D3DFMT_X8R8G8B8);
 }
 
 extern ENGINE_API xr_atomic_bool g_bRendering;
@@ -411,11 +404,15 @@ void TUI::Redraw()
 
 	Viewport& View = CurrentView();
 
-	if (u32(View.RTSize.x * EDevice->m_ScreenQuality) != EDevice->TargetWidth || u32(View.RTSize.y * EDevice->m_ScreenQuality) != EDevice->TargetHeight || !RT->pSurface)
-	{
+	if
+		(
+			u32(View.RTSize.x * EDevice->m_ScreenQuality) != EDevice->TargetWidth ||
+			u32(View.RTSize.y * EDevice->m_ScreenQuality) != EDevice->TargetHeight ||
+			!RT->pSurface
+			)
+
 		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
 		{
-			Device.secondary_tasks.wait();
 			EDevice->TargetWidth = View.RTSize.x * EDevice->m_ScreenQuality;
 			EDevice->TargetHeight = View.RTSize.y * EDevice->m_ScreenQuality;
 
@@ -428,64 +425,60 @@ void TUI::Redraw()
 			RTNormal.destroy();
 			RTDiffuse.destroy();
 
-			RTPostion.create("$user$position", GetRenderWidth(), GetRenderHeight(), ERHI_FORMAT::R16G16B16A16_FLOAT);
-			RTNormal.create("$user$normal", GetRenderWidth(), GetRenderHeight(), ERHI_FORMAT::R16G16B16A16_FLOAT);
-			RTDiffuse.create("$user$diffuse", GetRenderWidth(), GetRenderHeight(), ERHI_FORMAT::B8G8R8A8_UNORM);
+			RTPostion.create("$user$position", GetRenderWidth(), GetRenderHeight(), D3DFMT_A16B16G16R16F);
+			RTNormal.create("$user$normal", GetRenderWidth(), GetRenderHeight(), D3DFMT_A16B16G16R16F);
+			RTDiffuse.create("$user$diffuse", GetRenderWidth(), GetRenderHeight(), D3DFMT_A8R8G8B8);
 
-			RT.create("$user$rt_color", GetRenderWidth(), GetRenderHeight(), ERHI_FORMAT::B8G8R8X8_UNORM);
-			View.RTFreez.create(("$user$rt_freez" + xr_string::ToString((u32)UI->ViewID)).c_str(), GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::B8G8R8X8_UNORM);
-			RTCopy.create("$user$rt_color_copy", GetRenderWidth(), GetRenderHeight(), ERHI_FORMAT::B8G8R8X8_UNORM);
+			RT.create("$user$rt_color", GetRenderWidth(), GetRenderHeight(), D3DFMT_X8R8G8B8);
+			View.RTFreez.create(("$user$rt_freez" + xr_string::ToString((u32)UI->ViewID)).c_str(), GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_X8R8G8B8);
+			RTCopy.create("$user$rt_color_copy", GetRenderWidth(), GetRenderHeight(), D3DFMT_X8R8G8B8);
 
-			ZB.create("$user$rt_depth", GetRenderWidth(), GetRenderHeight(), ERHI_FORMAT::D24_UNORM_S8_UINT);
+			ZB.create("$user$rt_depth", GetRenderWidth(), GetRenderHeight(), D3DFMT_D24S8);
 
-			m_Flags.set(flRedraw, true);
+			m_Flags.set(flRedraw, TRUE);
 
 			EDevice->m_fNearer = EDevice->mProject._43;
-			HalfTarget.x = float(View.RTSize.x) * 0.5f;
-			HalfTarget.y = float(View.RTSize.y) * 0.5f;
-			EDevice->fASPECT = float(HalfTarget.y) / float(HalfTarget.x);
+			EDevice->HalfTargetWidth = float(View.RTSize.x) * 0.5f;
+			EDevice->HalfTargetHeight = float(View.RTSize.y) * 0.5f;
+			EDevice->fASPECT = EDevice->HalfTargetHeight / EDevice->HalfTargetWidth;
 
-			EDevice->seqDeviceReset.Process<&pureDeviceReset::OnDeviceReset>();
-			EDevice->seqResolutionChanged.Process<&pureScreenResolutionChanged::OnScreenResolutionChanged>();
+			EDevice->seqDeviceReset.Process(rp_DeviceReset);
+			EDevice->seqResolutionChanged.Process(rp_ScreenResolutionChanged);
 			RCache.set_xform_project(EDevice->mProject);
 			RCache.set_xform_world(Fidentity);
 		}
 		else
 		{
 			// Soft render update when resizing window
-			HalfTarget.x = float(View.RTSize.x) * 0.5f;
-			HalfTarget.y = float(View.RTSize.y) * 0.5f;
-			EDevice->fASPECT = float(HalfTarget.y) / float(HalfTarget.x);
-			m_Flags.set(flRedraw, true);
+			EDevice->HalfTargetWidth = float(View.RTSize.x) * 0.5f;
+			EDevice->HalfTargetHeight = float(View.RTSize.y) * 0.5f;
+			EDevice->fASPECT = EDevice->HalfTargetHeight / EDevice->HalfTargetWidth;
+			m_Flags.set(flRedraw, TRUE);
 		}
-	}
 
 	if (!UI->IsPlayInEditor())
 	{
-		EDevice->mProject.build_projection(deg2rad(EDevice->fFOV), EDevice->fASPECT, View.m_Camera.m_Znear, View.m_Camera.m_Zfar);
+		EDevice->mProject.build_projection(deg2rad(EDevice->fFOV), EDevice->fASPECT, UI->CurrentView().m_Camera.m_Znear, UI->CurrentView().m_Camera.m_Zfar);
 	}
 
-	g_bEnableStatGather = psDeviceFlags.test(rsStatistic);
 	if (EDevice->Begin())
 	{
 		if (psDeviceFlags.is(rsRenderRealTime))
-			m_Flags.set(flRedraw, true);
+			m_Flags.set(flRedraw, TRUE);
 		if (m_Flags.is(flRedraw) || UI->IsPlayInEditor())
 		{
-			m_Flags.set(flRedraw, false);
-			EDevice->Statistic->RenderTOTAL.Begin();
-			EDevice->Statistic->RenderDUMP_RT.Begin();
+			m_Flags.set(flRedraw, FALSE);
 
 			RCache.set_RT(RTNormal->pRT, 0);
 			RCache.set_RT(RTDiffuse->pRT, 1);
 			RCache.set_RT(RTPostion->pRT, 2);
 
-			GRHI->SetDepthStencilView(nullptr);
+			RCache.set_ZB(0);
 
-			CHK_DX(REDevice->Clear(0, nullptr, D3DCLEAR_TARGET, 0x0, 1, 0));
+			CHK_DX(REDevice->Clear(0, 0, D3DCLEAR_TARGET, 0x0, 1, 0));
 
 			RCache.set_RT(RT->pRT);
-			GRHI->SetDepthStencilView(ZB->pZRT);
+			RCache.set_ZB(ZB->pRT);
 
 			EDevice->Clear();
 
@@ -493,7 +486,7 @@ void TUI::Redraw()
 			RCache.set_RT(RTNormal->pRT, 2);
 			RCache.set_RT(RTPostion->pRT, 3);
 
-			RCache.set_Stencil(true, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
+			RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
 			EDevice->UpdateView();
 			EDevice->ResetMaterial();
 
@@ -534,28 +527,25 @@ void TUI::Redraw()
 
 
 			EDevice->Statistic->RenderDUMP_RT.End();
-			EDevice->Statistic->RenderTOTAL.End();
 			EDevice->Statistic->Show();
 			EDevice->SetRS(D3DRS_FILLMODE, D3DFILL_SOLID);
 
 			g_FontManager->Render();
 
 			EDevice->SetRS(D3DRS_FILLMODE, EDevice->dwFillMode);
-			EDevice->seqRender.Process<&pureRender::OnRender>();
+			EDevice->seqRender.Process(rp_Render);
 
 			if (g_pGamePersistent->OnRenderPPUI_query())
 			{
 				g_pGamePersistent->OnRenderPPUI_main();
 			}
 
-			RCache.set_RT(nullptr, 1);
-			RCache.set_RT(nullptr, 2);
-			RCache.set_RT(nullptr, 3);
+			RCache.set_RT(0, 1);
+			RCache.set_RT(0, 2);
+			RCache.set_RT(0, 3);
 
 			RCache.set_RT(RSwapchainTarget);
-			GRHI->SetDepthStencilView(RDepth);
-			
-			CHK_DX(REDevice->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_RGBA(0, 0, 0, 0), 1, 0));
+			RCache.set_ZB(RDepth);
 
 			RDevice->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, 0);
 			RDevice->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
@@ -564,7 +554,7 @@ void TUI::Redraw()
 		}
 
 		EDevice->SetRS(D3DRS_FILLMODE, D3DFILL_SOLID);
-		g_bRendering = false;
+		g_bRendering = FALSE;
 
 		// end draw
 		UI->BeginFrame();
@@ -587,7 +577,7 @@ void TUI::Redraw()
 
 void TUI::RealResize()
 {
-	m_Flags.set			(flResize,false);
+	m_Flags.set			(flResize,FALSE);
 	if(m_Size.x&& m_Size.y)
 	EDevice->Resize(m_Size.x, m_Size.y,m_Size_Maximize);
 	ExecCommand			(COMMAND_UPDATE_PROPERTIES);
@@ -595,7 +585,7 @@ void TUI::RealResize()
 void TUI::RealUpdateScene()
 {
 	Tools->UpdateProperties	(false);
-	m_Flags.set			(flUpdateScene,false);
+	m_Flags.set			(flUpdateScene,FALSE);
 }
 void TUI::RealRedrawScene()
 {
@@ -625,7 +615,7 @@ bool TUI::Idle()
 	do
 	{
 		ZeroMemory(&msg, sizeof(msg));
-		if (::PeekMessage(&msg, nullptr, 0U, 0U, PM_REMOVE))
+		if (::PeekMessage(&msg, NULL, 0U, 0U, PM_REMOVE))
 		{
 			::TranslateMessage(&msg);
 			::DispatchMessage(&msg);
@@ -643,17 +633,7 @@ bool TUI::Idle()
 
 	Sleep(1);
 
-	if (g_pGamePersistent)
-	{
-		g_pGamePersistent->UpdatePlayDestroyParticles();
-	}
-
 	OnFrame();
-
-	if (GActorInterface != nullptr)
-	{
-		GActorInterface->UpdatePlayerHud();
-	}
 
 	Device.secondary_tasks.run([]()
 	{
@@ -672,7 +652,7 @@ bool TUI::Idle()
 
 		{
 			PROF_EVENT("seqFrameMT")
-			EDevice->seqFrameMT.Process<&pureFrame::OnFrame>();
+			EDevice->seqFrameMT.Process(rp_Frame);
 		}
 	});
 
@@ -700,10 +680,9 @@ bool TUI::OnCreate()
 
 	EDevice->Initialize();
 	// Creation
-	extern CDB::COLLIDER XRC;
-	XRC.ray_options(CDB::OPT_ONLYNEAREST | CDB::OPT_CULL);
+	ETOOLS::ray_options	(CDB::OPT_ONLYNEAREST | CDB::OPT_CULL);
 
-	pInput			= new CInput(false, all_device_key);
+	pInput			= new CInput(FALSE, all_device_key);
 
 	Console = new CConsole();
 	Console->Initialize();
@@ -727,12 +706,12 @@ bool TUI::OnCreate()
 	GetRenderWidth() = 128;
 	GetRenderHeight() = 128;
 
-	for (auto& [ID, View] : Views)
+	int Iter = 0;
+	for (Viewport& View : Views)
 	{
 		View.RTSize = { (int)GetRenderWidth(), (int)GetRenderHeight() };
-		View.RTFreez.create(("$user$rt_freez" + xr_string::ToString((u32)UI->ViewID)).c_str(), GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::B8G8R8X8_UNORM);
+		View.RTFreez.create(("$user$rt_freez" + xr_string::ToString((u32)UI->ViewID)).c_str(), GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_X8R8G8B8);
 	}
-
 	EDevice->fASPECT = (float)GetRenderWidth() / (float)GetRenderHeight();
 
 	EDevice->mProject.build_projection(deg2rad(EDevice->fFOV), EDevice->fASPECT, UI->CurrentView().m_Camera.m_Znear, UI->CurrentView().m_Camera.m_Zfar);
@@ -741,14 +720,14 @@ bool TUI::OnCreate()
 	RCache.set_xform_project(EDevice->mProject);
 	RCache.set_xform_world(Fidentity);
 
-	RTPostion.create("$user$position", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::R16G16B16A16_FLOAT);
-	RTNormal.create("$user$normal", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::R16G16B16A16_FLOAT);
-	RTDiffuse.create("$user$diffuse", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::B8G8R8A8_UNORM);
+	RTPostion.create("$user$position", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_A16B16G16R16F);
+	RTNormal.create("$user$normal", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_A16B16G16R16F);
+	RTDiffuse.create("$user$diffuse", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_A8R8G8B8);
 
-	RT.create("$user$rt_color", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::B8G8R8X8_UNORM);
-	RTCopy.create("$user$rt_color_copy", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::B8G8R8X8_UNORM);
+	RT.create("$user$rt_color", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_X8R8G8B8);
+	RTCopy.create("$user$rt_color_copy", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_X8R8G8B8);
 
-	ZB.create("$user$rt_depth", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::D24_UNORM_S8_UINT);
+	ZB.create("$user$rt_depth", GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_D24S8);
 
 	return true;
 }
@@ -758,7 +737,7 @@ void TUI::OnDestroy()
 	Console->Destroy();
 	xr_delete(Console);
 
-	for (auto& [ID, View] : Views)
+	for (Viewport& View : Views)
 	{
 		View.RTFreez.destroy();
 	}
@@ -782,113 +761,54 @@ void TUI::OnDestroy()
 	EDevice->ShutDown();    
 }
 
-void TUI::BeginEState(EEditorState State)
-{
-	xrCriticalSectionGuard Guard(StateLock);
-	m_EditorState.push_back(State);
-}
-
-void TUI::EndEState()
-{
-	xrCriticalSectionGuard Guard(StateLock);
-	m_EditorState.pop_back();
-}
-
-void TUI::EndEState(EEditorState State)
-{
-	xrCriticalSectionGuard Guard(StateLock);
-	const auto It = std::find(m_EditorState.rbegin(), m_EditorState.rend(), State);
-	if (It != m_EditorState.rend())
-	{
-		m_EditorState.erase(std::prev(It.base()), m_EditorState.end());
-	}
-}
-
-EEditorState TUI::GetEState() const
-{
-	xrCriticalSectionGuard Guard(StateLock);
-	return m_EditorState.back();
-}
-
-bool TUI::ContainEState(EEditorState State)
-{
-	xrCriticalSectionGuard Guard(StateLock);
-	return std::find(m_EditorState.begin(), m_EditorState.end(), State) != m_EditorState.end();
-}
-
-SPBItem* TUI::ProgressStart(float max_val, const char* text)
+SPBItem* TUI::ProgressStart(float max_val, LPCSTR text)
 {
 	VERIFY(m_bReady);
-	SPBItem* Item = new SPBItem(text, "", max_val);
-	{
-		xrCriticalSectionGuard Guard(ProgressLock);
-		m_ProgressItems.push_back(Item);
-	}
-	ELog.Msg(mtInformation, "%s", text);
+	SPBItem* item = new SPBItem(text, "", max_val);
+	m_ProgressItems.push_back(item);
+	ELog.Msg(mtInformation, text);
 	ProgressDraw();
-	return Item;
+
+	IsLoading = true;
+
+	return item;
 }
 
 void TUI::ProgressEnd(SPBItem*& pbi)
 {
 	VERIFY(m_bReady);
-	if (!pbi)
+	if (pbi) 
 	{
-		return;
-	}
+		PBVecIt it = std::find(m_ProgressItems.begin(), m_ProgressItems.end(), pbi); VERIFY(it != m_ProgressItems.end());
+		m_ProgressItems.erase(it);
+		xr_delete(pbi);
+		ProgressDraw();
 
-	{
-		xrCriticalSectionGuard Guard(ProgressLock);
-		const auto It = std::find(m_ProgressItems.begin(), m_ProgressItems.end(), pbi);
-		VERIFY(It != m_ProgressItems.end());
-		m_ProgressItems.erase(It);
+		IsLoading = false;
 	}
-	xr_delete(pbi);
-	ProgressDraw();
 }
 
 void TUI::ProgressDraw()
 {
-	xrCriticalSectionGuard Guard(ProgressLock);
-	if (!m_ProgressItems.empty())
+	SPBItem* pbi = UI->ProgressLast();
+	if (pbi)
 	{
-		const SPBItem* Item = m_ProgressItems.back();
-		ProgressStatus = fis_zero(Item->max) ? 0.f : (Item->progress.load() / Item->max) * 100.f;
+		xr_string txt;
+		float 		p, m;
+		pbi->GetInfo(txt, p, m);
+		// progress
+		ProgressStatus = fis_zero(m) ? 0 : (int)((p / m) * 100);
 	}
-}
-
-bool TUI::GetProgress(float& Percent, xr_string& Status) const
-{
-	xrCriticalSectionGuard Guard(ProgressLock);
-	if (m_ProgressItems.empty())
-	{
-		return false;
-	}
-
-	Percent = ProgressStatus;
-	Status = ProgressStatusName;
-	return true;
-}
-
-void TUI::SetProgressStatus(const char* Status)
-{
-	xrCriticalSectionGuard Guard(ProgressLock);
-	ProgressStatusName = Status;
 }
 
 TUI::Viewport& TUI::CurrentView()
 {
-	if (!Views.contains(ViewID))
-	{
-		ViewID = 0;
-	}
-
 	return Views[ViewID];
 }
 
 void TUI::CreateViewport(int ID, UIRenderForm* Form)
 {
-	Viewport& MainView = Views[ID];
+	Viewport& MainView = Views.emplace_back();
 	MainView.m_Camera.SetViewport(EPrefs->view_np, EPrefs->view_fp, EPrefs->view_fov, true);
 	MainView.m_Camera.SetSensitivity(EPrefs->cam_sens_move, EPrefs->cam_sens_rot);
 	MainView.m_Camera.SetFlyParams(EPrefs->cam_fly_speed, EPrefs->cam_fly_alt);
@@ -898,12 +818,12 @@ void TUI::CreateViewport(int ID, UIRenderForm* Form)
 	MainView.ViewGlobalIDX = ID;
 
 	MainView.RTSize = { (int)GetRenderWidth(), (int)GetRenderHeight() };
-	MainView.RTFreez.create(("$user$rt_freez" + xr_string::ToString(ID)).c_str(), GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, ERHI_FORMAT::B8G8R8X8_UNORM);
+	MainView.RTFreez.create(("$user$rt_freez" + xr_string::ToString(ID)).c_str(), GetRenderWidth() * EDevice->m_ScreenQuality, GetRenderHeight() * EDevice->m_ScreenQuality, D3DFMT_X8R8G8B8);
 }
 
 void TUI::DestroyViewport(int ID)
 {
-	auto Iter = Views.find(ID);
+	auto Iter = std::find(Views.begin(), Views.end(), Viewport{ .ViewGlobalIDX = ID });
 	if (Iter != Views.end())
 	{
 		Views.erase(Iter);
@@ -915,11 +835,11 @@ void TUI::DestroyViewport(int ID)
 
 void TUI::InitWindowIcons()
 {
-	m_HeaderLogo	= chezze_svg_temporary::RasterizeSvg(IX_RAY_LOGO, 64, 64); //EDevice->Resources->_CreateTexture("ed\\bar\\win_header_logo");
-	m_WinMin		= chezze_svg_temporary::RasterizeSvg(IX_MIN_ICON, 10, 10);
-	m_WinMax		= chezze_svg_temporary::RasterizeSvg(IX_MAX_ICON, 10, 10);
-	m_WinRes		= chezze_svg_temporary::RasterizeSvg(IX_RESTORE_ICON, 10, 10);
-	m_WinClose		= chezze_svg_temporary::RasterizeSvg(IX_CLOSE_ICON, 10, 10);
+	m_HeaderLogo	= EDevice->Resources->_CreateTexture("ed\\bar\\win_header_logo");
+	m_WinMin		= EDevice->Resources->_CreateTexture("ed\\bar\\win_header_min");
+	m_WinMax		= EDevice->Resources->_CreateTexture("ed\\bar\\win_header_max");
+	m_WinRes		= EDevice->Resources->_CreateTexture("ed\\bar\\win_header_restore");
+	m_WinClose		= EDevice->Resources->_CreateTexture("ed\\bar\\win_header_close");
 }
 
 void TUI::OnDrawUI()
@@ -932,36 +852,17 @@ void TUI::OnDrawUI()
 	UIWeatherPropForm::Update();
 	UIIconPicker::Update();
 	UILogForm::Update();
-	EDevice->seqDrawUI.Process<&pureDrawUI::OnDrawUI>();
+	EDevice->seqDrawUI.Process(rp_DrawUI);
 }
 
 void TUI::RealResetUI()
 {
-	m_Flags.set(flResetUI, false);
-	string_path IniPath;
-	FS.update_path(IniPath, "$server_data_root$", (xr_string(EditorName()) + "_imgui_default.ini").c_str());
-	if (xr_string_view(EditorName()) == "level")
-	{
-		// Older SDKs ship a layout for Master DockSpace, which cannot dock the current windows.
-		if (FS.TryLoad(IniPath))
-		{
-			auto Reader = FS.rg_open(IniPath);
-			if (Reader && Reader->length() > 0)
-			{
-				const xr_string_view Layout(static_cast<const char*>(Reader->pointer()), Reader->length());
-				if (Layout.contains("[Window][MyDockspace]") && Layout.contains("[Docking][Data]"))
-				{
-					ImGui::LoadIniSettingsFromMemory(Layout.data(), Layout.size());
-					return;
-				}
-			}
-		}
-		ImGui::LoadIniSettingsFromMemory(EditorDefaults::LevelLayout);
-	}
-	else if (FS.exist(IniPath))
+	m_Flags.set(flResetUI, FALSE);
+	string_path 		ini_path;
+	if (FS.exist(ini_path, "$server_data_root$", UI->EditorName(), "_imgui_default.ini"))
 	{
 		UI->Resize(1280, 800);
-		ImGui::LoadIniSettingsFromDisk(IniPath);
+		ImGui::LoadIniSettingsFromDisk(ini_path);
 	}
 }
 
@@ -978,11 +879,10 @@ void SPBItem::GetInfo(xr_string& txt, float& p, float& m)
 	m = max;
 }
 
-void SPBItem::Inc(const char* info, bool bWarn)
+void SPBItem::Inc(LPCSTR info, bool bWarn)
 {
 	Info(info, bWarn);
-	progress.fetch_add(1.f);
-	UI->ProgressDraw();
+	Update(progress + 1.f);
 }
 
 void SPBItem::Update(float val)
@@ -991,7 +891,7 @@ void SPBItem::Update(float val)
 	UI->ProgressDraw();
 }
 
-void SPBItem::Info(const char* text, bool bWarn)
+void SPBItem::Info(LPCSTR text, bool bWarn)
 {
 	if (text && text[0])
 	{

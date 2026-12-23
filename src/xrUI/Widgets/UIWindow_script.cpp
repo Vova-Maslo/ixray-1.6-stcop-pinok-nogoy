@@ -12,60 +12,6 @@
 #include <luabind/adopt_policy.hpp>
 #include "UIHint.h"
 #include "UIStackPanel.h"
-#include "UIGamepadLegend.h"
-#include "../../xrScripts/script_engine.h"
-
-bool CUIWindow::VerifyScriptAccess(const CUIWindow* Window, const char* Method)
-{
-	if (IsAliveWindow(Window))
-	{
-		return true;
-	}
-
-	Msg("! [UI] Script called %s on destroyed window %p", Method, Window);
-
-	if (g_pScriptEngine != nullptr)
-	{
-		lua_State* L = g_pScriptEngine->lua();
-		lua_Debug DebugInfo;
-		for (int Level = 0; L != nullptr && lua_getstack(L, Level, &DebugInfo); ++Level)
-		{
-			lua_getinfo(L, "nSl", &DebugInfo);
-			Msg("! [UI] %2d: %s(%d) : %s", Level, DebugInfo.short_src, DebugInfo.currentline, DebugInfo.name ? DebugInfo.name : "?");
-		}
-	}
-
-	return false;
-}
-
-void CUIWindow::SetWndRect_script(Frect rect)
-{
-	if (VerifyScriptAccess(this, "SetWndRect"))
-	{
-		CUISimpleWindow::SetWndRect(rect);
-	}
-}
-
-void CUIWindow::SetWndPos_script(Fvector2 pos)
-{
-	if (VerifyScriptAccess(this, "SetWndPos"))
-	{
-		CUISimpleWindow::SetWndPos(pos);
-	}
-}
-
-void CUIWindow::SetWndSize_script(Fvector2 size)
-{
-	if (VerifyScriptAccess(this, "SetWndSize"))
-	{
-		CUISimpleWindow::SetWndSize(size);
-	}
-}
-
-bool CUIWindow::IsAlive_script() const
-{
-	return IsAliveWindow(this);
-}
 
 CFontManager& mngr()
 {
@@ -128,24 +74,6 @@ const Fvector2 get_wnd_pos(CUIWindow* w)
 	return w->GetWndPos();
 }
 
-Frect	get_texture_rect(const char* icon_name)
-{
-	return CUITextureMaster::GetTextureRect(icon_name);
-}
-
-const char*	get_texture_name(const char* icon_name)
-{
-	return CUITextureMaster::GetTextureFileName(icon_name);
-}
-
-TEX_INFO	get_texture_info(const char* name, const char* def_name)
-{
-	if (CUITextureMaster::ItemExist(name))
-		return CUITextureMaster::FindItem(name);
-	else
-		return CUITextureMaster::FindItem(def_name);
-}
-
 Fvector2 GetCursorPosition_script()
 {
 	return GetUICursor().GetCursorPosition();
@@ -155,8 +83,6 @@ void SetCursorPosition_script(Fvector2& pos)
 {
 	GetUICursor().SetUICursorPosition(pos);
 }
-
-
 using namespace luabind;
 #pragma optimize("s",on)
 void CUIWindow::script_register(lua_State *L)
@@ -181,57 +107,20 @@ void CUIWindow::script_register(lua_State *L)
 		def("FitInRect",					&fit_in_rect),
 		def("SetARGB", &SetARGB),
 
-		class_<TEX_INFO>("TEX_INFO")
-		.def("get_file_name",	 			&TEX_INFO::get_file_name)
-		.def("get_rect",					&TEX_INFO::get_rect),
-
-		def("GetTextureName",			&get_texture_name),
-		def("GetTextureRect",			&get_texture_rect),
-		def("GetTextureInfo",			&get_texture_info),
-
-		class_<CUIWindow, CUIActionRepeatersOwner>("CUIWindow")
+		class_<CUIWindow>("CUIWindow")
 		.def(							constructor<>())
 		.def("AttachChild",				&CUIWindow::AttachChild, adopt<2>())
 		.def("DetachChild",				&CUIWindow::DetachChild)
 		.def("SetAutoDelete",			&CUIWindow::SetAutoDelete)
 		.def("IsAutoDelete",			&CUIWindow::IsAutoDelete)
-		.def("IsAlive",					&CUIWindow::IsAlive_script)
 			
 		.def("IsCursorOverWindow",		&CUIWindow::CursorOverWindow)
 		.def("FocusReceiveTime",		&CUIWindow::FocusReceiveTime)
 		.def("GetAbsoluteRect",			&CUIWindow::GetAbsoluteRect)
 
-		.def("Init", +[](CUIWindow* self, float x, float y, float width, float height)
-			{
-				CUIWindow::VerifyScriptAccess(self, "Init");
-				self->SetWndPos(Fvector2().set(x, y));
-				self->SetWndSize(Fvector2().set(width, height));
-			})
-		.def("Init",					(void (CUIWindow::*)(Frect)) & CUIWindow::SetWndRect_script)
-
 		.def("SetWndRect",				(void (CUIWindow::*)(Frect))	&CUIWindow::SetWndRect_script)
-		.def("SetWndRect", +[](CUIWindow* self, float x, float y, float width, float height)
-			{
-				CUIWindow::VerifyScriptAccess(self, "SetWndRect");
-				const Frect rect{ x, y, width, height };
-				self->SetWndRect(rect);
-			})
-
 		.def("SetWndPos",				(void (CUIWindow::*)(Fvector2)) &CUIWindow::SetWndPos_script)
 		.def("SetWndSize",				(void (CUIWindow::*)(Fvector2)) &CUIWindow::SetWndSize_script)
-
-		.def("SetWndPos", +[](CUIWindow* self, float x, float y)
-			{
-				CUIWindow::VerifyScriptAccess(self, "SetWndPos");
-				const Fvector2 pos{ x, y };
-				self->SetWndPos(pos);
-			})
-		.def("SetWndSize", +[](CUIWindow* self, float width, float height)
-			{
-				CUIWindow::VerifyScriptAccess(self, "SetWndSize");
-				const Fvector2 size{ width, height };
-				self->SetWndSize(size);
-			})
 		.def("GetWndPos",				&get_wnd_pos)
 		.def("GetWidth",				&CUIWindow::GetWidth)
 		.def("SetWidth",				&CUIWindow::SetWidth)
@@ -249,10 +138,7 @@ void CUIWindow::script_register(lua_State *L)
 		.def("SetWindowName",			&CUIWindow::SetWindowName)
 		.def("SetPPMode",				&CUIWindow::SetPPMode)
 		.def("ResetPPMode",				&CUIWindow::ResetPPMode)
-		.def("GetParent",				&CUIWindow::GetParent)
-		.def("FindWindow",				&CUIWindow::FindChild_script<CUIWindow>)
-		.def("FindStatic",				&CUIWindow::FindChild_script<CUIStatic>)
-];
+	];
 
 	module(L)
 	[
@@ -287,10 +173,6 @@ void CUIWindow::script_register(lua_State *L)
 		.def("SetRightAlign",			&CUIStackPanel::SetRightAlign)
 		.def("IsAlignRight",			&CUIStackPanel::IsAlignRight),
 
-		class_<CUIGamepadLegend, CUIWindow>("CUIGamepadLegend")
-		.def(							constructor<>())
-		.def("ReloadLegend",			&CUIGamepadLegend::ReloadLegend),
-
 		class_<UIHint, CUIWindow>("UIHint")
 		.def(							constructor<>())
 		.def("SetWidth",				&UIHint::SetWidth)
@@ -308,14 +190,8 @@ void CUIWindow::script_register(lua_State *L)
 		.def("GetMinScrollPos",			&CUIScrollView::GetMinScrollPos)
 		.def("GetMaxScrollPos",			&CUIScrollView::GetMaxScrollPos)
 		.def("GetCurrentScrollPos",		&CUIScrollView::GetCurrentScrollPos)
-		.def("SetFixedScrollBar", 		&CUIScrollView::SetFixedScrollBar)
-		.def("SetScrollBarProfile",		&CUIScrollView::SetScrollBarProfile)
-		.def("ScrollBar",				&CUIScrollView::ScrollBar)
-		.def("ReinitScrollBar",			&CUIScrollView::ReinitScrollBar)
-		.def("SetScrollPos",			&CUIScrollView::SetScrollPos)
-		.def("GetPadSize",				&CUIScrollView::GetPadSize)
-		.def("HasWindow",				&CUIScrollView::HasWindow)
-		.def("ScrollToItem",			&CUIScrollView::ScrollToItem),
+		.def("SetFixedScrollBar", 		&CUIScrollView::SetFixedScrollBar)																
+		.def("SetScrollPos",			&CUIScrollView::SetScrollPos),
 
 		class_<enum_exporter<EUIMessages> >("ui_events")
 			.enum_("events")
@@ -360,40 +236,6 @@ void CUIWindow::script_register(lua_State *L)
 
 	// UIPropertiesBox
 				value("PROPERTY_CLICKED",				int(PROPERTY_CLICKED)),
-
-	// CUIPropertiesBox inventory action tags
-				value("INVENTORY_DROP_ACTION",			int(INVENTORY_DROP_ACTION)),
-				value("INVENTORY_EAT_ACTION",			int(INVENTORY_EAT_ACTION)),
-				value("INVENTORY_EAT2_ACTION",			int(INVENTORY_EAT2_ACTION)),
-				value("INVENTORY_EAT3_ACTION",			int(INVENTORY_EAT3_ACTION)),
-				value("INVENTORY_EAT4_ACTION",			int(INVENTORY_EAT4_ACTION)),
-				value("INVENTORY_EAT5_ACTION",			int(INVENTORY_EAT5_ACTION)),
-				value("INVENTORY_DONATE_ACTION",		int(INVENTORY_DONATE_ACTION)),
-				value("INVENTORY_PLAY_ACTION",			int(INVENTORY_PLAY_ACTION)),
-				value("INVENTORY_TO_BELT_ACTION",		int(INVENTORY_TO_BELT_ACTION)),
-				value("INVENTORY_TO_SLOT_ACTION",		int(INVENTORY_TO_SLOT_ACTION)),
-				value("INVENTORY_TO_BAG_ACTION",		int(INVENTORY_TO_BAG_ACTION)),
-				value("INVENTORY_SHOP_OFFER_ITEM_ACTION",	int(INVENTORY_SHOP_OFFER_ITEM_ACTION)),
-				value("INVENTORY_SHOP_UNOFFER_ITEM_ACTION",	int(INVENTORY_SHOP_UNOFFER_ITEM_ACTION)),
-				value("INVENTORY_SHOP_CHOOSE_ITEM_ACTION",	int(INVENTORY_SHOP_CHOOSE_ITEM_ACTION)),
-				value("INVENTORY_SHOP_UNCHOOSE_ITEM_ACTION",	int(INVENTORY_SHOP_UNCHOOSE_ITEM_ACTION)),
-				value("INVENTORY_ATTACH_ADDON",			int(INVENTORY_ATTACH_ADDON)),
-				value("INVENTORY_REPAIR",				int(INVENTORY_REPAIR)),
-				value("INVENTORY_UPGRADE",				int(INVENTORY_UPGRADE)),
-				value("INVENTORY_ATTACH_SCOPE_ADDON",	int(INVENTORY_ATTACH_SCOPE_ADDON)),
-				value("INVENTORY_DETACH_SCOPE_ADDON",	int(INVENTORY_DETACH_SCOPE_ADDON)),
-				value("INVENTORY_ATTACH_SILENCER_ADDON",	int(INVENTORY_ATTACH_SILENCER_ADDON)),
-				value("INVENTORY_DETACH_SILENCER_ADDON",	int(INVENTORY_DETACH_SILENCER_ADDON)),
-				value("INVENTORY_ATTACH_GRENADE_LAUNCHER_ADDON",	int(INVENTORY_ATTACH_GRENADE_LAUNCHER_ADDON)),
-				value("INVENTORY_DETACH_GRENADE_LAUNCHER_ADDON",	int(INVENTORY_DETACH_GRENADE_LAUNCHER_ADDON)),
-				value("INVENTORY_RELOAD_MAGAZINE",		int(INVENTORY_RELOAD_MAGAZINE)),
-				value("INVENTORY_UNLOAD_MAGAZINE",		int(INVENTORY_UNLOAD_MAGAZINE)),
-				value("INVENTORY_SELL_ITEM",			int(INVENTORY_SELL_ITEM)),
-				value("INVENTORY_PARSE_ITEM",			int(INVENTORY_PARSE_ITEM)),
-				value("INVENTORY_TO_QUICK_SLOT_1",		int(INVENTORY_TO_QUICK_SLOT_1)),
-				value("INVENTORY_TO_QUICK_SLOT_2",		int(INVENTORY_TO_QUICK_SLOT_2)),
-				value("INVENTORY_TO_QUICK_SLOT_3",		int(INVENTORY_TO_QUICK_SLOT_3)),
-				value("INVENTORY_TO_QUICK_SLOT_4",		int(INVENTORY_TO_QUICK_SLOT_4)),
 
 	// CUIMessageBox
 				value("MESSAGE_BOX_OK_CLICKED",			int(MESSAGE_BOX_OK_CLICKED)),

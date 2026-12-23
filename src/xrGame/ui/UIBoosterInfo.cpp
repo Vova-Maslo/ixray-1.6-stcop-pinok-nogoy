@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UIBoosterInfo.h"
 #include "../../xrUI/Widgets/UIStatic.h"
 #include "object_broker.h"
@@ -8,7 +8,6 @@
 #include "../../xrUI/UIXmlInit.h"
 #include "../../xrUI/UIHelper.h"
 #include "../../xrEngine/string_table.h"
-#include "../../xrCore/EngineExternal.h"
 
 CUIBoosterInfo::CUIBoosterInfo()
 {
@@ -19,7 +18,6 @@ CUIBoosterInfo::CUIBoosterInfo()
 	m_booster_satiety = nullptr;
 	m_booster_thirst = nullptr;
 	m_booster_sleepiness = nullptr;
-	m_booster_intoxication = nullptr;
 	m_booster_anabiotic = nullptr;
 	m_booster_time = nullptr;
 }
@@ -30,14 +28,13 @@ CUIBoosterInfo::~CUIBoosterInfo()
 	xr_delete(m_booster_satiety);
 	xr_delete(m_booster_thirst);
 	xr_delete(m_booster_sleepiness);
-	xr_delete(m_booster_intoxication);
 	xr_delete(m_booster_anabiotic);
 	xr_delete(m_booster_time);
 	if (m_Prop_line)
 		xr_delete(m_Prop_line);
 }
 
-const char* boost_influence_caption[] =
+LPCSTR boost_influence_caption[] =
 {
 	"ui_inv_health",
 	"ui_inv_power",
@@ -56,7 +53,7 @@ const char* boost_influence_caption[] =
 
 void CUIBoosterInfo::InitFromXml(CUIXml& xml)
 {
-	const char* base	= "booster_params";
+	LPCSTR base	= "booster_params";
 	XML_NODE* stored_root = xml.GetLocalRoot();
 	XML_NODE* base_node   = xml.NavigateToNode( base, 0 );
 	if(!base_node)
@@ -79,7 +76,7 @@ void CUIBoosterInfo::InitFromXml(CUIXml& xml)
 			m_booster_items[i]->Init(xml, ef_boosters_section_names[i]);
 			m_booster_items[i]->SetAutoDelete(false);
 
-			const char* name = g_pStringTable->translate(boost_influence_caption[i]).c_str();
+			LPCSTR name = g_pStringTable->translate(boost_influence_caption[i]).c_str();
 			m_booster_items[i]->SetCaption(name);
 
 			xml.SetLocalRoot(base_node);
@@ -89,7 +86,7 @@ void CUIBoosterInfo::InitFromXml(CUIXml& xml)
 	m_booster_satiety = new UIBoosterInfoItem();
 	m_booster_satiety->Init(xml, "boost_satiety");
 	m_booster_satiety->SetAutoDelete(false);
-	const char* name = g_pStringTable->translate("ui_inv_satiety").c_str();
+	LPCSTR name = g_pStringTable->translate("ui_inv_satiety").c_str();
 	m_booster_satiety->SetCaption(name);
 	xml.SetLocalRoot( base_node );
 
@@ -108,17 +105,6 @@ void CUIBoosterInfo::InitFromXml(CUIXml& xml)
 		m_booster_sleepiness->Init(xml, "boost_sleepiness");
 		m_booster_sleepiness->SetAutoDelete(false);
 		m_booster_sleepiness->SetCaption(g_pStringTable->translate("ui_inv_sleepiness").c_str());
-		xml.SetLocalRoot(base_node);
-	}
-
-	const static bool enableMedIntoxication = EngineExternal()[EEngineExternalGame::EnableMedIntoxication];
-	if (enableMedIntoxication && xml.NavigateToNode("boost_intoxication"))
-	{
-		m_booster_intoxication = new UIBoosterInfoItem();
-		m_booster_intoxication->Init(xml, "boost_intoxication");
-		m_booster_intoxication->SetAutoDelete(false);
-		m_booster_intoxication->SetCaption("");
-		m_booster_intoxication->ShowValue(false);
 		xml.SetLocalRoot(base_node);
 	}
 
@@ -167,11 +153,9 @@ void CUIBoosterInfo::SetInfo( shared_str const& section )
 	{
 		if(pSettings->line_exist(section.c_str(), ef_boosters_section_names[i]) && ef_boosters_section_names[i] && m_booster_items[i])
 		{
-			val = pSettings->r_float(section, ef_boosters_section_names[i]) * m_booster_items[i]->m_magnitude;
-			if (std::abs(val) < 1.f)
-			{
+			val	= pSettings->r_float(section, ef_boosters_section_names[i]);
+			if(fis_zero(val))
 				continue;
-			}
 
 			EBoostParams type = (EBoostParams)i;
 			switch(type)
@@ -218,8 +202,8 @@ void CUIBoosterInfo::SetInfo( shared_str const& section )
 
 	if(pSettings->line_exist(section.c_str(), "eat_satiety"))
 	{
-		val = pSettings->r_float(section, "eat_satiety") * m_booster_satiety->m_magnitude;
-		if (std::abs(val) >= 1.f)
+		val	= pSettings->r_float(section, "eat_satiety");
+		if(!fis_zero(val))
 		{
 			m_booster_satiety->SetValue(val);
 			pos.set(m_booster_satiety->GetWndPos());
@@ -232,8 +216,8 @@ void CUIBoosterInfo::SetInfo( shared_str const& section )
 	}
 	if (pSettings->line_exist(section.c_str(), "eat_thirst") && m_booster_thirst)
 	{
-		val = pSettings->r_float(section, "eat_thirst") * m_booster_thirst->m_magnitude;
-		if (std::abs(val) >= 1.f)
+		val = pSettings->r_float(section, "eat_thirst");
+		if (!fis_zero(val))
 		{
 			m_booster_thirst->SetValue(val);
 			pos.set(m_booster_thirst->GetWndPos());
@@ -248,8 +232,8 @@ void CUIBoosterInfo::SetInfo( shared_str const& section )
 
 	if(pSettings->line_exist(section.c_str(), "eat_sleepiness") && m_booster_sleepiness)
 	{
-		val = pSettings->r_float(section, "eat_sleepiness") * m_booster_sleepiness->m_magnitude;
-		if (std::abs(val) >= 1.f)
+		val	= pSettings->r_float(section, "eat_sleepiness");
+		if(!fis_zero(val))
 		{
 			m_booster_sleepiness->SetValue(val);
 			pos.set(m_booster_sleepiness->GetWndPos());
@@ -258,44 +242,6 @@ void CUIBoosterInfo::SetInfo( shared_str const& section )
 
 			h += m_booster_sleepiness->GetWndSize().y;
 			AttachChild(m_booster_sleepiness);
-		}
-	}
-
-	if (pSettings->line_exist(section.c_str(), "eat_intoxication") && m_booster_intoxication)
-	{
-		val = pSettings->r_float(section, "eat_intoxication");
-		if (!fis_zero(val))
-		{
-			const char* descId = "ui_inv_intoxication_raise";
-			if (val <= -0.9f)
-			{
-				descId = "ui_inv_intoxication_clear";
-			}
-			else if (val < 0.0f)
-			{
-				descId = "ui_inv_intoxication_reduce";
-			}
-			else if (val <= 0.12f)
-			{
-				descId = "ui_inv_intoxication_raise_light";
-			}
-			else if (val <= 0.20f)
-			{
-				descId = "ui_inv_intoxication_raise";
-			}
-			else
-			{
-				descId = "ui_inv_intoxication_raise_heavy";
-			}
-
-			m_booster_intoxication->SetCaption(g_pStringTable->translate(descId).c_str());
-			m_booster_intoxication->ShowValue(false);
-			pos.set(m_booster_intoxication->GetWndPos());
-			pos.y = h;
-			m_booster_intoxication->SetWndPos(pos);
-
-			h += m_booster_intoxication->GetWndSize().y;
-			AttachChild(m_booster_intoxication);
 		}
 	}
 
@@ -314,7 +260,7 @@ void CUIBoosterInfo::SetInfo( shared_str const& section )
 		val	= pSettings->r_float(section, "boost_time");
 		if(!fis_zero(val))
 		{
-			m_booster_time->SetValue(val * m_booster_time->m_magnitude);
+			m_booster_time->SetValue(val);
 			pos.set(m_booster_time->GetWndPos());
 			pos.y = h;
 			m_booster_time->SetWndPos(pos);
@@ -324,4 +270,80 @@ void CUIBoosterInfo::SetInfo( shared_str const& section )
 		}
 	}
 	SetHeight(h);
+}
+
+/// ----------------------------------------------------------------
+
+UIBoosterInfoItem::UIBoosterInfoItem()
+{
+	m_caption				= nullptr;
+	m_value					= nullptr;
+	m_magnitude				= 1.0f;
+	m_show_sign				= false;
+	
+	m_unit_str._set			("");
+	m_texture_minus._set	("");
+	m_texture_plus._set		("");
+}
+
+UIBoosterInfoItem::~UIBoosterInfoItem()
+{
+}
+
+void UIBoosterInfoItem::Init(CUIXml& xml, LPCSTR section)
+{
+	CUIXmlInit::InitWindow(xml, section, 0, this);
+	xml.SetLocalRoot(xml.NavigateToNode(section));
+
+	m_caption   = UIHelper::CreateStatic(xml, "caption", this);
+	m_value     = UIHelper::CreateTextWnd(xml, "value",   this);
+	m_magnitude = xml.ReadAttribFlt("value", 0, "magnitude", 1.0f);
+	m_show_sign = (xml.ReadAttribInt("value", 0, "show_sign", 1) == 1);
+	
+	LPCSTR unit_str = xml.ReadAttrib("value", 0, "unit_str", "");
+	m_unit_str._set(g_pStringTable->translate(unit_str));
+	
+	LPCSTR texture_minus = xml.Read("texture_minus", 0, "");
+	if(texture_minus && xr_strlen(texture_minus))
+	{
+		m_texture_minus._set(texture_minus);
+		
+		LPCSTR texture_plus = xml.Read("caption:texture", 0, "");
+		m_texture_plus._set(texture_plus);
+		VERIFY(m_texture_plus.size());
+	}
+}
+
+void UIBoosterInfoItem::SetCaption(LPCSTR name)
+{
+	m_caption->TextItemControl()->SetText(name);
+}
+
+void UIBoosterInfoItem::SetValue(float value)
+{
+	value *= m_magnitude;
+	string32 buf;
+	if(m_show_sign)
+		xr_sprintf(buf, "%+.0f", value);
+	else
+		xr_sprintf(buf, "%.0f", value);
+	
+	string256 str;
+	if(m_unit_str.size())
+		xr_strconcat(str, buf, " ", m_unit_str.c_str());
+	else
+		xr_strconcat(str, buf);
+
+	m_value->SetText(str);
+
+	bool positive = (value >= 0.0f);
+	m_value->SetTextColor(color_rgba(170,170,170,255));
+
+	if(m_texture_minus.size())
+	{
+		if(positive)
+			m_caption->InitTexture(m_texture_plus.c_str());
+		else
+			m_caption->InitTexture(m_texture_minus.c_str());
+	}
 }

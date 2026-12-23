@@ -15,7 +15,6 @@
 using namespace luabind;
 
 #pragma optimize("s",on)
-template<>
 void CPropertyEvaluator<CScriptGameObject>::script_register(lua_State *L)
 {
 	module(L)
@@ -25,11 +24,11 @@ void CPropertyEvaluator<CScriptGameObject>::script_register(lua_State *L)
 			.def_readonly("storage",			&CScriptPropertyEvaluator::m_storage)
 			.def(								constructor<>())
 			.def(								constructor<CScriptGameObject*>())
-			.def(								constructor<CScriptGameObject*,const char*>())
+			.def(								constructor<CScriptGameObject*,LPCSTR>())
 			.def("setup",						&CScriptPropertyEvaluator::setup, &CScriptPropertyEvaluatorWrapper::setup_static)
 			.def("evaluate",					&CScriptPropertyEvaluator::evaluate, &CScriptPropertyEvaluatorWrapper::evaluate_static),
 
 		class_<CPropertyEvaluatorConst<CScriptGameObject>, CScriptPropertyEvaluator>("property_evaluator_const")
-			.def(								constructor<bool>())
+			.def(								constructor<CPropertyEvaluatorConst<CScriptGameObject>::_value_type>())
 	];
 }

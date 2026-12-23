@@ -1,7 +1,15 @@
 #include "stdafx.h"
+
+
 #include "DetailManager.h"
 
-#ifndef USE_DX11
+#include "../../xrEngine/IGame_Persistent.h"
+#include "../../xrEngine/Environment.h"
+
+#ifdef USE_DX11
+#include "../xrRenderDX10/dx10BufferUtils.h"
+#endif // USE_DX11
+
 const int quant = 16384;
 
 static D3DVERTEXELEMENT9 dwDecl[] =
@@ -14,33 +22,31 @@ static D3DVERTEXELEMENT9 dwDecl[] =
 #pragma pack(push,1)
 struct	vertHW
 {
-	float		x, y, z;
-	short		u, v, t, mid;
+	float		x,y,z;
+	short		u,v,t,mid;
 };
 #pragma pack(pop)
 
-ICF short QC(float v)
+short QC (float v)
 {
-	int t = iFloor(v * float(quant)); clamp(t, -32768, 32767);
-	return short(t & 0xffff);
+	int t=iFloor(v*float(quant)); clamp(t,-32768,32767);
+	return short(t&0xffff);
 }
 
-void CDetailManager::hw_Load()
+void CDetailManager::hw_Load	()
 {
-	// Create shader to access constant storage
-	ref_shader S; S.create("details\\set");
-	R_constant_table& T0 = *(S->E[0]->passes[0]->constants);
-	R_constant_table& T1 = *(S->E[1]->passes[0]->constants);
-	hwc_consts = T0.get("consts");
-	hwc_wave = T0.get("wave");
-	hwc_wind = T0.get("dir2D");
-	hwc_array = T0.get("array");
-	hwc_s_consts = T1.get("consts");
-	hwc_s_xform = T1.get("xform");
-	hwc_s_array = T1.get("array");
+	hw_Load_Geom();
+	hw_Load_Shaders();
+}
 
+void CDetailManager::hw_Load_Geom()
+{
 	// Analyze batch-size
 	hw_BatchSize = 50;
+
+#ifdef USE_DX11
+	hw_BatchSize = 61;
+#endif
 
 	// Pre-process objects
 	u32			dwVerts		= 0;
@@ -58,38 +64,26 @@ void CDetailManager::hw_Load()
 	u32			vSize		= sizeof(vertHW);
 	Msg("* [DETAILS] %d v(%d), %d p",dwVerts,vSize,dwIndices/3);
 
-
+#ifndef USE_DX11
 	// Determine POOL & USAGE
 	u32 dwUsage		=	D3DUSAGE_WRITEONLY;
 
 	// Create VB/IB
-	RHIBufferDesc vbDesc = {};
-	vbDesc.Size = dwVerts * vSize;
-	vbDesc.Type = ERHI_BUFFER_TYPE::VERTEX;
-	vbDesc.Usage = ERHI_USAGE::USAGE_DEFAULT; // или USAGE_DYNAMIC по необходимости
-	vbDesc.CPUAccessFlags = 0;
-
-	RHIBufferDesc ibDesc = {};
-	ibDesc.Size = dwIndices * 2;
-	ibDesc.Type = ERHI_BUFFER_TYPE::INDEX;
-	ibDesc.Usage = ERHI_USAGE::USAGE_DEFAULT; // или USAGE_DYNAMIC
-	ibDesc.CPUAccessFlags = 0;
-
-	// создаём буферы через RHI
-	IRHIBuffer* hw_VB = GRHI->CreateBuffer(vbDesc, nullptr);
-	IRHIBuffer* hw_IB = GRHI->CreateBuffer(ibDesc, nullptr);
-
+	R_CHK			(RDevice->CreateVertexBuffer	(dwVerts*vSize,dwUsage,0,D3DPOOL_MANAGED,&hw_VB,0));
+	R_CHK			(RDevice->CreateIndexBuffer	(dwIndices*2,dwUsage,D3DFMT_INDEX16,D3DPOOL_MANAGED,&hw_IB,0));
 
 	Msg("* [DETAILS] Batch(%d), VB(%dK), IB(%dK)", hw_BatchSize, (dwVerts * vSize) / 1024, (dwIndices * 2) / 1024);
 
 	// Fill VB
 	{
 		vertHW* pV{};
-
+#ifdef USE_DX11
 		vertHW*			pVOriginal;
 		pVOriginal	=	xr_alloc<vertHW>(dwVerts);
-		pV = pVOriginal;
-
+		pV = pVOriginal;		
+#else //USE_DX11
+		R_CHK			(hw_VB->Lock(0,0,(void**)&pV,0));
+#endif
 		for (u32 o=0; o<objects.size(); o++)
 		{
 #ifndef _EDITOR 
@@ -114,18 +108,24 @@ void CDetailManager::hw_Load()
 				}
 			}
 		}
-		R_CHK(RHIUtils::CreateVertexBuffer(&hw_VB, pVOriginal, dwVerts*vSize));
+#ifdef USE_DX11
+		R_CHK(dx10BufferUtils::CreateVertexBuffer(&hw_VB, pVOriginal, dwVerts*vSize));
 		xr_free(pVOriginal);
+#else //USE_DX11
+		R_CHK			(hw_VB->Unlock());
+#endif
 	}
 
 	// Fill IB
 	{
 		u16* pI{};
-
-		u16* pIOriginal;
+#ifdef USE_DX11
+		u16*			pIOriginal;
 		pIOriginal = xr_alloc<u16>(dwIndices);
 		pI	= pIOriginal;
-
+#else //USE_DX11
+		R_CHK			(hw_IB->Lock(0,0,(void**)(&pI),0));
+#endif
 		for (u32 o=0; o<objects.size(); o++)
 		{
 #ifndef _EDITOR 
@@ -141,28 +141,49 @@ void CDetailManager::hw_Load()
 				offset		=	u16(offset+u16(D.number_vertices));
 			}
 		}
-
-		R_ASSERT(RHIUtils::CreateIndexBuffer(&hw_IB, pIOriginal, dwIndices*2));
+#ifdef USE_DX11
+		R_CHK(dx10BufferUtils::CreateIndexBuffer(&hw_IB, pIOriginal, dwIndices*2));
 		xr_free(pIOriginal);
+#else //USE_DX11
+		R_CHK			(hw_IB->Unlock());
+#endif
 	}
 
 	// Declare geometry
 	hw_Geom.create		(dwDecl, hw_VB, hw_IB);
+#endif	//	USE_DX11
 }
-
 
 void CDetailManager::hw_Unload()
 {
 	// Destroy VS/VB/IB
-	hw_Geom.destroy();
-	_RELEASE(hw_IB);
-	_RELEASE(hw_VB);
+#ifndef USE_DX11	
+	hw_Geom.destroy				();
+	_RELEASE					(hw_IB);
+	_RELEASE					(hw_VB);
+#endif
+}
+
+#ifndef USE_DX11
+void CDetailManager::hw_Load_Shaders()
+{
+	// Create shader to access constant storage
+	ref_shader		S;	S.create("details\\set");
+	R_constant_table&	T0	= *(S->E[0]->passes[0]->constants);
+	R_constant_table&	T1	= *(S->E[1]->passes[0]->constants);
+	hwc_consts			= T0.get("consts");
+	hwc_wave			= T0.get("wave");
+	hwc_wind			= T0.get("dir2D");
+	hwc_array			= T0.get("array");
+	hwc_s_consts		= T1.get("consts");
+	hwc_s_xform			= T1.get("xform");
+	hwc_s_array			= T1.get("array");
 }
 
 void CDetailManager::hw_Render(light*L)
 {
-	PROF_EVENT("CDetailManager::hw_Render");
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::NONE);
+	PROF_EVENT("CDetailManager::hw_Render")
+	RCache.set_CullMode		(CULL_NONE);
 	RCache.set_xform_world	(Fidentity);
 	// Setup geometry and DMA
 	RCache.set_Geometry		(hw_Geom);
@@ -177,20 +198,7 @@ void CDetailManager::hw_Render(light*L)
 		RCache.set_c(&*hwc_consts, scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient);				// consts
 		RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2));	// wave
 		RCache.set_c(&*hwc_wind, wave_dir1);																					// wind-dir
-		if (CPU::ID().hasFeature(CPUFeature::AVX))
-		{
-			if(L)
-				hw_Render_dump<__m256, true>(&*hwc_array, 1, 0, L);
-			else
-				hw_Render_dump<__m256, false>(&*hwc_array, 1, 0);
-		}
-		else
-		{
-			if (L)
-				hw_Render_dump<CDetail::SlotItem, true>(&*hwc_array, 1, 0, L);
-			else
-				hw_Render_dump<CDetail::SlotItem, false>(&*hwc_array, 1, 0);
-		}
+		hw_Render_dump(&*hwc_array, 1, 0, L);
 	}
 
 	// Wave1
@@ -199,20 +207,7 @@ void CDetailManager::hw_Render(light*L)
 		wave.set(1.f / 3.f, 1.f / 7.f, 1.f / 5.f, m_time_pos);
 		RCache.set_c(&*hwc_wave, wave.div(PI_MUL_2));	// wave
 		RCache.set_c(&*hwc_wind, wave_dir2);																					// wind-dir
-		if (CPU::ID().hasFeature(CPUFeature::AVX))
-		{
-			if (L)
-				hw_Render_dump<__m256, true>(&*hwc_array, 2, 0, L);
-			else
-				hw_Render_dump<__m256, false>(&*hwc_array, 2, 0);
-		}
-		else
-		{
-			if (L)
-				hw_Render_dump<CDetail::SlotItem, true>(&*hwc_array, 2, 0, L);
-			else
-				hw_Render_dump<CDetail::SlotItem, false>(&*hwc_array, 2, 0);
-		}
+		hw_Render_dump(&*hwc_array, 2, 0, L);
 	}
 
 	// Still
@@ -220,61 +215,33 @@ void CDetailManager::hw_Render(light*L)
 		PROF_EVENT("Still")
 		RCache.set_c(&*hwc_s_consts, scale, scale, scale, 1.f);
 		RCache.set_c(&*hwc_s_xform, RDEVICE.mFullTransform);
-		if (CPU::ID().hasFeature(CPUFeature::AVX))
-		{
-			if (L)
-				hw_Render_dump<__m256, true>(&*hwc_s_array, 0, 1, L);
-			else
-				hw_Render_dump<__m256, false>(&*hwc_s_array, 0, 1);
-		}
-		else
-		{
-			if (L)
-				hw_Render_dump<CDetail::SlotItem, true>(&*hwc_s_array, 0, 1, L);
-			else
-				hw_Render_dump<CDetail::SlotItem, false>(&*hwc_s_array, 0, 1);
-		}
+		hw_Render_dump(&*hwc_s_array, 0, 1, L);
 	}
 
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
+	RCache.set_CullMode		(CULL_CCW);
 }
 
-template<typename T, bool light_phase>
-void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id, light*L)
+struct InstanceData
+{
+	Fvector hpb;
+	float scale;
+	Fvector pos;
+	float hemi;
+};
+
+void	CDetailManager::hw_Render_dump		(ref_constant x_array, u32 var_id, u32 lod_id, light*L)
 {
 #if RENDER==R_R2
-	bool phase_shmap = RImplementation.phase == CRender::PHASE_SMAP;
-	if (phase_shmap && var_id == 0)
+	if (RImplementation.phase == CRender::PHASE_SMAP && var_id == 0)
 		return;
 #endif
-#ifndef _EDITOR
-	bool in_outdoor = RImplementation.SectorsCount() <= 1 || (RImplementation.pOutdoorSector && PortalTraverser.i_marker == RImplementation.pOutdoorSector->r_marker);
-	if (!in_outdoor)
-	{
-		return;
-	}
-#endif 
+
 	// Matrices and offsets
-	u32 vOffset	= 0;
-	u32 iOffset	= 0;
+	u32		vOffset	=	0;
+	u32		iOffset	=	0;
 
 	// Iterate
-#ifndef _EDITOR
-
-#if RENDER == R_R1
-	float Wind = 0.f;
-	if constexpr (light_phase)
-	{
-		if (var_id != 0)
-		{
-			Wind = (var_id == 1 ? wave_dir1 : wave_dir2).magnitude();
-		}
-	}
-#else
-	Fvector l_spatial_pos = L ? L->SpatialComponent->sphere.P : zero_vel;
-	float l_range_sqr = L ? _sqr(L->SpatialComponent->sphere.R) : EPS;
-#endif
-
+#ifndef _EDITOR 
 	for (CDetail& Object : objects)
 	{
 #else
@@ -282,104 +249,59 @@ void CDetailManager::hw_Render_dump(ref_constant x_array, u32 var_id, u32 lod_id
 	{
 		CDetail& Object = *D;
 #endif
-		const u32 VertexOffset = vOffset;
-		const u32 IndexOffset = iOffset;
-		vOffset += hw_BatchSize * Object.number_vertices;
-		iOffset += hw_BatchSize * Object.number_indices;
-
-		auto& Items = Object.m_items[render_key][var_id];
-		if (Items.empty())
-		{
-			continue;
-		}
-#if RENDER == R_R1 && !defined(_EDITOR)
-		if constexpr (light_phase)
-		{
-			const auto Element = RImplementation.phase == CRender::PHASE_SPOT ? SE_R1_LSPOT : SE_R1_LPOINT;
-			auto& Shader = Object.shader->E[Element];
-			if (!Shader || Shader->passes.size() <= lod_id)
-			{
-				continue;
-			}
-			RCache.set_Element(Shader, lod_id);
-		}
-		else
-#endif
-		{
-			RCache.set_Element(Object.shader->E[lod_id]);
-		}
+		// Setup matrices + colors (and flush it as nesessary)
+		RCache.set_Element(Object.shader->E[lod_id]);
 		RImplementation.apply_lmaterial();
-		const u32 Base = x_array->vs.index;
-		auto& Cache = RCache.get_ConstantCache_Vertex();
-		auto* Storage = reinterpret_cast<T*>(Cache.get_array_f().access(Base));
-		u32 Count = 0;
-		auto Flush = [&]()
-		{
-			Cache.b_dirty = true;
-			Cache.get_array_f().dirty(Base, Base + Count * 2);
-			RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, VertexOffset, 0, Count * Object.number_vertices, IndexOffset, Count * Object.number_indices / 3);
-			Count = 0;
-		};
-		auto Submit = [&](CDetail::SlotItem& Instance)
-		{
-			Storage[Count++] = reinterpret_cast<T&>(Instance);
-			if (Count == hw_BatchSize)
-			{
-				Flush();
-			}
-		};
+		u32 c_base = x_array->vs.index;
+		InstanceData* c_storage = (InstanceData*)RCache.get_ConstantCache_Vertex().get_array_f().access(c_base);
 
-#if RENDER == R_R1 && !defined(_EDITOR)
-		if constexpr (light_phase)
+		u32 dwBatch	= 0;
+
+		for (auto& S : Object.m_items[var_id][render_key])
 		{
-			// Slot bounds use half extents, while the model origin may be at the roots.
-			const auto& Sphere = L->SpatialComponent->sphere;
-			const float Height = std::max(std::abs(Object.bv_bb.min.y), std::abs(Object.bv_bb.max.y));
-			const float Padding = Object.bv_sphere.P.magnitude() + 2.f * Wind * Height;
-			const float ModelRadius = Object.bv_sphere.R + Padding;
-			const auto& Batches = Object.LightBatches[render_key][var_id];
-			for (size_t Index = 0; Index < Batches.size(); ++Index)
+			CDetail::SlotItem& Instance = *S.get();
+
+#ifndef _EDITOR
+			if (RImplementation.pOutdoorSector && PortalTraverser.i_marker != RImplementation.pOutdoorSector->r_marker)
+				continue;
+
+#if RENDER==R_R2
+			if (RImplementation.phase == CRender::PHASE_SMAP && L)
 			{
-				const auto& Batch = Batches[Index];
-				const float Range = Sphere.R + Padding * Batch.MaxScale;
-				Fbox LightBox;
-				LightBox.setb(Sphere.P, {Range, Range, Range});
-				if (!LightBox.intersect(Batch.Box))
-				{
+				if(L->position.distance_to_sqr(Instance.pos) >= _sqr(L->range))
 					continue;
-				}
-				const size_t End = Index + 1 < Batches.size() ? Batches[Index + 1].Begin : Items.size();
-				for (size_t Item = Batch.Begin; Item < End; ++Item)
-				{
-					const float Radius = std::abs(Items[Item].scale) * ModelRadius;
-					if (Sphere.P.distance_to_sqr(Items[Item].pos) <= _sqr(Sphere.R + Radius))
-					{
-						Submit(Items[Item]);
-					}
-				}
 			}
-		}
-		else
 #endif
-		{
-			for (auto& Instance : Items)
+
+#endif  
+			c_storage[dwBatch] = {Instance.hpb, Instance.scale_calculated, Instance.pos, Instance.c_hemi};
+			dwBatch++;
+
+			if (dwBatch >= hw_BatchSize)
 			{
-#if RENDER == R_R2 && !defined(_EDITOR)
-				if constexpr (light_phase)
-				{
-					if (l_spatial_pos.distance_to_sqr(Instance.pos) >= l_range_sqr)
-					{
-						continue;
-					}
-				}
-#endif
-				Submit(Instance);
+				// flush
+				u32 dwCNT_verts			= dwBatch * Object.number_vertices;
+				u32 dwCNT_prims			= (dwBatch * Object.number_indices)/3;
+				RCache.get_ConstantCache_Vertex().b_dirty				=	TRUE;
+				RCache.get_ConstantCache_Vertex().get_array_f().dirty	(c_base,c_base+dwBatch*4);
+				RCache.Render			(D3DPT_TRIANGLELIST,vOffset, 0, dwCNT_verts,iOffset,dwCNT_prims);
+
+				// restart
+				dwBatch					= 0;
 			}
 		}
-		if (Count)
+		// flush if nessecary
+		if (dwBatch>0&&dwBatch<hw_BatchSize)
 		{
-			Flush();
+			u32 dwCNT_verts			= dwBatch * Object.number_vertices;
+			u32 dwCNT_prims			= (dwBatch * Object.number_indices)/3;
+			RCache.get_ConstantCache_Vertex().b_dirty				=	TRUE;
+			RCache.get_ConstantCache_Vertex().get_array_f().dirty	(c_base,c_base+dwBatch*4);
+			RCache.Render				(D3DPT_TRIANGLELIST,vOffset,0,dwCNT_verts,iOffset,dwCNT_prims);
+			dwBatch					= 0;
 		}
+		vOffset		+=	hw_BatchSize * Object.number_vertices;
+		iOffset		+=	hw_BatchSize * Object.number_indices;
 	}
 }
 

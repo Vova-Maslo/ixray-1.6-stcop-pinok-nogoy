@@ -1,6 +1,6 @@
 #include "stdafx.h"
 #include "../Terrain/ESceneTerrainTools.h"
-#include"../xrCore/Collision/cl_intersect.h"
+
 static SPickQuery	PQ;
 
 IC void SnapXZ	(Fvector&	V, float ps)
@@ -19,7 +19,7 @@ const int	RCAST_Total		= (2*RCAST_Count+1)*(2*RCAST_Count+1);
 const float	RCAST_Depth		= 1.f;
 const float RCAST_VALID 	= 0.55f;
 
-bool ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
+BOOL ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
 {
 	// *** Query and cache polygons for ray-casting
 	Fvector	PointUp;		PointUp.set(vAt);	PointUp.y	+= RCAST_Depth;		SnapXZ	(PointUp,m_Params.fPatchSize);
@@ -46,7 +46,7 @@ bool ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
 	DWORD	dwCount 		= PQ.r_count();
 	if (dwCount==0){
 //		Log("chasm1");
-		return false;			// chasm?
+		return FALSE;			// chasm?
 	}
 
 	// *** Transfer triangles and compute sector
@@ -90,7 +90,7 @@ bool ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
 	}
 	if (tris.size()==0){
 //		Log("chasm2");
-		return false;			// chasm?
+		return FALSE;			// chasm?
 	}
 
 	static xr_vector<Fvector>	points;		points.reserve(RCAST_Total); points.clear();
@@ -109,34 +109,30 @@ bool ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
 			float	tri_min_range	= flt_max;
 			int		tri_selected	= -1;
 			float	range,u,v;
-			for (DWORD i=0; i<DWORD(tris.size()); i++)
-			{
-				if (CDB::TestRayTri(P,D,tris[i].v,u,v,range,false))
-				{
-					if (range<tri_min_range)
-					{
+			for (DWORD i=0; i<DWORD(tris.size()); i++){
+				if (ETOOLS::TestRayTriA(P,D,tris[i].v,u,v,range,false)){
+					if (range<tri_min_range){
 						tri_min_range	= range;
 						tri_selected	= i;
 					}
 				}
 			}
-			if (tri_selected>=0)
-			{
+			if (tri_selected>=0) {
 				P.y -= tri_min_range;
 				points.push_back(P);
 				normals.push_back(tris[tri_selected].N);
 			}
 		}
 	}
-	if (points.size()<3)
-	{
-		return	false;
+	if (points.size()<3) {
+//		Msg		("Failed to create node at [%f,%f,%f].",vAt.x,vAt.y,vAt.z);
+		return	FALSE;
 	}
 //.
 	float rc_lim = bIC?0.015f:0.7f;
-	if (float(points.size())/float(RCAST_Total) < rc_lim)
-	{
-		return	false;
+	if (float(points.size())/float(RCAST_Total) < rc_lim) {
+//		Msg		("Partial chasm at [%f,%f,%f].",vAt.x,vAt.y,vAt.z);
+		return	FALSE;
 	}
 
 	// *** Calc normal
@@ -146,7 +142,25 @@ bool ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
 		vNorm.add(normals[n]);
 	vNorm.div(float(normals.size()));
 	vNorm.normalize();
+	/*
+	{
+		// second algorithm (Magic)
+		Fvector N,O;
+		N.set(vNorm);
+		O.set(points[0]);
+		Mgc::OrthogonalPlaneFit(
+			points.size(),(Mgc::Vector3*)points.begin(),
+			*((Mgc::Vector3*)&O),
+			*((Mgc::Vector3*)&N)
+		);
+		if (N.y<0) N.invert();
+		N.normalize();
+		vNorm.lerp(vNorm,N,.3f);
+		vNorm.normalize();
+	}
+	*/
 
+ 
 	// *** Align plane
 	Fvector vOffs;
 	vOffs.set(0,-1000,0);
@@ -167,16 +181,16 @@ bool ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
 
 	// *** Validate results
 	vNorm.set(0,1,0);
-	if (vNorm.dotproduct(N.Plane.n)< std::cos(deg2rad(60.f)))  return false;
+	if (vNorm.dotproduct(N.Plane.n)<_cos(deg2rad(60.f)))  return FALSE;
 
 	float y_old = vAt.y;
 	float y_new = N.Pos.y;
 	if (y_old>y_new) {
 		// down
-		if (y_old-y_new > m_Params.fCanDOWN ) return false;
+		if (y_old-y_new > m_Params.fCanDOWN ) return FALSE;
 	} else {
 		// up
-		if (y_new-y_old > m_Params.fCanUP	) return false;
+		if (y_new-y_old > m_Params.fCanUP	) return FALSE;
 	}
  
 	// *** Validate plane
@@ -196,7 +210,7 @@ bool ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
 				int		tri_selected	= -1;
 				float	range,u,v;
 				for (size_t i=0; i<tris.size(); i++){
-					if (CDB::TestRayTri(P,D,tris[i].v,u,v,range,false)){
+					if (ETOOLS::TestRayTriA(P,D,tris[i].v,u,v,range,false)){
 						if (range<tri_min_range){
 							tri_min_range	= range;
 							tri_selected	= i;
@@ -213,14 +227,14 @@ bool ESceneAIMapTool::CreateNode(Fvector& vAt, SAINode& N, bool bIC)
 		float perc_lim = bIC?0.015f:0.5f;
 		if (perc < perc_lim){
 			//			Msg		("Floating node.");
-			return	false;
+			return	FALSE;
 		}
 	}
 
 	// *** Mask check
 	// ???
 
-	return true;
+	return TRUE;
 }
 
 void ESceneAIMapTool::hash_Initialize()
@@ -309,7 +323,7 @@ SAINode* ESceneAIMapTool::FindNode(Fvector& vAt, float eps)
 	return 0;
 }
  
-bool ESceneAIMapTool::CanTravel(Fvector _from, Fvector _at)
+BOOL ESceneAIMapTool::CanTravel(Fvector _from, Fvector _at)
 {
 	_at.y		= _from.y;
 	
@@ -319,15 +333,15 @@ bool ESceneAIMapTool::CanTravel(Fvector _from, Fvector _at)
 
 	// 1
 	MotionSimulate(Result,_from,_at,radius,0.7f);
-	bool b1 = fsimilar(Result.x,_at.x,eps)&&fsimilar(Result.z,_at.z,eps)&&fsimilar(Result.y,_at.y,eps_y);
-	if (b1) return true;
+	BOOL b1 = fsimilar(Result.x,_at.x,eps)&&fsimilar(Result.z,_at.z,eps)&&fsimilar(Result.y,_at.y,eps_y);
+	if (b1) return TRUE;
 
 	// 2
 	MotionSimulate(Result,_from,_at,radius,2.f);
-	bool b2 = fsimilar(Result.x,_at.x,eps)&&fsimilar(Result.z,_at.z,eps)&&fsimilar(Result.y,_at.y,eps_y);
-	if (b2) return true;
+	BOOL b2 = fsimilar(Result.x,_at.x,eps)&&fsimilar(Result.z,_at.z,eps)&&fsimilar(Result.y,_at.y,eps_y);
+	if (b2) return TRUE;
 
-	return false;
+	return FALSE;
 }
 
 SAINode* ESceneAIMapTool::BuildNode(Fvector& vFrom, Fvector& vAt, bool bIC, bool bSuperIC)	// return node's index
@@ -340,12 +354,12 @@ SAINode* ESceneAIMapTool::BuildNode(Fvector& vFrom, Fvector& vAt, bool bIC, bool
 	// *** set up node
 	SAINode N;
 
-	bool bRes		= CreateNode(vAt,N,bIC);
+	BOOL bRes		= CreateNode(vAt,N,bIC);
 	if (!bRes&&bIC&&bSuperIC){
 		Fvector D	= {0,1,0};
 		N.Plane.build(vAt,D);					// build plane
 		N.Plane.intersectRayPoint(vAt,D,N.Pos);	// "project" position
-		bRes		= true;
+		bRes		= TRUE;
 	}
 	if (bRes) {
 		//*** check if similar node exists
@@ -492,10 +506,10 @@ void ESceneAIMapTool::BuildNodes(bool bFromSelectedOnly)
 		}
 		if (bFromSelectedOnly){
 			// select neighbour nodes
-			if (N->n1) N->n1->flags.set(SAINode::flSelected,true);
-			if (N->n2) N->n2->flags.set(SAINode::flSelected,true);
-			if (N->n3) N->n3->flags.set(SAINode::flSelected,true);
-			if (N->n4) N->n4->flags.set(SAINode::flSelected,true);
+			if (N->n1) N->n1->flags.set(SAINode::flSelected,TRUE);
+			if (N->n2) N->n2->flags.set(SAINode::flSelected,TRUE);
+			if (N->n3) N->n3->flags.set(SAINode::flSelected,TRUE);
+			if (N->n4) N->n4->flags.set(SAINode::flSelected,TRUE);
 		}
 		
 		if (k%512==0) {
@@ -613,7 +627,7 @@ bool ESceneAIMapTool::GenerateMap(bool bFromSelectedOnly)
 
 			SPBItem* pb = UI->ProgressStart(mesh_cnt, "Prepare collision model...");
 
-			static CDB::Collector CL; CL.clear();
+			CDB::Collector* CL = ETOOLS::create_collector();
 			Fvector verts[3];
 			for (ObjectIt o_it = m_SnapObjects.begin(); o_it != m_SnapObjects.end(); o_it++)
 			{
@@ -649,21 +663,18 @@ bool ESceneAIMapTool::GenerateMap(bool bFromSelectedOnly)
 						}
 
 						Shader_xrLC* c_sh = EDevice->ShaderXRLC.Get(surf->_ShaderXRLCName());
-						if (c_sh == nullptr || !c_sh->flags.bCollision)
-						{
+						if (!c_sh->flags.bCollision)
 							continue;
-						}
 
 						// collect tris
 						const IntVec& face_lst = sp_it->second;
-						CL.reserve(face_lst.size());
 						for (IntVec::const_iterator it = face_lst.begin(); it != face_lst.end(); it++)
 						{
 							E->GetFaceWorld((*o_it)->_Transform(), *m_it, *it, verts);
 
-							CL.add_face_D(verts[0], verts[1], verts[2], surf->_GameMtl() /* *it */);
+							ETOOLS::collector_add_face_d(CL, verts[0], verts[1], verts[2], surf->_GameMtl() /* *it */);
 							if (surf->m_Flags.is(CSurface::sf2Sided))
-								CL.add_face_D(verts[2], verts[1], verts[0], surf->_GameMtl() /* *it */);
+								ETOOLS::collector_add_face_d(CL, verts[2], verts[1], verts[0], surf->_GameMtl() /* *it */);
 						}
 					}
 				}
@@ -672,9 +683,9 @@ bool ESceneAIMapTool::GenerateMap(bool bFromSelectedOnly)
 			UI->ProgressEnd(pb);
 
 			UI->SetStatus("Building collision model...");
-
-			m_CFModel = new CDB::MODEL();
-			m_CFModel->build(CL.getV(), CL.getVS(), CL.getT(), CL.getTS());
+			// create CFModel
+			m_CFModel = ETOOLS::create_model_cl(CL);
+			ETOOLS::destroy_collector(CL);
 		}
 
 		// building
@@ -689,7 +700,7 @@ bool ESceneAIMapTool::GenerateMap(bool bFromSelectedOnly)
 		Msg("-building time: %.3f", tm.GetElapsed_sec());
 
 		// unload CFModel
-		xr_delete(m_CFModel);
+		ETOOLS::destroy_model(m_CFModel);
 
 		Scene->UndoSave();
 		bRes = true;
@@ -723,7 +734,7 @@ int ESceneAIMapTool::RemoveOutOfBoundsNodes()
 
 bool ESceneAIMapTool::RealUpdateSnapList()
 {
-	m_Flags.set					(flUpdateSnapList,false);
+	m_Flags.set					(flUpdateSnapList,FALSE);
 	Fbox nodes_bb;				CalculateNodesBBox(nodes_bb);
 	if (!GetSnapList()->empty()){
 		Fbox bb,snap_bb;		Scene->GetBox(snap_bb,*GetSnapList());
@@ -763,13 +774,13 @@ void ESceneAIMapTool::InvertLinks()
 				if ((*it)->n[k]&&(*it)->n[k]->flags.is(SAINode::flSelected)&&!(*it)->flags.is(fl[k])){
 					if (0==(*it)->n[k]->n[opposite[k]]){ 
 						(*it)->n[k]->n[opposite[k]] 		= (*it);
-						(*it)->n[k]->flags.set(fl[opposite[k]],true);
+						(*it)->n[k]->flags.set(fl[opposite[k]],TRUE);
 						(*it)->n[k]	= 0;
 					}
 				}
 	// reset processing flag
 	for (AINodeIt a_it=m_Nodes.begin(); a_it!=m_Nodes.end(); a_it++)
-		(*a_it)->flags.set(SAINode::flN1|SAINode::flN2|SAINode::flN3|SAINode::flN4,false);
+		(*a_it)->flags.set(SAINode::flN1|SAINode::flN2|SAINode::flN3|SAINode::flN4,FALSE);
 	UpdateHLSelected	();
 }
 
@@ -791,7 +802,7 @@ SAINode* ESceneAIMapTool::FindNeighbor(SAINode* N, int side, bool bIgnoreConstra
 			float dy= flt_max;
 			for (AINodeIt I=nodes->begin(); I!=nodes->end(); I++)
 				if (fsimilar((*I)->Pos.x,Pos.x,EPS_L)&&fsimilar((*I)->Pos.z,Pos.z,EPS_L)){ 
-					float _dy = std::abs((*I)->Pos.y-Pos.y);
+					float _dy = _abs((*I)->Pos.y-Pos.y);
 					if (_dy<dy){dy=_dy; R=*I;}
 				}
 		}else{
@@ -802,7 +813,7 @@ SAINode* ESceneAIMapTool::FindNeighbor(SAINode* N, int side, bool bIgnoreConstra
 			for (AINodeIt I=nodes->begin(); I!=nodes->end(); I++){
 				if (fsimilar((*I)->Pos.x,Pos.x,EPS_L)&&fsimilar((*I)->Pos.z,Pos.z,EPS_L)){ 
 					float _dy = (*I)->Pos.y-Pos.y;
-					float _ady= std::abs(_dy);
+					float _ady= _abs(_dy);
 					if (_dy>=0.f){
 						if ((_ady<m_Params.fCanUP)&&(_ady<dy_up))		{dy_up=_ady; R_up=*I;}
 					}else{
@@ -842,7 +853,7 @@ void ESceneAIMapTool::MakeLinks(u8 side_flag, EMode mode, bool bIgnoreConstraint
 							T->n[k] 			= S->n[opposite[k]];
 							S->n[opposite[k]]	= a;
 						}
-						S->flags.set(fl[opposite[k]],true);
+						S->flags.set(fl[opposite[k]],TRUE);
 					}
 				}break;
 				}
@@ -851,7 +862,7 @@ void ESceneAIMapTool::MakeLinks(u8 side_flag, EMode mode, bool bIgnoreConstraint
 	}
 	// reset processing flag
 	for (AINodeIt a_it=m_Nodes.begin(); a_it!=m_Nodes.end(); a_it++)
-		(*a_it)->flags.set(SAINode::flN1|SAINode::flN2|SAINode::flN3|SAINode::flN4,false);
+		(*a_it)->flags.set(SAINode::flN1|SAINode::flN2|SAINode::flN3|SAINode::flN4,FALSE);
 	UpdateHLSelected	();
 }
 

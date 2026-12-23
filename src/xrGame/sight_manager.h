@@ -39,8 +39,8 @@ private:
 		Fmatrix					m_rotation;
 	}; // struct bone_parameters_base
 
-	struct bone_parameters : bone_parameters_base
-	{
+	struct bone_parameters : bone_parameters_base {
+		Fmatrix					m_rotation;
 		float					m_factor;
 	}; // struct bone_parameters
 
@@ -57,17 +57,6 @@ private:
 	}; // struct parameters
 
 private:
-	struct ScanInterpolation
-	{
-		SRotation Start;
-		SRotation Target;
-		u32 SampleTime = u32(-1);
-		u32 Duration = 0;
-	};
-
-	ScanInterpolation Scan;
-	SRotation ScanTarget(const MonsterSpace::SBoneRotation& Head);
-
 	parameters					m_current;
 	parameters_base				m_target;
 	shared_str					m_animation_id;
@@ -86,9 +75,9 @@ private:
 
 public:
 					CSightManager						(CAI_Stalker *object);
-	virtual	void	Load								(const char* section);
+	virtual	void	Load								(LPCSTR section);
 	virtual	void	reinit								();
-	virtual	void	reload								(const char* section);
+	virtual	void	reload								(LPCSTR section);
 			void	remove_links						(CObject *object);
 			void	Exec_Look							(float dt);
 			void	SetPointLookAngles					(const Fvector &tPosition, float &yaw, float &pitch, Fvector const& look_position, const CGameObject *object = 0);

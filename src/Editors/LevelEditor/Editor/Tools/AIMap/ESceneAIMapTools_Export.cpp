@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "../../../../../xrEngine/AI/LevelPlane.h"
 
 
 void ESceneAIMapTool::UnpackPosition(Fvector& Pdest, const SNodePositionOld& Psrc, Fbox& bb, SAIParams& params)
@@ -34,7 +33,7 @@ void ESceneAIMapTool::PackPosition(SNodePositionOld& Dest, Fvector& Src, Fbox& b
 	clamp	(pz,-32767,32767);	Dest.z = s16	(pz);
 }
 
-bool ESceneAIMapTool::Export(const char* path, bool Legacy)
+bool ESceneAIMapTool::Export(LPCSTR path, bool Legacy)
 {
 //.?	if (!RealUpdateSnapList()) return false;
 	if (!Valid()) return false;
@@ -86,7 +85,7 @@ bool ESceneAIMapTool::Export(const char* path, bool Legacy)
                 id = (*it)->n4 ? (u32)(*it)->n4->idx : InvalidNode;  	F->w_u32(id);
             }
 
-            pl = LevelPlane::Pack((*it)->Plane.n);
+            pl = pvCompress((*it)->Plane.n);
             F->w_u16(pl);
 
             PackPosition(np, (*it)->Pos, bb, m_Params);

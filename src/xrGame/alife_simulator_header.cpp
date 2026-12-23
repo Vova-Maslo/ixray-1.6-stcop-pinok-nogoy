@@ -9,7 +9,9 @@
 #include "StdAfx.h"
 #include "alife_simulator_header.h"
 
-CALifeSimulatorHeader::~CALifeSimulatorHeader	() = default;
+CALifeSimulatorHeader::~CALifeSimulatorHeader	()
+{
+}
 
 void CALifeSimulatorHeader::save				(IWriter	&memory_stream)
 {

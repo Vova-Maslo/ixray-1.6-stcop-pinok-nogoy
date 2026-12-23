@@ -14,12 +14,7 @@ void UIWorldPropertiesFrom::Draw()
 	{
 		if (ImGui::Begin("World Properties", &bOpen))
 		{
-			if (XRay::ImGui::BeginDarkChild("WorldPropertiesBorder"))
-			{
-				LTools->GetWorldProperties()->Draw();
-
-				XRay::ImGui::EndDarkChild();
-			}
+			LTools->GetWorldProperties()->Draw();
 		}
 		ImGui::End();
 	}

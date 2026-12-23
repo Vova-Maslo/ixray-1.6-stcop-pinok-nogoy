@@ -3,7 +3,7 @@
 #include "../../xrUI/Widgets/UIStatic.h"
 #include "../../xrUI/Widgets/UIProgressBar.h"
 
-class CUICarPanel final : public CUIWindow
+class CUICarPanel : public CUIWindow
 {
 private:
     typedef CUIWindow inherited;
@@ -12,7 +12,7 @@ private:
     CUIProgressBar* UICarHealthBar;
     CUIProgressBar* UICarFuelBar;
 
-    CUIStatic* UIEngineSpeedMode;
+    CUITextWnd* UIEngineSpeedMode;
     CUIStatic* UIEngineLamp;
     CUIStatic* UIEngineLampOff;
 

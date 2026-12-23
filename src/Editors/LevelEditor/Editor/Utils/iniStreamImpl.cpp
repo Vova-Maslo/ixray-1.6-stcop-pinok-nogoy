@@ -1,6 +1,6 @@
 #include "stdafx.h"
 
-const char* SIniFileStream::gen_name()
+LPCSTR SIniFileStream::gen_name()
 {
 	++counter;
 	sprintf(tmp_buff,"%06d",counter);
@@ -53,7 +53,7 @@ void SIniFileStream::w_s8( s8 a)
 {
 	ini->w_s8(sect.c_str(),gen_name(),a);
 }
-void SIniFileStream::w_stringZ( const char* S)
+void SIniFileStream::w_stringZ( LPCSTR S)
 {
 	string4096		buff;
 	xr_sprintf	    (buff, sizeof(buff), "\"%s\"",(S)?S:"");
@@ -78,10 +78,6 @@ void SIniFileStream::r_u8(u8& A)
 }
 void SIniFileStream::r_u16(u16& A)
 {
-	if (SkipExtendedIds && counter == 13)
-	{
-		counter += 3;
-	}
 	A = ini->r_u16(sect.c_str(),gen_name());
 }
 void SIniFileStream::r_u32(u32& A)

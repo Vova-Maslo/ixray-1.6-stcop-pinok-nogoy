@@ -2,7 +2,7 @@
 
 #include "UIGameMP.h"
 
-class CUIStatic;
+class CUITextWnd;
 class game_cl_freemp;
 
 class CUIGameFMP :
@@ -12,7 +12,7 @@ private:
 	game_cl_freemp* m_game;
 	typedef UIGameMP inherited;
 protected:
-	CUIStatic* m_stats;
+	CUITextWnd* m_stats;
 public:
 	CUIGameFMP();
 	virtual ~CUIGameFMP();

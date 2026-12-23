@@ -75,7 +75,7 @@
 	{
 		xrCriticalSectionGuard guard(creationGuard);
 		xr_string res_name = _name + RImplementation.getShaderParams();
-		const char* name = res_name.c_str();
+		LPCSTR name = res_name.c_str();
 		LPSTR N = LPSTR(name);
 
 		typename ShaderTypeTraits<T>::MapType& sh_map = GetShaderMap<typename ShaderTypeTraits<T>::MapType>();
@@ -98,15 +98,15 @@
 			// Open file
 			string_path					cname;
 			xr_strconcat(cname,::Render->getShaderPath(), _name, ShaderTypeTraits<T>::GetShaderExt());
-			FS.update_path				(cname,	_game_shaders_, cname);
+			FS.update_path				(cname,	"$game_shaders$", cname);
 
 			// duplicate and zero-terminate
 			IReader* file				= FS.r_open(cname);
 			R_ASSERT2					( file, cname );
 
 			// Select target
-			const char*						c_target	= ShaderTypeTraits<T>::GetCompilationTarget();
-			const char*						c_entry		= "main";
+			LPCSTR						c_target	= ShaderTypeTraits<T>::GetCompilationTarget();
+			LPCSTR						c_entry		= "main";
 
 			// Compile
 			HRESULT	const _hr = ::Render->shader_compile(name, (DWORD const*)file->pointer(), file->length(), c_entry, c_target, D3DCOMPILE_PACK_MATRIX_ROW_MAJOR, (void*&)sh);

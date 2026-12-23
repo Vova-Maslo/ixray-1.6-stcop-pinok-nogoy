@@ -7,14 +7,14 @@
 #include "IGame_Level.h"
 #include "CustomHUD.h"
 
-extern bool bNeed_re_create_env;
+extern BOOL bNeed_re_create_env;
 
-void CRenderDevice::_Destroy	(bool bKeepTextures)
+void CRenderDevice::_Destroy	(BOOL bKeepTextures)
 {
 	DU->OnDeviceDestroy();
 
 	// before destroy
-	b_is_Ready					= false;
+	b_is_Ready					= FALSE;
 	Statistic->OnDeviceDestroy	();
 	::Render->destroy			();
 	m_pRender->OnDeviceDestroy(bKeepTextures);
@@ -32,35 +32,25 @@ void CRenderDevice::Destroy()
 	SDL_ShowCursor();
 	m_pRender->ValidateHW();
 
-	_Destroy					(false);
-	
-	auto& hGameRef = Engine.External.hGame;
-	if (hGameRef)
-	{
-		using xrGameRenderPreDestroy = void();
-		xrGameRenderPreDestroy* pxrGameRenderPreDestroy = (xrGameRenderPreDestroy*)Platform::GetAddress(hGameRef, "xrGameRenderPreDestroy");
-		R_ASSERT(pxrGameRenderPreDestroy);
-		pxrGameRenderPreDestroy();
-	}
+	_Destroy					(FALSE);
 
 	// real destroy
 	m_pRender->DestroyHW();
 
-	seqRender.pure_objects.clear			();
-	seqAppActivate.pure_objects.clear		();
-	seqAppDeactivate.pure_objects.clear	();
-	seqAppStart.pure_objects.clear			();
-	seqAppEnd.pure_objects.clear			();
-	seqFrame. pure_objects.clear			();
-	seqFrameMT.pure_objects.clear			();
-	seqDeviceReset.pure_objects.clear		();
+	seqRender.R.clear			();
+	seqAppActivate.R.clear		();
+	seqAppDeactivate.R.clear	();
+	seqAppStart.R.clear			();
+	seqAppEnd.R.clear			();
+	seqFrame. R.clear			();
+	seqFrameMT.R.clear			();
+	seqDeviceReset.R.clear		();
 	seqParallel.clear			();
 	seqParallelRender.clear		();
 	m_time_callbacks.clear		();
 	RenderFactory->DestroyRenderDeviceRender(m_pRender);
 	m_pRender = 0;
-
-	xr_delete(Statistic);
+	xr_delete					(Statistic);
 
 	DestroyRenderDevice();
 }
@@ -76,7 +66,7 @@ void CRenderDevice::Reset(bool precache)
 	ps_r_scale_mode = ps_proxy_r_scale_mode;
 	u32 dwWidth_before = TargetWidth;
 	u32 dwHeight_before = TargetHeight;
-	float RenderScale_before = GRHI->DevicePtr->RenderScale;
+	float RenderScale_before = RenderScale;
 
 	u32 tm_start = TimerAsync();
 
@@ -85,31 +75,25 @@ void CRenderDevice::Reset(bool precache)
 		ps_render_scale = 1.0f;
 	}
 
-	if(ps_render_scale_preset < 5 && ps_proxy_r_scale_mode > 1)
-	{
+	if(ps_render_scale_preset < 5 && ps_proxy_r_scale_mode > 1) {
 		static float ScalePresets[] = {1.0f, 1.5f, 1.724f, 2.0f, 3.0f};
-		GRHI->DevicePtr->RenderScale = 1.0f / ScalePresets[ps_render_scale_preset];
-
-		m_pRender->GetRenderScale(GRHI->DevicePtr->RenderScale);
+		RenderScale = 1.0f / ScalePresets[ps_render_scale_preset];
+		ps_render_scale = RenderScale;
 	}
-	else
-	{
-		GRHI->DevicePtr->RenderScale = ps_render_scale;
+	else {
+		RenderScale = ps_render_scale;
 	}
 
-	m_pRender->Reset(g_AppInfo.Window, TargetWidth, TargetHeight);
+	m_pRender->Reset(g_AppInfo.Window, TargetWidth, TargetHeight, HalfTargetWidth, HalfTargetHeight);
 
 	if (g_pGamePersistent)
 	{
-		g_pGamePersistent->Environment().bNeed_re_create_env = true;
+		g_pGamePersistent->Environment().bNeed_re_create_env = TRUE;
 	}
-
 	_SetupStates();
 	
 	if (precache)
-	{
 		PreCache(20, true, false);
-	}
 
 	u32 tm_end = TimerAsync();
 	Msg("*** RESET [%d ms]", tm_end - tm_start);
@@ -122,10 +106,10 @@ void CRenderDevice::Reset(bool precache)
 		SDL_ShowCursor();
 	}
 
-	seqDeviceReset.Process<&pureDeviceReset::OnDeviceReset>();
+	seqDeviceReset.Process(rp_DeviceReset);
 
-	if (dwWidth_before != TargetWidth || dwHeight_before != TargetHeight || RenderScale_before != GRHI->DevicePtr->RenderScale)
+	if (dwWidth_before != TargetWidth || dwHeight_before != TargetHeight || RenderScale_before != RenderScale)
 	{
-		seqResolutionChanged.Process<&pureScreenResolutionChanged::OnScreenResolutionChanged>();
+		seqResolutionChanged.Process(rp_ScreenResolutionChanged);
 	}
 }

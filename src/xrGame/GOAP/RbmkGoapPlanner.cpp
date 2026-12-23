@@ -714,7 +714,7 @@ bool FRbmkGoapPlanner::Search()
 				CurrentParameters.Add(Path.back()->Effects,this);
 				NextNode = TempCameFrom[NextNode];
 			}
-			IteratorsMaxCount = std::max(IteratorsMaxCount,IteratorsCount);
+			IteratorsMaxCount = _max(IteratorsMaxCount,IteratorsCount);
 			return true;
 		}
 		
@@ -742,8 +742,8 @@ bool FRbmkGoapPlanner::Search()
 				int32_t  Priority = NewCost + Distance;
 
 				TempPriorityNode.insert(std::ranges::upper_bound(TempPriorityNode,
-				                                                 std::pair<u16, FRbmkGoapParameters*>{Priority, Neighbor},
-				                                                 [](const std::pair<u16, FRbmkGoapParameters*>& Left,const std::pair<u16, FRbmkGoapParameters*>& Right)
+				                                                 std::pair<GraphEngineSpace::_solver_dist_type, FRbmkGoapParameters*>{Priority, Neighbor},
+				                                                 [](const std::pair<GraphEngineSpace::_solver_dist_type, FRbmkGoapParameters*>& Left,const std::pair<GraphEngineSpace::_solver_dist_type, FRbmkGoapParameters*>& Right)
 				                                                 {
 					                                                 return Left.first > Right.first;
 				                                                 }), 

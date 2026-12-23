@@ -1,2 +1,2 @@
-#define DISABLE_SOFT_PARTICLES
+#undef USE_SOFT_PARTICLES
 #include "particle_distort.ps.hlsl"

@@ -2,6 +2,14 @@
 #include "pch_script.h"
 #include "RGD5.h"
 
+CRGD5::CRGD5(void)
+{
+}
+
+CRGD5::~CRGD5(void)
+{
+}
+
 using namespace luabind;
 
 #pragma optimize("s",on)

@@ -11,7 +11,7 @@
 
 #include "memory/doug_lea_memory_allocator.h"
 
-doug_lea_allocator::doug_lea_allocator(const char* arena_id)
+doug_lea_allocator::doug_lea_allocator(LPCSTR arena_id)
 {
 }
 
@@ -28,5 +28,5 @@ void* doug_lea_allocator::realloc_impl(void* pointer, size_t new_size)
 void doug_lea_allocator::free_impl(void*& pointer)
 {
 	dlfree(pointer);
-	pointer = nullptr;
+	pointer = 0;
 }

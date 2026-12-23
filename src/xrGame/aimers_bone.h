@@ -22,10 +22,10 @@ class bone : public base
 public:
 							bone	(
 								CGameObject* object,
-								const char* animation_id,
+								LPCSTR animation_id,
 								bool animation_start,
 								Fvector const& target,
-								const char* (&bones)[bone_count]
+								LPCSTR (&bones)[bone_count]
 							);
 	inline	Fmatrix const&	get_bone			(u32 const& bone_id) const;
 

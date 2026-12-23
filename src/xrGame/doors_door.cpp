@@ -36,11 +36,6 @@ door::door( CPhysicObject* object ) :
 
 	m_object.get_door_vectors(m_closed_vector, m_open_vector);
 
-	// Some doors are placed with their model origin at the top of the frame.
-	const Fbox Bounds = Fbox().xform(m_object.BoundingBox(), m_object.XFORM());
-	FloorOffset = Bounds.min.y - m_registered_position.y;
-	m_registered_position.y = Bounds.min.y;
-
 	Fmatrix invert;
 	invert.invert				( m_object.XFORM() );
 	invert.transform_dir		( m_open_vector );
@@ -50,14 +45,12 @@ door::door( CPhysicObject* object ) :
 	m_open_vector.mul			( length );
 	m_closed_vector.mul			( length );
 
-	m_object.SpatialComponent->type |= ESPATIAL_TYPE::VISIBLEFORAI;
-	m_object.SpatialComponent->type |= ESPATIAL_TYPE::AI_DOOR;
+	m_object.SpatialComponent->spatial.type		|=	STYPE_VISIBLEFORAI;
 }
 
 door::~door( )
 {
-	m_object.SpatialComponent->type &= ~ESPATIAL_TYPE::VISIBLEFORAI;
-	m_object.SpatialComponent->type &= ~ESPATIAL_TYPE::AI_DOOR;
+	m_object.SpatialComponent->spatial.type		&=	~STYPE_VISIBLEFORAI;
 
 	if ( m_initiators.empty() )
 		return;
@@ -81,15 +74,13 @@ Fvector const& door::position	( ) const
 	return						m_registered_position;
 }
 
-Fmatrix door::get_matrix() const
+Fmatrix const& door::get_matrix	( ) const
 {
 	VERIFY						( valid(m_state) );
 	VERIFY						( valid(m_target_state) );
 	VERIFY						( valid(m_previous_state) );
 
-	Fmatrix Matrix = m_object.XFORM();
-	Matrix.c.y += FloorOffset;
-	return Matrix;
+	return						m_object.XFORM();
 }
 
 Fvector const& door::get_vector	( door_state const state ) const
@@ -130,7 +121,7 @@ bool door::is_blocked(door_state const state, CObject* Initiator) const
 }
 
 #ifdef DEBUG
-extern bool g_debug_doors;
+extern BOOL g_debug_doors;
 #endif // #ifdef DEBUG
 
 void door::lock					( )
@@ -277,7 +268,7 @@ void door::on_change_state		( door_state const state )
 }
 
 #ifdef DEBUG
-const char* door::get_name			( ) const
+LPCSTR door::get_name			( ) const
 {
 	return						m_object.cName().c_str();
 }
@@ -293,12 +284,14 @@ shared_str door::get_initiators_ids	( ) const
 	LPSTR const result			= (LPSTR)_alloca(buffer_size);
 	*result						= 0;
 	LPSTR j						= result;
+	u32 left_size				= buffer_size;
 	for ( i = m_initiators.begin(); i != e; ++i ) {
 		u32 const length		= xr_strlen((*i)->get_name());
 		Memory.mem_copy			( j, (*i)->get_name(), length );
 		j						+= length;
 		*j++					= ',';
 		*j++					= ' ';
+		left_size				= buffer_size - (j - result);
 	}
 
 	if ( buffer_size > 1 )

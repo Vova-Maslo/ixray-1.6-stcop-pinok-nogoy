@@ -19,18 +19,20 @@ class CStepManager {
 		u8				m_last_step_sound_played;
 		SGameMtlPair*	last_mtl_pair;
 						material_sound		():m_last_step_sound_played(u8(-1)), last_mtl_pair(0){}
-		void			play_next			(SGameMtlPair* mtl_pair, CEntityAlive* object, float volume, bool b_hud_mode, const Fvector* SurfacePosition = nullptr);
+		void			play_next			(SGameMtlPair* mtl_pair, CEntityAlive* object, float volume, bool b_hud_mode);
 	} m_step_sound;
 
 	u32					m_time_anim_started = {};
-	bool				is_exo = false;
+	xr_vector<ref_sound> m_rain_steps = {};
+	xr_vector<ref_sound> m_exo_steps = {};
+	bool is_exo = false;
 public: 
 						CStepManager			();
 	virtual				~CStepManager			();
 
 	// init on construction
 	virtual DLL_Pure	*_construct				();
-	virtual	void		reload					(const char* section);
+	virtual	void		reload					(LPCSTR section);
 	
 	// call on set animation
 			void		on_animation_start		(MotionID motion_id, CBlend *blend);
@@ -40,15 +42,13 @@ public:
 	// process event
 	virtual	void		event_on_step			() {}
 
-	void PlayRainStep(const bool bHudView);
-	void PlayExoStep(const bool bHudView);
+	inline void PlayRainStep(const bool bHudView);
+	inline void PlayExoStep(const bool bHudView);
 	void CheckExo();
 protected:
-	bool PlayPuddleLanding(float Power, bool HudView);
 			Fvector		get_foot_position		(ELegType leg_type);
 	virtual bool		is_on_ground			()						{return true;}
 private:
-	bool PlayPuddleStep(const Fvector& Foot, float Wetness, float Power, bool HudView);
 			void		reload_foot_bones		();
 			void		load_foot_bones			(CInifile::Sect &data);
 			

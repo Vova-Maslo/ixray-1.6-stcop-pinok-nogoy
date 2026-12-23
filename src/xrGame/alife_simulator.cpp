@@ -11,21 +11,21 @@
 #include "alife_simulator.h"
 #include "xrServer_Objects_ALife.h"
 #include "ai_space.h"
-#include "console_registrator.h"
 #include "../xrEngine/IGame_Persistent.h"
 #include "../xrScripts/script_engine.h"
 #include "MainMenu.h"
 #include "object_factory.h"
 #include "alife_object_registry.h"
 #include "../xrEngine/XR_IOConsole.h"
-#include "../xrScripts/exports/script_ini_file.h"
-#include "../xrCore/IniCache.h"
 
 #ifdef DEBUG
 #	include "moving_objects.h"
 #endif // DEBUG
 
-const char* alife_section = "alife";
+LPCSTR alife_section = "alife";
+
+extern void destroy_lua_wpn_params	();
+extern void destroy_lua_knife_params();
 
 void restart_all				()
 {
@@ -35,27 +35,24 @@ void restart_all				()
 		return;
 	}
 
+	destroy_lua_wpn_params		();
+	destroy_lua_knife_params	();
 	MainMenu()->DestroyInternal	(true);
 
 	xr_delete(g_object_factory);
 	object_factory();
 
-	ClearCachedIniFiles();
-	g_pGamePersistent->ixr_framework_onframe.reset();
-	console_registrator::ClearLuaCommands();
 	ai().script_engine().init	();
-	ai().script_engine().functor("___ixr_engine_callbacks.on_frame", g_pGamePersistent->ixr_framework_onframe);
 
 #ifdef DEBUG
 	ai().moving_objects().clear	();
 #endif // DEBUG
-
 }
 
-CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
-	CALifeUpdateManager(server, alife_section),
-	CALifeCombatManager(server, alife_section),
-	CALifeSimulatorBase(server, alife_section)
+CALifeSimulator::CALifeSimulator		(xrServer *server, shared_str *command_line) :
+	CALifeUpdateManager			(server,alife_section),
+	CALifeInteractionManager	(server,alife_section),
+	CALifeSimulatorBase			(server,alife_section)
 {
 	PROF_EVENT("CALifeSimulator::CALifeSimulator");
 	restart_all();
@@ -81,7 +78,7 @@ CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
 
 	}
 
-	const char*						start_game_callback = pSettings->r_string(alife_section,"start_game_callback");
+	LPCSTR						start_game_callback = pSettings->r_string(alife_section,"start_game_callback");
 	luabind::functor<void>		functor;
 	R_ASSERT2					(ai().script_engine().functor(start_game_callback,functor),"failed to get start game callback");
 	functor						();
@@ -112,6 +109,7 @@ CALifeSimulator::~CALifeSimulator		()
 
 void CALifeSimulator::destroy			()
 {
+//	validate					();
 	CALifeUpdateManager::destroy();
 	VERIFY						(ai().get_alife());
 	ai().set_alife				(0);
@@ -119,10 +117,11 @@ void CALifeSimulator::destroy			()
 
 void CALifeSimulator::setup_simulator	(CSE_ALifeObject *object)
 {
+//	VERIFY2						(!object->m_alife_simulator,object->s_name_replace);
 	object->m_alife_simulator	= this;
 }
 
-void CALifeSimulator::reload			(const char* section)
+void CALifeSimulator::reload			(LPCSTR section)
 {
 	CALifeUpdateManager::reload	(section);
 }
@@ -152,7 +151,7 @@ IReader const* CALifeSimulator::get_config	( shared_str config ) const
 	}
 
 	string_path						file_name;
-	FS.update_path					( file_name,_game_config_, config.c_str() );
+	FS.update_path					( file_name,"$game_config$", config.c_str() );
 	if ( !FS.exist(file_name) )
 		return						0;
 

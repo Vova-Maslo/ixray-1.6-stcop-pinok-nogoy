@@ -1,4 +1,4 @@
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "UIListBoxItem.h"
 #include "UIScrollView.h"
 #include "../../xrServerEntities/object_broker.h"
@@ -54,8 +54,9 @@ bool CUIListBoxItem::OnMouseDown(int mouse_btn)
 {
 	if (mouse_btn == MOUSE_1)
 	{
-		SendSelectionCallback();
-		SendClickCallback();
+		GetParent()->GetParent()->ui_cast_scroll_view()->SetSelected(this);
+		GetMessageTarget()->SendMessage(this, LIST_ITEM_SELECT, &tag);
+		GetMessageTarget()->SendMessage(this, LIST_ITEM_CLICKED, &tag);
 		return true;
 	}
 	else if (mouse_btn == MOUSE_2)
@@ -109,9 +110,9 @@ CUIStatic* CUIListBoxItem::AddIconField(float width)
 	return					st;
 }
 
-CUIStatic* CUIListBoxItem::AddTextField(const char* txt, float width)
+CUITextWnd* CUIListBoxItem::AddTextField(LPCSTR txt, float width)
 {
-	CUIStatic* st			= new CUIStatic();
+	CUITextWnd* st			= new CUITextWnd();
 	st->SetAutoDelete		(true);
 	st->SetWndPos			(Fvector2().set(FieldsLength(),0.0f));
 	st->SetWndSize			(Fvector2().set(width, GetHeight()));
@@ -135,23 +136,12 @@ void* CUIListBoxItem::GetData()
 	return pData;
 }
 
-void CUIListBoxItem::SetText(const char* txt)
+void CUIListBoxItem::SetText(LPCSTR txt)
 {
 	m_text->SetText(txt);
 }
 
-const char* CUIListBoxItem::GetText()							
+LPCSTR CUIListBoxItem::GetText()							
 {
 	return m_text->GetText();
-}
-
-void CUIListBoxItem::SendSelectionCallback()
-{
-	GetParent()->GetParent()->ui_cast_scroll_view()->SetSelected(this);
-	GetMessageTarget()->SendMessage(this, LIST_ITEM_SELECT, &tag);
-}
-
-void CUIListBoxItem::SendClickCallback()
-{
-	GetMessageTarget()->SendMessage(this, LIST_ITEM_CLICKED, &tag);
 }

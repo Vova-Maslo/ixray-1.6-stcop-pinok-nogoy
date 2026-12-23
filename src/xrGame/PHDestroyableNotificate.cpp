@@ -19,8 +19,5 @@ void CPHDestroyableNotificate::spawn_notificate(CSE_Abstract* so)
 		D= smart_cast<CPHDestroyableNotificator*>(Level().Objects.net_Find(id));
 	if(D)
 		D->NotificateDestroy(this);
-	if (po)
-	{
-		po->source_id = ALife::INVALID_OBJECT_ID;
-	}
+	po->source_id=BI_NONE;
 }

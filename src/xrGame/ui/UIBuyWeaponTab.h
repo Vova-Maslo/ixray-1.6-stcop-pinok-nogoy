@@ -5,7 +5,7 @@
 
 class CUIXml;
 
-class CUIBuyWeaponTab final : public CUITabControl 
+class CUIBuyWeaponTab : public CUITabControl 
 {
 typedef		 CUITabControl		inherited;
 

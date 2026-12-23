@@ -23,10 +23,10 @@ UIEditLightAnim::UIEditLightAnim()
 	m_PointerTexture = nullptr;
 	m_PointerValue = 0;
 	m_RenderAlpha = false;
-	R_CHK(REDevice->CreateTexture(32, 32, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_ItemTexture, nullptr));
+	R_CHK(REDevice->CreateTexture(32, 32, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_ItemTexture, 0));
 
 	m_Items->SetOnItemCreaetEvent(xr_make_delegate(this, &UIEditLightAnim::OnCreateItem));
-	m_Items->SetOnItemRemoveEvent({this, &UIEditLightAnim::OnRemoveItem});
+	m_Items->SetOnItemRemoveEvent(xr_make_delegate(this, &UIEditLightAnim::OnRemoveItem));
 	m_Items->SetOnItemCloneEvent(xr_make_delegate(this, &UIEditLightAnim::OnCloneItem));
 	m_Items->SetOnItemRenameEvent(xr_make_delegate(this, &UIEditLightAnim::OnRenameItem));
 	m_Items->SetOnItemFocusedEvent(xr_make_delegate(this, &UIEditLightAnim::OnItemFocused));
@@ -250,7 +250,7 @@ void UIEditLightAnim::Draw()
 	   
 			RenderItem();
 		}
-		ImGui::Image(m_CurrentItem?m_ItemTexture:m_TextureNull->get_SRView()->GetRawSRV(), ImGui::CalcItemSize(ImVec2(-1, -1), 32, 32));
+		ImGui::Image(m_CurrentItem?m_ItemTexture:m_TextureNull->pSurface, ImGui::CalcItemSize(ImVec2(-1,-1), 32, 32));
 		if (!IsDocked)
 			IsDocked = ImGui::IsWindowDocked();
 		if (!IsFocused)
@@ -319,7 +319,7 @@ void UIEditLightAnim::InitializeItems()
 {
 	ListItemsVec items;
 	for (LAItemIt it = LALib.Items.begin(); it != LALib.Items.end(); it++)
-		LHelper().CreateItem(items, *(*it)->cName, 0, 0, nullptr);
+		LHelper().CreateItem(items, *(*it)->cName, 0, 0, 0);
 	m_Items->AssignItems(items);
 }
 
@@ -334,7 +334,7 @@ void UIEditLightAnim::RenderItem()
 	}
 	{
 		D3DLOCKED_RECT rect;
-		R_CHK(m_ItemTexture->LockRect(0, &rect, nullptr, 0));
+		R_CHK(m_ItemTexture->LockRect(0, &rect, 0, 0));
 		u32* dest = nullptr;
 
 		for (u32 y = 0; y < 32; y++)
@@ -390,7 +390,7 @@ bool UIEditLightAnim::OnFrameCountAfterEdit(PropValue* v, s32& val)
 	return true;
 }
 
-void UIEditLightAnim::OnCloneItem(const char* parent_path, const char* new_full_name)
+void UIEditLightAnim::OnCloneItem(LPCSTR parent_path, LPCSTR new_full_name)
 {
 	LALib.AppendItem(new_full_name, LALib.FindItem(parent_path));;
 	InitializeItems();
@@ -398,31 +398,26 @@ void UIEditLightAnim::OnCloneItem(const char* parent_path, const char* new_full_
 	OnModified();
 }
 
-void UIEditLightAnim::OnCreateItem(const char* path)
+void UIEditLightAnim::OnCreateItem(LPCSTR path)
 {
-	LALib.AppendItem(path, nullptr);;
+	LALib.AppendItem(path, 0);;
 	InitializeItems();
 	m_Items->SelectItem(path);
 	OnModified();
 }
 
-void UIEditLightAnim::OnRemoveItem(UIItemListForm::Node& node)
+void UIEditLightAnim::OnRemoveItem(LPCSTR name, EItemType type)
 {
-	EItemType type = TYPE_FOLDER;
-	if (node.IsObject())
-	{
-		type = TYPE_OBJECT;
-	}
 	bool res = false;
-	if (m_CurrentItem->cName == node.Name.c_str()) {
+	if (m_CurrentItem->cName == name) {
 		OnItemFocused(nullptr);
 	}
-	LALib.RemoveObject(node.Name.c_str(), type, res);
+	LALib.RemoveObject(name, type, res);
 
 	OnModified();
 }
 
-void UIEditLightAnim::OnRenameItem(UIItemListForm::Node& node, const char* old_full_name, const char* new_full_name, EItemType type)
+void UIEditLightAnim::OnRenameItem(LPCSTR old_full_name, LPCSTR new_full_name, EItemType type)
 {
 	bool res = false;
 	LALib.RenameObject(old_full_name, new_full_name,type);
@@ -438,7 +433,7 @@ void UIEditLightAnim::RenderPointer()
 		if (m_PointerTexture) {
 			m_PointerTexture->Release(); xr_delete(m_PointerRawImage);
 		}
-		R_CHK(REDevice->CreateTexture(m_PointerWeight, POINTER_HEIGHT, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_PointerTexture, nullptr));
+		R_CHK(REDevice->CreateTexture(m_PointerWeight, POINTER_HEIGHT, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_PointerTexture, 0));
 		m_PointerRawImage = xr_alloc<u32>(POINTER_HEIGHT* m_PointerWeight);
 	}
 	for (int x = 0; x < m_PointerWeight; x++)
@@ -535,7 +530,7 @@ void UIEditLightAnim::RenderPointer()
 	}
 	{
 		D3DLOCKED_RECT rect;
-		R_CHK(m_PointerTexture->LockRect(0, &rect, nullptr, 0));
+		R_CHK(m_PointerTexture->LockRect(0, &rect, 0, 0));
 		u32* dest = nullptr;
 
 		for (u32 y = 0; y < POINTER_HEIGHT; y++)

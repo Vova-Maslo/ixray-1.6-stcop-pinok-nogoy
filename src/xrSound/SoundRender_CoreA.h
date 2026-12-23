@@ -6,13 +6,12 @@
 #include "OpenALDeviceList.h"
 
 #include <AL/efx.h>
-#include <AL/alext.h>
 
 class SoundVoiceChat;
 
 #ifdef DEBUG
-#	define A_CHK(expr)		{ alGetError(); 		expr; ALenum error=alGetError(); 			VERIFY2(error==AL_NO_ERROR, (const char*)alGetString(error)); }
-#	define AC_CHK(expr)		{ alcGetError(pDevice); expr; ALCenum error=alcGetError(pDevice); 	VERIFY2(error==ALC_NO_ERROR,(const char*)alcGetString(pDevice,error)); }
+#	define A_CHK(expr)		{ alGetError(); 		expr; ALenum error=alGetError(); 			VERIFY2(error==AL_NO_ERROR, (LPCSTR)alGetString(error)); }
+#	define AC_CHK(expr)		{ alcGetError(pDevice); expr; ALCenum error=alcGetError(pDevice); 	VERIFY2(error==ALC_NO_ERROR,(LPCSTR)alcGetString(pDevice,error)); }
 #else
 #	define A_CHK(expr)		{ expr; }
 #	define AC_CHK(expr)		{ expr; }
@@ -30,18 +29,6 @@ class CSoundRender_CoreA:
     ALCcontext*				pContext;
 	ALDeviceList*			pDeviceList;
 
-	xr_string				DeviceName;
-	LPALCREOPENDEVICESOFT	alcReopenDevice = nullptr;
-	bool					bDisconnectSupported = false;
-	bool					bDeviceLost = false;
-	float					NextDeviceCheckTime = 0.f;
-
-	void					check_device_connection	();
-
-public:
-	std::atomic<bool>		bDefaultDeviceChanged = false;
-private:
-
 	struct SListener{
 		Fvector				position;
 		Fvector				orientation[2];
@@ -49,16 +36,6 @@ private:
 	SListener				Listener;
 
 	SoundVoiceChat* pSoundVoiceChat = nullptr;
-
-	bool EffectsRequested = false;
-	bool PreviousEffectsRequest = false;
-	ALuint effect = AL_EFFECT_NULL;
-	ALuint EffectSlot = AL_EFFECTSLOT_NULL;
-
-	bool LoadEffect();
-	void DestroyEffect();
-	void UpdateEffects(const Fvector& Position);
-	int load_reverb(ALuint effect, const EFXEAXREVERBPROPERTIES* reverb);
 
 	/* Filter object functions */
 	LPALGENFILTERS alGenFilters{};
@@ -101,9 +78,16 @@ private:
 
 
 public:
+	ALuint effect{};
+	ALuint effectfv{};
+	ALuint slot{};
+
 	virtual void			update_listener			( const Fvector& P, const Fvector& D, const Fvector& N, float dt );
 public:	
 						    CSoundRender_CoreA		();
+    virtual					~CSoundRender_CoreA		();
+
+	int load_reverb(ALuint effect, const EFXEAXREVERBPROPERTIES* reverb);
 
 	virtual void			_initialize				(int stage);
 	virtual void			_clear					( );
@@ -116,8 +100,9 @@ public:
 	virtual const Fvector&	listener_position		( ){return Listener.position;}
 	virtual ISoundVoiceChat* GetSoundVoiceChat		() { return (ISoundVoiceChat*)pSoundVoiceChat; }
 
-	void SyncEffectsSetting() override;
-	ALuint GetEffectSlot() const { return EffectSlot; }
+	// EFX Slots
+	void LoadEffect();
+	void DestroyEffect();
 
 	// EFX listener
 	void set_listener(const CSoundRender_Environment& env);

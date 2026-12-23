@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "game_sv_freemp.h"
 #include "Level.h"
 #include "trade.h"
@@ -13,15 +13,11 @@ void game_sv_freemp::OnPlayerTrade(NET_Packet& P, ClientID const& clientID)
 	u16 playerID = P.r_u16();
 	s32 totalPrice = P.r_s32();
 
-	CObject* finded_object = Level().Objects.net_Find(playerID);
-
-	CActor* pActor = finded_object != nullptr ? finded_object->cast_actor() : nullptr;
+	auto pActor = smart_cast<CActor*>(Level().Objects.net_Find(playerID));
 	if (!pActor)
 		return;
 
-	finded_object = Level().Objects.net_Find(traderID);
-
-	CInventoryOwner* pTrader = finded_object != nullptr ? finded_object->cast_inventory_owner() : nullptr;
+	auto pTrader = smart_cast<CInventoryOwner*>(Level().Objects.net_Find(traderID));
 	if (!pTrader)
 		return;
 
@@ -32,7 +28,7 @@ void game_sv_freemp::OnPlayerTrade(NET_Packet& P, ClientID const& clientID)
 	if (isSelling)
 	{
 		u32	itemsCount = P.r_u32();
-		xr_vector<CInventoryItem*> items = {};
+		xr_vector<CInventoryItem*> items;
 		items.reserve(itemsCount);
 		s32 svTotalPrice = 0;
 		float itemCondition;
@@ -42,8 +38,7 @@ void game_sv_freemp::OnPlayerTrade(NET_Packet& P, ClientID const& clientID)
 		{
 			P.r_u16(itemId);
 			P.r_float(itemCondition);
-			finded_object = Level().Objects.net_Find(itemId);
-			CInventoryItem* pItem = finded_object != nullptr ? finded_object->cast_inventory_item() : nullptr;
+			auto pItem = smart_cast<CInventoryItem*>(Level().Objects.net_Find(itemId));
 			if (pItem)
 			{
 				items.push_back(pItem);
@@ -70,7 +65,7 @@ void game_sv_freemp::OnPlayerTrade(NET_Packet& P, ClientID const& clientID)
 			P.w_u32(Device.dwTimeGlobal - 2 * NET_Latency);
 			P.w_u16(GE_DESTROY);
 			P.w_u16(pItem->object_id());
-			Level().Send(P, net_flags(true, true));
+			Level().Send(P, net_flags(TRUE, TRUE));
 
 			CSE_Abstract* E = spawn_begin(pItem->m_section_id.c_str());
 			E->ID_Parent = pTrader->object_id();
@@ -99,8 +94,7 @@ void game_sv_freemp::OnPlayerTrade(NET_Packet& P, ClientID const& clientID)
 		{
 			P.r_u16(itemId);
 			P.r_u16(itemCount);
-			CObject* finded_object = Level().Objects.net_Find(itemId);
-			CInventoryItem* pItem = finded_object != nullptr ? finded_object->cast_inventory_item() : nullptr;
+			auto pItem = smart_cast<CInventoryItem*>(Level().Objects.net_Find(itemId));
 			if (pItem)
 			{
 				sellMap[pItem->m_section_id] = itemCount;
@@ -121,7 +115,7 @@ void game_sv_freemp::OnPlayerTrade(NET_Packet& P, ClientID const& clientID)
 				P.w_u32(Device.dwTimeGlobal - 2 * NET_Latency);
 				P.w_u16(GE_DESTROY);
 				P.w_u16(pItem->object_id());
-				Level().Send(P, net_flags(true, true));
+				Level().Send(P, net_flags(TRUE, TRUE));
 			}
 		}
 
@@ -133,7 +127,7 @@ void game_sv_freemp::OnPlayerTrade(NET_Packet& P, ClientID const& clientID)
 		auto it = sellMap.cbegin(), it_e = sellMap.cend();
 		for (; it != it_e; it++)
 		{
-			const char* itemName = *it->first;
+			LPCSTR itemName = *it->first;
 			u16 itemsCount = it->second;
 			for (u16 i = 0; i < itemsCount; ++i)
 			{

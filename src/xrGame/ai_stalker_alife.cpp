@@ -18,14 +18,11 @@
 #include "Weapon.h"
 #include "Grenade.h"
 #include "CustomDetector.h"
-#include "LegacyDetector.h"
 #include "ef_storage.h"
 #include "ef_primary.h"
 #include "ef_pattern.h"
 #include "trade_parameters.h"
 #include "clsid_game.h"
-#include "Actor.h"
-#include "Actor.h"
 
 extern u32 get_rank(const shared_str& section);
 
@@ -120,7 +117,7 @@ void CAI_Stalker::attach_available_ammo(CWeapon* weapon)
 	}
 
 	u32 count = 0;
-	for (CTradeItem& trade_item : m_temp_items)
+	for (CTradeItem trade_item : m_temp_items)
 	{
 		if (m_total_money < trade_item.m_item->Cost())
 		{
@@ -148,7 +145,7 @@ void CAI_Stalker::choose_weapon(ALife::EWeaponPriorityType weapon_priority_type)
 	float best_value = -1.f;
 	ai().ef_storage().non_alife().member() = this;
 
-	for (CTradeItem& trade_item : m_temp_items)
+	for (CTradeItem trade_item : m_temp_items)
 	{
 		if (m_total_money < trade_item.m_item->Cost())
 		{
@@ -243,15 +240,15 @@ void CAI_Stalker::choose_detector()
 	float best_value = -1.f;
 	ai().ef_storage().non_alife().member() = this;
 
-	for (CTradeItem& trade_item : m_temp_items)
+	for (CTradeItem trade_item : m_temp_items)
 	{
-		if (!trade_item.m_item || m_total_money < trade_item.m_item->Cost())
+		if (trade_item.m_item && m_total_money < trade_item.m_item->Cost())
 		{
 			continue;
 		}
 
-		CGameObject* detector = &trade_item.m_item->object();
-		if (!trade_item.m_item->cast_custom_detector() && !smart_cast<CLegacyDetector*>(detector))
+		CCustomDetector* detector = trade_item.m_item ? trade_item.m_item->cast_custom_detector() : nullptr;
+		if (!detector)
 		{
 			continue;
 		}
@@ -512,7 +509,7 @@ void CAI_Stalker::update_conflicted(CInventoryItem* item, const CWeapon* new_wea
 	}
 
 	remove_personal_only_ammo(item);
-	item->SetDropManual(true);
+	item->SetDropManual(TRUE);
 }
 
 void CAI_Stalker::on_after_take(const CGameObject* object)

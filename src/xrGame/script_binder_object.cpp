@@ -27,7 +27,7 @@ void CScriptBinderObject::reinit			()
 {
 }
 
-void CScriptBinderObject::reload			(const char* section)
+void CScriptBinderObject::reload			(LPCSTR section)
 {
 }
 

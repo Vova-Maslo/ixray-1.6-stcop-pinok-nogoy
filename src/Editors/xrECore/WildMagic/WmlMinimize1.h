@@ -23,7 +23,7 @@ public:
     typedef Real (*Function)(Real,void*);
 
     Minimize1 (Function oFunction, int iMaxLevel, int iMaxBracket,
-        void* pvData = nullptr);
+        void* pvData = 0);
 
     int& MaxLevel ();
     int& MaxBracket ();

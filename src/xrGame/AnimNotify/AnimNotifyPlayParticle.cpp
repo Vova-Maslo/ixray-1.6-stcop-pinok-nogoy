@@ -1,14 +1,15 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "AnimNotifyPlayParticle.h"
 
 #include "../Include/xrRender/Kinematics.h"
 #include "../Include/xrRender/RenderVisual.h"
 
-#include "ParticlesObject.h"
+#include "../xrParticles/stdafx.h"
+#include "../xrParticles/ParticlesObject.h"
 
 constexpr u32 m_particles_num = 20;
 
-void CAnimNotifyPlayParticle::Construct(const CInifile& ini, const char* sect)
+void CAnimNotifyPlayParticle::Construct(const CInifile& ini, LPCSTR sect)
 {
     m_particle_to_play = ini.r_string(sect, "particle");
 }

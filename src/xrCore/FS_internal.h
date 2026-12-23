@@ -1,8 +1,9 @@
 #pragma once
-#include "compression/lzss/lzhuf.h"
+
+#include "lzhuf.h"
 #include <fcntl.h>
 
-void*			FileDownload	(const char* fn, intptr_t& pdwSize);
+void*			FileDownload	(LPCSTR fn, intptr_t& pdwSize);
 void			FileCompress	(const char *fn, const char* sign, void* data, intptr_t size);
 void * 			FileDecompress	(const char *fn, const char* sign, intptr_t& size);
 
@@ -15,20 +16,19 @@ public:
 	{
 		R_ASSERT	(name && name[0]);
 		fName		= name;
-		const xr_special_char* wName = Platform::ANSI_TO_TCHAR_U8(Platform::ValidPath(name));
-		VerifyPath	(Platform::ValidPath(*fName));
-#ifdef IXR_WINDOWS
+		const xr_special_char* wName = Platform::ANSI_TO_TCHAR_U8(name);
+		VerifyPath	(*fName);
         if (exclusive){
     		int handle	= _wopen(wName,_O_WRONLY|_O_TRUNC|_O_CREAT|_O_BINARY,SH_DENYWR);
+
+#ifdef IXR_WINDOWS
     		if (handle==-1)
     			Msg	("!Can't create file: '%s'. Error: '%s'.",*fName,_sys_errlist[errno]);
-    		hf		= _wfdopen(handle,TEXT("wb"));
-        }
-        else
 #endif
-        {
+    		hf		= _wfdopen(handle,TEXT("wb"));
+        }else{
 			_wfopen_s(&hf, wName, TEXT("wb"));
-			if (hf==nullptr)
+			if (hf==0)
             {
                 string1024 error;
                 xr_strerror(errno, error, sizeof(error));
@@ -39,7 +39,7 @@ public:
 
 	virtual ~CFileWriter()
 	{
-		if (nullptr != hf)
+		if (0 != hf)
 		{
 			fclose(hf);
 #ifdef IXR_WINDOWS
@@ -57,7 +57,7 @@ public:
 	// kernel
 	virtual void	w			(const void* _ptr, u32 count) 
     { 
-		if ((nullptr!=hf) && (0!=count))
+		if ((0!=hf) && (0!=count))
 		{
 			//x64 size_t Везде важно (se7kills Fix)
 			const size_t mb_sz = 0x1000000;
@@ -82,9 +82,9 @@ public:
     };
 	// virtual void	seek		(u32 pos)	{	if (0!=hf) fseek(hf,pos,SEEK_SET);		};
 	// virtual u32		tell		()			{	return (0!=hf)?ftell(hf):0;				};
-	virtual void	seek(size_t pos) { if (nullptr != hf) xr_fseek(hf, pos, SEEK_SET); };
-	virtual size_t	tell() { return (nullptr != hf) ? xr_ftell(hf) : 0; };
-	virtual bool	valid() { return (nullptr != hf); }
+	virtual void	seek(size_t pos) { if (0 != hf) xr_fseek(hf, pos, SEEK_SET); };
+	virtual size_t	tell() { return (0 != hf) ? xr_ftell(hf) : 0; };
+	virtual bool	valid() { return (0 != hf); }
 	virtual	void	flush() { if (hf)	fflush(hf); };
 };
 

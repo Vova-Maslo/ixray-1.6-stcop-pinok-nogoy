@@ -19,7 +19,7 @@ bool TUI::CreateMailslot()
 void TUI::CheckMailslot()
 {
     DWORD cbMessage, cMessage, cbRead;
-	bool fResult;
+	BOOL fResult;
 	LPSTR lpszBuffer;
 
     cbMessage = cMessage = cbRead = 0;
@@ -53,7 +53,7 @@ void TUI::CheckMailslot()
 }
 //---------------------------------------------------------------------------
 
-void TUI::OnReceiveMail(const char* msg)
+void TUI::OnReceiveMail(LPCSTR msg)
 {
 	int cnt = _GetItemCount(msg,' ');
     if (cnt){
@@ -96,11 +96,11 @@ void TUI::OnReceiveMail(const char* msg)
 }
 //---------------------------------------------------------------------------
 
-void TUI::SendMail(const char* name, const char* dest, const char* msg)
+void TUI::SendMail(LPCSTR name, LPCSTR dest, LPCSTR msg)
 {
 	HANDLE	hFile; 
 	DWORD	cbWritten;
-	bool	fResult;
+	BOOL	fResult;
 	char    cName[256];
 
 	sprintf(cName,"\\\\%s\\mailslot\\%s",name,dest);

@@ -1,48 +1,47 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: XR_IOConsole_callback.cpp
 //	Created 	: 17.05.2008
-//	Modified	: 21.07.2026
 //	Author		: Evgeniy Sokolov
 //	Description : Console`s callback functions class implementation
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "XR_IOConsole.h"
 
 #include "line_editor.h"
+#include "xr_input.h"
 #include "xr_ioc_cmd.h"
+
 
 void CConsole::Register_callbacks()
 {
-	ec().assign_callback(SDL_SCANCODE_PAGEUP, text_editor::ks_free, Callback(this, &CConsole::Prev_log));
-	ec().assign_callback(SDL_SCANCODE_PAGEDOWN, text_editor::ks_free, Callback(this, &CConsole::Next_log));
-	ec().assign_callback(SDL_SCANCODE_PAGEUP, text_editor::ks_Ctrl, Callback(this, &CConsole::Begin_log));
-	ec().assign_callback(SDL_SCANCODE_PAGEDOWN, text_editor::ks_Ctrl, Callback(this, &CConsole::End_log));
+	ec().assign_callback(SDL_SCANCODE_PAGEUP, text_editor::ks_free,  Callback( this, &CConsole::Prev_log      ) );
+	ec().assign_callback(SDL_SCANCODE_PAGEDOWN,  text_editor::ks_free,  Callback( this, &CConsole::Next_log      ) );
+	ec().assign_callback(SDL_SCANCODE_PAGEUP, text_editor::ks_Ctrl,  Callback( this, &CConsole::Begin_log     ) );
+	ec().assign_callback(SDL_SCANCODE_PAGEDOWN,  text_editor::ks_Ctrl,  Callback( this, &CConsole::End_log       ) );
 
-	ec().assign_callback(SDL_SCANCODE_TAB, text_editor::ks_free, Callback(this, &CConsole::Find_cmd));
-	ec().assign_callback(SDL_SCANCODE_TAB, text_editor::ks_Shift, Callback(this, &CConsole::Find_cmd_back));
+	ec().assign_callback(SDL_SCANCODE_TAB,   text_editor::ks_free,  Callback( this, &CConsole::Find_cmd      ) );
+	ec().assign_callback(SDL_SCANCODE_TAB,   text_editor::ks_Shift, Callback( this, &CConsole::Find_cmd_back ) );
+	ec().assign_callback(SDL_SCANCODE_TAB,   text_editor::ks_Alt,   Callback( this, &CConsole::GamePause     ) );
 
-	ec().assign_callback(SDL_SCANCODE_UP, text_editor::ks_free, Callback(this, &CConsole::Prev_tip));
-	ec().assign_callback(SDL_SCANCODE_DOWN, text_editor::ks_free, Callback(this, &CConsole::Next_tip));
-	ec().assign_callback(SDL_SCANCODE_UP, text_editor::ks_Ctrl, Callback(this, &CConsole::Prev_cmd));
-	ec().assign_callback(SDL_SCANCODE_DOWN, text_editor::ks_Ctrl, Callback(this, &CConsole::Next_cmd));
+	ec().assign_callback(SDL_SCANCODE_UP,    text_editor::ks_free,  Callback( this, &CConsole::Prev_tip      ) );
+	ec().assign_callback(SDL_SCANCODE_DOWN,  text_editor::ks_free,  Callback( this, &CConsole::Next_tip      ) );
+	ec().assign_callback(SDL_SCANCODE_UP,    text_editor::ks_Ctrl,  Callback( this, &CConsole::Prev_cmd      ) );
+	ec().assign_callback(SDL_SCANCODE_DOWN,  text_editor::ks_Ctrl,  Callback( this, &CConsole::Next_cmd      ) );
 
-	ec().assign_callback(SDL_SCANCODE_HOME, text_editor::ks_Alt, Callback(this, &CConsole::Begin_tips));
-	ec().assign_callback(SDL_SCANCODE_END, text_editor::ks_Alt, Callback(this, &CConsole::End_tips));
-	ec().assign_callback(SDL_SCANCODE_PAGEUP, text_editor::ks_Alt, Callback(this, &CConsole::PageUp_tips));
-	ec().assign_callback(SDL_SCANCODE_PAGEDOWN, text_editor::ks_Alt, Callback(this, &CConsole::PageDown_tips));
-
-	ec().assign_callback(SDL_SCANCODE_RETURN, text_editor::ks_free, Callback(this, &CConsole::Execute_cmd));
-	ec().assign_callback(SDL_SCANCODE_KP_ENTER, text_editor::ks_free, Callback(this, &CConsole::Execute_cmd));
-
-	ec().assign_callback(SDL_SCANCODE_ESCAPE, text_editor::ks_free, Callback(this, &CConsole::Hide_cmd_esc));
-	ec().assign_callback(SDL_SCANCODE_GRAVE, text_editor::ks_free, Callback(this, &CConsole::Hide_cmd));
-	ec().assign_callback(SDL_SCANCODE_DELETE, text_editor::ks_Ctrl, Callback(this, &CConsole::Clear));
+	ec().assign_callback(SDL_SCANCODE_HOME,  text_editor::ks_Alt,   Callback( this, &CConsole::Begin_tips    ) );
+	ec().assign_callback(SDL_SCANCODE_END,   text_editor::ks_Alt,   Callback( this, &CConsole::End_tips      ) );
+	ec().assign_callback(SDL_SCANCODE_PAGEUP, text_editor::ks_Alt,   Callback( this, &CConsole::PageUp_tips   ) );
+	ec().assign_callback(SDL_SCANCODE_PAGEDOWN,  text_editor::ks_Alt,   Callback( this, &CConsole::PageDown_tips ) );
+	
+	ec().assign_callback(SDL_SCANCODE_RETURN,      text_editor::ks_free, Callback( this, &CConsole::Execute_cmd ) );
+	ec().assign_callback(SDL_SCANCODE_KP_ENTER, text_editor::ks_free, Callback( this, &CConsole::Execute_cmd ) );
+	
+	ec().assign_callback(SDL_SCANCODE_ESCAPE, text_editor::ks_free, Callback( this, &CConsole::Hide_cmd_esc ) );
+	ec().assign_callback(SDL_SCANCODE_GRAVE,  text_editor::ks_free, Callback( this, &CConsole::Hide_cmd     ) );
 }
 
-/**
- * @code SDL_SCANCODE_PAGEUP @endcode
- */
-void CConsole::Prev_log()
+void CConsole::Prev_log() // DIK_PRIOR=PAGE_UP
 {
 	scroll_delta++;
 	scroll_delta = std::min<int>(scroll_delta, (int)m_log_history.GetSize());
@@ -56,36 +55,26 @@ void CConsole::Prev_log()
 	}
 }
 
-/**
- * @code SDL_SCANCODE_PAGEDOWN @endcode
- */
-void CConsole::Next_log()
+void CConsole::Next_log() // DIK_NEXT=PAGE_DOWN
 {
 	scroll_delta--;
-	scroll_delta = std::max(scroll_delta, 0);
+	if ( scroll_delta < 0 )
+	{
+		scroll_delta = 0;
+	}
 }
 
-/**
- * @code SDL_SCANCODE_PAGEUP + KMOD_CTRL @endcode
- */
-void CConsole::Begin_log()
+void CConsole::Begin_log() // PAGE_UP+Ctrl
 {
 	scroll_delta = 0;
 }
 
-/**
- * @code SDL_SCANCODE_PAGEDOWN + KMOD_CTRL @endcode
- */
-void CConsole::End_log()
+void CConsole::End_log() // PAGE_DOWN+Ctrl
 {
 	scroll_delta = 0;
 }
 
-/**
- * @code SDL_SCANCODE_TAB @endcode
- */
-void CConsole::Find_cmd() 
-{
+void CConsole::Find_cmd() { // DIK_TAB
 	shared_str out_str;
 		
 	IConsole_Command* cc = find_next_cmd( ec().str_edit(), out_str );
@@ -94,13 +83,10 @@ void CConsole::Find_cmd()
 	}
 }
 
-/**
- * @code SDL_SCANCODE_TAB + KMOD_SHIFT @endcode
- */
-void CConsole::Find_cmd_back()
+void CConsole::Find_cmd_back() // DIK_TAB+shift
 {
-	const char* edt      = ec().str_edit();
-	const char* radmin_cmd_name = "ra ";
+	LPCSTR edt      = ec().str_edit();
+	LPCSTR radmin_cmd_name = "ra ";
 	bool b_ra  = (edt == strstr( edt, radmin_cmd_name ) );
 	u32 offset = (b_ra)? xr_strlen( radmin_cmd_name ) : 0;
 
@@ -109,7 +95,7 @@ void CConsole::Find_cmd_back()
 	{
 		--it;
 		IConsole_Command& cc = *(it->second);
-		const char* name_cmd      = cc.Name();
+		LPCSTR name_cmd      = cc.Name();
 		u32    name_cmd_size = xr_strlen( name_cmd );
 		char*   new_str  = (char*)_alloca( (offset + name_cmd_size + 2) * sizeof(char) );
 
@@ -119,31 +105,18 @@ void CConsole::Find_cmd_back()
 	}
 }
 
-/**
- * @code SDL_SCANCODE_UP + KMOD_CTRL @endcode
- */
-void CConsole::Prev_cmd() 
-{
+void CConsole::Prev_cmd() { // DIK_UP + Ctrl
 	prev_cmd_history_idx();
 	SelectCommand();
 }
 
-/**
- * @code SDL_SCANCODE_DOWN + KMOD_CTRL @endcode
- */
-void CConsole::Next_cmd() 
-{
+void CConsole::Next_cmd() { // DIK_DOWN + Ctrl
 	next_cmd_history_idx();
 	SelectCommand();
 }
 
-/**
- * @code SDL_SCANCODE_UP @endcode
- */
-void CConsole::Prev_tip()
-{
-	if (xr_strlen(ec().str_edit()) == 0)
-	{
+void CConsole::Prev_tip() { // DIK_UP
+	if (xr_strlen(ec().str_edit()) == 0) {
 		prev_cmd_history_idx();
 		SelectCommand();
 		return;
@@ -151,13 +124,8 @@ void CConsole::Prev_tip()
 	prev_selected_tip();
 }
 
-/**
- * @code SDL_SCANCODE_DOWN + KMOD_CTRL @endcode
- */
-void CConsole::Next_tip()
-{
-	if (xr_strlen(ec().str_edit()) == 0)
-	{
+void CConsole::Next_tip() { // DIK_DOWN + Ctrl
+	if (xr_strlen( ec().str_edit()) == 0) {
 		next_cmd_history_idx();
 		SelectCommand();
 		return;
@@ -186,29 +154,24 @@ void CConsole::PageDown_tips() {
 	check_next_selected_tip();
 }
 
-/**
- * @code SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER @endcode
- */
 void CConsole::Execute_cmd()
-{
-	if (0 <= m_select_tip && std::cmp_less(m_select_tip, m_tips.size()))
+{ 
+	// DIK_RETURN, DIK_NUMPADENTER
+	if (0 <= m_select_tip && m_select_tip < (int)m_tips.size()) 
 	{
 		shared_str const& str = m_tips[m_select_tip].text;
-		if (m_tips_mode == 1)
-		{
+		if (m_tips_mode == 1) {
 			string512 buf = {};
-			xr_strconcat(buf, str.c_str(), " ");
-			ec().set_edit(buf);
-		}
-		else if (m_tips_mode == 2)
-		{
+			xr_strconcat( buf, str.c_str(), " " );
+			ec().set_edit( buf );
+		} else if (m_tips_mode == 2) {
 			string512 buf = {};
-			xr_strconcat(buf, m_cur_cmd.c_str(), " ", str.c_str());
-			ec().set_edit(buf);
+			xr_strconcat( buf, m_cur_cmd.c_str(), " ", str.c_str() );
+			ec().set_edit( buf );
 		}
 		reset_selected_tip();
 	}
-	else
+	else 
 	{
 		ExecuteCommand(ec().str_edit(), true, false);
 	}
@@ -225,12 +188,15 @@ void CConsole::Hide_cmd()
 	Hide();
 }
 
-void CConsole::Hide_cmd_esc()
-{
-	if (0 <= m_select_tip && std::cmp_less(m_select_tip, m_tips.size()))
-	{
+void CConsole::Hide_cmd_esc() {
+	if (0 <= m_select_tip && m_select_tip < (int)m_tips.size()) {
 		m_disable_tips = true;
 		return;
 	}
 	Hide();
+}
+
+void CConsole::GamePause()
+{
+
 }

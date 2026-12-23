@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "UIWpnParams.h"
 #include "../../xrUI/UIXmlInit.h"
@@ -14,7 +14,39 @@
 #include "Silencer.h"
 #include "../../xrUI/UIHelper.h"
 
-using namespace InventoryUtilities;
+struct SLuaWpnParams
+{
+	luabind::functor<float>		m_functorRPM;
+	luabind::functor<float>		m_functorAccuracy;
+	luabind::functor<float>		m_functorDamage;
+	luabind::functor<float>		m_functorDamageMP;
+	luabind::functor<float>		m_functorHandling;
+
+	SLuaWpnParams();
+	~SLuaWpnParams();
+};
+
+SLuaWpnParams::SLuaWpnParams()
+{
+	bool	functor_exists;
+	functor_exists	= ai().script_engine().functor("ui_wpn_params.GetRPM",		m_functorRPM);		VERIFY(functor_exists);
+	functor_exists	= ai().script_engine().functor("ui_wpn_params.GetDamage",	m_functorDamage);	VERIFY(functor_exists);
+	functor_exists	= ai().script_engine().functor("ui_wpn_params.GetDamageMP", m_functorDamageMP);	VERIFY(functor_exists);
+	functor_exists	= ai().script_engine().functor("ui_wpn_params.GetHandling", m_functorHandling);	VERIFY(functor_exists);
+	functor_exists	= ai().script_engine().functor("ui_wpn_params.GetAccuracy", m_functorAccuracy);	VERIFY(functor_exists);
+}
+
+SLuaWpnParams::~SLuaWpnParams()
+{
+}
+
+SLuaWpnParams* g_lua_wpn_params = nullptr;
+
+void destroy_lua_wpn_params()
+{
+	if(g_lua_wpn_params)
+		xr_delete(g_lua_wpn_params);
+}
 
 // =====================================================================
 
@@ -29,6 +61,10 @@ CUIWpnParams::CUIWpnParams()
 	AttachChild(&m_progressDamage);
 	AttachChild(&m_progressHandling);
 	AttachChild(&m_progressRPM);
+}
+
+CUIWpnParams::~CUIWpnParams()
+{
 }
 
 void CUIWpnParams::InitFromXml(CUIXml& xml_doc)
@@ -47,10 +83,10 @@ void CUIWpnParams::InitFromXml(CUIXml& xml_doc)
 	if (xml_doc.NavigateToNode("wpn_params:static_rpm"))
 		m_icon_rpm = UIHelper::CreateStatic(xml_doc, "wpn_params:static_rpm", this);
 
-	CUIXmlInit::InitStatic			(xml_doc, "wpn_params:cap_accuracy",		0, &m_textAccuracy);
-	CUIXmlInit::InitStatic			(xml_doc, "wpn_params:cap_damage",			0, &m_textDamage);
-	CUIXmlInit::InitStatic			(xml_doc, "wpn_params:cap_handling",		0, &m_textHandling);
-	CUIXmlInit::InitStatic			(xml_doc, "wpn_params:cap_rpm",				0, &m_textRPM);
+	CUIXmlInit::InitTextWnd			(xml_doc, "wpn_params:cap_accuracy",		0, &m_textAccuracy);
+	CUIXmlInit::InitTextWnd			(xml_doc, "wpn_params:cap_damage",			0, &m_textDamage);
+	CUIXmlInit::InitTextWnd			(xml_doc, "wpn_params:cap_handling",		0, &m_textHandling);
+	CUIXmlInit::InitTextWnd			(xml_doc, "wpn_params:cap_rpm",				0, &m_textRPM);
 
 	m_progressAccuracy.InitFromXml	( xml_doc, "wpn_params:progress_accuracy" );
 	m_progressDamage.InitFromXml	( xml_doc, "wpn_params:progress_damage" );
@@ -62,48 +98,57 @@ void CUIWpnParams::InitFromXml(CUIXml& xml_doc)
 		if (xml_doc.NavigateToNode("wpn_params:static_ammo"))
 			m_stAmmo = UIHelper::CreateStatic(xml_doc, "wpn_params:static_ammo", this);
 		if (xml_doc.NavigateToNode("wpn_params:cap_ammo_count"))
-			m_textAmmoCount = UIHelper::CreateStatic(xml_doc, "wpn_params:cap_ammo_count", this);
+			m_textAmmoCount = UIHelper::CreateTextWnd(xml_doc, "wpn_params:cap_ammo_count", this);
 		if (xml_doc.NavigateToNode("wpn_params:cap_ammo_count2"))
-			m_textAmmoCount2 = UIHelper::CreateStatic(xml_doc, "wpn_params:cap_ammo_count2", this);
+			m_textAmmoCount2 = UIHelper::CreateTextWnd(xml_doc, "wpn_params:cap_ammo_count2", this);
 		if (xml_doc.NavigateToNode("wpn_params:cap_ammo_types"))
-			m_textAmmoTypes = UIHelper::CreateStatic(xml_doc, "wpn_params:cap_ammo_types", this);
+			m_textAmmoTypes = UIHelper::CreateTextWnd(xml_doc, "wpn_params:cap_ammo_types", this);
 		if (xml_doc.NavigateToNode("wpn_params:cap_ammo_used_type"))
-			m_textAmmoUsedType = UIHelper::CreateStatic(xml_doc, "wpn_params:cap_ammo_used_type", this);
+			m_textAmmoUsedType = UIHelper::CreateTextWnd(xml_doc, "wpn_params:cap_ammo_used_type", this);
 		if (xml_doc.NavigateToNode("wpn_params:static_ammo_type1"))
-			m_stAmmoType1 = UIHelper::Create3dStatic(xml_doc, "wpn_params:static_ammo_type1", this);
+			m_stAmmoType1 = UIHelper::CreateStatic(xml_doc, "wpn_params:static_ammo_type1", this);
 		if (xml_doc.NavigateToNode("wpn_params:static_ammo_type2"))
-			m_stAmmoType2 = UIHelper::Create3dStatic(xml_doc, "wpn_params:static_ammo_type2", this);
-		if (xml_doc.NavigateToNode("wpn_params:static_ammo_type3"))
-			m_stAmmoType3 = UIHelper::Create3dStatic(xml_doc, "wpn_params:static_ammo_type3", this);
+			m_stAmmoType2 = UIHelper::CreateStatic(xml_doc, "wpn_params:static_ammo_type2", this);
 	}
 
 }
 
 void CUIWpnParams::SetInfo(CInventoryItem* slot_wpn, CInventoryItem& cur_wpn)
 {
-	CWeapon& weapon = *cur_wpn.cast_weapon();
-	CWeapon* slot_weapon = slot_wpn != nullptr ? slot_wpn->cast_weapon() : nullptr;
+	if (!g_lua_wpn_params)
+	{
+		g_lua_wpn_params = new SLuaWpnParams();
+	}
 
-	float cur_rpm = iFloor(weapon.GetRPM() * 53.0f) / 53.0f;
-	float cur_accur = iFloor(weapon.GetAccuracy() * 53.0f) / 53.0f;
-	float cur_hand = iFloor(weapon.GetHandling() * 53.0f) / 53.0f;
+	LPCSTR cur_section = cur_wpn.object().cNameSect().c_str();
+	string2048 str_upgrades;
+	str_upgrades[0] = 0;
+	cur_wpn.get_upgrades_str(str_upgrades);
+
+	float cur_rpm = iFloor(g_lua_wpn_params->m_functorRPM(cur_section, str_upgrades) * 53.0f) / 53.0f;
+	float cur_accur = iFloor(g_lua_wpn_params->m_functorAccuracy(cur_section, str_upgrades) * 53.0f) / 53.0f;
+	float cur_hand = iFloor(g_lua_wpn_params->m_functorHandling(cur_section, str_upgrades) * 53.0f) / 53.0f;
 	float cur_damage = (IsGameTypeSingle()) ?
-		iFloor(weapon.GetDamage() * 53.0f) / 53.0f
-		: iFloor(weapon.GetDamageMP() * 53.0f) / 53.0f;
+		iFloor(g_lua_wpn_params->m_functorDamage(cur_section, str_upgrades) * 53.0f) / 53.0f
+		: iFloor(g_lua_wpn_params->m_functorDamageMP(cur_section, str_upgrades) * 53.0f) / 53.0f;
 
 	float slot_rpm = cur_rpm;
 	float slot_accur = cur_accur;
 	float slot_hand = cur_hand;
 	float slot_damage = cur_damage;
 
-	if (slot_weapon && (slot_wpn != &cur_wpn))
+	if (slot_wpn && (slot_wpn != &cur_wpn))
 	{
-		slot_rpm = iFloor(slot_weapon->GetRPM() * 53.0f) / 53.0f;
-		slot_accur = iFloor(slot_weapon->GetAccuracy() * 53.0f) / 53.0f;
-		slot_hand = iFloor(slot_weapon->GetHandling() * 53.0f) / 53.0f;
+		LPCSTR slot_section = slot_wpn->object().cNameSect().c_str();
+		str_upgrades[0] = 0;
+		slot_wpn->get_upgrades_str(str_upgrades);
+
+		slot_rpm = iFloor(g_lua_wpn_params->m_functorRPM(slot_section, str_upgrades) * 53.0f) / 53.0f;
+		slot_accur = iFloor(g_lua_wpn_params->m_functorAccuracy(slot_section, str_upgrades) * 53.0f) / 53.0f;
+		slot_hand = iFloor(g_lua_wpn_params->m_functorHandling(slot_section, str_upgrades) * 53.0f) / 53.0f;
 		slot_damage = (IsGameTypeSingle()) ?
-			iFloor(slot_weapon->GetDamage() * 53.0f) / 53.0f
-			: iFloor(slot_weapon->GetDamageMP() * 53.0f) / 53.0f;
+			iFloor(g_lua_wpn_params->m_functorDamage(slot_section, str_upgrades) * 53.0f) / 53.0f
+			: iFloor(g_lua_wpn_params->m_functorDamageMP(slot_section, str_upgrades) * 53.0f) / 53.0f;
 	}
 
 	m_progressAccuracy.SetTwoPos(cur_accur, slot_accur);
@@ -113,37 +158,38 @@ void CUIWpnParams::SetInfo(CInventoryItem* slot_wpn, CInventoryItem& cur_wpn)
 
 	if (IsGameTypeSingle())
 	{
-		int ammo_count = weapon.GetAmmoMagSize();
+		CWeapon* weapon = cur_wpn.cast_weapon();
+		if (!weapon)
+			return;
+
+		int ammo_count = weapon->GetAmmoMagSize();
 		int ammo_count2 = ammo_count;
 
-		if (slot_wpn && slot_weapon)
+		if (slot_wpn)
 		{
-			ammo_count2 = slot_weapon->GetAmmoMagSize();
+			CWeapon* slot_weapon = slot_wpn->cast_weapon();
+			if (slot_weapon)
+				ammo_count2 = slot_weapon->GetAmmoMagSize();
 		}
 
 		if (m_textAmmoCount2)
 		{
 			if (ammo_count == ammo_count2)
-			{
 				m_textAmmoCount2->SetTextColor(color_rgba(170, 170, 170, 255));
-			}
 			else if (ammo_count < ammo_count2)
-			{
 				m_textAmmoCount2->SetTextColor(color_rgba(255, 0, 0, 255));
-			}
 			else
-			{
 				m_textAmmoCount2->SetTextColor(color_rgba(0, 255, 0, 255));
-			}
 
 			string128 str;
 			xr_sprintf(str, sizeof(str), "%d", ammo_count);
 			m_textAmmoCount2->SetText(str);
 		}
 
-		xr_vector<shared_str>& ammo_types = weapon.m_ammoTypes;
+		xr_vector<shared_str>& ammo_types = weapon->m_ammoTypes;
 		if (!ammo_types.empty())
 		{
+
 			if (m_textAmmoUsedType)
 			{
 				string128 str;
@@ -153,26 +199,14 @@ void CUIWpnParams::SetInfo(CInventoryItem* slot_wpn, CInventoryItem& cur_wpn)
 
 			if (m_stAmmoType1)
 			{
-				InventoryIconParams icons_struct = GetInventoryIconParams(ammo_types[0].c_str());
-				if (icons_struct._3d_static_visual)
-				{
-					m_stAmmoType1->SetVisual(icons_struct._3d_static_visual);
-					m_stAmmoType1->SetXYZ(icons_struct._3d_static_rotate);
-					m_stAmmoType1->SetScaleFactor(icons_struct._3d_static_scale);
-					m_stAmmoType1->SetIconOffset(icons_struct.IconOffset);
-				}
-				else
-				{
-					m_stAmmoType1->SetVisual(nullptr);
-				}
-
-				m_stAmmoType1->SetShader(GetEquipmentIconsShader(icons_struct.icons_texture));
-				float scaleIcon = icons_struct.scaleIcon;
+				const char* icons_texture = READ_IF_EXISTS(pSettings, r_string, ammo_types[0].c_str(), "icons_texture", nullptr);
+				m_stAmmoType1->SetShader(InventoryUtilities::GetEquipmentIconsShader(icons_texture));
+				float scaleIcon = READ_IF_EXISTS(pSettings, r_float, ammo_types[0].c_str(), "inv_scale", 1.0f);
 				Frect tex_rect = {};
-				tex_rect.x1 = icons_struct.inv_grid_x * INV_GRID_WIDTH(scaleIcon);
-				tex_rect.y1 = icons_struct.inv_grid_y * INV_GRID_HEIGHT(scaleIcon);
-				tex_rect.x2 = icons_struct.inv_grid_width * INV_GRID_WIDTH(scaleIcon);
-				tex_rect.y2 = icons_struct.inv_grid_height * INV_GRID_HEIGHT(scaleIcon);
+				tex_rect.x1 = pSettings->r_float(ammo_types[0].c_str(), "inv_grid_x") * INV_GRID_WIDTH(scaleIcon);
+				tex_rect.y1 = pSettings->r_float(ammo_types[0].c_str(), "inv_grid_y") * INV_GRID_HEIGHT(scaleIcon);
+				tex_rect.x2 = pSettings->r_float(ammo_types[0].c_str(), "inv_grid_width") * INV_GRID_WIDTH(scaleIcon);
+				tex_rect.y2 = pSettings->r_float(ammo_types[0].c_str(), "inv_grid_height") * INV_GRID_HEIGHT(scaleIcon);
 				tex_rect.rb.add(tex_rect.lt);
 				m_stAmmoType1->SetTextureRect(tex_rect);
 				m_stAmmoType1->TextureOn();
@@ -183,74 +217,28 @@ void CUIWpnParams::SetInfo(CInventoryItem* slot_wpn, CInventoryItem& cur_wpn)
 
 			bool enable_ammo_type_2 = ammo_types.size() > 1;
 			if (m_stAmmoType2)
-			{
 				m_stAmmoType2->Show(enable_ammo_type_2);
-			}
 
 			if (enable_ammo_type_2 && m_stAmmoType2)
 			{
-				InventoryIconParams icons_struct = GetInventoryIconParams(ammo_types[1].c_str());
-				if (icons_struct._3d_static_visual)
-				{
-					m_stAmmoType2->SetVisual(icons_struct._3d_static_visual);
-					m_stAmmoType2->SetXYZ(icons_struct._3d_static_rotate);
-					m_stAmmoType2->SetScaleFactor(icons_struct._3d_static_scale);
-					m_stAmmoType2->SetIconOffset(icons_struct.IconOffset);
-				}
-				else
-				{
-					m_stAmmoType2->SetVisual(nullptr);
-				}
-
-				m_stAmmoType2->SetShader(GetEquipmentIconsShader(icons_struct.icons_texture));
-				float scaleIcon = icons_struct.scaleIcon;
 				Frect tex_rect = {};
-				tex_rect.x1 = icons_struct.inv_grid_x * INV_GRID_WIDTH(scaleIcon);
-				tex_rect.y1 = icons_struct.inv_grid_y * INV_GRID_HEIGHT(scaleIcon);
-				tex_rect.x2 = icons_struct.inv_grid_width * INV_GRID_WIDTH(scaleIcon);
-				tex_rect.y2 = icons_struct.inv_grid_height * INV_GRID_HEIGHT(scaleIcon);
+
+				const char* icons_texture1 = nullptr; // St4lker0k765: small hack for weapons with only 1 ammo type (like BM-16 in vanilla CoP)
+				if (ammo_types.size() >= 2)
+					icons_texture1 = READ_IF_EXISTS(pSettings, r_string, ammo_types[1].c_str(), "icons_texture", nullptr);
+				float scaleIcon = READ_IF_EXISTS(pSettings, r_float, ammo_types[1].c_str(), "inv_scale", 1.0f);
+
+				m_stAmmoType2->SetShader(InventoryUtilities::GetEquipmentIconsShader(icons_texture1));
+				tex_rect.x1 = pSettings->r_float(ammo_types[1].c_str(), "inv_grid_x") * INV_GRID_WIDTH(scaleIcon);
+				tex_rect.y1 = pSettings->r_float(ammo_types[1].c_str(), "inv_grid_y") * INV_GRID_HEIGHT(scaleIcon);
+				tex_rect.x2 = pSettings->r_float(ammo_types[1].c_str(), "inv_grid_width") * INV_GRID_WIDTH(scaleIcon);
+				tex_rect.y2 = pSettings->r_float(ammo_types[1].c_str(), "inv_grid_height") * INV_GRID_HEIGHT(scaleIcon);
 				tex_rect.rb.add(tex_rect.lt);
 				m_stAmmoType2->SetTextureRect(tex_rect);
 				m_stAmmoType2->TextureOn();
 				m_stAmmoType2->SetStretchTexture(true);
 				m_stAmmoType2->SetWndSize(Fvector2().set((tex_rect.x2 - tex_rect.x1) * UI().get_current_kx() / scaleIcon, (tex_rect.y2 - tex_rect.y1) / scaleIcon));
 
-			}
-			
-			bool enable_ammo_type_3 = ammo_types.size() > 2;
-			if (m_stAmmoType3)
-			{
-				m_stAmmoType3->Show(enable_ammo_type_3);
-			}
-
-			if (enable_ammo_type_3 && m_stAmmoType3)
-			{
-				InventoryIconParams icons_struct = GetInventoryIconParams(ammo_types[2].c_str());
-				if (icons_struct._3d_static_visual)
-				{
-					m_stAmmoType3->SetVisual(icons_struct._3d_static_visual);
-					m_stAmmoType3->SetXYZ(icons_struct._3d_static_rotate);
-					m_stAmmoType3->SetScaleFactor(icons_struct._3d_static_scale);
-					m_stAmmoType3->SetIconOffset(icons_struct.IconOffset);
-				}
-				else
-				{
-					m_stAmmoType3->SetVisual(nullptr);
-				}
-
-				m_stAmmoType3->SetShader(GetEquipmentIconsShader(icons_struct.icons_texture));
-				float scaleIcon = icons_struct.scaleIcon;
-				Frect tex_rect = {};
-				tex_rect.x1 = icons_struct.inv_grid_x * INV_GRID_WIDTH(scaleIcon);
-				tex_rect.y1 = icons_struct.inv_grid_y * INV_GRID_HEIGHT(scaleIcon);
-				tex_rect.x2 = icons_struct.inv_grid_width * INV_GRID_WIDTH(scaleIcon);
-				tex_rect.y2 = icons_struct.inv_grid_height * INV_GRID_HEIGHT(scaleIcon);
-				tex_rect.rb.add(tex_rect.lt);
-				m_stAmmoType3->SetTextureRect(tex_rect);
-				m_stAmmoType3->TextureOn();
-				m_stAmmoType3->SetStretchTexture(true);
-
-				m_stAmmoType3->SetWndSize(Fvector2().set((tex_rect.x2 - tex_rect.x1) * UI().get_current_kx() / scaleIcon, (tex_rect.y2 - tex_rect.y1) / scaleIcon));
 			}
 		}
 	}
@@ -259,24 +247,21 @@ void CUIWpnParams::SetInfo(CInventoryItem* slot_wpn, CInventoryItem& cur_wpn)
 
 bool CUIWpnParams::Check(CInventoryItem& wpn_section)
 {
-	if (wpn_section.cast_weapon() == nullptr)
-	{
-		return false;
-	}
-
-	const char* wpn_sect = wpn_section.object().cNameSect().c_str();
+	LPCSTR wpn_sect = wpn_section.object().cNameSect().c_str();
 	if (pSettings->line_exist(wpn_sect, "fire_dispersion_base"))
 	{
 		//Alundaio: Most likely a fake weapon or melee weapon
 		if (pSettings->line_exist(wpn_sect, "ammo_mag_size") && pSettings->r_u32(wpn_sect, "ammo_mag_size") == 0)
 			return false;
 
+		if (wpn_section.cast_addon_silencer())
+			return false;
 		if (wpn_section.cast_weapon_binoculars())
 			return false;
 		if (wpn_section.cast_weapon_knife())
 			return false;
 
-		return true;		
+        return true;		
 	}
 	return false;
 }

@@ -9,7 +9,6 @@
 #pragma once
 
 #include "memory_space.h"
-#include "../xrSound/ai_sounds.h"
 
 #ifdef DEBUG
 #	define USE_SELECTED_SOUND
@@ -19,7 +18,9 @@ namespace MemorySpace {
 	struct CSoundObject;
 };
 
-class CCreature;
+enum ESoundTypes;
+
+class CCustomMonster;
 class CAI_Stalker;
 
 class CSoundMemoryManager {
@@ -38,7 +39,7 @@ private:
 	typedef xr_vector<CDelayedSoundObject>				DELAYED_SOUND_OBJECTS;
 
 private:
-	CCreature				*m_object;
+	CCustomMonster				*m_object;
 	CAI_Stalker					*m_stalker;
 	CSound_UserDataVisitor		*m_visitor;
 	DELAYED_SOUND_OBJECTS		m_delayed_objects;
@@ -69,7 +70,6 @@ private:
 #endif
 
 private:
-			float				CalculateSoundThreshold() const;
 	IC		void				update_sound_threshold	();
 	IC		u32					priority				(const CSoundObject &sound) const;
 			void				add						(const CSoundObject &sound_object, bool check_for_existance = false);
@@ -79,11 +79,11 @@ protected:
 	IC		void				priority				(const ESoundTypes &sound_type, u32 priority);
 
 public:
-	IC							CSoundMemoryManager		(CCreature *object, CAI_Stalker *stalker, CSound_UserDataVisitor *visitor);
+	IC							CSoundMemoryManager		(CCustomMonster *object, CAI_Stalker *stalker, CSound_UserDataVisitor *visitor);
 	virtual						~CSoundMemoryManager	();
-	virtual	void				Load					(const char* section);
+	virtual	void				Load					(LPCSTR section);
 	virtual	void				reinit					();
-	virtual	void				reload					(const char* section);
+	virtual	void				reload					(LPCSTR section);
 	virtual void				feel_sound_new			(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector &Position, float power);
 	virtual	void				update					();
 			void				remove_links			(CObject *object);
@@ -100,7 +100,6 @@ public:
 	IC		void				set_squad_objects		(SOUNDS *squad_objects);
 
 public:
-			bool				HearsWorldSound(float Power) const;
 	IC		void				set_threshold			(float threshold);
 	IC		void				restore_threshold		();
 

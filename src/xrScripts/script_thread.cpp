@@ -8,21 +8,24 @@
 
 #include "stdafx.h"
 #include "pch_script.h"
+extern "C" {
+	#include "lua/lua.h"
+};
 #include "script_engine.h"
 #include "script_thread.h"
 
 #define LUABIND_HAS_BUGS_WITH_LUA_THREADS
 
-const char* main_function = "console_command_run_string_main_thread_function";
+const LPCSTR main_function = "console_command_run_string_main_thread_function";
 
-CScriptThread::CScriptThread(const char* caNamespaceName, bool do_string, bool reload)
+CScriptThread::CScriptThread(LPCSTR caNamespaceName, bool do_string, bool reload)
 {
 	m_virtual_machine = 0;
 	m_active = false;
 
 	try
 	{
-		string4096 S;
+		string256 S;
 		if (!do_string) {
 			m_script_name = caNamespaceName;
 			g_pScriptEngine->process_file(caNamespaceName, reload);

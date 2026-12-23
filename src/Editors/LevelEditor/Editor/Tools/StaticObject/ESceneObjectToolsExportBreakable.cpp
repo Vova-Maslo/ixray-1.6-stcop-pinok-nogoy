@@ -5,7 +5,7 @@
 #include "../xrServerEntities/xrServer_Objects.h"
 static bool s_draw_dbg = false;
 
-IC bool build_mesh(const Fmatrix& parent, CEditableMesh* mesh, CGeomPartExtractor* extractor, u32 game_mtl_mask, bool ignore_shader)
+IC bool build_mesh(const Fmatrix& parent, CEditableMesh* mesh, CGeomPartExtractor* extractor, u32 game_mtl_mask, BOOL ignore_shader)
 {
 	bool bResult 			= true;
 	mesh->GenerateVNormals	(&parent);
@@ -15,14 +15,14 @@ IC bool build_mesh(const Fmatrix& parent, CEditableMesh* mesh, CGeomPartExtracto
 		CSurface* surf 		= sp_it->first;
 		int gm_id			= surf->_GameMtl(); 
 		if (gm_id==GAMEMTL_NONE_ID){
-			ELog.DlgMsg(mtError, "%s Object '%s', surface '%s' contain invalid game material.", mesh->Name().c_str(), mesh->Parent()->m_LibName.c_str(), surf->_Name());
-			bResult 		= false; 
+			ELog.DlgMsg(mtError, "%s Object '%s', surface '%s' contain invalid game material.", mesh->Name(), mesh->Parent()->m_LibName.c_str(), surf->_Name());
+			bResult 		= FALSE; 
 			break; 
 		}
 		SGameMtl* M 		=  GameMaterialLibraryEditors->GetMaterialByID(gm_id);
-		if (!M){
-			ELog.DlgMsg		(mtError,"%s Object '%s', surface '%s' contain undefined game material.", mesh->Name().c_str(), mesh->Parent()->m_LibName.c_str(),surf->_Name());
-			bResult 		= false; 
+		if (0==M){
+			ELog.DlgMsg		(mtError,"%s Object '%s', surface '%s' contain undefined game material.", mesh->Name(), mesh->Parent()->m_LibName.c_str(),surf->_Name());
+			bResult 		= FALSE; 
 			break; 
 		}
 		if (!M->Flags.is(game_mtl_mask)) continue;
@@ -30,14 +30,14 @@ IC bool build_mesh(const Fmatrix& parent, CEditableMesh* mesh, CGeomPartExtracto
 		// check engine shader compatibility
 		if (!ignore_shader){
 			IBlender* 		B = EDevice->Resources->_FindBlender(surf->_ShaderName()); 
-			if (!B){
+			if (FALSE==B){
 				ELog.Msg	(mtError,"Can't find engine shader '%s'. Object '%s', surface '%s'. Export interrupted.",surf->_ShaderName(),mesh->Parent()->m_LibName.c_str(),surf->_Name());
-				bResult 	= false; 
+				bResult 	= FALSE; 
 				break; 
 			}
-			if (B->canBeLMAPped()){ 
+			if (TRUE==B->canBeLMAPped()){ 
 				ELog.Msg	(mtError,"Object '%s', surface '%s' contain static engine shader - '%s'. Export interrupted.",mesh->Parent()->m_LibName.c_str(),surf->_Name(),surf->_ShaderName());
-				bResult 	= false; 
+				bResult 	= FALSE; 
 				break; 
 			}
 		}
@@ -96,7 +96,7 @@ bool ESceneObjectTool::ExportBreakableObjects(SExportStreams* F)
 				CEditableObject* O = obj->GetReference();
 				const Fmatrix& T = obj->_Transform();
 				for (EditMeshIt M = O->FirstMesh(); M != O->LastMesh(); M++)
-					if (!build_mesh(T, *M, extractor, SGameMtl::flBreakable, false)) { bResult = false; break; }
+					if (!build_mesh(T, *M, extractor, SGameMtl::flBreakable, FALSE)) { bResult = false; break; }
 			}
 		}
 		UI->ProgressEnd(pb);
@@ -152,7 +152,7 @@ bool ESceneObjectTool::ExportBreakableObjects(SExportStreams* F)
 					}
 
 					NET_Packet Packet;
-					m_Data->Spawn_Write(Packet, true);
+					m_Data->Spawn_Write(Packet, TRUE);
 
 					F->spawn.stream.open_chunk(F->spawn.chunk++);
 					F->spawn.stream.w(Packet.B.data, Packet.B.count);
@@ -173,23 +173,23 @@ bool ESceneObjectTool::ExportBreakableObjects(SExportStreams* F)
 }
 
 
-IC bool OrientToNorm(Fvector& local_norm, Fmatrix33& form, Fvector& hs)
+IC BOOL OrientToNorm(Fvector& local_norm, Fmatrix33& form, Fvector& hs)
 {
 	Fvector * ax_pointer= (Fvector*)&form;
 	int 	max_proj=0,min_size=0;
 	for (u32 k=1; k<3; k++){
-		if (std::abs(local_norm[k])> std::abs(local_norm[max_proj]))
+		if (_abs(local_norm[k])>_abs(local_norm[max_proj]))
 			max_proj=k;
 		if (hs[k]<hs[min_size])
 			min_size=k; 
 	}
-	if (min_size!=max_proj) return false;
+	if (min_size!=max_proj) return FALSE;
 	if (local_norm[max_proj]<0.f){
 		local_norm.invert();
 		ax_pointer[max_proj].invert();
 		ax_pointer[(max_proj+1)%3].invert();
 	}
-	return true;
+	return TRUE;
 }
 
 bool ESceneObjectTool::ExportClimableObjects(SExportStreams* F)
@@ -227,7 +227,7 @@ bool ESceneObjectTool::ExportClimableObjects(SExportStreams* F)
 				const Fmatrix& T 	= obj->_Transform();
 				
 				for(EditMeshIt M =O->FirstMesh(); M!=O->LastMesh(); M++)
-					if (!build_mesh	(T, *M, extractor, SGameMtl::flClimable, true))
+					if (!build_mesh	(T, *M, extractor, SGameMtl::flClimable, TRUE))
 					{
 					  bResult       = false;
 					  break;
@@ -256,7 +256,7 @@ bool ESceneObjectTool::ExportClimableObjects(SExportStreams* F)
 
 				Fvector local_normal	        = {0,0,0};
 
-				const char* mat_name = NULL;
+				LPCSTR mat_name = NULL;
 				for (SBFaceVecIt it=P->m_Faces.begin(); it!=P->m_Faces.end(); it++)
 				{
 					for (u32 k=0; k<3; k++)
@@ -297,7 +297,7 @@ bool ESceneObjectTool::ExportClimableObjects(SExportStreams* F)
 
 						m_Data->set_additional_info((void*)mat_name);
 						NET_Packet					Packet;
-						m_Data->Spawn_Write			(Packet,true);
+						m_Data->Spawn_Write			(Packet,TRUE);
 
 						F->spawn.stream.open_chunk	(F->spawn.chunk++);
 						F->spawn.stream.w			(Packet.B.data,Packet.B.count);

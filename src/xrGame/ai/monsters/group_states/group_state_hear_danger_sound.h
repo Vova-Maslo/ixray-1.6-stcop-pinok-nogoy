@@ -13,7 +13,7 @@ protected:
 
 public:
 	CStateGroupHearDangerousSound		(_Object *obj);
-	virtual			~CStateGroupHearDangerousSound	() = default;
+	virtual			~CStateGroupHearDangerousSound	() {}
 
 	virtual void	initialize						();
 	virtual void	reselect_state					();

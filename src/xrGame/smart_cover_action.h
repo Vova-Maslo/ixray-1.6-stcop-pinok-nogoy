@@ -11,10 +11,7 @@
 #include "smart_cover_detail.h"
 #include "../xrScripts/script_space_forward.h"
 #include "ai_monster_space.h"
-#include "../xrCore/Containers/associative_vector.h"
-
-class IKinematicsAnimated;
-struct MotionID;
+#include "../xrCore/associative_vector.h"
 
 namespace smart_cover{
 
@@ -48,10 +45,9 @@ public:
 	IC	bool		const	&movement			() const;
 	IC	Fvector		const	&target_position	() const;
 	IC	Animations	const	&animations			(shared_str const& cover_id, shared_str const &id) const;
-	bool HasAnimation(IKinematicsAnimated& Skeleton, MotionID Motion) const;
 
 private:
-		void				add_animation		(const char* animation_type, luabind::object const &table);
+		void				add_animation		(LPCSTR animation_type, luabind::object const &table);
 };
 
 } // namespace smart_cover

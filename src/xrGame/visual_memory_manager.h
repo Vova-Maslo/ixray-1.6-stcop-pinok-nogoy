@@ -11,7 +11,7 @@
 #include "visual_memory_params.h"
 #include "memory_space.h"
 
-class CCreature;
+class CCustomMonster;
 class CAI_Stalker;
 class vision_client;
 
@@ -36,7 +36,7 @@ private:
 	typedef xr_vector<CDelayedVisibleObject>	DELAYED_VISIBLE_OBJECTS;
 
 private:
-	CCreature		*m_object;
+	CCustomMonster		*m_object;
 	CAI_Stalker			*m_stalker;
 	vision_client		*m_client;
 
@@ -83,12 +83,12 @@ private:
 			void	initialize				();
 
 public:
-					CVisualMemoryManager	(CCreature *object);
+					CVisualMemoryManager	(CCustomMonster *object);
 					CVisualMemoryManager	(CAI_Stalker *stalker);
 					CVisualMemoryManager	(vision_client *client);
 	virtual			~CVisualMemoryManager	();
 	virtual	void	reinit					();
-	virtual	void	reload					(const char* section);
+	virtual	void	reload					(LPCSTR section);
 	virtual	void	update					(float time_delta);
 	virtual	float	feel_vision_mtl_transp	(CObject* O, u32 element);	
 			void	remove_links			(CObject *object);

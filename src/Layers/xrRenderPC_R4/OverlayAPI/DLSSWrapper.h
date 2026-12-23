@@ -1,7 +1,7 @@
 #pragma once
 
-#include <nvsdk_ngx.h>
-#include <nvsdk_ngx_helpers.h>
+#include <ngx/nvsdk_ngx.h>
+#include <ngx/nvsdk_ngx_helpers.h>
 
 class DLSSWrapper
 {
@@ -47,32 +47,20 @@ public:
     };
 
 public:
-    void Create();
+    void Create(const ContextParameters& Parameters);
     void Destroy();
 
-    bool GetRenderScale(float& RenderScale);
-    void Resize(const ContextParameters& Parameters);
-    u32 GetOptimalPresetForScale(float scale);
     bool Draw(const DrawParameters& params);
 
     const Ivector2& GetDisplaySize() const { return DisplaySize; }
 
-private:
-    ID3D11Texture2D* GetColorInput(ID3D11Texture2D* Source);
+    ~DLSSWrapper();
 
+private:
     NVSDK_NGX_Parameter* NgxParameters = nullptr;
     NVSDK_NGX_Handle* Handle = nullptr;
-
-    // Private copy of the color input, see GetColorInput
-    ID3D11Texture2D* ColorInput = nullptr;
-
-    Ivector2 DisplaySize{};
-
-    bool DLSSInited = false;
-    bool Created = false;
-
-    bool HistoryValid = false;
-    u32 LastDrawFrame = 0;
+    Ivector2 DisplaySize;
+    bool m_created = false;
 };
 
 extern DLSSWrapper g_DLSSWrapper;

@@ -44,7 +44,10 @@ CTrade::CTrade(CInventoryOwner *p_io)
 	}
 }
 
-CTrade::~CTrade() = default;
+CTrade::~CTrade()
+{
+	
+}
 
 void CTrade::RemovePartner()
 {

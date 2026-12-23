@@ -29,7 +29,7 @@ namespace
 	shared_str	strGravityBuoyancy("GravityBuoyancy");
 }
 
-const char* dx103DFluidManager::m_pEngineTextureNames[ NUM_RENDER_TARGETS ] = 
+LPCSTR dx103DFluidManager::m_pEngineTextureNames[ NUM_RENDER_TARGETS ] = 
 {
 	"$user$Texture_velocity1",	//	RENDER_TARGET_VELOCITY1 = 0,
 	"$user$Texture_color_out",	//	RENDER_TARGET_COLOR,	//	Swap with object's
@@ -42,7 +42,7 @@ const char* dx103DFluidManager::m_pEngineTextureNames[ NUM_RENDER_TARGETS ] =
 	"$user$Texture_color",		//	RENDER_TARGET_COLOR_IN,
 };
 
-const char* dx103DFluidManager::m_pShaderTextureNames[ NUM_RENDER_TARGETS ] = 
+LPCSTR dx103DFluidManager::m_pShaderTextureNames[ NUM_RENDER_TARGETS ] = 
 {
 	"Texture_velocity1",	//	RENDER_TARGET_VELOCITY1 = 0,
 	"Texture_color_out",	//	RENDER_TARGET_COLOR,	//	Swap with object's
@@ -65,12 +65,12 @@ dx103DFluidManager::dx103DFluidManager()
 {
 	ZeroMemory(pRenderTargetViews, sizeof(pRenderTargetViews));
 
-	RenderTargetFormats [RENDER_TARGET_VELOCITY1]	= ERHI_FORMAT::R16G16B16A16_FLOAT;
-	RenderTargetFormats [RENDER_TARGET_COLOR]		= ERHI_FORMAT::R16_FLOAT;
-	RenderTargetFormats [RENDER_TARGET_OBSTACLES]   = ERHI_FORMAT::R8_UNORM;
-	RenderTargetFormats [RENDER_TARGET_OBSTVELOCITY]= ERHI_FORMAT::R16G16B16A16_FLOAT;
-	RenderTargetFormats [RENDER_TARGET_TEMPSCALAR]	= ERHI_FORMAT::R16_FLOAT;
-	RenderTargetFormats [RENDER_TARGET_TEMPVECTOR]	= ERHI_FORMAT::R16G16B16A16_FLOAT;  
+	RenderTargetFormats [RENDER_TARGET_VELOCITY1]	= DXGI_FORMAT_R16G16B16A16_FLOAT;
+	RenderTargetFormats [RENDER_TARGET_COLOR]		= DXGI_FORMAT_R16_FLOAT;
+	RenderTargetFormats [RENDER_TARGET_OBSTACLES]   = DXGI_FORMAT_R8_UNORM;
+	RenderTargetFormats [RENDER_TARGET_OBSTVELOCITY]= DXGI_FORMAT_R16G16B16A16_FLOAT;
+	RenderTargetFormats [RENDER_TARGET_TEMPSCALAR]	= DXGI_FORMAT_R16_FLOAT;
+	RenderTargetFormats [RENDER_TARGET_TEMPVECTOR]	= DXGI_FORMAT_R16G16B16A16_FLOAT;  
 }
 
 dx103DFluidManager::~dx103DFluidManager()
@@ -78,7 +78,7 @@ dx103DFluidManager::~dx103DFluidManager()
 	Destroy();
 }
 
-void dx103DFluidManager::Initialize(int width, int height, int depth)
+void dx103DFluidManager::Initialize( int width, int height, int depth )
 {
 	if (!RImplementation.o.volumetricfog)
 		return;
@@ -91,41 +91,50 @@ void dx103DFluidManager::Initialize(int width, int height, int depth)
 
 	InitShaders();
 
-	RHITextureDesc desc;
-	desc.BindFlags = ERHI_BIND_FLAG::SHADER_RESOURCE | ERHI_BIND_FLAG::RENDER_TARGET;
-	desc.CPUAccessFlags = 0;
+	D3D_TEXTURE3D_DESC desc;
+	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+	desc.CPUAccessFlags = 0; 
 	desc.MipLevels = 1;
 	desc.MiscFlags = 0;
-	desc.Usage = ERHI_USAGE::USAGE_DEFAULT;
-	desc.Width = width;
+	desc.Usage = D3D_USAGE_DEFAULT;
+	desc.Width =  width;
 	desc.Height = height;
-	desc.Depth = depth;
+	desc.Depth =  depth;
 
-	for (int rtIndex = 0; rtIndex < NUM_RENDER_TARGETS; rtIndex++)
+	D3D_SHADER_RESOURCE_VIEW_DESC SRVDesc;
+	ZeroMemory( &SRVDesc, sizeof(SRVDesc) );
+	SRVDesc.ViewDimension = D3D_SRV_DIMENSION_TEXTURE3D;
+	SRVDesc.Texture3D.MipLevels = 1;
+	SRVDesc.Texture3D.MostDetailedMip = 0;
+
+	for(int rtIndex=0; rtIndex<NUM_RENDER_TARGETS; rtIndex++)
 	{
 		PrepareTexture(rtIndex);
 		pRenderTargetViews[rtIndex] = 0;
 	}
 
-	for (int rtIndex = 0; rtIndex < NUM_OWN_RENDER_TARGETS; rtIndex++)
+	for(int rtIndex=0; rtIndex<NUM_OWN_RENDER_TARGETS; rtIndex++)
 	{
 		desc.Format = RenderTargetFormats[rtIndex];
-		CreateRTTextureAndViews(rtIndex, desc);
+		SRVDesc.Format = RenderTargetFormats[rtIndex];
+		CreateRTTextureAndViews( rtIndex, desc );
 	}
 
 	Reset();
 
+
 	m_pGrid = new dx103DFluidGrid();
 
-	m_pGrid->Initialize(m_iTextureWidth, m_iTextureHeight, m_iTextureDepth);
+	m_pGrid->Initialize( m_iTextureWidth, m_iTextureHeight, m_iTextureDepth);
 
 	m_pRenderer = new dx103DFluidRenderer();
-	m_pRenderer->Initialize(m_iTextureWidth, m_iTextureHeight, m_iTextureDepth);
+	m_pRenderer->Initialize( m_iTextureWidth, m_iTextureHeight, m_iTextureDepth);
 
 	m_pObstaclesHandler = new dx103DFluidObstacles(m_iTextureWidth, m_iTextureHeight, m_iTextureDepth, m_pGrid);
 	m_pEmittersHandler = new dx103DFluidEmitters(m_iTextureWidth, m_iTextureHeight, m_iTextureDepth, m_pGrid);
 
 	m_bInited = true;
+
 }
 
 void dx103DFluidManager::Destroy()
@@ -187,25 +196,29 @@ void dx103DFluidManager::PrepareTexture(int rtIndex)
 	pRTTextures[rtIndex] = dxRenderDeviceRender::Instance().Resources->_CreateTexture(m_pEngineTextureNames[rtIndex]);
 }
 
-void dx103DFluidManager::CreateRTTextureAndViews(int rtIndex, const RHITextureDesc& TexDesc)
+void dx103DFluidManager::CreateRTTextureAndViews(int rtIndex, D3D_TEXTURE3D_DESC TexDesc)
 {
 	//	Resources must be already released by Destroy().
-	IRHISurface* pRT = GRHI->CreateTexture3D(TexDesc, nullptr);
 
+	ID3DTexture3D *pRT = nullptr;
+
+	// Create the texture
+	CHK_DX( RDevice->CreateTexture3D(&TexDesc,nullptr,&pRT));
 	// Create the render target view
-	RHIRenderTargetViewDesc DescRT;
+	D3D_RENDER_TARGET_VIEW_DESC DescRT;
 	DescRT.Format = TexDesc.Format;
-	DescRT.ViewDimension = ERHI_RTV_DIMENSION::TEXTURE3D;
-	DescRT.FirstArraySlice = 0;
-	DescRT.MipSlice = 0;
-	DescRT.ArraySize = TexDesc.Depth;
+	DescRT.ViewDimension =  D3D_RTV_DIMENSION_TEXTURE3D;
+	DescRT.Texture3D.FirstWSlice = 0;
+	DescRT.Texture3D.MipSlice = 0;
+	DescRT.Texture3D.WSize = TexDesc.Depth;
 
-	pRenderTargetViews[rtIndex] = GRHI->CreateRenderTargetView(pRT, DescRT);
+	CHK_DX(RDevice->CreateRenderTargetView(pRT, &DescRT, &pRenderTargetViews[rtIndex]));
+
 	pRTTextures[rtIndex]->surface_set(pRT);
 
+	//	CTexture owns ID3DxxTexture3D interface
 	pRT->Release();
 }
-
 void dx103DFluidManager::DestroyRTTextureAndViews(int rtIndex)
 {
 	//pRTTextures[rtIndex]->surface_set(0);
@@ -215,9 +228,11 @@ void dx103DFluidManager::DestroyRTTextureAndViews(int rtIndex)
 
 void dx103DFluidManager::Reset()
 {
-	for (int rtIndex = 0; rtIndex < NUM_OWN_RENDER_TARGETS; rtIndex++)
+	float color[4] = {0, 0, 0, 0 };
+
+	for(int rtIndex=0; rtIndex<NUM_OWN_RENDER_TARGETS; rtIndex++)
 	{
-		GRHI->ClearTarget(pRenderTargetViews[rtIndex]);
+		RContext->ClearRenderTargetView( pRenderTargetViews[rtIndex], color );
 	}
 }
 
@@ -231,7 +246,7 @@ void dx103DFluidManager::Update( dx103DFluidData &FluidData, float timestep )
 	AttachFluidData(FluidData);
 
 	// All drawing will take place to a viewport with the dimensions of a 3D texture slice
-	RHIViewport rtViewport;
+	D3D_VIEWPORT rtViewport;
 	rtViewport.TopLeftX = 0;
 	rtViewport.TopLeftY = 0;
 	rtViewport.MinDepth = 0.0f;
@@ -239,9 +254,10 @@ void dx103DFluidManager::Update( dx103DFluidData &FluidData, float timestep )
 
 	rtViewport.Width =  (float)m_iTextureWidth;
 	rtViewport.Height = (float)m_iTextureHeight;
-	GRHI->SetViewport(rtViewport);
 
-	GRHI->SetDepthStencilView(0);
+	RContext->RSSetViewports(1,&rtViewport);
+
+	RCache.set_ZB(0);
 
 	UpdateObstacles( FluidData, timestep );
 
@@ -296,7 +312,7 @@ void dx103DFluidManager::AttachFluidData(dx103DFluidData &FluidData)
 
 	for (int i=0; i<dx103DFluidData::VP_NUM_TARGETS; ++i)
 	{
-		IRHISurface*pT = FluidData.GetTexture((dx103DFluidData::eVolumePrivateRT)i);
+		ID3DTexture3D	*pT = FluidData.GetTexture((dx103DFluidData::eVolumePrivateRT)i);
 		pRTTextures[RENDER_TARGET_VELOCITY0+i]->surface_set(pT);
 		_RELEASE(pT);
 
@@ -309,9 +325,9 @@ void dx103DFluidManager::DetachAndSwapFluidData(dx103DFluidData& FluidData)
 {
 	GPU_EVENT(DetachAndSwapFluidData);
 
-	if (IRHISurface* pTTarg = pRTTextures[RENDER_TARGET_COLOR]->surface_get())
+	if (ID3DTexture3D* pTTarg = (ID3DTexture3D*)pRTTextures[RENDER_TARGET_COLOR]->surface_get())
 	{
-		IRHISurface* pTSrc = FluidData.GetTexture(dx103DFluidData::VP_COLOR);
+		ID3DTexture3D* pTSrc = FluidData.GetTexture(dx103DFluidData::VP_COLOR);
 		FluidData.SetTexture(dx103DFluidData::VP_COLOR, pTTarg);
 		pRTTextures[RENDER_TARGET_COLOR]->surface_set(pTSrc);
 		_RELEASE(pTTarg);
@@ -319,12 +335,12 @@ void dx103DFluidManager::DetachAndSwapFluidData(dx103DFluidData& FluidData)
 	}
 	else
 	{
-		IRHISurface* pTSrc = FluidData.GetTexture(dx103DFluidData::VP_COLOR);
+		ID3DTexture3D* pTSrc = FluidData.GetTexture(dx103DFluidData::VP_COLOR);
 		pRTTextures[RENDER_TARGET_COLOR]->surface_set(pTSrc);
 		_RELEASE(pTSrc);
 	}
 
-	IRHIRenderTargetView*pV = FluidData.GetView(dx103DFluidData::VP_COLOR);
+	ID3DRenderTargetView *pV = FluidData.GetView(dx103DFluidData::VP_COLOR);
 	FluidData.SetView(dx103DFluidData::VP_COLOR, pRenderTargetViews[RENDER_TARGET_COLOR]);
 	_RELEASE(pRenderTargetViews[RENDER_TARGET_COLOR]);
 	pRenderTargetViews[RENDER_TARGET_COLOR] = pV;
@@ -336,12 +352,14 @@ void dx103DFluidManager::DetachAndSwapFluidData(dx103DFluidData& FluidData)
 	}
 }
 
-void dx103DFluidManager::AdvectColorBFECC(float timestep, bool bTeperature)
+void dx103DFluidManager::AdvectColorBFECC( float timestep, bool bTeperature )
 {
 	GPU_EVENT(AdvectColorBFECC);
 
-	GRHI->ClearTarget(pRenderTargetViews[RENDER_TARGET_TEMPVECTOR]);
-	GRHI->ClearTarget(pRenderTargetViews[RENDER_TARGET_TEMPSCALAR]);
+	float color[4] = {0, 0, 0, 0 };
+
+	RContext->ClearRenderTargetView( pRenderTargetViews[RENDER_TARGET_TEMPVECTOR], color );
+	RContext->ClearRenderTargetView( pRenderTargetViews[RENDER_TARGET_TEMPSCALAR], color );
 
 	RCache.set_RT(pRenderTargetViews[RENDER_TARGET_TEMPVECTOR]);
 	if (bTeperature)
@@ -366,13 +384,13 @@ void dx103DFluidManager::AdvectColorBFECC(float timestep, bool bTeperature)
 		AdvectElement = m_SimulationTechnique[SS_Advect];
 
 	RCache.set_Element(AdvectElement);
-
+	//pShaderResourceVariables[RENDER_TARGET_TEMPSCALAR]->SetResource( nullptr );
+	//pShaderResourceVariables[RENDER_TARGET_COLOR0]->SetResource( pRenderTargetShaderViews[RENDER_TARGET_TEMPVECTOR] );
 	//	Overwrite RENDER_TARGET_COLOR0 with RENDER_TARGET_TEMPVECTOR
 	//	Find texture index and patch texture manually using DirecX call!
-	static shared_str strColorName(m_pEngineTextureNames[RENDER_TARGET_COLOR_IN]);
-	STextureList* _T = &*(AdvectElement->passes[0]->T);
-	u32 dwTextureStage = _T->find_texture_stage(strColorName);
-
+	static shared_str	strColorName(m_pEngineTextureNames[RENDER_TARGET_COLOR_IN]);
+	STextureList*		_T = &*(AdvectElement->passes[0]->T);
+	u32					dwTextureStage	= _T->find_texture_stage(strColorName);
 	//	This will be overritten by the next technique.
 	//	Otherwise we had to reset current texture list manually.
 	pRTTextures[RENDER_TARGET_TEMPVECTOR]->bind(dwTextureStage);
@@ -391,7 +409,7 @@ void dx103DFluidManager::AdvectColorBFECC(float timestep, bool bTeperature)
 		RCache.set_Element(m_SimulationTechnique[SS_AdvectBFECC]);
 
 	Fvector4 halfVol;
-	halfVol.set((float)m_iTextureWidth / 2.0f, (float)m_iTextureHeight / 2.0f, (float)m_iTextureDepth / 2.0f, 0.0f);
+	halfVol.set( (float)m_iTextureWidth/2.0f, (float)m_iTextureHeight/2.0f, (float)m_iTextureDepth/2.0f, 0.0f );
 	RCache.set_c(strHalfVolumeDim, halfVol);
 	RCache.set_c(strModulate, m_fDecay);
 	RCache.set_c(strForward, 1.0f);
@@ -420,9 +438,9 @@ void dx103DFluidManager::AdvectVelocity( float timestep, float fGravity )
 {
 	GPU_EVENT(AdvectVelocity);
 
-	RCache.set_RT((IRHIRenderTargetView*)pRenderTargetViews[RENDER_TARGET_VELOCITY1], 0);
+	RCache.set_RT(pRenderTargetViews[RENDER_TARGET_VELOCITY1]);
 
-	if (std::abs(fGravity)<0.000001)
+	if (_abs(fGravity)<0.000001)
 		RCache.set_Element(m_SimulationTechnique[SS_AdvectVel]);
 	else
 	{
@@ -442,7 +460,8 @@ void dx103DFluidManager::ApplyVorticityConfinement( float timestep )
 	GPU_EVENT(ApplyVorticityConfinement);
 
 	// Compute vorticity
-	GRHI->ClearTarget(pRenderTargetViews[RENDER_TARGET_TEMPVECTOR]);
+	float color[4] = {0, 0, 0, 0 };
+	RContext->ClearRenderTargetView( pRenderTargetViews[RENDER_TARGET_TEMPVECTOR], color );
 
 	RCache.set_RT(pRenderTargetViews[RENDER_TARGET_TEMPVECTOR]);
 	RCache.set_Element(m_SimulationTechnique[SS_Vorticity]);	
@@ -472,7 +491,9 @@ void dx103DFluidManager::ApplyExternalForces(const dx103DFluidData &FluidData, f
 void dx103DFluidManager::ComputeVelocityDivergence( float timestep )
 {
 	GPU_EVENT(ComputeVelocityDivergence);
-	GRHI->ClearTarget(pRenderTargetViews[RENDER_TARGET_TEMPVECTOR]);
+
+	float color[4] = {0, 0, 0, 0 };
+	RContext->ClearRenderTargetView( pRenderTargetViews[RENDER_TARGET_TEMPVECTOR], color );
 
 	RCache.set_RT(pRenderTargetViews[RENDER_TARGET_TEMPVECTOR]);
 	RCache.set_Element(m_SimulationTechnique[SS_Divergence]);
@@ -483,10 +504,12 @@ void dx103DFluidManager::ComputeVelocityDivergence( float timestep )
 void dx103DFluidManager::ComputePressure( float timestep )
 {
 	GPU_EVENT(ComputePressure);
-	GRHI->ClearTarget(pRenderTargetViews[RENDER_TARGET_TEMPSCALAR]);
+
+	float color[4] = {0, 0, 0, 0 };
+	RContext->ClearRenderTargetView( pRenderTargetViews[RENDER_TARGET_TEMPSCALAR], color );
 
 	// unbind this variable from the other technique that may have used it
-	RCache.set_RT(nullptr, 0);
+	RCache.set_RT(0);
 	ref_selement	CurrentTechnique = m_SimulationTechnique[SS_Jacobi];
 	RCache.set_Element(CurrentTechnique);
 
@@ -518,12 +541,13 @@ void dx103DFluidManager::ProjectVelocity( float timestep )
 	m_pGrid->DrawSlices();
 }
 
-void dx103DFluidManager::RenderFluid(dx103DFluidData& FluidData)
+void dx103DFluidManager::RenderFluid(dx103DFluidData &FluidData)
 {
+//	return;
 	GPU_EVENT(render_fluid);
 
 	//	Bind input texture
-	IRHISurface* pT = FluidData.GetTexture(dx103DFluidData::VP_COLOR);
+	ID3DTexture3D	*pT = FluidData.GetTexture(dx103DFluidData::VP_COLOR);
 	pRTTextures[RENDER_TARGET_COLOR_IN]->surface_set(pT);
 	_RELEASE(pT);
 
@@ -540,26 +564,27 @@ void dx103DFluidManager::RenderFluid(dx103DFluidData& FluidData)
 	RImplementation.rmNormal();
 }
 
-void dx103DFluidManager::UpdateObstacles(const dx103DFluidData& FluidData, float timestep)
+void dx103DFluidManager::UpdateObstacles( const dx103DFluidData &FluidData, float timestep )
 {
 	GPU_EVENT(Fluid_update_obstacles);
 	//	Reset data
-	GRHI->ClearTarget(pRenderTargetViews[RENDER_TARGET_OBSTACLES]);
-	GRHI->ClearTarget(pRenderTargetViews[RENDER_TARGET_OBSTVELOCITY]);
+	float color[4] = {0, 0, 0, 0 };
+	RContext->ClearRenderTargetView( pRenderTargetViews[RENDER_TARGET_OBSTACLES], color );
+	RContext->ClearRenderTargetView( pRenderTargetViews[RENDER_TARGET_OBSTVELOCITY], color );
 
 	RCache.set_RT(pRenderTargetViews[RENDER_TARGET_OBSTACLES], 0);
 	RCache.set_RT(pRenderTargetViews[RENDER_TARGET_OBSTVELOCITY], 1);
 
-	m_pObstaclesHandler->ProcessObstacles(FluidData, timestep);
+	m_pObstaclesHandler->ProcessObstacles( FluidData, timestep );
 
 	//	Just reset render targets:
 	//	later only rt 0 will be reassigned so rt1 
 	//	would be bound all the time
 	//	Reset to avoid confusion. 
-	RCache.set_RT(nullptr, 0);
-	RCache.set_RT(nullptr, 1);
-	RCache.set_RT(nullptr, 2);
-	RCache.set_RT(nullptr, 3);
+	RCache.set_RT(0, 0);
+	RCache.set_RT(0, 1);
+	RCache.set_RT(0, 2);
+	RCache.set_RT(0, 3);
 }
 
 //	Allow real-time config reload

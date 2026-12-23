@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include <stdafx.h>
 #include "UIChatWnd.h"
 #include "UIGameLog.h"
 #include "../../xrUI/Widgets/UIEditBox.h"
@@ -38,7 +38,7 @@ void CUIChatWnd::PendingMode(bool const is_pending_mode)
 
 void CUIChatWnd::Init(CUIXml& uiXml)
 {
-	UIPrefix					= UIHelper::CreateStatic(uiXml, "chat_prefix", this);
+	UIPrefix					= UIHelper::CreateTextWnd(uiXml, "chat_prefix", this);
 	inprogress_prefix_rect		= UIPrefix->GetWndRect();
 
 	UIEditBox					= UIHelper::CreateEditBox(uiXml, "chat_edit_box", this);
@@ -46,17 +46,21 @@ void CUIChatWnd::Init(CUIXml& uiXml)
 	UIEditBox->SetWindowName		("chat_edit_box");
 
 	pendingGameMode				= false;
+	
+	R_ASSERT( uiXml.NavigateToNode(CHAT_PREFIX_PENDING));
+	R_ASSERT( uiXml.NavigateToNode(CHAT_EDITBOX_PENDING));
+	
 
-	pending_prefix_rect.x1 		= uiXml.ReadAttribFlt(CHAT_PREFIX_PENDING, 0, "x", 20);
-	pending_prefix_rect.y1 		= uiXml.ReadAttribFlt(CHAT_PREFIX_PENDING, 0, "y", 730);
-	pending_prefix_rect.x2 		= uiXml.ReadAttribFlt(CHAT_PREFIX_PENDING, 0, "width", 70);
-	pending_prefix_rect.y2 		= uiXml.ReadAttribFlt(CHAT_PREFIX_PENDING, 0, "height", 30);
+	pending_prefix_rect.x1 		= uiXml.ReadAttribFlt(CHAT_PREFIX_PENDING, 0, "x");
+	pending_prefix_rect.y1 		= uiXml.ReadAttribFlt(CHAT_PREFIX_PENDING, 0, "y");
+	pending_prefix_rect.x2 		= uiXml.ReadAttribFlt(CHAT_PREFIX_PENDING, 0, "width");
+	pending_prefix_rect.y2 		= uiXml.ReadAttribFlt(CHAT_PREFIX_PENDING, 0, "height");
 	pending_prefix_rect.rb.add	(pending_prefix_rect.lt);
 
-	pending_edit_rect.x1 		= uiXml.ReadAttribFlt(CHAT_EDITBOX_PENDING, 0, "x", 90);
-	pending_edit_rect.y1 		= uiXml.ReadAttribFlt(CHAT_EDITBOX_PENDING, 0, "y", 730);
-	pending_edit_rect.x2 		= uiXml.ReadAttribFlt(CHAT_EDITBOX_PENDING, 0, "width", 800);
-	pending_edit_rect.y2 		= uiXml.ReadAttribFlt(CHAT_EDITBOX_PENDING, 0, "height", 30);
+	pending_edit_rect.x1 		= uiXml.ReadAttribFlt(CHAT_EDITBOX_PENDING, 0, "x");
+	pending_edit_rect.y1 		= uiXml.ReadAttribFlt(CHAT_EDITBOX_PENDING, 0, "y");
+	pending_edit_rect.x2 		= uiXml.ReadAttribFlt(CHAT_EDITBOX_PENDING, 0, "width");
+	pending_edit_rect.y2 		= uiXml.ReadAttribFlt(CHAT_EDITBOX_PENDING, 0, "height");
 	pending_edit_rect.rb.add	(pending_edit_rect.lt);
 
 	Register	(UIEditBox);
@@ -64,7 +68,7 @@ void CUIChatWnd::Init(CUIXml& uiXml)
 	AddCallback	(UIEditBox,    EDIT_TEXT_CANCEL,   CUIWndCallback::void_function( this, &CUIChatWnd::OnChatCancel ) );
 }
 
-void CUIChatWnd::SetEditBoxPrefix(const char* prefix)
+void CUIChatWnd::SetEditBoxPrefix(LPCSTR prefix)
 {
 	UIPrefix->SetText			(prefix);
 	UIPrefix->AdjustWidthToText	();

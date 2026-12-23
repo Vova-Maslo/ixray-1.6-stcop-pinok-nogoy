@@ -17,18 +17,18 @@ void CRenderTarget::accum_point		(light* L)
 		shader			= s_accum_point;
 	}
 
-	CHudInitializer initalizer(false, true);
+	CHudInitializer initalizer(false);
 
-	if(L->flags.bHudMode) 
-	{
+	if(L->flags.bHudMode) {
 		initalizer.SetHudMode();
+		RImplementation.rmNear();
 	}
 
 	// Common
 	Fvector		L_pos;
 	float		L_spec;
-	float		L_R					= L->range;
-	//float		L_R					= L->range*.95f;
+	//float		L_R					= L->range;
+	float		L_R					= L->range*.95f;
 	Fvector		L_clr;				L_clr.set		(L->color.r,L->color.g,L->color.b);
 	L_spec							= u_diffuse2s	(L_clr);
 	Device.mView.transform_tiny		(L_pos,L->position);
@@ -46,16 +46,16 @@ void CRenderTarget::accum_point		(light* L)
 	// *** in practice, 'cause we "clear" it back to 0x1 it usually allows us to > 200 lights :)
 	RCache.set_Element				(s_accum_mask->E[SE_MASK_POINT]);			// masker
 	//	Done in blender!
-	//RCache.set_ColorWriteEnable		(false);
+	//RCache.set_ColorWriteEnable		(FALSE);
 
 	// backfaces: if (1<=stencil && zfail)	stencil = light_id
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::FRONT);
-   	RCache.set_Stencil				(true,D3DCMP_LESSEQUAL,dwLightMarkerID,0x01,0xff,D3DSTENCILOP_KEEP,D3DSTENCILOP_KEEP,D3DSTENCILOP_REPLACE);
+	RCache.set_CullMode				(CULL_CW);
+   	RCache.set_Stencil				(TRUE,D3DCMP_LESSEQUAL,dwLightMarkerID,0x01,0xff,D3DSTENCILOP_KEEP,D3DSTENCILOP_KEEP,D3DSTENCILOP_REPLACE);
 	draw_volume						(L);
 
 	// frontfaces: if (1<=stencil && zfail)	stencil = 0x1
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-	RCache.set_Stencil(true, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
+	RCache.set_CullMode				(CULL_CCW);
+	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
 	draw_volume						(L);
 
 	// nv-stencil recompression
@@ -64,7 +64,11 @@ void CRenderTarget::accum_point		(light* L)
 	// *****************************	Minimize overdraw	*************************************
 	// Select shader (front or back-faces), *** back, if intersect near plane
 	RCache.set_ColorWriteEnable				();
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::FRONT);
+	RCache.set_CullMode						(CULL_CW);		// back
+	/*
+	if (bIntersect)	RCache.set_CullMode		(CULL_CW);		// back
+	else			RCache.set_CullMode		(CULL_CCW);		// front
+	*/
 
 	// 2D texgens 
 	Fmatrix			m_Texgen;			u_compute_texgen_screen	(m_Texgen	);
@@ -91,20 +95,36 @@ void CRenderTarget::accum_point		(light* L)
 		RCache.set_c					("Ldynamic_hud",	(int)L->flags.bHudMode);
 		RCache.set_c					("m_texgen",		m_Texgen);
 
-		GRHI->StateManager->SetCullMode(ERHI_CULLMODE::FRONT);
+		// Fetch4 : enable
+//		if (RImplementation.o.HW_smap_FETCH4)	{
+			//. we hacked the shader to force smap on S0
+//#			define FOURCC_GET4  MAKEFOURCC('G','E','T','4') 
+//			RDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET4 );
+//		}
+
+		RCache.set_CullMode				(CULL_CW);		// back
 		// Render if (light_id <= stencil && z-pass)
-		RCache.set_Stencil(true, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
+		RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
 		draw_volume(L);
+
+		// Fetch4 : disable
+//		if (RImplementation.o.HW_smap_FETCH4)	{
+			//. we hacked the shader to force smap on S0
+//#			define FOURCC_GET1  MAKEFOURCC('G','E','T','1') 
+//			RDevice->SetSamplerState	( 0, D3DSAMP_MIPMAPLODBIAS, FOURCC_GET1 );
+//		}
 	}
 
+	//CHK_DX		(RDevice->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE));
 	RCache.set_Scissor(0);
 
+	//dwLightMarkerID					+=	2;	// keep lowest bit always setted up
 	increment_light_marker();
 
 	u_DBT_disable				();
 
-	if(L->flags.bHudMode)
-	{
+	if(L->flags.bHudMode) {
+		RImplementation.rmNormal();
 		initalizer.SetDefaultMode();
 	}
 }

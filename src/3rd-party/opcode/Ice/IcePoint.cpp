@@ -131,7 +131,7 @@ void Point::SetNotUsed()
 	x = y = z = FR(0xffffffff);
 }
 
-bool Point::IsNotUsed()	const
+BOOL Point::IsNotUsed()	const
 {
 	if(IR(x)!=0xffffffff)	return FALSE;
 	if(IR(y)!=0xffffffff)	return FALSE;

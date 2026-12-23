@@ -19,6 +19,12 @@
 
 #include "common.hlsli"
 
+struct PSInput
+{
+	float4 hpos : SV_POSITION;
+	float2 texcoord : TEXCOORD0;
+};
+
 float gtao_parameters; //Factor used to transform world space radius into screen space
 
 float example_how_to_not_implement_gtao(float3 view_position, float3 view_normal, float2 texcoord, float2 jitter)
@@ -145,7 +151,8 @@ float example_how_to_not_implement_gtao(float3 view_position, float3 view_normal
 	return saturate(1.0 - occ_weight.x * 2.0);
 }
 
-uint main(PSInputFullscreen I) : SV_Target
+Texture3D s_blue_noise;
+uint main(PSInput I) : SV_Target
 {
 	//Sample depth buffer
 	float zbuffer = s_position.SampleLevel(smp_nofilter, I.texcoord.xy, 0.0f).x;
@@ -162,7 +169,7 @@ uint main(PSInputFullscreen I) : SV_Target
 	float3 Normal, Point;
 	{
 		Normal = s_normal.SampleLevel(smp_nofilter, I.texcoord.xy, 0.0f).xyz;
-		Normal = NormalDecode(Normal.xy * 2.0f - 1.0f);
+		Normal = NormalDecode(Normal.xy);
 		Point = GbufferGetPointRealUnjitter(I.texcoord.xy, zbuffer);
     }
 

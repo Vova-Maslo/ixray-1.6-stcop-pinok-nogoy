@@ -139,21 +139,8 @@ inline int strcat_s(char * dest, size_t num, const char * source)
 
 inline int vsnprintf_s(char* buffer, size_t size, size_t, const char* format, va_list list)
 {
-    if (buffer == nullptr || size == 0)
-        return -1;
-    
-    std::vector<char> temp(size);
-    int result = vsnprintf(temp.data(), size, format, list);
-    
-    if (result >= 0 && (size_t)result < size)
-    {
-        memcpy(buffer, temp.data(), result + 1);
-    } else if (result >= 0 && size > 0) {
-        memcpy(buffer, temp.data(), size - 1);
-        buffer[size - 1] = '\0';
-    }
-    
-    return result;
+    //TODO add bound check
+    return vsnprintf(buffer, size, format, list);
 }
 
 IC bool IsCharAlphaNumeric(char ch)

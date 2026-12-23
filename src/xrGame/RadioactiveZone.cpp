@@ -14,10 +14,9 @@ CRadioactiveZone::CRadioactiveZone(void)
 CRadioactiveZone::~CRadioactiveZone(void) 
 {}
 
-void CRadioactiveZone::Load(const char* section) 
+void CRadioactiveZone::Load(LPCSTR section) 
 {
 	inherited::Load(section);
-	legacyHit = READ_IF_EXISTS(pSettings, r_bool, section, "pure_hit_damage", false);
 }
 
 bool  CRadioactiveZone::BlowoutState	()
@@ -50,11 +49,7 @@ void CRadioactiveZone::Affect(SZoneObjectInfo* O)
 		return;
 	}
 	
-	float send_power		= fHitPower;
-	if (!legacyHit)
-	{
-		send_power *= one;
-	}
+	float send_power		= fHitPower *one;
 
 	while(O->f_time_affected+one < tg)
 	{
@@ -80,31 +75,29 @@ void CRadioactiveZone::Affect(SZoneObjectInfo* O)
 	}//while
 }
 
-void CRadioactiveZone::feel_touch_new(CObject* O)
+void CRadioactiveZone::feel_touch_new					(CObject* O	)
 {
 	inherited::feel_touch_new(O);
 	if (!IsGameTypeSingle())
 	{
-		if (O->cast_actor() != nullptr)
+		if (smart_cast<CActor*>(O))
 		{
-			CreateHit(O->ID(), ID(), zero_vel, 0.0f, BI_NONE, zero_vel, 0.0f, m_eHitTypeBlowout);
+			CreateHit(O->ID(),ID(),Fvector().set(0, 0, 0),0.0f,BI_NONE,Fvector().set(0, 0, 0),0.0f,m_eHitTypeBlowout);// ALife::eHitTypeRadiation
 		}
 	};
 };
 
-bool CRadioactiveZone::feel_touch_contact(CObject* O)
+#include "Actor.h"
+BOOL CRadioactiveZone::feel_touch_contact(CObject* O)
 {
-	if (CActor* A = O != nullptr ? O->cast_actor() : nullptr)
-	{
-		if (!((CCF_Shape*)CFORM())->Contact(O))
-		{
-			return false;
-		}
 
-		return A->feel_touch_on_contact(this);
-	}
-
-	return false;
+	CActor* A = smart_cast<CActor*>(O);
+	if ( A )
+	{ 
+		if (!((CCF_Shape*)CFORM())->Contact(O))		return	FALSE;
+		return										A->feel_touch_on_contact(this);
+	}else
+		return										FALSE;
 }
 
 void CRadioactiveZone::UpdateWorkload					(u32	dt)

@@ -3,13 +3,16 @@
 // ScientificOutfit - защитный костюм ученого
 ///////////////////////////////////////////////////////////////
 
+
 #pragma once
 
 #include "CustomOutfit.h"
 
-class CScientificOutfit final : public CCustomOutfit
+class CScientificOutfit: public CCustomOutfit
 {
+private:
+    typedef	CCustomOutfit inherited;
 public:
-	CScientificOutfit() = default;
-	virtual ~CScientificOutfit() = default;
+	CScientificOutfit(void);
+	virtual ~CScientificOutfit(void);
 };

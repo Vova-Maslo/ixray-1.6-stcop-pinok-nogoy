@@ -1,28 +1,24 @@
 #pragma once
-#include "AnomalyZone.h"
+#include "CustomZone.h"
 #include "../xrScripts/script_export_space.h"
 
-class CRadioactiveZone final : public CAnomalyZone
+class CRadioactiveZone : public CCustomZone
 {
-	using inherited = CAnomalyZone;
-
+private:
+	typedef	CCustomZone	inherited;
 public:
-	CRadioactiveZone();
-	virtual ~CRadioactiveZone();
+	CRadioactiveZone(void);
+	virtual ~CRadioactiveZone(void);
 
-	virtual void Load(const char* section);
-	virtual void Affect(SZoneObjectInfo* O);
-	virtual void feel_touch_new(CObject* O);
-	virtual void UpdateWorkload(u32 dt); // related to fast-mode optimizations
-	virtual bool feel_touch_contact(CObject* O);
-	float nearest_shape_radius(SZoneObjectInfo* O);
+	virtual void Load					(LPCSTR section);
+	virtual void Affect					(SZoneObjectInfo* O);
+	virtual	void feel_touch_new			(CObject* O	);
+	virtual	void UpdateWorkload			(u32	dt	);				// related to fast-mode optimizations
+	virtual	BOOL feel_touch_contact		(CObject* O	);
+			float nearest_shape_radius	(SZoneObjectInfo* O);
 
-	CRadioactiveZone* cast_radioactive_zone() override { return this; }
-
-	float fHitPower = 0;
-
+			float fHitPower = 0;
 protected:
-	bool legacyHit = false;
-	virtual bool BlowoutState();
+	virtual bool BlowoutState			();
 	DECLARE_SCRIPT_REGISTER_FUNCTION
 };

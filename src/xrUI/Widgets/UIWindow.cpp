@@ -26,30 +26,8 @@
 UI_API void dump_list_wnd(){}
 #endif
 
-namespace UIWindowRegistry
-{
-	// HACK: Intentionally leaked so windows destroyed during shutdown can still unregister.
-	xrCriticalSection& GetLock()
-	{
-		static xrCriticalSection* Lock = new xrCriticalSection();
-		return *Lock;
-	}
-
-	xr_hash_set<const CUIWindow*>& GetLiveWindows()
-	{
-		static xr_hash_set<const CUIWindow*>* LiveWindows = new xr_hash_set<const CUIWindow*>();
-		return *LiveWindows;
-	}
-}
-
-bool CUIWindow::IsAliveWindow(const CUIWindow* Window)
-{
-	xrCriticalSectionGuard Guard(&UIWindowRegistry::GetLock());
-	return UIWindowRegistry::GetLiveWindows().contains(Window);
-}
-
 xr_vector<Frect> g_wnds_rects;
-UI_API bool g_show_wnd_rect2 = false;
+UI_API BOOL g_show_wnd_rect2 = FALSE;
 
 UI_API void clean_wnd_rects()
 {
@@ -130,11 +108,6 @@ m_bCustomDraw(false)
 {
 	Show					(true);
 	Enable					(true);
-
-	{
-		xrCriticalSectionGuard Guard(&UIWindowRegistry::GetLock());
-		UIWindowRegistry::GetLiveWindows().insert(this);
-	}
 #ifdef LOG_ALL_WNDS
 	ListWndCount++;
 	m_dbg_id = ListWndCount;
@@ -146,11 +119,6 @@ m_bCustomDraw(false)
 
 CUIWindow::~CUIWindow()
 {
-	{
-		xrCriticalSectionGuard Guard(&UIWindowRegistry::GetLock());
-		UIWindowRegistry::GetLiveWindows().erase(this);
-	}
-
 	VERIFY( !(GetParent()&&IsAutoDelete()) );
 
 	CUIWindow* parent	= GetParent();
@@ -191,13 +159,6 @@ void CUIWindow::Draw()
 {
 	xrCriticalSectionGuard guard(csUi);
 
-#ifdef DEBUG_DRAW
-	if (IsShown())
-	{
-		UI().LastFrameWidgets.emplace(this);
-	}
-#endif
-
 	for (CUIWindow* W : m_ChildWndList)
 	{
 		if (!W)		continue;
@@ -205,10 +166,8 @@ void CUIWindow::Draw()
 		if (W->GetCustomDraw())	continue;
 		W->Draw();
 	}
-
 #ifdef DEBUG
-	if (g_show_wnd_rect2)
-	{
+	if (g_show_wnd_rect2) {
 		Frect r;
 		GetAbsoluteRect(r);
 		add_rect_to_draw(r);
@@ -258,10 +217,8 @@ void CUIWindow::Update()
 		}
 	}
 	xrCriticalSectionGuard guard(csUi);
-	for (WINDOW_LIST_it it = m_ChildWndList.begin(); m_ChildWndList.end() != it; ++it)
-	{
-		if (!(*it)->IsShown())
-			continue;
+	for (WINDOW_LIST_it it = m_ChildWndList.begin(); m_ChildWndList.end() != it; ++it) {
+		if (!(*it)->IsShown()) continue;
 		(*it)->Update();
 	}
 }
@@ -271,10 +228,10 @@ void CUIWindow::AttachChild(CUIWindow* pChild)
 	R_ASSERT(pChild);
 	if (!pChild) return;
 
+	R_ASSERT(!IsChild(pChild));
 	pChild->SetParent(this);
 
 	xrCriticalSectionGuard guard(csUi);
-	R_ASSERT(std::find(m_ChildWndList.begin(), m_ChildWndList.end(), pChild) == m_ChildWndList.end());
 	m_ChildWndList.push_back(pChild);
 }
 
@@ -301,42 +258,6 @@ void CUIWindow::DetachChild(CUIWindow* pChild)
 
 	if (pChild->IsAutoDelete())
 		xr_delete(pChild);
-}
-
-bool CUIWindow::TryDetachChild(CUIWindow* pChild)
-{
-	R_ASSERT(pChild);
-	if (nullptr == pChild)
-	{
-		return false;
-	}
-
-	if (m_pMouseCapturer == pChild)
-	{
-		SetCapture(pChild, false);
-	}
-
-	if (!csUi.TryEnter())
-	{
-		return false;
-	}
-
-	WINDOW_LIST_it it = std::find(m_ChildWndList.begin(), m_ChildWndList.end(), pChild);
-	if (it != m_ChildWndList.end())
-	{
-		m_ChildWndList.erase(it);
-	}
-
-	csUi.Leave();
-
-	pChild->SetParent(nullptr);
-
-	if (pChild->IsAutoDelete())
-	{
-		xr_delete(pChild);
-	}
-
-	return true;
 }
 
 void CUIWindow::DetachAll()
@@ -404,12 +325,11 @@ bool CUIWindow::OnMouseAction(float x, float y, EUIMessages mouse_action)
 
 	//если есть дочернее окно,захватившее мышь, то
 	//сообщение направляем ему сразу
-	if (CUIWindow* mouseCapturer = m_pMouseCapturer)
+	if(m_pMouseCapturer)
 	{
-		mouseCapturer->OnMouseAction(
-			cursor_pos.x - mouseCapturer->GetWndRect().left,
-			cursor_pos.y - mouseCapturer->GetWndRect().top,
-			mouse_action);
+		m_pMouseCapturer->OnMouseAction(cursor_pos.x - m_pMouseCapturer->GetWndRect().left, 
+								  cursor_pos.y - m_pMouseCapturer->GetWndRect().top, 
+								  mouse_action);
 		return true;
 	}
 
@@ -436,21 +356,16 @@ bool CUIWindow::OnMouseAction(float x, float y, EUIMessages mouse_action)
 	//Проверка на попадание мыши в окно,
 	//происходит в обратном порядке, чем рисование окон
 	//(последние в списке имеют высший приоритет)
-	if (!csUi.TryEnter())
+	xrCriticalSectionGuard guard(csUi);
+	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
+	WINDOW_LIST::reverse_iterator first = m_ChildWndList.rend();
+
+	for(u32 i = 0; it!=first; ++it, i++)
 	{
-		return false;
-	}
-
-	xr_vector<CUIWindow*> childrenSnapshot(m_ChildWndList.begin(), m_ChildWndList.end());
-
-	csUi.Leave();
-
-	for (int idx = (int)childrenSnapshot.size() - 1; idx >= 0; --idx)
-	{
-		CUIWindow* w = childrenSnapshot[idx];
+		CUIWindow* w	= (*it);
 		if (!w)
 		{
-			Msg("! Founded incorrect child window in [%s] childlist(%d)", *m_windowName, idx);
+			Msg("! Founded incorrect child window in [%s] childlist(%d)", *m_windowName, i);
 		}
 		else
 		{
@@ -460,22 +375,17 @@ bool CUIWindow::OnMouseAction(float x, float y, EUIMessages mouse_action)
 				if (w->IsEnabled())
 				{
 					if (w->OnMouseAction(cursor_pos.x - w->GetWndRect().left,
-						cursor_pos.y - w->GetWndRect().top, mouse_action))
-					{
-						return true;
-					}
+						cursor_pos.y - w->GetWndRect().top, mouse_action))return true;
 				}
 			}
 			else if (w->IsEnabled() && w->CursorOverWindow())
 			{
 				if (w->OnMouseAction(cursor_pos.x - w->GetWndRect().left,
-					cursor_pos.y - w->GetWndRect().top, mouse_action))
-				{
-					return true;
-				}
+					cursor_pos.y - w->GetWndRect().top, mouse_action))return true;
 			}
 		}
 	}
+
 
 	return false;
 }
@@ -558,9 +468,7 @@ bool CUIWindow::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 		
 		if(result) return true;
 	}
-	if (!csUi.TryEnter())
-		return false;
-
+	xrCriticalSectionGuard guard(csUi);
 	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
 
 	for(; it!=m_ChildWndList.rend(); ++it)
@@ -569,200 +477,9 @@ bool CUIWindow::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 		{
 			result = (*it)->OnKeyboardAction(dik, keyboard_action);
 			
-			if(result)
-			{
-				csUi.Leave();
-				return true;
-			}
+			if(result)	return true;
 		}
 	}
-
-	csUi.Leave();
-	return false;
-}
-
-//реакция на геймпад (кнопки)
-bool CUIWindow::OnGamepadKeyAction(int key, EUIMessages gamepad_action)
-{
-	bool result;
-
-	//если есть дочернее окно,захватившее клавиатуру, то
-	//сообщение направляем ему сразу
-	if(nullptr!=m_pKeyboardCapturer)
-	{
-		result = m_pKeyboardCapturer->OnGamepadKeyAction(key, gamepad_action);
-		
-		if(result) return true;
-	}
-	if (!csUi.TryEnter())
-		return false;
-
-	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
-
-	for(; it!=m_ChildWndList.rend(); ++it)
-	{
-		if((*it)->IsEnabled())
-		{
-			result = (*it)->OnGamepadKeyAction(key, gamepad_action);
-			
-			if(result)
-			{
-				csUi.Leave();
-				return true;
-			}
-		}
-	}
-
-	csUi.Leave();
-	return false;
-}
-
-//реакция на геймпад (стики)
-bool CUIWindow::OnGamepadStickAction(int key, Fvector2 value, EUIMessages gamepad_action)
-{
-	bool result;
-
-	//если есть дочернее окно,захватившее клавиатуру, то
-	//сообщение направляем ему сразу
-	if (nullptr != m_pKeyboardCapturer)
-	{
-		result = m_pKeyboardCapturer->OnGamepadStickAction(key, value, gamepad_action);
-
-		if (result) return true;
-	}
-	if (!csUi.TryEnter())
-		return false;
-
-	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
-
-	for (; it != m_ChildWndList.rend(); ++it)
-	{
-		if ((*it)->IsEnabled())
-		{
-			result = (*it)->OnGamepadStickAction(key, value, gamepad_action);
-
-			if (result)
-			{
-				csUi.Leave();
-				return true;
-			}
-		}
-	}
-
-	csUi.Leave();
-	return false;
-}
-
-bool CUIWindow::OnGamepadKeyHold(int dik)
-{
-	bool result;
-
-	if (nullptr != m_pKeyboardCapturer)
-	{
-		result = m_pKeyboardCapturer->OnGamepadKeyHold(dik);
-
-		if (result) return true;
-	}
-	if (!csUi.TryEnter())
-		return false;
-
-	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
-
-	for (; it != m_ChildWndList.rend(); ++it)
-	{
-		if ((*it)->IsEnabled())
-		{
-			result = (*it)->OnGamepadKeyHold(dik);
-
-			if (result)
-			{
-				csUi.Leave();
-				return true;
-			}
-		}
-	}
-
-	csUi.Leave();
-	return false;
-}
-
-bool CUIWindow::OnGyroscopeAction(Fvector3 value)
-{
-	bool result;
-
-	// если есть дочернее окно,захватившее клавиатуру, то
-	// сообщение направляем ему сразу
-	if (nullptr != m_pKeyboardCapturer)
-	{
-		result = m_pKeyboardCapturer->OnGyroscopeAction(value);
-
-		if (result)
-		{
-			return true;
-		}
-	}
-	if (!csUi.TryEnter())
-	{
-		return false;
-	}
-
-	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
-
-	for (; it != m_ChildWndList.rend(); ++it)
-	{
-		if ((*it)->IsEnabled())
-		{
-			result = (*it)->OnGyroscopeAction(value);
-
-			if (result)
-			{
-				csUi.Leave();
-				return true;
-			}
-		}
-	}
-
-	csUi.Leave();
-	return false;
-}
-
-bool CUIWindow::OnTouchpadAction(Fvector2 value)
-{
-	bool result;
-
-	// если есть дочернее окно,захватившее клавиатуру, то
-	// сообщение направляем ему сразу
-	if (nullptr != m_pKeyboardCapturer)
-	{
-		result = m_pKeyboardCapturer->OnTouchpadAction(value);
-
-		if (result)
-		{
-			return true;
-		}
-	}
-	if (!csUi.TryEnter())
-	{
-		return false;
-	}
-
-	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
-
-	for (; it != m_ChildWndList.rend(); ++it)
-	{
-		if ((*it)->IsEnabled())
-		{
-			result = (*it)->OnTouchpadAction(value);
-
-			if (result)
-			{
-				csUi.Leave();
-				return true;
-			}
-		}
-	}
-
-	csUi.Leave();
 	return false;
 }
 
@@ -776,9 +493,7 @@ bool CUIWindow::OnKeyboardHold(int dik)
 		
 		if(result) return true;
 	}
-	if (!csUi.TryEnter())
-		return false;
-
+	xrCriticalSectionGuard guard(csUi);
 	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
 
 	for(; it!=m_ChildWndList.rend(); ++it)
@@ -787,15 +502,10 @@ bool CUIWindow::OnKeyboardHold(int dik)
 		{
 			result = (*it)->OnKeyboardHold(dik);
 			
-			if(result)
-			{
-				csUi.Leave();
-				return true;
-			}
+			if(result)	return true;
 		}
 	}
 
-	csUi.Leave();
 	return false;
 }
 
@@ -820,21 +530,13 @@ void CUIWindow::SetKeyboardCapture(CUIWindow* pChildWindow, bool capture_status)
 //обработка сообщений 
 void CUIWindow::SendMessage(CUIWindow *pWnd, s16 msg, void *pData)
 {
-	// Same rationale as Update/Draw: never block the game thread while render/input holds this window's csUi.
-	if (!csUi.TryEnter())
-	{
-		return;
-	}
-
-	for (int i = 0; i < (int)m_ChildWndList.size(); ++i)
-	{
-		if (m_ChildWndList[i]->IsEnabled())
-		{
-			m_ChildWndList[i]->SendMessage(pWnd, msg, pData);
-		}
-	}
-
-	csUi.Leave();
+	xrCriticalSectionGuard guard(csUi);
+	//оповестить дочерние окна
+    for(int i = 0; i < m_ChildWndList.size(); ++i)
+    {
+        if(m_ChildWndList[i]->IsEnabled())
+            m_ChildWndList[i]->SendMessage(pWnd,msg,pData);
+    }
 }
 
 CUIWindow* CUIWindow::GetCurrentMouseHandler(){
@@ -842,10 +544,7 @@ CUIWindow* CUIWindow::GetCurrentMouseHandler(){
 }
 
 CUIWindow* CUIWindow::GetChildMouseHandler(){
-	if (!csUi.TryEnter())
-	{
-		return this;
-	}
+	xrCriticalSectionGuard guard(csUi);
 
 	CUIWindow* pWndResult;
 	WINDOW_LIST::reverse_iterator it = m_ChildWndList.rbegin();
@@ -859,21 +558,16 @@ CUIWindow* CUIWindow::GetChildMouseHandler(){
 		{
 			if((*it)->IsEnabled())
 			{
-				pWndResult = (*it)->GetChildMouseHandler();
-				csUi.Leave();
-				return pWndResult;
+				return pWndResult = (*it)->GetChildMouseHandler();				
 			}
 		}
 		else if ((*it)->IsEnabled() && (*it)->CursorOverWindow())
 		{
-			pWndResult = (*it)->GetChildMouseHandler();
-			csUi.Leave();
-			return pWndResult;
+			return pWndResult = (*it)->GetChildMouseHandler();
 		}
 	}
 
-	csUi.Leave();
-	return this;
+    return this;
 }
 
 //для перевода окна и потомков в исходное состояние
@@ -900,23 +594,11 @@ CUIWindow* CUIWindow::GetMessageTarget()
 	return m_pMessageTarget?m_pMessageTarget:GetParent();
 }
 
-bool CUIWindow::IsChild(CUIWindow* pPossibleChild) const
+bool CUIWindow::IsChild(CUIWindow *pPossibleChild) const
 {
-	if (!pPossibleChild)
-	{
-		return false;
-	}
-
-	// Non-blocking: Draw/Update may hold csUi on this window while iterating children.
-	xrCriticalSection& sync = const_cast<xrCriticalSection&>(csUi);
-	if (!sync.TryEnter())
-	{
-		return false;
-	}
-
-	const bool isChild = std::find(m_ChildWndList.begin(), m_ChildWndList.end(), pPossibleChild) != m_ChildWndList.end();
-	sync.Leave();
-	return isChild;
+	xrCriticalSectionGuard guard(const_cast<xrCriticalSection&>(csUi));
+	WINDOW_LIST::const_iterator it = std::find(m_ChildWndList.begin(), m_ChildWndList.end(), pPossibleChild);
+	return it != m_ChildWndList.end();
 }
 
 
@@ -925,23 +607,14 @@ CUIWindow*	CUIWindow::FindChild(const shared_str name)
 	if(WindowName()==name)
 		return this;
 
-	if (!csUi.TryEnter())
-	{
-		return nullptr;
-	}
-
+	xrCriticalSectionGuard guard(csUi);
 	WINDOW_LIST::const_iterator it = m_ChildWndList.begin();
 	WINDOW_LIST::const_iterator it_e = m_ChildWndList.end();
 	for(;it!=it_e;++it){
 		CUIWindow* pRes = (*it)->FindChild(name);
 		if(pRes != nullptr)
-		{
-			csUi.Leave();
 			return pRes;
-		}
 	}
-
-	csUi.Leave();
 	return nullptr;
 }
 
@@ -993,42 +666,5 @@ UI_API bool fit_in_rect(CUIWindow* w, Frect const& vis_rect, float border, float
 	if ( !is_in( vis_rect, rect ) ) {	rect.sub( rect.width() - border, 0.0f                   );	}
 
 	w->SetWndPos( rect.lt );
-	return true;
-}
-
-// we need this func for controller UI
-// to display info window next to the item icon
-UI_API bool fit_infownd_in_rect(CUIWindow* wInfo, Frect & stick_to_rect, Frect fit_in_rect, float border, float dx16pos)
-{
-	//float const cursor_height = 0;// 43.0f;
-	if (UI().is_widescreen())
-	{
-		stick_to_rect.x1 -= dx16pos;
-	}
-
-	fit_in_rect.shrink(border, border);
-
-	if (!fit_in_rect.intersected(stick_to_rect))
-	{
-		return false;
-	}
-
-	Frect	rect;
-	rect.set(0, 0, wInfo->GetWidth(), wInfo->GetHeight());
-	rect.add(fit_in_rect.x1, fit_in_rect.y1);
-
-	// Check horizontally
-	if (stick_to_rect.x2 + wInfo->GetWidth() > fit_in_rect.x2)
-		rect.set(stick_to_rect.x1 - wInfo->GetWidth(), rect.y1, stick_to_rect.x1, rect.y2 ); // on the left
-	else
-		rect.set(stick_to_rect.x2, rect.y1, stick_to_rect.x2 + wInfo->GetWidth(), rect.y2); // on the right
-
-	// Check vertically
-	if (stick_to_rect.y1 + wInfo->GetHeight() > fit_in_rect.y2)
-		rect.set(rect.x1, fit_in_rect.y2 - wInfo->GetHeight(), rect.x2, fit_in_rect.y2);
-	else
-		rect.set(rect.x1, stick_to_rect.y1, rect.x2, stick_to_rect.y1 + wInfo->GetHeight());
-
-	wInfo->SetWndPos(rect.lt);
 	return true;
 }

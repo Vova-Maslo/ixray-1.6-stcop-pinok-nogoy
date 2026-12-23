@@ -10,8 +10,8 @@
 #include "object_broker.h"
 #include "../../xrUI/UITextureMaster.h"
 #include "../../xrUI/UIHelper.h"
-#include "../../xrUI/UIVectorBinding.h"
 
+#include "../Include/xrRender/UIShader.h"
 #include "GametaskManager.h"
 #include "GameTask.h"
 
@@ -28,12 +28,12 @@ CMapSpot::~CMapSpot()
 {
 }
 
-void CMapSpot::Load(CUIXml* xml, const char* path, float kx)
+void CMapSpot::Load(CUIXml* xml, LPCSTR path)
 {
 	CUIXmlInit::InitStatic(*xml,path,0,this);
 	if(!Heading())
 	{
-		SetWidth			(GetWidth()*kx);
+		SetWidth			(GetWidth()*UI().get_current_kx());
 		SetStretchTexture	(true);
 	}
 
@@ -43,6 +43,7 @@ void CMapSpot::Load(CUIXml* xml, const char* path, float kx)
 	if ( m_bScale )
 	{
 		m_scale_bounds.y = xml->ReadAttribFlt(path, 0, "scale_max", -1.0f);
+		R_ASSERT2(m_scale_bounds.x>0 && m_scale_bounds.y>0, path);
 	}
 	m_location_level	= xml->ReadAttribInt(path, 0, "location_level", 0);
 
@@ -54,29 +55,12 @@ void CMapSpot::Load(CUIXml* xml, const char* path, float kx)
 	{
 		m_border_static			= UIHelper::CreateStatic( *xml, str, this );
 		m_border_static->Show	( false );
-		if (!Heading()) 
-		{
-			const Fvector2 BorderPosition = m_border_static->GetWndPos();
-			const bool IsBorderCentered = m_border_static->GetAlignment() == waNone &&
-				fsimilar((2.0f * BorderPosition.x + m_border_static->GetWidth()) * kx, GetWidth()) &&
-				fsimilar(2.0f * BorderPosition.y + m_border_static->GetHeight(), GetHeight());
-
-			m_border_static->SetWidth(m_border_static->GetWidth() * kx);
-			if (!UI().is_widescreen()) 
-			{
-				m_border_static->SetHeight(m_border_static->GetHeight() * kx);
-			} 
-			else if (!IsBorderCentered)
-			{
+		if (!Heading()) {
+			m_border_static->SetWidth(m_border_static->GetWidth() * UI().get_current_kx());
+			if (!UI().is_widescreen()) {
+				m_border_static->SetHeight(m_border_static->GetHeight() * UI().get_current_kx());
+			} else {
 				m_border_static->SetTextureOffset(1, 0);
-			}
-
-			if (IsBorderCentered)
-			{
-				// Preserve the authored center after applying the aspect-ratio correction.
-				m_border_static->SetWndPos(Fvector2().set(
-					0.5f * (GetWidth() - m_border_static->GetWidth()),
-					0.5f * (GetHeight() - m_border_static->GetHeight())));
 			}
 			m_border_static->SetStretchTexture(true);
 		}
@@ -84,7 +68,7 @@ void CMapSpot::Load(CUIXml* xml, const char* path, float kx)
 	m_mark_focused = false;
 }
 
-const char* CMapSpot::GetHint() 
+LPCSTR CMapSpot::GetHint() 
 {
 	return MapLocation()->GetHint();
 };
@@ -155,39 +139,12 @@ CMapSpotPointer::~CMapSpotPointer()
 {
 }
 
-const char* CMapSpotPointer::GetHint()
+LPCSTR CMapSpotPointer::GetHint()
 {
 	return nullptr;
 }
 
 //////////////////////////////////////////////////
-static Frect LoadSpotLayerTexture(CUIXml& Xml, const char* Path, const Frect& BaseRect, CUIStaticItem& Item)
-{
-	const char* Texture = Xml.Read(Path, 0, nullptr);
-	const char* VectorTexture = Xml.ReadAttrib(Path, 0, "svg", nullptr);
-	if (!VectorTexture && CUITextureMaster::IsVectorName(Texture))
-	{
-		VectorTexture = Texture;
-	}
-	if (VectorTexture && VectorTexture[0])
-	{
-		CUITextureMaster::InitTexture(VectorTexture, &Item, BaseRect.width(), BaseRect.height());
-		return Item.GetTextureRect();
-	}
-
-	CUITextureMaster::InitTexture(Texture, &Item);
-	if (!strchr(Texture, '\\'))
-	{
-		return Item.GetTextureRect();
-	}
-
-	const float X = Xml.ReadAttribFlt(Path, 0, "x", BaseRect.x1);
-	const float Y = Xml.ReadAttribFlt(Path, 0, "y", BaseRect.y1);
-	const float Width = Xml.ReadAttribFlt(Path, 0, "width", BaseRect.width());
-	const float Height = Xml.ReadAttribFlt(Path, 0, "height", BaseRect.height());
-	return Frect().set(X, Y, X + Width, Y + Height);
-}
-
 CMiniMapSpot::CMiniMapSpot(CMapLocation* ml)
 :inherited(ml)
 {
@@ -197,9 +154,9 @@ CMiniMapSpot::~CMiniMapSpot()
 {
 }
 
-void CMiniMapSpot::Load(CUIXml* xml, const char* path, float kx)
+void CMiniMapSpot::Load(CUIXml* xml, LPCSTR path)
 {
-	inherited::Load(xml,path,kx);
+	inherited::Load(xml,path);
 
 	string256 buf;
 	XML_NODE* n = nullptr;
@@ -215,44 +172,57 @@ void CMiniMapSpot::Load(CUIXml* xml, const char* path, float kx)
 	xr_strconcat(buf, path, ":texture_above");
 	n = xml->NavigateToNode(buf,0);
 	if(n){
-		m_tex_rect_above			= LoadSpotLayerTexture(*xml, buf, base_rect, m_UIStaticItem);
+		LPCSTR texture  = xml->Read(buf, 0, nullptr);
+		CUITextureMaster::InitTexture	(texture, &m_UIStaticItem);
+		if(strchr(texture,'\\'))
+		{
+			float x					= xml->ReadAttribFlt(buf, 0, "x", base_rect.x1);
+			float y					= xml->ReadAttribFlt(buf, 0, "y", base_rect.y1);
+			float width				= xml->ReadAttribFlt(buf, 0, "width", base_rect.width());
+			float height			= xml->ReadAttribFlt(buf, 0, "height", base_rect.height());
+			m_tex_rect_above.set	(x,y,x+width,y+height);
+		}else
+			m_tex_rect_above		= m_UIStaticItem.GetTextureRect();
+
 		m_icon_above				= m_UIStaticItem.GetShader		();
 	}
 
 	xr_strconcat(buf, path, ":texture_below");
 	n = xml->NavigateToNode(buf,0);
 	if(n){
-		m_tex_rect_below			= LoadSpotLayerTexture(*xml, buf, base_rect, m_UIStaticItem);
+		LPCSTR texture  = xml->Read(buf, 0, nullptr);
+		CUITextureMaster::InitTexture	(texture, &m_UIStaticItem);
+		if(strchr(texture,'\\'))
+		{
+			float x					= xml->ReadAttribFlt(buf, 0, "x", base_rect.x1);
+			float y					= xml->ReadAttribFlt(buf, 0, "y", base_rect.y1);
+			float width				= xml->ReadAttribFlt(buf, 0, "width", base_rect.width());
+			float height			= xml->ReadAttribFlt(buf, 0, "height", base_rect.height());
+			m_tex_rect_below.set	(x,y,x+width,y+height);
+		}else
+			m_tex_rect_below		= m_UIStaticItem.GetTextureRect();
+
 		m_icon_below				= m_UIStaticItem.GetShader		();
 	}
+	xr_strconcat(buf, path, ":texture");
+	n = xml->NavigateToNode(buf,0);
+	if(n){
+		LPCSTR texture  = xml->Read(buf, 0, nullptr);
+		CUITextureMaster::InitTexture	(texture, &m_UIStaticItem);
+		if(strchr(texture,'\\'))
+		{
+			float x					= xml->ReadAttribFlt(buf, 0, "x", base_rect.x1);
+			float y					= xml->ReadAttribFlt(buf, 0, "y", base_rect.y1);
+			float width				= xml->ReadAttribFlt(buf, 0, "width", base_rect.width());
+			float height			= xml->ReadAttribFlt(buf, 0, "height", base_rect.height());
+			m_tex_rect_normal.set	(x,y,x+width,y+height);
+		}else
+			m_tex_rect_normal		= m_UIStaticItem.GetTextureRect();
 
-	if (!isSVGPresented())
-	{
-		xr_strconcat(buf, path, ":texture");
-		n = xml->NavigateToNode(buf, 0);
-		if (n) {
-			const char* texture = xml->Read(buf, 0, nullptr);
-			CUITextureMaster::InitTexture(texture, &m_UIStaticItem);
-			if (strchr(texture, '\\'))
-			{
-				float x = xml->ReadAttribFlt(buf, 0, "x", base_rect.x1);
-				float y = xml->ReadAttribFlt(buf, 0, "y", base_rect.y1);
-				float width = xml->ReadAttribFlt(buf, 0, "width", base_rect.width());
-				float height = xml->ReadAttribFlt(buf, 0, "height", base_rect.height());
-				m_tex_rect_normal.set(x, y, x + width, y + height);
-			}
-			else
-				m_tex_rect_normal = m_UIStaticItem.GetTextureRect();
-
-			m_icon_normal = m_UIStaticItem.GetShader();
-		}
-
-		m_UIStaticItem.SetTextureRect(_stored_rect);
+		m_icon_normal				= m_UIStaticItem.GetShader		();
 	}
-	else
-	{
-		CUIVectorBinding::CaptureMiniMapSpotNormalVectorIcon(*this, *xml, path, 0, m_icon_normal, m_tex_rect_normal, _stored_rect);
-	}
+
+	m_UIStaticItem.SetTextureRect	(_stored_rect);
 }
 
 void CMiniMapSpot::Draw()
@@ -295,7 +265,6 @@ CComplexMapSpot::CComplexMapSpot(CMapLocation* ml)
 	: inherited(ml)
 {
 	m_infinity_time = false;
-	TimerRealTime	= false;
 	m_last_delay	= 0;
 	m_timer_finish	= 0;
 	m_left_icon		= nullptr;
@@ -308,7 +277,7 @@ CComplexMapSpot::~CComplexMapSpot()
 {
 }
 
-CUIStaticOrig* CComplexMapSpot::CreateStaticOrig(CUIXml& xml, const char* ui_path)
+CUIStaticOrig* CComplexMapSpot::CreateStaticOrig(CUIXml& xml, LPCSTR ui_path)
 {
 	CUIStaticOrig* ui		= new CUIStaticOrig();
 	AttachChild				(ui);
@@ -318,9 +287,9 @@ CUIStaticOrig* CComplexMapSpot::CreateStaticOrig(CUIXml& xml, const char* ui_pat
 	return					ui;
 }
 
-void CComplexMapSpot::Load( CUIXml* xml, const char* path, float kx ) // complex_spot_template
+void CComplexMapSpot::Load( CUIXml* xml, LPCSTR path ) // complex_spot_template
 {
-	inherited::Load			(xml, path, kx);
+	inherited::Load			(xml, path);
 
 	XML_NODE* stored_root	= xml->GetLocalRoot();
 	XML_NODE* node			= xml->NavigateToNode( path, 0 );
@@ -330,14 +299,11 @@ void CComplexMapSpot::Load( CUIXml* xml, const char* path, float kx ) // complex
 	m_right_icon			= CreateStaticOrig(*xml, "right_icon");
 	m_top_icon				= CreateStaticOrig(*xml, "top_icon");
 	m_top_icon->SetStretchTexture(true);
-	m_top_icon->SetWidth(m_top_icon->GetWidth() * kx);
-	if (!UI().is_widescreen()) 
-	{
-		m_top_icon->SetHeight(m_top_icon->GetHeight() * kx);
+	m_top_icon->SetWidth(m_top_icon->GetWidth() * UI().get_current_kx());
+	if (!UI().is_widescreen()) {
+		m_top_icon->SetHeight(m_top_icon->GetHeight() * UI().get_current_kx());
 	}
 	m_timer					= CreateStaticOrig(*xml, "timer");
-	// real_time="1": count down real seconds instead of game hours and minutes
-	TimerRealTime			= xml->ReadAttribInt("timer", 0, "real_time", 0) != 0;
 
 	xml->SetLocalRoot		(stored_root);
 }
@@ -355,26 +321,6 @@ void CComplexMapSpot::SetTimerFinish(ALife::_TIME_ID time) // ms
 		m_infinity_time		= false;
 		m_timer->Show		(true);
 	}
-}
-
-shared_str CComplexMapSpot::TimerText() const
-{
-	const ALife::_TIME_ID Now = Level().GetGameTime();
-	if ( m_infinity_time || Now >= m_timer_finish )
-	{
-		return nullptr;
-	}
-
-	const ALife::_TIME_ID dt = m_timer_finish - Now;
-	const float TimeFactor = Level().GetGameTimeFactor();
-	if ( TimerRealTime && TimeFactor > 0.0f )
-	{
-		// Round up so the last second shows 0:01, not 0:00
-		const ALife::_TIME_ID RealDt = ALife::_TIME_ID( float(dt) / TimeFactor ) + 999;
-		return GetTimeAsString( RealDt, InventoryUtilities::etpTimeToSeconds, ':', false );
-	}
-
-	return GetTimeAsString( dt, InventoryUtilities::etpTimeToMinutes, ':', false );
 }
 
 void CComplexMapSpot::Update()
@@ -396,7 +342,8 @@ void CComplexMapSpot::Update()
 		{
 			if ( !m_infinity_time )
 			{
-				m_timer->TextItemControl()->SetText( TimerText().c_str() );
+				ALife::_TIME_ID dt = m_timer_finish - Level().GetGameTime();
+				m_timer->TextItemControl()->SetText( GetTimeAsString( dt, InventoryUtilities::etpTimeToMinutes, ':', false ).c_str() );
 			}
 		}
 	}

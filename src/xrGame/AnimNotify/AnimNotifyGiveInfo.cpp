@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "AnimNotifyGiveInfo.h"
 
 #include "ai_space.h"
@@ -7,7 +7,7 @@
 #include "InfoPortionDefs.h"
 #include "Level.h"
 
-void CAnimNotifyGiveInfo::Construct(const CInifile& ini, const char* sect)
+void CAnimNotifyGiveInfo::Construct(const CInifile& ini, LPCSTR sect)
 {
     Info = ini.r_string(sect, "Info");
 }
@@ -18,6 +18,6 @@ void CAnimNotifyGiveInfo::Execute(IRenderVisual* visual, u16 bone_id)
     VERIFY(known_info);
     if (std::find_if(known_info->begin(), known_info->end(), CFindByIDPred(Info)) == known_info->end())
     {
-        known_info->push_back(INFO_DATA(Info.c_str(), Level().GetGameTime()));
+        known_info->push_back(Info);
     }
 }

@@ -12,11 +12,11 @@
 
 using namespace Script;
 
-bool Script::bfPrintOutput(CLuaVirtualMachine *tpLuaVirtualMachine, const char* caScriptFileName, int iErorCode)
+bool Script::bfPrintOutput(CLuaVirtualMachine *tpLuaVirtualMachine, LPCSTR caScriptFileName, int iErorCode)
 {
 	for (int i=-1; ; --i)
 		if (lua_isstring(tpLuaVirtualMachine,i)) {
-			const char*	S = lua_tostring(tpLuaVirtualMachine,i);
+			LPCSTR	S = lua_tostring(tpLuaVirtualMachine,i);
 			if (!xr_strcmp(S,"cannot resume dead coroutine")) {
 				LuaOut	(Lua::eLuaMessageTypeInfo,"Script %s is finished",caScriptFileName);
 				return	(true);
@@ -30,7 +30,7 @@ bool Script::bfPrintOutput(CLuaVirtualMachine *tpLuaVirtualMachine, const char* 
 		else {
 			for ( i=0; ; ++i)
 				if (lua_isstring(tpLuaVirtualMachine,i)) {
-					const char*	S = lua_tostring(tpLuaVirtualMachine,i);
+					LPCSTR	S = lua_tostring(tpLuaVirtualMachine,i);
 					if (!xr_strcmp(S,"cannot resume dead coroutine")) {
 						LuaOut	(Lua::eLuaMessageTypeInfo,"Script %s is finished",caScriptFileName);
 						return	(true);
@@ -79,10 +79,9 @@ void Script::vfPrintError(CLuaVirtualMachine *tpLuaVirtualMachine, int iErrorCod
 	}
 }
 
-const char* Script::cafEventToString(int iEventCode)
+LPCSTR Script::cafEventToString(int iEventCode)
 {
-	switch (iEventCode) 
-	{
+	switch (iEventCode) {
 		case LUA_HOOKCALL		: return("hook call");
 		case LUA_HOOKRET		: return("hook return");
 		case LUA_HOOKLINE		: return("hook line");
@@ -90,8 +89,9 @@ const char* Script::cafEventToString(int iEventCode)
 		case LUA_HOOKTAILRET	: return("hook tail return");
 		default					: NODEFAULT;
 	}
-
-	return(nullptr);
+#ifdef DEBUG
+	return(0);
+#endif
 }
 
 bool Script::bfListLevelVars(CLuaVirtualMachine *tpLuaVirtualMachine, int iStackLevel)

@@ -12,119 +12,86 @@
 
 using namespace luabind;
 
-extern XRCORE_API xr_hash_map<xr_string, CInifile*>* cached_ini_map;
-
-namespace
+CScriptIniFile *get_system_ini()
 {
-	CScriptIniFile* GetCachedIni(const char* Name)
-	{
-		if (const auto Iter = cached_ini_map->find(Name); Iter != cached_ini_map->end())
-		{
-			return static_cast<CScriptIniFile*>(Iter->second);
-		}
-
-		auto* Ini = new CScriptIniFile(Name);
-		cached_ini_map->emplace(Name, Ini);
-		return Ini;
-	}
-}
-
-CScriptIniFile* get_system_ini()
-{
-	static CScriptIniFile Ini(+[]() { return pSettings; });
-	return pSettings ? &Ini : nullptr;
-}
-
-CScriptIniFile* get_external_ini()
-{
-	static CScriptIniFile Ini(+[]() { return EngineExternal().GetIniFile(); });
-	return EngineExternal().GetIniFile() ? &Ini : nullptr;
-}
-
-bool is_cop()
-{
-	return EngineExternal().CallOfPripyatMode();
-}
-
-bool is_cs()
-{
-	return EngineExternal().ClearSkyMode();
-}
-
-bool is_soc()
-{
-	return EngineExternal().ShadowOfChernobylMode();
+	return	((CScriptIniFile*)pSettings);
 }
 
 CScriptIniFile* reload_system_ini()
 {
-	ReloadSystemSettings();
-	return get_system_ini();
-}
-
-CScriptIniFile* reload_external_ini()
-{
-	EngineExternal().Reload();
-	return get_external_ini();
+	pSettings->Destroy(const_cast<CInifile*>(pSettings));
+	string_path fname;
+	FS.update_path(fname, "$game_config$", "system.ltx");
+	pSettings = new CInifile(fname);
+	return	((CScriptIniFile*)pSettings);
 }
 
 #ifdef XRGAME_EXPORTS
 CScriptIniFile *get_game_ini()
 {
-	static CScriptIniFile Ini(+[]() { return pGameIni; });
-	return pGameIni ? &Ini : nullptr;
+	return	((CScriptIniFile*)pGameIni);
 }
 #endif // XRGAME_EXPORTS
 
-bool r_line(CScriptIniFile* self_, const char* S, int L, luabind::internal_string& N, luabind::internal_string& V)
+bool r_line(CScriptIniFile *self_, LPCSTR S, int L,	luabind::internal_string &N, luabind::internal_string&V)
 {
-	VERIFY3(self_->section_exist(S), "Cannot find section", S);
-	VERIFY2((int)self_->line_count(S) > L, "Invalid line number");
-
-	N = "";
-	V = "";
-
-	const char* n, * v;
-	bool			result_ = !!self_->GetIni().r_line(S, L, &n, &v);
+	VERIFY3			(self_->section_exist(S),"Cannot find section",S);
+	VERIFY2			((int)self_->line_count(S) > L,"Invalid line number");
+	
+	N				= "";
+	V				= "";
+	
+	LPCSTR			n,v;
+	bool			result_ = !!self_->r_line(S,L,&n,&v);
 	if (!result_)
 		return		(false);
 
-	N = n;
+	N				= n;
 	if (v)
-		V = v;
+		V			= v;
 	return			(true);
 }
 
 #pragma warning(push)
 #pragma warning(disable:4238)
-SCRIPTS_API CScriptIniFile *create_ini_file	(const char* ini_string)
+CScriptIniFile *create_ini_file	(LPCSTR ini_string)
 {
 	IReader temp(
 		(void*)ini_string,
 		xr_strlen(ini_string)
 	);
 
-	return new CScriptIniFile(&temp, FS.get_path(_game_config_)->m_Path);
+	return			(
+		(CScriptIniFile*)
+		new CInifile(
+			&temp,
+			FS.get_path("$game_config$")->m_Path
+		)
+	);
 }
 #pragma warning(pop)
 
 void section_for_each(CScriptIniFile* self, luabind::functor<bool> functor)
 {
-	CInifile::Root& sections = self->GetIni().sections();
-	for (CInifile::Sect& sect : sections)
+	typedef CInifile::Root sections_type;
+	sections_type& sections = self->sections();
+
+	sections_type::const_iterator i = sections.begin();
+	sections_type::const_iterator e = sections.end();
+	for (; i != e; ++i)
 	{
-		if (functor((const char*)sect.Name.c_str()))
+		if (functor((LPCSTR)(*i)->Name.c_str()))
 			return;
 	}
 }
 
-CScriptIniFile* create_ini(const char* path, const char* ini_file)
+CScriptIniFile* create_ini(LPCSTR path, LPCSTR ini_file)
 {
 	return new CScriptIniFile(false, ini_file, path, false);
 }
 
 
-CScriptIniFile* read_ini(const char* path, const char* ini_file)
+CScriptIniFile* read_ini(LPCSTR path, LPCSTR ini_file)
 {
 	return new CScriptIniFile(true, ini_file, path, true);
 }
@@ -136,7 +103,7 @@ void CScriptIniFile::script_register(lua_State *L)
 	[
 		class_<CScriptIniFile>("ini_file")
 
-            .def(constructor<const char*,bool,bool,bool,const char*>())
+            .def(constructor<LPCSTR,BOOL,BOOL,BOOL,LPCSTR>())
 			.def("w_bool",&CScriptIniFile::w_bool)
 			.def("w_color", &CScriptIniFile::w_color)
 			.def("w_fcolor", &CScriptIniFile::w_fcolor)
@@ -161,7 +128,7 @@ void CScriptIniFile::script_register(lua_State *L)
 			.def("section_for_each", &::section_for_each)
 			.def("set_readonly", &CScriptIniFile::set_readonly)
 
-			.def(					constructor<const char*>())
+			.def(					constructor<LPCSTR>())
 			.def("section_exist",	&CScriptIniFile::section_exist	)
 			.def("line_exist",		&CScriptIniFile::line_exist		)
 			.def("r_clsid",			&CScriptIniFile::r_clsid		)
@@ -176,20 +143,13 @@ void CScriptIniFile::script_register(lua_State *L)
 			.def("r_vector",		&CScriptIniFile::r_fvector3)
 			.def("r_line", &::r_line, out_value<4>() + out_value<5>()),
 
-		def("is_cop",				&is_cop),
-		def("is_cs",				&is_cs),
-		def("is_soc",				&is_soc),
-
 		def("system_ini",			&get_system_ini),
-		def("external_ini",			&get_external_ini),
 		def("reload_system_ini",	&reload_system_ini),
-		def("reload_external_ini",	&reload_external_ini),
 		def("create_ini",			&create_ini),
 		def("read_ini",				&read_ini),
 #ifdef XRGAME_EXPORTS
 		def("game_ini",				&get_game_ini),
 #endif // XRGAME_EXPORTS
-		def("get_cached_ini", &GetCachedIni),
 		def("create_ini_file",		&create_ini_file,	adopt<0>())
 	];
 }

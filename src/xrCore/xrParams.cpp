@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #include "xrParams.h"
-#include "FullCommandLine.h"
 
+#include <magic_enum/magic_enum.hpp>
 
 template <>
 struct magic_enum::customize::enum_range<ECoreParams> 
@@ -11,7 +11,7 @@ struct magic_enum::customize::enum_range<ECoreParams>
 
 void LoadParams()
 {
-	xr_string CommandLine = FullCommandLine();
+	xr_string CommandLine = Core.Params;
 	auto CommandList = CommandLine.Split(' ');
 
 	for (xr_string Command : CommandList)
@@ -29,4 +29,3 @@ void LoadParams()
 		}
 	}
 }
-

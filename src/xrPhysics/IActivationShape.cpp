@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "IActivationShape.h"
 #include "PHActivationShape.h"
 #include "Physics.h"

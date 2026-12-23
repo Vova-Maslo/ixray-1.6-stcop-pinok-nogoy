@@ -18,7 +18,9 @@ FRbmkAgentManagerPlanner::FRbmkAgentManagerPlanner(CAgentManager* InOwner):Owner
 {
 }
 
-FRbmkAgentManagerPlanner::~FRbmkAgentManagerPlanner() = default;
+FRbmkAgentManagerPlanner::~FRbmkAgentManagerPlanner()
+{
+}
 
 void FRbmkAgentManagerPlanner::Update()
 {

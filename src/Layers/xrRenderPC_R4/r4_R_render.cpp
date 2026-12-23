@@ -5,30 +5,26 @@
 #include "../../xrEngine/CustomHUD.h"
 #include "../../xrEngine/xr_object.h"
 
+#include "../../xrParticles/ParticlesAsyncManager.h"
+
 #include "../xrRender/QueryHelper.h"
 
-#include "OverlayAPI/FSR3Wrapper.h"
+#include "OverlayAPI\FSR2Wrapper.h"
 
 #include "../../xrEngine/GameFont.h"
 #include "../../xrEngine/x_ray.h"
 #include "../xrRender/SkeletonCustom.h"
-#include "../../xrEngine/IGame_Actor.h"
-#include "../xrRender/FullDetailDistance.h"
-#include "../xrRender/dxRenderDeviceRender.h"
-#include "../../xrCore/FTimerScope.h"
-#include <cstring>
-
-ICF float CalcSSADynamic(const Fvector& C, float R, const Fmatrix& ViewProjection = Device.mFullTransform)
+static	float	CalcSSADynamic				(const Fvector& C, float R)
 {
-	Fvector4 v_res1, v_res2;
-	ViewProjection.transform(v_res1, C);
-	ViewProjection.transform(v_res2, Fvector(C).mad(Device.vCameraRight, R));
+    Fvector4 v_res1, v_res2;
+    Device.mFullTransform.transform(v_res1, C);
+    Device.mFullTransform.transform(v_res2, Fvector(C).mad(Device.vCameraRight, R));
 	return	v_res1.sub(v_res2).magnitude();
 }
 constexpr float base_fov = 67.f;
 
 // Aproximate, adjusted by fov, distance from camera to position (For right work when looking though binoculars and scopes)
-ICF float GetDistFromCamera(const Fvector& from_position)
+static float GetDistFromCamera(const Fvector& from_position)
 {
 	float distance = Device.vCameraPosition.distance_to(from_position);
 	float fov_K = base_fov / Device.fFOV;
@@ -37,228 +33,8 @@ ICF float GetDistFromCamera(const Fvector& from_position)
 	return adjusted_distane;
 }
 
-static void QueryMainRenderables(xr_vector<ISpatialShared>& Renderables, const CFrustum& Frustum)
+void CRender::render_main	(bool deffered, bool zfill)
 {
-	g_SpatialSpace->q_frustum(Renderables, ISpatial_DB::O_ORDERED,
-		ESPATIAL_TYPE::RENDERABLE | ESPATIAL_TYPE::RENDERABLESHADOW | ESPATIAL_TYPE::PARTICLE | ESPATIAL_TYPE::LIGHTSOURCE, Frustum);
-}
-
-void CRender::QueryCameraObjects()
-{
-	PROF_EVENT("Render.Camera.QueryObjects");
-	// The camera uses current visibility. Resolve its mutable sector cache
-	// before shadow selection reads the same spatial nodes on the game task.
-	CFrustum Frustum;
-	Frustum.CreateFromMatrix(WorldBoneView, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
-	QueryMainRenderables(WorldRenderables, Frustum);
-	for (const auto& Spatial : WorldRenderables)
-	{
-		Spatial->spatial_updatesector();
-	}
-}
-
-void CRender::BuildNextDynamics()
-{
-	PROF_EVENT("Render.Subspace.PrepareNext");
-	xr_vector<ISpatialShared> Scene;
-	QueueWorldBones(&Scene);
-	Subspaces.PrepareDynamics(Scene, WorldBoneInputs, CaptureActorShadow);
-	Subspaces.SubmitCasters(Device.vCameraPosition, Device.fFOV);
-}
-
-void CRender::QueueWorldBones(xr_vector<ISpatialShared>* Scene)
-{
-	PROF_EVENT("Render.WorldBones.Queue");
-	CFrustum Frustum;
-	Frustum.CreateFromMatrix(WorldBoneView, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
-	if (Scene)
-	{
-		// A zero plane mask includes off-camera casters in the same traversal.
-		CFrustum All;
-		All.CreateFromMatrix(WorldBoneView, 0);
-		QueryMainRenderables(*Scene, All);
-		WorldBoneInputs.clear();
-		for (const auto& Spatial : *Scene)
-		{
-			if (Frustum.testSphere_dirty(Spatial->sphere.P, Spatial->sphere.R))
-			{
-				WorldBoneInputs.push_back(Spatial);
-			}
-		}
-	}
-	else
-	{
-		QueryMainRenderables(WorldRenderables, Frustum);
-	}
-	const bool CollectEarlyLights = !Scene && g_SpotShadowRecordingMode == 2;
-	WorldLights.clear();
-
-	const auto* ViewObject = g_pGameLevel->CurrentViewEntity();
-	const auto* ViewRoot = ViewObject ? ViewObject->H_Root() : nullptr;
-	const auto* ActorObject = g_pGameLevel->CurrentEntity();
-	const auto* ActorRoot = ActorObject ? ActorObject->H_Root() : nullptr;
-	const float FogDistanceSquared = _sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance);
-	const float FullDetail = FullDetailDistance::Get();
-	for (const auto& Spatial : (Scene ? WorldBoneInputs : WorldRenderables))
-	{
-		if (CollectEarlyLights && (Spatial->type & ESPATIAL_TYPE::LIGHTSOURCE) != ESPATIAL_TYPE::NONE)
-		{
-			WorldLights.push_back(Spatial.get());
-		}
-		if ((Spatial->type & ESPATIAL_TYPE::RENDERABLE) == ESPATIAL_TYPE::NONE ||
-			Device.vCameraPosition.distance_to_sqr(Spatial->sphere.P) >= FogDistanceSquared ||
-			FullDetailDistance::IsBeyond(*Spatial, FullDetail) ||
-			CalcSSADynamic(Spatial->sphere.P, Spatial->sphere.R, WorldBoneView) <= Spatial->ssa_dyn_factor ||
-			GetDistFromCamera(Spatial->sphere.P) >= Spatial->ssa_d_cam)
-		{
-			continue;
-		}
-		const auto* Object = Spatial->dcast_CObject();
-		if (!Object || Object->getDestroy())
-		{
-			continue;
-		}
-		if (PublishWorldPoses)
-		{
-			if (auto* Renderable = Spatial->dcast_Renderable())
-			{
-				Subspaces.QueuePose(Renderable->renderable.visual);
-			}
-			continue;
-		}
-		const auto* Root = Object->H_Root();
-		if (Root != ViewRoot && Root != ActorRoot)
-		{
-			WorldBoneInputs.push_back(Spatial);
-		}
-	}
-}
-
-void CRender::CalculateWorldBones()
-{
-	PROF_EVENT("Render.WorldBones.Prepare");
-	u32 Calculated = 0;
-	for (const auto& Spatial : WorldBoneInputs)
-	{
-		auto* Renderable = Spatial->dcast_Renderable();
-		auto* Bones = Renderable ? static_cast<CKinematics*>(PKinematics(Renderable->renderable.visual)) : nullptr;
-		if (Bones && !Bones->HasCurrentPose())
-		{
-			Bones->CalculateBones(true);
-			++Calculated;
-		}
-	}
-#if defined(IXRAY_PROFILER)
-	OPTICK_TAG("World skeletons calculated", Calculated);
-#endif
-}
-
-void CRender::WaitForWorldBones()
-{
-	auto State = WorldBones.load(std::memory_order_acquire);
-	if (State == WorldBoneState::Pending &&
-		WorldBones.compare_exchange_strong(State, WorldBoneState::Idle, std::memory_order_acq_rel))
-	{
-		// A queued game task can still be picked up by the primary thread at the end of the frame.
-		PROF_EVENT("Render.WorldBones.GameTaskLate");
-		return;
-	}
-	if (State == WorldBoneState::Running)
-	{
-		PROF_EVENT("Render.WorldBones.Wait");
-		WorldBones.wait(State, std::memory_order_acquire);
-	}
-}
-
-void CRender::UpdateWorldSkeleton(IRenderable& Renderable)
-{
-	if (auto* Bones = static_cast<CKinematics*>(PKinematics(Renderable.renderable.visual)))
-	{
-		if (!PublishWorldPoses && (!g_PrepareWorldBones || !Bones->HasCurrentPose()))
-		{
-			PROF_EVENT("Render.WorldBones.Immediate");
-			Bones->CalculateBones(true);
-		}
-		Bones->CalculateWallmarks();
-	}
-}
-
-void CRender::UpdateMainLightTracking()
-{
-	if (auto* Object = g_pGameLevel->CurrentViewEntity(); Object && !Object->getDestroy())
-	{
-		if (auto* Tracker = static_cast<CROS_impl*>(Object->ROS()))
-		{
-			Tracker->update(Object);
-		}
-	}
-	if (!lstRenderablesMain.empty())
-	{
-		++uLastLTRACK;
-		const auto Index = uLastLTRACK % lstRenderablesMain.size();
-		if (auto* Renderable = lstRenderablesMain[Index]->dcast_Renderable())
-		{
-			if (auto* Tracker = static_cast<CROS_impl*>(Renderable->renderable_ROS()))
-			{
-				Tracker->update(Renderable);
-			}
-		}
-	}
-}
-
-void CRender::CollectMainLight(ISpatial& Spatial, float DetailDistance)
-{
-	auto* Light = static_cast<light*>(Spatial.dcast_Light());
-	if (!Light || (FullDetailDistance::IsBeyond(Spatial, DetailDistance) && !Light->flags.bHudMode))
-	{
-		return;
-	}
-	Spatial.spatial_updatesector();
-	if (Spatial.sector && (Light->flags.bHudMode || (HOM.visible(Spatial.sphere) && Light->get_LOD() > EPS_L)))
-	{
-		Lights.add_light(Light);
-	}
-}
-
-CRender::SpotDetailPreparation CRender::PrepareSpotShadowRecording()
-{
-	const bool PrepareDetails = Details && g_SpotShadowRecordingMode == 2 && g_SpotShadowDetailsWorker &&
-		ps_r2_ls_flags.test(R2FLAG_LIGHTS_DETAILS) && !Lights.package.v_shadowed.empty();
-	const bool DetailsPrepared = PrepareDetails && Details->PrepareRender();
-	if (g_SpotShadowRecordingMode)
-	{
-		if (!SpotShadowRecorder)
-		{
-			SpotShadowRecorder = xr_make_unique<SpotShadowRecording>();
-		}
-		SpotShadowRecorder->Prepare(*this, Lights.package, g_SpotShadowRecordingMode, DetailsPrepared);
-	}
-	else if (SpotShadowRecorder)
-	{
-		SpotShadowRecorder.reset();
-	}
-	if (!PrepareDetails)
-	{
-		return SpotDetailPreparation::DrawNormally;
-	}
-	return DetailsPrepared ? SpotDetailPreparation::Prepared : SpotDetailPreparation::Unavailable;
-}
-
-bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailPreparation* EarlySpotDetails)
-{
-	DiscardCameraStaticDraws();
-	bool StaticDrawn = false;
-	bool HudCollected = false;
-	const auto CollectHud = [&]
-	{
-		PROF_EVENT("Render HUD");
-		// First-person legs use world projection but keep the pose copied by player_hud.
-		const bool Previous = CollectingHud;
-		CollectingHud = true;
-		xr_scope_exit RestoreHud([this, Previous] { CollectingHud = Previous; });
-		g_hud->Render_Last();
-		HudCollected = true;
-	};
 	GPU_EVENT(render_main);
 //	Msg						("---begin");
 	marker					++;
@@ -267,30 +43,61 @@ bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailP
 	// Calculate sector(s) and their objects
 	if (pLastSector)		
 	{
-		const bool UsePreparedFrustum = deffered && WorldBoneFrame == Device.dwFrame &&
-			std::memcmp(&WorldBoneView, &Device.mFullTransform, sizeof(Fmatrix)) == 0;
-		if (deffered)
+		//!!!
+		//!!! BECAUSE OF PARALLEL HOM RENDERING TRY TO DELAY ACCESS TO HOM AS MUCH AS POSSIBLE
+		//!!!
+		if(deffered)
 		{
-			set_Object(nullptr);
-			if (phase == PHASE_NORMAL && WorldBoneFrame != Device.dwFrame)
+			// Traverse object database
+			g_SpatialSpace->q_frustum
+			(
+			lstRenderablesMain,
+			ISpatial_DB::O_ORDERED,
+			STYPE_RENDERABLE + STYPE_RENDERABLESHADOW + STYPE_PARTICLE + STYPE_LIGHTSOURCE,
+			ViewBase);//nearest sorting
+
+			// Determine visibility for dynamic part of scene
+			set_Object							(0);
+			u32 uID_LTRACK						= 0xffffffff;
+			if (phase==CRender::PHASE_NORMAL)
 			{
-				UpdateMainLightTracking();
+				// update light-vis for current entity / actor
+				if (CObject* O = g_pGameLevel->CurrentViewEntity())
+				{
+					if(!O->getDestroy())
+					{
+						if (CROS_impl*	R = (CROS_impl*)O->ROS())
+							R->update(O);
+					}
+				}
+
+				if (lstRenderablesMain.size())
+				{
+					uLastLTRACK	++;
+					uID_LTRACK = uLastLTRACK%lstRenderablesMain.size();
+
+					// update light-vis for selected entity
+					// track lighting environment
+					if (IRenderable* renderable = (IRenderable*)lstRenderablesMain[uID_LTRACK]->dcast_Renderable())
+					{
+						if (CROS_impl* T = (CROS_impl*)renderable->renderable_ROS())
+							T->update(renderable);
+					}
+				}
 			}
 		}
-		if (deffered)
+		Fmatrix mftrans;
+		if(zfill)
 		{
-			if (UsePreparedFrustum)
-			{
-				lstRenderablesMain.swap(WorldRenderables);
-			}
-			else
-			{
-				QueryMainRenderables(lstRenderablesMain, ViewBase);
-			}
+			Fmatrix m_project;
+			m_project.build_projection(
+				deg2rad(Device.fFOV/* *Device.fASPECT*/), 
+				Device.fASPECT, Device.fViewportNear,
+				ps_r2_zfill * g_pGamePersistent->Environment().CurrentEnv->far_plane);
+			mftrans.mul(m_project,Device.mView);
 		}
-		const bool HasScope = DrawStaticBeforeBones && (mapHUDScopeMask.size() != 0 || DEV->HasScopeMaskElements());
-		const bool CollectScopeEarly = HasScope && PublishWorldPoses && CaptureActorShadow;
-		const bool DrawStaticEarly = DrawStaticBeforeBones && (!HasScope || CollectScopeEarly);
+		else
+			mftrans = Device.mFullTransform;
 		// Traverse sector/portal structure
 		if (!dont_test_sectors)
 		{
@@ -298,153 +105,92 @@ bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailP
 				(
 				pLastSector,
 				ViewBase,
-				vLastCameraPos,
-				Device.mFullTransform,
-				CPortalTraverser::VQ_HOM + CPortalTraverser::VQ_SSA + CPortalTraverser::VQ_FADE,
-				StaticCapture && psDeviceFlags.test(rsDrawStatic)
+				Device.vCameraPosition,
+				mftrans,
+				CPortalTraverser::VQ_HOM + CPortalTraverser::VQ_SSA + CPortalTraverser::VQ_FADE
 				//. disabled scissoring (HW.Caps.bScissor?CPortalTraverser::VQ_SCISSOR:0)	// generate scissoring info
 				);
 		}
-		const float full_detail_distance = FullDetailDistance::Get();
-		if (EarlySpotDetails)
-		{
-			PROF_EVENT("Render.SpotShadow.QueueEarly");
-			if (UsePreparedFrustum && !PublishWorldPoses)
-			{
-				for (auto* Spatial : WorldLights)
-				{
-					CollectMainLight(*Spatial, full_detail_distance);
-				}
-			}
-			else
-			{
-				for (const auto& Spatial : lstRenderablesMain)
-				{
-					if (Spatial && (Spatial->type & ESPATIAL_TYPE::LIGHTSOURCE) != ESPATIAL_TYPE::NONE)
-					{
-						CollectMainLight(*Spatial, full_detail_distance);
-					}
-				}
-			}
-			*EarlySpotDetails = PrepareSpotShadowRecording();
-		}
 		// Determine visibility for static geometry hierrarhy
-		if (psDeviceFlags.test(rsDrawStatic) && !AdoptStaticScene(deffered, dont_test_sectors))
+		if(psDeviceFlags.test(rsDrawStatic))
 		{
 			PROF_EVENT("add_static")
 
 			if (dont_test_sectors)
 			{
-				CSector* sector = (CSector*)Sectors[0];
-				set_Frustum(&ViewBase);
-				add_Geometry(sector->root());
+				CSector*	sector		= (CSector*)Sectors[0];
+				set_Frustum			(&ViewBase);
+				add_Geometry		(sector->root());
 			}
 			else
 			{
-				if (psDeviceFlags.test(rsClearBB))
+				for (u32 s_it=0; s_it<PortalTraverser.r_sectors.size(); s_it++)
 				{
-					for (auto visual : Visuals)
-					{
-						r_dsgraph_insert_static(visual);
-					}
-				}
-				else
-				{
-					for (u32 s_it = 0; s_it < PortalTraverser.r_sectors.size(); s_it++)
-					{
-						CSector* sector = (CSector*)PortalTraverser.r_sectors[s_it];
-						dxRender_Visual* root = sector->root();
-
-						for (u32 v_it = 0; v_it < sector->r_frustums.size(); v_it++) 
-						{
-							set_Frustum(&(sector->r_frustums[v_it]));
-							add_Geometry(root);
-						}
+					CSector*	sector		= (CSector*)PortalTraverser.r_sectors[s_it];
+					dxRender_Visual*	root	= sector->root();
+					for (u32 v_it=0; v_it<sector->r_frustums.size(); v_it++)	{
+						set_Frustum			(&(sector->r_frustums[v_it]));
+						add_Geometry		(root);
 					}
 				}
 			}
-		}
-		if (DrawStaticEarly)
-		{
-			if (CollectScopeEarly)
-			{
-				CollectHud();
-				set_Object(nullptr);
-			}
-			Device.Statistic->RenderCALC.End();
-			{
-				PROF_EVENT("Render.GBuffer.EarlyStatic");
-				CScopeTimer Timer(Device.Statistic->RenderDUMP);
-				rmNormal();
-				Target->phase_scene_begin();
-				if (HudCollected && mapHUDScopeMask.size())
-				{
-					// The lens samples HUD depth before the world writes it.
-					r_dsgraph_render_hud();
-					r_dsgraph_render_scope();
-					Target->phase_scene_begin();
-				}
-				DrawCameraOpaqueStatic();
-			}
-			Device.Statistic->RenderCALC.Begin();
-			StaticDrawn = true;
-		}
-		if (deffered && phase == PHASE_NORMAL && WorldBoneFrame == Device.dwFrame)
-		{
-			if (!PublishWorldPoses)
-			{
-				WaitForWorldBones();
-			}
-			UpdateMainLightTracking();
 		}
 		PROF_EVENT("add_dynamic")
-#if defined(IXRAY_PROFILER)
-		OPTICK_TAG("World bones preparation mode", g_PrepareWorldBones);
-#endif
 		// Traverse frustums
 		for (u32 o_it=0; o_it<lstRenderablesMain.size(); o_it++)
 		{
 			ISpatial*	spatial	= lstRenderablesMain[o_it].get();
-			if	(0==spatial) continue;
+			if	(0==spatial) continue; spatial->spatial_updatesector();
+			CSector* sector = (CSector*)spatial->spatial.sector;
+			if	(0==sector) continue;
 
-			const bool IsLight = (spatial->type & ESPATIAL_TYPE::LIGHTSOURCE) != ESPATIAL_TYPE::NONE;
-			if (deffered && IsLight)
+			if ((spatial->spatial.type & STYPE_LIGHTSOURCE) && deffered)
 			{
-				if (!EarlySpotDetails)
+				// hud lightsource
+				if(light* L = (light*)(spatial->dcast_Light()))
 				{
-					CollectMainLight(*spatial, full_detail_distance);
+					if(L->flags.bHudMode)
+					{
+						Lights.add_light(L);
+						continue;
+					}
+				}
+			}
+
+			if(!HOM.visible(spatial->spatial.sphere)) continue;
+
+			if ((spatial->spatial.type & STYPE_LIGHTSOURCE) && deffered)
+			{
+				// lightsource
+				if(light* L = (light*)(spatial->dcast_Light()))
+				{
+					if (L->get_LOD()>EPS_L&&!L->flags.bHudMode)
+						Lights.add_light(L);
 				}
 				continue;
 			}
-			if (FullDetailDistance::IsBeyond(*spatial, full_detail_distance))
-			{
-				const auto* L = IsLight ? static_cast<light*>(spatial->dcast_Light()) : nullptr;
-				if (!L || !L->flags.bHudMode)
-					continue;
-			}
-
-			spatial->spatial_updatesector();
-			CSector* sector = (CSector*)spatial->sector;
-			if	(0==sector) continue;
-
-			if(!HOM.visible(spatial->sphere)) continue;
-
 			if (dont_test_sectors)
 			{
-				if ((spatial->type & ESPATIAL_TYPE::RENDERABLE) != ESPATIAL_TYPE::NONE && psDeviceFlags.test(rsDrawDynamic))
+				if (spatial->spatial.type & STYPE_RENDERABLE && psDeviceFlags.test(rsDrawDynamic))
 				{
 					// renderable
 					if (IRenderable* renderable = spatial->dcast_Renderable())
 					{
-						if (Device.vCameraPosition.distance_to_sqr(spatial->sphere.P) < _sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))
+						if (Device.vCameraPosition.distance_to_sqr(spatial->spatial.sphere.P) < _sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))
 						{
-							if (CalcSSADynamic(spatial->sphere.P, spatial->sphere.R) > spatial->ssa_dyn_factor && GetDistFromCamera(spatial->sphere.P) < spatial->ssa_d_cam)
+							if (CalcSSADynamic(spatial->spatial.sphere.P, spatial->spatial.sphere.R) > spatial->spatial.ssa_dyn_factor && GetDistFromCamera(spatial->spatial.sphere.P) < spatial->spatial.ssa_d_cam)
 							{
 								if (deffered)
 								{
-									UpdateWorldSkeleton(*renderable);
+									CKinematics* pKin = (CKinematics*)renderable->renderable.visual;
+									if (pKin)
+									{
+										pKin->CalculateBones(TRUE);
+										pKin->CalculateWallmarks();
+										//dbg_text_renderer(spatial->spatial.sphere.P);
+									}
 								}
-								if (spatial->sphere.R > 1.f)
+								if (spatial->spatial.sphere.R > 1.f)
 								{
 									// Rendering
 									set_Object(renderable);
@@ -452,7 +198,7 @@ bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailP
 									set_Object(0);
 								}
 							}
-							if (spatial->sphere.R <= 1.f)
+							if (spatial->spatial.sphere.R <= 1.f)
 							{
 								// Rendering
 								set_Object(renderable);
@@ -462,8 +208,8 @@ bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailP
 						}
 					}
 				}
-				
-				if ((spatial->type & ESPATIAL_TYPE::PARTICLE) != ESPATIAL_TYPE::NONE && !deffered)
+
+				if (spatial->spatial.type & STYPE_PARTICLE && !deffered)
 				{
 					// renderable
 					if	(IRenderable* renderable = spatial->dcast_Renderable())
@@ -481,22 +227,28 @@ bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailP
 				for (u32 v_it=0; v_it<sector->r_frustums.size(); v_it++)
 				{
 					CFrustum&	view	= sector->r_frustums[v_it];
-					if (!view.testSphere_dirty(spatial->sphere.P,spatial->sphere.R))	continue;
+					if (!view.testSphere_dirty(spatial->spatial.sphere.P,spatial->spatial.sphere.R))	continue;
 
-					if ((spatial->type & ESPATIAL_TYPE::RENDERABLE) != ESPATIAL_TYPE::NONE && psDeviceFlags.test(rsDrawDynamic))
+					if (spatial->spatial.type & STYPE_RENDERABLE && psDeviceFlags.test(rsDrawDynamic))
 					{
 						// renderable
 						if	(IRenderable* renderable = spatial->dcast_Renderable())
 						{
-							if(Device.vCameraPosition.distance_to_sqr(spatial->sphere.P)<_sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))
+							if(Device.vCameraPosition.distance_to_sqr(spatial->spatial.sphere.P)<_sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))
 							{
-								if(CalcSSADynamic(spatial->sphere.P,spatial->sphere.R)>spatial->ssa_dyn_factor&&GetDistFromCamera(spatial->sphere.P)<spatial->ssa_d_cam)
+								if(CalcSSADynamic(spatial->spatial.sphere.P,spatial->spatial.sphere.R)>spatial->spatial.ssa_dyn_factor&&GetDistFromCamera(spatial->spatial.sphere.P)<spatial->spatial.ssa_d_cam)
 								{
 									if(deffered)
 									{
-										UpdateWorldSkeleton(*renderable);
+										CKinematics* pKin = (CKinematics*)renderable->renderable.visual;
+										if(pKin)
+										{
+											pKin->CalculateBones(TRUE);
+											pKin->CalculateWallmarks();
+											//dbg_text_renderer(spatial->spatial.sphere.P);
+										}
 									}
-									if(spatial->sphere.R>1.f)
+									if(spatial->spatial.sphere.R>1.f)
 									{
 										// Rendering
 										set_Object						(renderable);
@@ -504,7 +256,7 @@ bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailP
 										set_Object						(0);
 									}
 								}
-								if(spatial->sphere.R<=1.f)
+								if(spatial->spatial.sphere.R<=1.f)
 								{
 									// Rendering
 									set_Object						(renderable);
@@ -515,7 +267,7 @@ bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailP
 						}
 					}
 
-					if ((spatial->type & ESPATIAL_TYPE::PARTICLE) != ESPATIAL_TYPE::NONE && !deffered)
+					if (spatial->spatial.type & STYPE_PARTICLE && !deffered)
 					{
 						// renderable
 						if	(IRenderable* renderable = spatial->dcast_Renderable())
@@ -529,23 +281,28 @@ bool CRender::render_main(bool deffered, bool DrawStaticBeforeBones, SpotDetailP
 				}
 			}
 		}
+		if (g_pGameLevel && psDeviceFlags.test(rsDrawDynamic) && (phase==PHASE_NORMAL))	
+		{
+			PROF_EVENT("Render HUD");
+			g_hud->Render_Last();		// HUD
+		}
 	}
 	else
 	{
 		set_Object(0);
+		if (g_pGameLevel && psDeviceFlags.test(rsDrawDynamic) && (phase == PHASE_NORMAL))
+		{
+			PROF_EVENT("Render HUD");
+			g_hud->Render_Last();		// HUD
+		}
 	}
-	if (!HudCollected && g_pGameLevel && psDeviceFlags.test(rsDrawDynamic) && phase == PHASE_NORMAL)
-	{
-		CollectHud();
-	}
-	return StaticDrawn;
 }
 
 void CRender::render_menu() {
 	GPU_EVENT(render_menu);
 	//	Globals
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-	RCache.set_Stencil(false);
+	RCache.set_CullMode(CULL_CCW);
+	RCache.set_Stencil(FALSE);
 	RCache.set_ColorWriteEnable();
 
 	// Main Render
@@ -558,9 +315,10 @@ void CRender::render_menu() {
 
 	// Distort
 	{
+		FLOAT ColorRGBA[4] = {127.0f / 255.0f, 127.0f / 255.0f, 0.0f, 127.0f / 255.0f};
 		Target->u_setrt(Target->rt_Generic_1, 0, 0, 0);		// Now RT is a distortion mask
 		rmNormal();
-		GRHI->ClearTarget(Target->rt_Generic_1->pRT, ERTColor::Gray);
+		RContext->ClearRenderTargetView(Target->rt_Generic_1->pRT, ColorRGBA);
 		g_pGamePersistent->OnRenderPPUI_PP();	// PP-UI
 	}
 
@@ -590,81 +348,33 @@ void CRender::render_menu() {
 	pv->set(float(_w + EPS), EPS, d_Z, d_W, C, p1.x, p0.y);	pv++;
 
 	RCache.Vertex.Unlock(4, Target->g_menu->vb_stride);
-	RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, Offset, 0, 4, 0, 2);
+	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }
 
-#include "../../Include/xrRender/UIRender.h"
+Fvector3 ps_r_taa_jitter_full = {0,0,0};
 
-void CRender::RenderUI(Fcolor* color)
-{
-	auto pRT_0 = RCache.get_RT(0);
-	auto pRT_1 = RCache.get_RT(1);
-	auto pRT_2 = RCache.get_RT(2);
-	auto pRT_3 = RCache.get_RT(3);
-
-	auto dwWidth = Target->get_width();
-	auto dwHeight = Target->get_height();
-
-	auto pZRT = GRHI->GetDepthStencilView();
-
-	ps_r_taa_jitter.set(0, 0, -1);
-	ps_r_taa_jitter_full.set(ps_r_taa_jitter);
-
-	GRHI->ClearDepthStencil(Target->rt_ui_depth->pZRT, ERHI_CLEAR_TARGET::DEPTH, 1.0f, 0L);
-	Target->u_setrt(Target->rt_ui_color, NULL, Target->rt_ui_depth->pZRT);
-
-	auto Scissor = UIRender->GetScissor();
-	Scissor.mul(2, 2);
-
-	UIRender->SetScissor(&Scissor);
-	rmNormal();
-
-	const bool HasBackground = Target->rt_BackbufferLUT->pRT == pRT_0;
-	if (HasBackground)
-	{
-		Target->phase_ui_postprocess_copy();
-	}
-	else
-	{
-		GRHI->ClearTarget(Target->rt_ui_color->pRT, ERTColor::Transparent);
-	}
-
-	bool ui_saved = val_bUI;
-	set_UI(true);
-	r_dsgraph_render_ui();
-	r_dsgraph_render_sorted_ui();
-	set_UI(ui_saved);
-
-	Scissor.div(2, 2);
-
-	Target->u_setrt(dwWidth, dwHeight, pRT_0, pRT_1, pRT_2, pRT_3, pZRT);
-
-	UIRender->SetScissor(&Scissor);
-	RImplementation.rmNormal();
-
-	Target->phase_ui_postprocess(color, HasBackground);
-	++marker;
-}
+extern u32 g_r;
+bool is_render_cubemap = false;
 
 void CRender::Render()
 {
 	GPU_EVENT(CRender_Render);
-	VERIFY(0 == mapDistort.size() + mapHUDDistort.size());
 
-	bool _menu_pp = g_pGamePersistent ? g_pGamePersistent->OnRenderPPUI_query() : false;
+	g_r						= 1;
+	VERIFY					(0==mapDistort.size() + mapHUDDistort.size());
 
-	if (_menu_pp)
-	{
-		render_menu();
-		return;
+//	rmNormal();
+
+	bool	_menu_pp		= g_pGamePersistent?g_pGamePersistent->OnRenderPPUI_query():false;
+	if (_menu_pp)			{
+		render_menu			()	;
+		return					;
 	};
 
-	IMainMenu* pMainMenu = g_pGamePersistent ? g_pGamePersistent->m_pMainMenu : 0;
-	bool bMenu = pMainMenu ? pMainMenu->CanSkipSceneRendering() : false;
-	bMenu |= !(g_pGameLevel && g_hud);
+	IMainMenu*	pMainMenu = g_pGamePersistent?g_pGamePersistent->m_pMainMenu:0;
+	bool	bMenu = pMainMenu?pMainMenu->CanSkipSceneRendering():false;
 
-	if (bMenu)
-	{
+	if (!(g_pGameLevel && g_hud) || bMenu) {
 		Target->u_setrt((u32)RCache.get_target_width(), (u32)RCache.get_target_height(), RImplementation.Target->rt_BackbufferLUT->pRT, nullptr, nullptr, nullptr);
 		return;
 	}
@@ -676,27 +386,98 @@ void CRender::Render()
 		return;
 	}
 
-	RImplementation.o.distortion = false;
-	BeginSunShadowFrame();
-	const bool DrawSun = PrepareSunShadows();
-	auto* RainShadowGraph = ps_r2_ls_flags.test(R3FLAG_DYN_WET_SURF) ? PrepareRainShadow() : nullptr;
+	if(RImplementation.o.offscreen_reflecitons && pLastSector) {
+		GPU_EVENT(FORWARD_REFLECTIONS);
 
-	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
-	const bool DrawReflections = o.offscreen_reflecitons && !o.dx11_use_legacy_light;
-	HOM.PrepareStaticView(ViewBase, StaticCapture ? StaticCapture->GetReadyOcclusion() : nullptr);
+		is_render_cubemap = true;
+		static Fmatrix cProj{}, cView{}, cTrans{};
+		static Fvector cmNorm[6]{}, cmDir[6]{};
 
-	if (DrawReflections)
-	{
+		auto& CurrentEnv = *g_pGamePersistent->Environment().CurrentEnv;
+		u32 RefSize = Target->rt_Reflection->dwSize;
+
+		Fvector4 fog_color4 = {
+			CurrentEnv.fog_color.x / (1.0f + CurrentEnv.fog_color.x),
+			CurrentEnv.fog_color.y / (1.0f + CurrentEnv.fog_color.y),
+			CurrentEnv.fog_color.z / (1.0f + CurrentEnv.fog_color.z),
+			CurrentEnv.far_plane
+		};
+
+		cProj.build_projection(PI_DIV_2 + 0.002f, 1.0f,
+			Device.fViewportNear, CurrentEnv.far_plane * ps_r4_vslr_distance);
+
+		cmDir[2].mul(Device.vCameraTop, +1.0f);
+		cmDir[3].mul(Device.vCameraTop, -1.0f);
+
+		cmNorm[2].mul(Device.vCameraDirection, -1.0f);
+		cmNorm[3].mul(Device.vCameraDirection, +1.0f);
+
+		cmDir[0].mul(Device.vCameraRight, +1.0f);
+		cmDir[1].mul(Device.vCameraRight, -1.0f);
+
+		cmNorm[0].mul(Device.vCameraTop, +1.0f);
+		cmNorm[1].mul(Device.vCameraTop, +1.0f);
+
+		cmDir[4].mul(Device.vCameraDirection, +1.0f);
+		cmDir[5].mul(Device.vCameraDirection, -1.0f);
+
+		cmNorm[4].mul(Device.vCameraTop, +1.0f);
+		cmNorm[5].mul(Device.vCameraTop, +1.0f);
+
+		RCache.set_xform_project(cProj);
+
+		phase = PHASE_REFLECT;
+
+		HOM.Disable();
+		r_pmask(true, false, true);
+
 		ps_r_taa_jitter.set(0, 0, -1);
 		ps_r_taa_jitter_full.set(ps_r_taa_jitter);
+		
+		Fvector PointPos = Device.vCameraPosition;
+		RContext->CopyResource(Target->rt_Reflection_temp->pSurface, Target->rt_Reflection->pSurface);
 
-		render_reflections();
+		for(auto i = 0; i < 6; ++i) {
+			GPU_EVENT(FORWARD_REFLECTION_SIDE);
+
+			cView.build_camera_dir(PointPos, cmDir[i], cmNorm[i]);
+			cTrans.mul(cProj, cView);
+
+			r_dsgraph_render_subspace(pLastSector, cTrans, PointPos, FALSE, FALSE);
+
+			RCache.set_xform_view(cView);
+			mapWmark.clear();
+
+			RContext->ClearRenderTargetView(Target->rt_Reflection->pRT[i], (FLOAT*)&fog_color4);
+			RContext->ClearDepthStencilView(Target->rt_Depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0);
+
+			Target->u_setrt(RefSize, RefSize,
+				Target->rt_Reflection->pRT[i], NULL, NULL, Target->rt_Depth->pZRT);
+			
+			RImplementation.rmNormal();
+
+			RCache.set_Stencil(FALSE);
+			RCache.set_ColorWriteEnable();
+
+			r_dsgraph_render_graph(0);
+		}
+
+		{
+			GPU_EVENT(FORWARD_REFLECTION_MIPS_GEN);
+			RContext->GenerateMips(Target->rt_Reflection->pTexture->get_SRView());
+		}
+
+		RCache.set_xform_project(Device.mProject);
+		RCache.set_xform_view(Device.mView);
+
+		is_render_cubemap = false;
+		phase = PHASE_NORMAL;
 	}
 
 	if(ps_r_scale_mode > 1 || ps_r2_aa_type == 3)
 	{
-		int32_t jitterPhaseCount = ffxFsr3UpscalerGetJitterPhaseCount((int32_t)RCache.get_width(), (int32_t)RCache.get_target_width());
-		ffxFsr3UpscalerGetJitterOffset(&ps_r_taa_jitter_full.x, &ps_r_taa_jitter_full.y, Device.dwFrame, jitterPhaseCount);
+		int32_t jitterPhaseCount = ffxFsr2GetJitterPhaseCount((int32_t)RCache.get_width(), (int32_t)RCache.get_target_width());
+		ffxFsr2GetJitterOffset(&ps_r_taa_jitter_full.x, &ps_r_taa_jitter_full.y, Device.dwFrame, jitterPhaseCount);
 
 		ps_r_taa_jitter_full = ps_r_taa_jitter_full.mul(ps_r_taa_jitter_scale);
 
@@ -710,34 +491,54 @@ void CRender::Render()
 		ps_r_taa_jitter_full.set(ps_r_taa_jitter);
 	}
 
-	Device.ScopePostprocessActive = false;
-	// Shared item UI is rendered once before any world or HUD passes.
-	GRHI->ClearTarget(Target->rt_ui_pda->pRT, ERTColor::Transparent);
-	if (GActorInterface)
-	{
-		Target->u_setrt(Target->rt_ui_pda, 0, 0);
-		rmNormal();
-
-		GActorInterface->RenderItemUI();
-	}
-
 	Target->u_setrt(Target->rt_Generic_0, Target->rt_Velocity, 0, 0);
-	rmNormal();
 
-	GRHI->ClearTarget(Target->rt_Generic_0->pRT);
-	GRHI->ClearTarget(Target->rt_Velocity->pRT);
+	FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	RContext->ClearRenderTargetView(Target->rt_Generic_0->pRT, ColorRGBA);
+	RContext->ClearRenderTargetView(Target->rt_Velocity->pRT, ColorRGBA);
 
-	GRHI->StateManager->SetCullMode(ERHI_CULLMODE::NONE);
-	RCache.set_Stencil(false);
+	RCache.set_CullMode(CULL_NONE);
+	RCache.set_Stencil(FALSE);
 
 	g_pGamePersistent->Environment().RenderSky();
+
+	RImplementation.o.distortion = FALSE;
+	Fcolor sun_color = ((light*)Lights.sun_adapted._get())->color;
+	bool bSUN = !o.sunstatic && u_diffuse2s(sun_color) > EPS;
 
 	RCache.set_xform_world(Fidentity);
 
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 	View = 0;
 
-	Target->phase_scene_prepare();
+	if(!ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC)) {
+		HOM.Enable();
+		HOM.Render(ViewBase);
+	}
+	
+	//******* Z-prefill calc - DEFERRER RENDERER
+	{
+		GPU_EVENT(DEFER_ZPREFILL);
+		if (ps_r2_ls_flags.test(R2FLAG_ZFILL))
+		{
+			Device.Statistic->RenderCALC.Begin();
+			r_pmask(true, false);	// enable priority "0"
+			phase = PHASE_SMAP;
+			render_main(false, true);
+			r_pmask(true, false);	// disable priority "1"
+			Device.Statistic->RenderCALC.End();
+
+			// flush
+			Target->phase_scene_prepare();
+			RCache.set_ColorWriteEnable(FALSE);
+			r_dsgraph_render_graph(0);
+			RCache.set_ColorWriteEnable();
+		}
+		else
+		{
+			Target->phase_scene_prepare();
+		}
+	}
 
 	//******* Main calc - DEFERRER RENDERER
 	// Main calc
@@ -745,40 +546,20 @@ void CRender::Render()
 	r_pmask										(true,false,true);	// enable priority "0",+ capture wmarks
 	phase										= PHASE_NORMAL;
 
-	const bool SplitScene = ps_r2_ls_flags.test(R2FLAG_EXP_SPLIT_SCENE);
-	SpotDetailPreparation SpotDetails = SpotDetailPreparation::NotQueued;
-	const bool StaticDrawn = render_main(true,
-		g_DrawStaticBeforeWorldBones && SplitScene && WorldBoneFrame == Device.dwFrame,
-		g_SpotShadowRecordingMode == 2 ? &SpotDetails : nullptr);
-#if defined(IXRAY_PROFILER)
-	OPTICK_TAG("Early static G-buffer mode", g_DrawStaticBeforeWorldBones);
-	OPTICK_TAG("Early static G-buffer used", int(StaticDrawn));
-#endif
+	render_main									(true);
 	r_pmask										(true,false);	// disable priority "1"
 	Device.Statistic->RenderCALC.End			();
-	QueueLightShadows(Lights.package);
-	if (SpotDetails == SpotDetailPreparation::NotQueued)
-	{
-		SpotDetails = PrepareSpotShadowRecording();
-	}
-	const auto DrawDetails = [&]
-	{
-		if (SpotDetails == SpotDetailPreparation::Prepared)
-		{
-			Details->RenderPrepared();
-		}
-		else if (Details && SpotDetails == SpotDetailPreparation::DrawNormally)
-		{
-			Details->Render();
-		}
-	};
 
-	const bool split_the_scene_to_minimize_wait = SplitScene && mapHUDScopeMask.size() == 0;
-	rmNormal();
-	if (!StaticDrawn)
-	{
-		Target->u_setrt((u32)RCache.get_width(), (u32)RCache.get_height(), nullptr, nullptr, nullptr, RDepth);
+	BOOL	split_the_scene_to_minimize_wait		= FALSE;
+	if (ps_r2_ls_flags.test(R2FLAG_EXP_SPLIT_SCENE))	split_the_scene_to_minimize_wait=TRUE;
+
+	if (mapHUDScopeMask.size() > 0) {
+		split_the_scene_to_minimize_wait = FALSE;
 	}
+
+	rmNormal();
+
+	Target->u_setrt((u32)RCache.get_width(), (u32)RCache.get_height(), nullptr, nullptr, nullptr, RDepth);
 
 	//******* Main render :: PART-0	-- first
 	if (!split_the_scene_to_minimize_wait)
@@ -789,35 +570,22 @@ void CRender::Render()
 		r_dsgraph_render_hud					();
 		r_dsgraph_render_scope					();
 		Target->phase_scene_begin				();
-		DrawCameraOpaque();
+		r_dsgraph_render_graph					(0);
 		r_dsgraph_render_lods					(true,true);
-		DrawDetails();
+		if(Details)	Details->Render				();
 		Target->phase_scene_end					();
 	} 
 	else 
 	{
 		GPU_EVENT(DEFER_PART0_SPLIT);
-		if (StaticDrawn)
-		{
-			PROF_EVENT("Render.GBuffer.Dynamic");
-			CScopeTimer Timer(Device.Statistic->RenderDUMP);
-			if (std::ranges::any_of(mapNormalPasses[0], [](auto& Pass) { return Pass.size() != 0; }))
-			{
-				DrawStaticPasses(mapNormalPasses[0], true);
-			}
-			DrawMatrixPasses(0, true, nullptr, false);
-		}
-		else
-		{
-			Target->phase_scene_begin();
-			DrawCameraOpaque();
-		}
+		// level, SPLIT
+		Target->phase_scene_begin				();
+		r_dsgraph_render_graph					(0);
 		Target->disable_aniso					();
 	}
 
 	{
 		GPU_EVENT(DEFER_TEST_LIGHT_VIS);
-		HWOCC.RecycleDeferredQueries();
 		if(Lights.package.v_point.empty()&&Lights.package.v_spot.empty()&&Lights.package.v_shadowed.empty())
 			HWOCC.occq_refresh();
 		else
@@ -881,6 +649,7 @@ void CRender::Render()
 			LP_pending.sort							();
 		}
 	}
+
    //******* Main render :: PART-1 (second)
 	if (split_the_scene_to_minimize_wait)	
 	{
@@ -890,16 +659,19 @@ void CRender::Render()
 		Target->phase_scene_begin				();
 		r_dsgraph_render_hud					();
 		r_dsgraph_render_lods					(true,true);
-		DrawDetails();
+		if(Details)	Details->Render				();
 		Target->phase_scene_end					();
 	}
-	PrepareNormalLightPages(DrawSun);
 
-	Target->copy_position();
-
-	if (!!o.dx11_disable_motion_vectors)
 	{
-		Target->pharse_velocity();
+		GPU_EVENT(ZBUFFER_COPY);
+		RCache.set_ZB(NULL);
+
+		ID3D11Resource* res{};
+		RDepth->GetResource(&res);
+
+		RContext->CopyResource(Target->rt_Position->pSurface, res);
+		_RELEASE(res);
 	}
 
 	static bool UseWinterPass = EngineExternal()[EEngineExternalRender::UseDynamicSnowMask];
@@ -907,67 +679,57 @@ void CRender::Render()
 	{
 		GPU_EVENT(PhaseWinter);
 
-		Target->u_setrt((u32)RCache.get_width(), (u32)RCache.get_height(), nullptr, nullptr, nullptr, nullptr);
+		RContext->CopyResource(Target->rt_NormalTemp->pSurface, Target->rt_Normal->pSurface);
+		RContext->CopyResource(Target->rt_SurfaceTemp->pSurface, Target->rt_Surface->pSurface);
 
-		GRHI->SetUnorderedAccessViews(Target->rt_Color->pUAView, 0);
-		GRHI->SetUnorderedAccessViews(Target->rt_Normal->pUAView, 1);
-		GRHI->SetUnorderedAccessViews(Target->rt_Surface->pUAView, 2);
+		Target->phase_scene_begin();
+		RCache.set_ZB(nullptr);
 
+		RCache.set_ColorWriteEnable(D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
 		Target->PhaseWinter();
 
-		GRHI->SetUnorderedAccessViews(NULL, 0);
-		GRHI->SetUnorderedAccessViews(NULL, 1);
-		GRHI->SetUnorderedAccessViews(NULL, 2);
+		RCache.set_ColorWriteEnable();
 	}
 
 	// Wall marks
-	if(Wallmarks)
+	if(Wallmarks)	
 	{
 		GPU_EVENT(DEFER_WALLMARKS);
-
-		Target->phase_wallmarks();
-		Wallmarks->Render();
+		Target->phase_wallmarks					();
+		g_r										= 0;
+		Wallmarks->Render						();				// wallmarks has priority as normal geometry
 	}
 
 	// Update incremental shadowmap-visibility solver
 	{
 		GPU_EVENT(DEFER_FLUSH_OCCLUSION);
-
-		for (u32 it = 0; it < Lights_LastFrame.size(); it++)
-		{
-			if (0 == Lights_LastFrame[it])
+		u32 it=0;
+		for (it=0; it<Lights_LastFrame.size(); it++)	{
+			if (0==Lights_LastFrame[it])	continue	;
+			try {
+				Lights_LastFrame[it]->svis.flushoccq()	;
+			} catch (...)
 			{
-				continue;
-			}
-
-			try
-			{
-				Lights_LastFrame[it]->svis.flushoccq();
-			}
-			catch (...)
-			{
-				Msg("! Failed to flush-OCCq on light [%d] %X", it, *(u32*)(&Lights_LastFrame[it]));
+				Msg	("! Failed to flush-OCCq on light [%d] %X",it,*(u32*)(&Lights_LastFrame[it]));
 			}
 		}
-
 		Lights_LastFrame.clear	();
 	}
 
 	//	TODO: DX10: Implement DX10 rain.
-	if (RainShadowGraph)
+	if (ps_r2_ls_flags.test(R3FLAG_DYN_WET_SURF))
 	{
 		GPU_EVENT(DEFER_RAIN);
-		render_rain(*RainShadowGraph);
+		render_rain();
 	}
 
 	rmNormal();
 
-	PrepareNormalLightPages(DrawSun);
-	if (DrawSun)
+	// Directional light - fucking sun
+	if (bSUN)	
 	{
 		GPU_EVENT(DEFER_SUN);
-
-		RImplementation.stats.l_visible++;
+		RImplementation.stats.l_visible		++;
 		render_sun_cascades();
 		Target->increment_light_marker();
 	}
@@ -976,39 +738,34 @@ void CRender::Render()
 
 	{
 		GPU_EVENT(DEFER_SELF_ILLUM);
-		Target->phase_accumulator();
-
+		Target->phase_accumulator			();
 		// Render emissive geometry, stencil - write 0x0 at pixel pos
-		RCache.set_xform_project(Device.mProject);
-		RCache.set_xform_view(Device.mView);
-
+		RCache.set_xform_project			(Device.mProject); 
+		RCache.set_xform_view				(Device.mView);
 		// Stencil - write 0x1 at pixel pos - 
-		RCache.set_Stencil(true, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
-		GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-		RCache.set_ColorWriteEnable();
+		RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0xff, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
+		//RCache.set_Stencil				(TRUE,D3DCMP_ALWAYS,0x00,0xff,0xff,D3DSTENCILOP_KEEP,D3DSTENCILOP_REPLACE,D3DSTENCILOP_KEEP);
+		RCache.set_CullMode					(CULL_CCW);
+		RCache.set_ColorWriteEnable			();
 		RImplementation.r_dsgraph_render_emissive();
+	}
+
+	if(g_hud && g_hud->RenderActiveItemUIQuery()) {
+		Target->phase_accumulator();
+		r_dsgraph_render_hud_ui();
 	}
 
 	// Lighting, non dependant on OCCQ
 	{
 		GPU_EVENT(DEFER_LIGHT_NO_OCCQ);
-		PROF_EVENT("Render.Lights.Normal");
-#if defined(IXRAY_PROFILER)
-		OPTICK_TAG("Spot shadow recording mode", g_SpotShadowRecordingMode);
-		OPTICK_TAG("Spot light recording mode", g_SpotLightRecording);
-		OPTICK_TAG("Spot shadow opaque profile", g_SpotShadowOpaqueProfile);
-#endif
-		Target->phase_accumulator();
-		render_lights(LP_normal);
+		Target->phase_accumulator				();
+		render_lights							(LP_normal);
 	}
 
 	// Lighting, dependant on OCCQ
 	{
 		GPU_EVENT(DEFER_LIGHT_OCCQ);
-#if defined(IXRAY_PROFILER)
-		OPTICK_TAG("Light occlusion async mode", g_AsyncLightOcclusion);
-#endif
-		render_lights(LP_pending);
+		render_lights							(LP_pending);
 	}
 
 	phase = PHASE_NORMAL;
@@ -1016,110 +773,37 @@ void CRender::Render()
 	// Postprocess
 	{
 		GPU_EVENT(DEFER_LIGHT_COMBINE);
-		Target->phase_combine();
+		Target->phase_combine					();
 	}
 
-	VERIFY(0 == mapDistort.size() + mapHUDDistort.size());
+	VERIFY	(0==mapDistort.size() + mapHUDDistort.size());
+
+	//HWOCC.occq_stats();
 }
 
-void CRender::render_forward()
+void CRender::render_forward				()
 {
-	VERIFY(0 == mapDistort.size() + mapHUDDistort.size());
-	RImplementation.o.distortion = RImplementation.o.distortion_enabled;
+	VERIFY	(0==mapDistort.size() + mapHUDDistort.size());
+	RImplementation.o.distortion				= RImplementation.o.distortion_enabled;	// enable distorion
 
-	// level enable priority "1"
-	r_pmask(false, true);
-	phase = PHASE_NORMAL;
-
-	render_main(false);
-	mapLOD.clear();
-
-	bool bSpecial = mapNormalPasses[1][0].size() || mapMatrixPasses[1][0].size();
-	bSpecial |= mapNormalPasses[1][1].size() || mapMatrixPasses[1][1].size();
-
-	if (PuddlesEnabled())
+	//******* Main render - second order geometry (the one, that doesn't support deffering)
+	//.todo: should be done inside "combine" with estimation of of luminance, tone-mapping, etc.
 	{
-		GPU_EVENT(Forward_rendering_puddles);
-		bSpecial |= Target->phase_puddles();
-	}
+		// level
+		r_pmask									(false,true);			// enable priority "1"
+		phase									= PHASE_NORMAL;
+		render_main								(false);//
+		//	Igor: we don't want to render old lods on next frame.
+		mapLOD.clear							();
+		CParticlesAsync::Wait();
+		r_dsgraph_render_graph					(1)	;					// normal level, secondary priority
+		PortalTraverser.fade_render				()	;					// faded-portals
+		r_dsgraph_render_sorted					(false)	;					// strict-sorted geoms
+		g_pGamePersistent->Environment().RenderLast()	;					// rain/thunder-bolts
 
-	// May be WBOIT
-	r_dsgraph_render_graph(1);
-
-	bool bDistort = RImplementation.mapDistort.size() || RImplementation.mapHUDDistort.size();
-	GRHI->ClearTarget(Target->rt_Generic_1->pRT, ERTColor::Gray);
-
-	if (bDistort)
-	{
-		GPU_EVENT(render_distort_objects);
-		Target->u_setrt(Target->rt_Generic_1, 0, 0, RDepth);
-
-		RImplementation.rmNormal();
-		GRHI->StateManager->SetCullMode(ERHI_CULLMODE::BACK);
-		RCache.set_Stencil(FALSE);
-		RCache.set_ColorWriteEnable();
-		RImplementation.r_dsgraph_render_distort();
-	}
-
-	if(bDistort || bSpecial)
-	{
-		Target->u_setrt(Target->rt_Accumulator, 0, 0, 0);
-
-		RCache.set_Element(Target->s_combine->E[1]);
-		RCache.set_Geometry(Target->FSTriangleGeom);
-
-		RCache.Render(ERHI_PRIMITIVE_TOPOLOGY::TRIANGLE_LIST, 0, 0, 3, 0, 1);
-		GRHI->CopySurface(Target->rt_Generic_0->pSurface, Target->rt_Accumulator->pSurface);
-	}
-
-	RImplementation.o.distortion = false;
-
-	if(RImplementation.o.dx11_disable_motion_vectors)
-	{
-		Target->u_setrt(Target->rt_Generic_0, nullptr, RDepth);
-	}
-	else
-	{
-		Target->u_setrt(Target->rt_Generic_0, Target->rt_Velocity, RDepth);
-	}
-
-	PortalTraverser.fade_render();
-	r_dsgraph_render_sorted();
-
-	g_pGamePersistent->Environment().RenderLast();
-	Target->phase_combine_volumetric();
-
-	const bool bHUD_UI = g_hud && g_hud->RenderActiveItemUIQuery();
-	if(bSpecial = mapHUDSorted.size() > 0; bSpecial || mapHUDEmissive.size() > 0 || bHUD_UI)
-	{
-		if(bSpecial)
-		{
-			for (const auto& Node : mapHUDSorted)
-			{
-				if (!Node.val.se->flags.ScopePostprocess)
-				{
-					Device.ScopePostprocessActive = false;
-					break;
-				}
-			}
-			if (Device.ScopePostprocessActive)
-			{
-				Target->phase_pp(&Device.ScopePostprocess);
-				if (RImplementation.o.dx11_disable_motion_vectors)
-				{
-					Target->u_setrt(Target->rt_Generic_0, nullptr, RDepth);
-				}
-				else
-				{
-					Target->u_setrt(Target->rt_Generic_0, Target->rt_Velocity, RDepth);
-				}
-			}
-			else
-			{
-				GRHI->CopySurface(Target->rt_Accumulator->pSurface, Target->rt_Generic_0->pSurface);
-			}
-		}
-
+		RContext->CopyResource(Target->rt_Accumulator->pSurface, Target->rt_Generic_0->pSurface);
 		r_dsgraph_render_sorted_hud();
 	}
+
+	RImplementation.o.distortion				= FALSE;				// disable distorion
 }

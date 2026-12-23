@@ -10,7 +10,7 @@
 
 IC	CScriptActionPlannerActionWrapper::CScriptActionPlannerActionWrapper	(
 	CScriptGameObject *object,
-	const char* action_name
+	LPCSTR action_name
 ) : 
 	inherited(
 		object,

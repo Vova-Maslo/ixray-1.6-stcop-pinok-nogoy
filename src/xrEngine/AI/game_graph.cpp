@@ -33,12 +33,6 @@ void IGameGraph::save(IWriter& stream)
 
 bool IGameGraph::Search(u32 start_vertex_id, u32 dest_vertex_id, xr_vector<u32>& OutPath,const xr_vector<GameGraph::STerrainPlace>* VertexTypes, float MaxRange, u32 MaxIterationCount,u32 MaxVisitedNodeCount) const
 {
-	return Search(start_vertex_id, dest_vertex_id, OutPath, VertexTypes, MaxRange, MaxIterationCount, MaxVisitedNodeCount, nullptr);
-}
-
-bool IGameGraph::Search(u32 start_vertex_id, u32 dest_vertex_id, xr_vector<u32>& OutPath, const xr_vector<GameGraph::STerrainPlace>* VertexTypes, float MaxRange, u32 MaxIterationCount, u32 MaxVisitedNodeCount, const xr_vector<u8>* AvoidVertices) const
-{
-	const bool Avoid = AvoidVertices && AvoidVertices->size() == header().vertex_count();
 	bool StartIsAccessible = true;
 	auto IsAccessible = [this,&StartIsAccessible,VertexTypes](u32 VertexID)
 	{
@@ -54,6 +48,10 @@ bool IGameGraph::Search(u32 start_vertex_id, u32 dest_vertex_id, xr_vector<u32>&
 
 		if (!VertexTypes||VertexTypes->empty()) 
 		{
+		#ifndef MASTER_GOLD
+			Msg("! warning : empty vertex types");
+		#endif // MASTER_GOLD
+
 			return true;
 		}
 
@@ -76,14 +74,14 @@ bool IGameGraph::Search(u32 start_vertex_id, u32 dest_vertex_id, xr_vector<u32>&
 		return Edge->distance();
 	};
 
-	auto DistanceNode = [](const CVertex* Node1, const CVertex* Node2)
+	auto DistanceNode = [this](const CVertex* Node1,const CVertex* Node2)
 	{
 		return Node1->game_point().distance_to(Node2->game_point());
 	};
 
-	thread_local xr_vector<std::pair<float, u32>>	TempPriorityNode;
-	thread_local xr_map<u32, u32>					TempCameFrom;
-	thread_local xr_map<u32, float>					TempCostSoFar;
+	thread_local	xr_vector<std::pair<float, u32>>	TempPriorityNode;
+	thread_local	xr_map<u32, u32>					TempCameFrom;
+	thread_local	xr_map<u32, float>					TempCostSoFar;
 
 	TempPriorityNode.clear();
 	TempCameFrom.clear();
@@ -129,12 +127,6 @@ bool IGameGraph::Search(u32 start_vertex_id, u32 dest_vertex_id, xr_vector<u32>&
 		{
 			u32 NeighborID = i->vertex_id();
 			if (!IsAccessible(NeighborID)) continue;
-
-			// A path starting inside a restricted area can leave it, but cannot re-enter it.
-			if (Avoid && (*AvoidVertices)[NeighborID] && !(*AvoidVertices)[CurrentNodeID])
-			{
-				continue;
-			}
 
 			if(MaxIterationCount == 0) continue;
 			MaxIterationCount--;
@@ -193,6 +185,11 @@ bool IGameGraph::SearchNearestVertex(u32 start_vertex_id, u8 LevelID, u32& Resul
 	auto CalcCost = [](const CVertex* Node1,const CVertex* Node2, const CEdge* Edge)
 	{
 		return Edge->distance();
+	};
+
+	auto DistanceNode = [this](const CVertex* Node1,const CVertex* Node2)
+	{
+		return Node1->game_point().distance_to(Node2->game_point());
 	};
 
 	thread_local	xr_vector<std::pair<float, u32>>	TempPriorityNode;

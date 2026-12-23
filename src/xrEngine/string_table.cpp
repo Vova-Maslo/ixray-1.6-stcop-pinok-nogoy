@@ -3,16 +3,12 @@
 #include "xr_level_controller.h"
 #include "../xrCore/FormatParsers/XML/xrXMLParser.h"
 #include "XR_IOConsole.h"
-#include "IGame_UICustom.h"
-#include "IGame_Menu.h"
-#include "IGame_Persistent.h"
-#include "xr_input.h"
 
 ENGINE_API CStringTable* g_pStringTable = nullptr;
 
 STRING_TABLE_DATA* CStringTable::pData = nullptr;
 xr_vector<xr_token> CStringTable::languages_token;
-bool CStringTable::m_bWriteErrorsToLog = false;
+BOOL CStringTable::m_bWriteErrorsToLog = FALSE;
 
 CStringTable::CStringTable	()
 {
@@ -46,7 +42,7 @@ inline static shared_str FillLanguages()
 {
 	FS_FileSet langSet = {};
 	string_path path = {};
-	FS.update_path(path, _game_config_, "");
+	FS.update_path(path, "$game_config$", "");
 	xr_sprintf(path, "%s%s", path, "text\\");
 	FS.file_list(langSet, path, FS_ListFolders | FS_RootOnly);
 
@@ -134,10 +130,10 @@ void CStringTable::Init		()
 	string_path exclude_files_mask = {};
 
 	xr_sprintf(files_mask, "text\\%s\\*.xml", pData->m_sLanguage.c_str());
-	FS.file_list(fset, _game_config_, FS_ListFiles, files_mask);
+	FS.file_list(fset, "$game_config$", FS_ListFiles, files_mask);
 
 	xr_sprintf(exclude_files_mask, "text\\%s\\mod_*.xml", pData->m_sLanguage.c_str());
-	FS.file_list(efset, _game_config_, FS_ListFiles, exclude_files_mask);
+	FS.file_list(efset, "$game_config$", FS_ListFiles, exclude_files_mask);
 
 	for (const FS_File& File : fset)
 	{
@@ -159,10 +155,10 @@ void CStringTable::Init		()
 		FS_FileSet fallback_efset;
 
 		xr_sprintf(files_mask, "text\\%s\\*.xml", pData->m_sFallbackLanguage.c_str());
-		FS.file_list(fallback_fset, _game_config_, FS_ListFiles, files_mask);
+		FS.file_list(fallback_fset, "$game_config$", FS_ListFiles, files_mask);
 
 		xr_sprintf(exclude_files_mask, "text\\%s\\mod_*.xml", pData->m_sFallbackLanguage.c_str());
-		FS.file_list(fallback_efset, _game_config_, FS_ListFiles, exclude_files_mask);
+		FS.file_list(fallback_efset, "$game_config$", FS_ListFiles, exclude_files_mask);
 
 		for (const FS_File& File : fallback_fset)
 		{
@@ -180,7 +176,7 @@ void CStringTable::Init		()
 	ReparseKeyBindings();
 }
 
-void CStringTable::Load	(const char* xml_file_full)
+void CStringTable::Load	(LPCSTR xml_file_full)
 {
 	CXml						uiXml;
 	string_path					_s;
@@ -193,7 +189,7 @@ void CStringTable::Load	(const char* xml_file_full)
 
 	for(int i=0; i<string_num; ++i)
 	{
-		const char* string_name = uiXml.ReadAttrib(uiXml.GetRoot(), "string", i, "id", nullptr);
+		LPCSTR string_name = uiXml.ReadAttrib(uiXml.GetRoot(), "string", i, "id", nullptr);
 
 		bool isDublicate = pData->m_StringTable.find(string_name) != pData->m_StringTable.end();
 		if (isDublicate)
@@ -202,26 +198,20 @@ void CStringTable::Load	(const char* xml_file_full)
 			Msg("! duplicate string table id: %s", string_name);
 		}
 
-		const char* string_text		= uiXml.Read(uiXml.GetRoot(), "string:text", i,  nullptr);
+		LPCSTR string_text		= uiXml.Read(uiXml.GetRoot(), "string:text", i,  nullptr);
 
 		if(m_bWriteErrorsToLog && string_text)
 			Msg("[string table] '%s' no translation in '%s'", string_name, pData->m_sLanguage.c_str() );
 		
 		VERIFY3						(string_text, "string table entry does not have a text", string_name);
 		
-		STRING_VALUE str_val		= ParseLine(string_text, false, &pData->m_string_key_binding, string_name);
+		STRING_VALUE str_val		= ParseLine(string_text, string_name, true);
 		
 		pData->m_StringTable[string_name] = str_val;
-		const char* gamepad_text = uiXml.Read(uiXml.GetRoot(), "string:text_gamepad", i, nullptr);
-		if (gamepad_text)
-		{
-			STRING_VALUE str_val = ParseLine(gamepad_text, false, &pData->m_string_key_binding_gamepad, string_name);
-			pData->m_StringTableGamepad[string_name] = str_val;
-		}
 	}
 }
 
-void CStringTable::LoadFallback	(const char* xml_file_full)
+void CStringTable::LoadFallback	(LPCSTR xml_file_full)
 {
 	CXml						uiXml;
 	string_path					_s;
@@ -234,24 +224,23 @@ void CStringTable::LoadFallback	(const char* xml_file_full)
 
 	for(int i=0; i<string_num; ++i)
 	{
-		const char* string_name = uiXml.ReadAttrib(uiXml.GetRoot(), "string", i, "id", nullptr);
+		LPCSTR string_name = uiXml.ReadAttrib(uiXml.GetRoot(), "string", i, "id", nullptr);
 
 		bool isDublicate = pData->m_FallbackStringTable.find(string_name) != pData->m_FallbackStringTable.end();
 		if (isDublicate)
 		{
 			//VERIFY3(!isDublicate, "duplicate string table id", string_name);
 			Msg("! duplicate fallback string table id: %s", string_name);
-			pData->FallbackBindingTemplates.erase(string_name);
 		}
 
-		const char* string_text		= uiXml.Read(uiXml.GetRoot(), "string:text", i,  nullptr);
+		LPCSTR string_text		= uiXml.Read(uiXml.GetRoot(), "string:text", i,  nullptr);
 
 		if(m_bWriteErrorsToLog && string_text)
 			Msg("[fallback string table] '%s' no translation in '%s'", string_name, pData->m_sFallbackLanguage.c_str() );
 		
 		if (string_text != nullptr)
 		{
-			STRING_VALUE str_val		= ParseLine(string_text, false, &pData->FallbackBindingTemplates, string_name);
+			STRING_VALUE str_val		= ParseLine(string_text, string_name, false);
 			
 			pData->m_FallbackStringTable[string_name] = str_val;
 		}
@@ -263,36 +252,9 @@ void CStringTable::ReparseKeyBindings()
 	if(pData == nullptr)
 		return;
 	
-	const bool KeyboardMode = pInput && !pInput->GetControllerMode();
-	for (const auto& [Id, Template] : pData->m_string_key_binding)
+	for (auto& key : pData->m_string_key_binding)
 	{
-		pData->m_StringTable[Id] = ParseLine(*Template);
-		if (KeyboardMode)
-		{
-			pData->ObjectHintsWithShortKeys[Id] = ParseLine(*Template, true);
-		}
-	}
-	if (KeyboardMode)
-	{
-		for (const auto& [Id, Template] : pData->FallbackBindingTemplates)
-		{
-			if (!pData->m_StringTable.contains(Id))
-			{
-				pData->ObjectHintsWithShortKeys[Id] = ParseLine(*Template, true);
-			}
-		}
-	}
-	for (auto& key : pData->m_string_key_binding_gamepad)
-	{
-		pData->m_StringTableGamepad[key.first] = ParseLine(*key.second);
-	}
-	if (g_pGameCustom)
-	{
-		g_pGameCustom->ReloadGamepadLegends();
-	}
-	if (g_pGamePersistent && g_pGamePersistent->m_pMainMenu && g_pGamePersistent->m_pMainMenu->IsActive())
-	{
-		g_pGamePersistent->m_pMainMenu->ReloadLegend();
+		pData->m_StringTable[key.first] = ParseLine(*key.second, *key.first, false);
 	}
 }
 
@@ -314,10 +276,10 @@ void CStringTable::ReloadLanguage(const char* lang)
 	string_path exclude_files_mask = {};
 
 	xr_sprintf(files_mask, "text\\%s\\*.xml", pData->m_sLanguage.c_str());
-	FS.file_list(fset, _game_config_, FS_ListFiles, files_mask);
+	FS.file_list(fset, "$game_config$", FS_ListFiles, files_mask);
 
 	xr_sprintf(exclude_files_mask, "text\\%s\\mod_*.xml", pData->m_sLanguage.c_str());
-	FS.file_list(efset, _game_config_, FS_ListFiles, exclude_files_mask);
+	FS.file_list(efset, "$game_config$", FS_ListFiles, exclude_files_mask);
 
 	for (const FS_File& File : fset)
 	{
@@ -339,10 +301,10 @@ void CStringTable::ReloadLanguage(const char* lang)
 		FS_FileSet fallback_efset;
 
 		xr_sprintf(files_mask, "text\\%s\\*.xml", pData->m_sFallbackLanguage.c_str());
-		FS.file_list(fallback_fset, _game_config_, FS_ListFiles, files_mask);
+		FS.file_list(fallback_fset, "$game_config$", FS_ListFiles, files_mask);
 
 		xr_sprintf(exclude_files_mask, "text\\%s\\mod_*.xml", pData->m_sFallbackLanguage.c_str());
-		FS.file_list(fallback_efset, _game_config_, FS_ListFiles, exclude_files_mask);
+		FS.file_list(fallback_efset, "$game_config$", FS_ListFiles, exclude_files_mask);
 
 		for (const FS_File& File : fallback_fset)
 		{
@@ -369,125 +331,64 @@ xr_string CStringTable::LangName()
 	return pData->m_sLanguage.c_str();
 }
 
-STRING_VALUE CStringTable::ParseLine(const char* str, bool ShortKeyNames, STRING_TABLE_MAP* BindingTemplates, const char* Key)
+STRING_VALUE CStringTable::ParseLine(LPCSTR str, LPCSTR skey, bool bFirst)
 {
-	constexpr char ActionPrefix[] = "$$ACTION_";
-	if (!strstr(str, ActionPrefix))
+//	LPCSTR str = "1 $$action_left$$ 2 $$action_right$$ 3 $$action_left$$ 4";
+	xr_string			res;
+	int k = 0;
+	const char*			b;
+	#define ACTION_STR "$$ACTION_"
+
+//.	int LEN				= (int)xr_strlen(ACTION_STR);
+	#define LEN			9
+
+	string256				buff;
+	string256				srcbuff;
+	bool	b_hit			= false;
+
+	while( (b = strstr( str+k,ACTION_STR)) !=0 )
 	{
-		return str;
+		buff[0]				= 0;
+		srcbuff[0]			= 0;
+		res.append			(str+k, b-str-k);
+		const char* e		= strstr( b+LEN,"$$" );
+
+		int len				= (int)(e-b-LEN);
+
+		strncpy_s				(srcbuff,b+LEN, len);
+		srcbuff[len]		= 0;
+		GetActionAllBinding	(srcbuff, buff, sizeof(buff) );
+		res.append			(buff, xr_strlen(buff) );
+
+		k					= (int)(b-str);
+		k					+= len;
+		k					+= LEN;
+		k					+= 2;
+		b_hit				= true;
+	};
+
+	if(k<(int)xr_strlen(str)){
+		res.append(str+k);
 	}
 
-	// The template and the key labels can come from different encodings.
-	xr_string ConvertedTemplate;
-	const char* Text = str;
-	if (!IsUTF8(Text))
-	{
-		ConvertedTemplate = Platform::ANSI_TO_UTF8(Text);
-		Text = ConvertedTemplate.c_str();
-	}
+	if(b_hit&&bFirst) pData->m_string_key_binding[skey] = str;
 
-	xr_string Result;
-	const char* Cursor = Text;
-	while (const char* Token = strstr(Cursor, ActionPrefix))
-	{
-		const char* Action = Token + sizeof(ActionPrefix) - 1;
-		const char* End = strstr(Action, "$$");
-		if (!End)
-		{
-			break;
-		}
-
-		Result.append(Cursor, Token);
-		const xr_string ActionName(Action, static_cast<u32>(End - Action));
-		string256 Binding;
-		GetActionAllBinding(ActionName.c_str(), Binding, sizeof(Binding), ShortKeyNames);
-		Result += Binding;
-		Cursor = End + 2;
-	}
-	Result += Cursor;
-
-	if (Cursor != Text && BindingTemplates)
-	{
-		(*BindingTemplates)[Key] = str;
-	}
-
-	return Result.c_str();
+	return STRING_VALUE(res.c_str());
 }
 
-STRING_VALUE CStringTable::translate(const STRING_ID& str_id) const
+STRING_VALUE CStringTable::translate (const STRING_ID& str_id) const
 {
-	return Translate(str_id, false);
-}
-
-STRING_VALUE CStringTable::Translate(const STRING_ID& Id, bool ShortKeyNames) const
-{
-	if (!pData)
+	if(pData != nullptr)
 	{
-		return Id;
+		// First try to find in main language
+		if(pData->m_StringTable.find(str_id)!=pData->m_StringTable.end())
+			return  pData->m_StringTable[str_id];
+			
+		// If not found and fallback table exists, try fallback language
+		if(pData->m_FallbackStringTable.find(str_id)!=pData->m_FallbackStringTable.end())
+			return  pData->m_FallbackStringTable[str_id];
 	}
-
-	const bool ControllerMode = pInput && pInput->GetControllerMode();
-	if (ShortKeyNames && !ControllerMode)
-	{
-		if (const auto Hint = pData->ObjectHintsWithShortKeys.find(Id); Hint != pData->ObjectHintsWithShortKeys.end())
-		{
-			return Hint->second;
-		}
-	}
-
-	if (const auto Main = pData->m_StringTable.find(Id); Main != pData->m_StringTable.end())
-	{
-		if (ControllerMode)
-		{
-			if (const auto Gamepad = pData->m_StringTableGamepad.find(Id); Gamepad != pData->m_StringTableGamepad.end())
-			{
-				return Gamepad->second;
-			}
-		}
-		return Main->second;
-	}
-	if (const auto Fallback = pData->m_FallbackStringTable.find(Id); Fallback != pData->m_FallbackStringTable.end())
-	{
-		return Fallback->second;
-	}
-	return Id;
-}
-
-STRING_VALUE CStringTable::FormatObjectHint(const STRING_ID& Text) const
-{
-	if (Text.size() && !strpbrk(Text.c_str(), "#\n"))
-	{
-		return Translate(Text, true);
-	}
-	return ParseScriptText(Text, true);
-}
-
-// St4lker0k765: Enhanced Edition-style parsing for tasks, etc
-STRING_VALUE CStringTable::ParseStringFromScript(STRING_ID input)
-{
-	return ParseScriptText(input, false);
-}
-
-STRING_VALUE CStringTable::ParseScriptText(const STRING_ID& input, bool ShortKeyNames) const
-{
-	xr_string out = "";
-	if (!input.size())
-	{
-		return STRING_VALUE(out.c_str());
-	}
-	std::stringstream stringStream(input.c_str());
-	xr_string line;
-	while (std::getline(stringStream, line))
-	{
-		size_t prev = 0, pos;
-		while ((pos = line.find_first_of("#", prev)) != xr_string::npos)
-		{
-			if (pos > prev)
-				out += Translate(line.substr(prev, pos - prev).c_str(), ShortKeyNames).c_str();
-			prev = pos + 1;
-		}
-		if (prev < line.length())
-			out += Translate(line.substr(prev, xr_string::npos).c_str(), ShortKeyNames).c_str();
-	}
-	return STRING_VALUE(out.c_str());
+	
+	// If not found in either table, return the original string ID
+	return str_id;
 }

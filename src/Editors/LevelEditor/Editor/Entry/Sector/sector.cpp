@@ -1,6 +1,4 @@
 #include "stdafx.h"
-#include <algorithm>
-#include <cctype>
 
 #define SECTOR_VERSION   					0x0012
 
@@ -31,7 +29,7 @@ bool CSectorItem::IsItem(const char* O, const char* M){
 	return (0==stricmp(O,object->GetName()))&&(0==stricmp(M,mesh->Name().c_str()));
 }
 
-CSector::CSector(LPVOID data, const char* name):CCustomObject(data,name)
+CSector::CSector(LPVOID data, LPCSTR name):CCustomObject(data,name)
 {
 	Construct(data);
 }
@@ -80,7 +78,7 @@ bool CSector::AddMesh	(CSceneObject* O, CEditableMesh* M)
 	if (!PortalUtils.FindSector(O,M))
 		if (!FindSectorItem(O, M, it)){
 			sector_items.push_back(CSectorItem(O, M, M->Name()));
-			m_Flags.set(flNeedUpdateVolume,true);
+			m_Flags.set(flNeedUpdateVolume,TRUE);
 			return true;
 		}
 	return false;
@@ -93,7 +91,7 @@ int CSector::DelMesh	(CSceneObject* O, CEditableMesh* M)
 	SItemIt it;
 	if (FindSectorItem(O, M, it)){
 		sector_items.erase(it);
-		m_Flags.set(flNeedUpdateVolume,true);
+		m_Flags.set(flNeedUpdateVolume,TRUE);
 		res = 1;
 	}
 	if (sector_items.empty()){
@@ -202,7 +200,7 @@ void CSector::UpdateVolume()
 
 	UI->RedrawScene();
 
-	m_Flags.set(flNeedUpdateVolume,false);
+	m_Flags.set(flNeedUpdateVolume,FALSE);
 }
 
 void CSector::OnDestroy( )
@@ -223,7 +221,7 @@ void CSector::OnSceneUpdate()
 	}
 	if (bUpdate) PortalUtils.RemoveSectorPortal(this);
 */
-	m_Flags.set(flNeedUpdateVolume,true);
+	m_Flags.set(flNeedUpdateVolume,TRUE);
 }
 
 
@@ -314,7 +312,7 @@ void CSector::CaptureInsideVolume(){
 					AddMesh(obj,*m_def);
 			}
 		}
-		m_Flags.set		(flNeedUpdateVolume,true);
+		m_Flags.set		(flNeedUpdateVolume,TRUE);
 		UI->RedrawScene	();
 		ExecCommand		(COMMAND_UPDATE_PROPERTIES);
 	}
@@ -354,7 +352,7 @@ void CSector::DistributeInsideObjects(){
 				}
 			}
 		}
-		m_Flags.set		(flNeedUpdateVolume,true);
+		m_Flags.set		(flNeedUpdateVolume,TRUE);
 		UI->RedrawScene	();
 		ExecCommand		(COMMAND_UPDATE_PROPERTIES);
 	}
@@ -456,27 +454,10 @@ void CSector::LoadSectorDef(IReader* F)
 	sector_items.push_back(sitem);
 }
 
-static CEditableMesh* FindLegacySectorMesh(CEditableObject& object, const char* name)
+void CSector::LoadSectorDefLTX(CInifile& ini, LPCSTR sect_name, u32 item_idx)
 {
-	// Older sector files lost whitespace in unquoted LTX values.
-	CEditableMesh* match = nullptr;
-	for (auto* mesh : object.Meshes())
-	{
-		xr_string compact = mesh->Name().c_str();
-		compact.erase(std::remove_if(compact.begin(), compact.end(),
-			[](unsigned char c) { return std::isspace(c) != 0; }), compact.end());
-		if (stricmp(compact.c_str(), name) != 0)
-			continue;
-		if (match)
-			return nullptr; // Ambiguous names cannot be recovered safely.
-		match = mesh;
-	}
-	return match;
-}
-
-void CSector::LoadSectorDefLTX(CInifile& ini, const char* sect_name, u32 item_idx)
-{
-	const char* 		o_name = NULL;
+	LPCSTR 		o_name = NULL;
+	LPCSTR 		m_name = NULL;
 
 	CSectorItem 	sitem;
 	string512 		buff;
@@ -505,28 +486,22 @@ void CSector::LoadSectorDefLTX(CInifile& ini, const char* sect_name, u32 item_id
 	}
 
 	sprintf(buff, "item_mesh_name_%.4d", item_idx);
-	const char* raw = ini.r_string(sect_name, buff);
-	const shared_str name = ini.r_string_wb(sect_name, buff);
-	auto* reference = sitem.object->GetReference();
-	if (name.size())
-	{
-		sitem.mesh = reference->FindMeshByName(name.c_str());
-		if (!sitem.mesh && raw[0] != '"')
-			sitem.mesh = FindLegacySectorMesh(*reference, name.c_str());
-	}
+	m_name = ini.r_string(sect_name, buff);
 
-	if (!sitem.mesh)
+	sitem.mesh = sitem.object->GetReference()->FindMeshByName(m_name);
+	sitem.MeshName = m_name;
+
+	if (sitem.mesh == 0)
 	{
-		ELog.Msg(mtError, "Sector Item contains object '%s' mesh '%s' - can't load.\nMesh not found.", o_name, raw ? raw : "");
+		ELog.Msg(mtError, "Sector Item contains object '%s' mesh '%s' - can't load.\nMesh not found.", o_name, m_name);
 		m_bHasLoadError = true;
 		return;
 	}
 
-	sitem.MeshName = sitem.mesh->Name();
 	sector_items.push_back(sitem);
 }
 
-bool CSector::LoadLTX(CInifile& ini, const char* sect_name)
+bool CSector::LoadLTX(CInifile& ini, LPCSTR sect_name)
 {
 	u32 version = ini.r_u32		(sect_name, "version");
 	if( version<0x0011)
@@ -552,13 +527,13 @@ bool CSector::LoadLTX(CInifile& ini, const char* sect_name)
 		
 	if (sector_items.empty()) return false;
 
-	m_Flags.set(flNeedUpdateVolume,true);
+	m_Flags.set(flNeedUpdateVolume,TRUE);
 	IsLoaded = true;
 
 	return true;
 }
 
-void CSector::SaveLTX(CInifile& ini, const char* sect_name)
+void CSector::SaveLTX(CInifile& ini, LPCSTR sect_name)
 {
 	CCustomObject::SaveLTX(ini, sect_name);
 
@@ -576,16 +551,7 @@ void CSector::SaveLTX(CInifile& ini, const char* sect_name)
 			sprintf			(buff,"item_object_name_%.4d",count);
 			ini.w_string	(sect_name, buff, it->object->GetName());
 			sprintf			(buff,"item_mesh_name_%.4d",count);
-			const shared_str name = it->mesh->Name();
-			if (strpbrk(name.c_str(), " \t\r\n\v\f"))
-			{
-				xr_string quoted = "\"";
-				quoted += name.c_str();
-				quoted += '"';
-				ini.w_string(sect_name, buff, quoted.c_str());
-			}
-			else
-				ini.w_string(sect_name, buff, name.c_str());
+			ini.w_string	(sect_name, buff, it->mesh->Name().c_str());
 			++count;
 	}
 	ini.w_u8(sect_name, "change_map_to_idx", m_map_idx);
@@ -627,7 +593,7 @@ bool CSector::LoadStream(IReader& F)
 
 	if (sector_items.empty()) return false;
 
-	m_Flags.set(flNeedUpdateVolume,true);
+	m_Flags.set(flNeedUpdateVolume,TRUE);
 	return true;
 }
 
@@ -699,7 +665,7 @@ xr_token level_sub_map[] =
     {NULL, 30}
 };
 
-void CSector::FillProp(const char* pref, PropItemVec& items)
+void CSector::FillProp(LPCSTR pref, PropItemVec& items)
 {
 	inherited::FillProp(pref,items);        
 	PHelper().CreateFColor(items, PrepareKey(pref,"Color"), &sector_color);

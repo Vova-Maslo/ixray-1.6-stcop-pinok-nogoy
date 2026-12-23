@@ -18,18 +18,17 @@ public:
 	IC bool operator() (CObject* O) { return cls==O->CLS_ID; }
 };
 #ifdef	DEBUG
-	bool debug_destroy = true;
+	BOOL debug_destroy = TRUE;
 #endif
 
-CObjectList::CObjectList() :
-	m_owner_thread_id(std::this_thread::get_id())
+CObjectList::CObjectList	( ) :
+	m_owner_thread_id		(GetCurrentThreadId())
 {
 	ZeroMemory				(map_NETID, 0xffff*sizeof(CObject*));
 }
 
 CObjectList::~CObjectList	( )
 {
-	Unload();
 	R_ASSERT				( objects_active.empty()	);
 	R_ASSERT				( objects_sleeping.empty()	);
 	R_ASSERT				( destroy_queue.empty()		);
@@ -44,7 +43,7 @@ CObject*	CObjectList::FindObjectByName	( shared_str name )
 		if ((*I)->cName().equal(name))	return (*I);
 	return	nullptr;
 }
-CObject*	CObjectList::FindObjectByName	( const char* name )
+CObject*	CObjectList::FindObjectByName	( LPCSTR name )
 {
 	return	FindObjectByName				(shared_str(name));
 }
@@ -119,10 +118,7 @@ void	CObjectList::SingleUpdate	(CObject* O)
 
 //	Msg							("[%d][0x%08x]IAmNotACrowAnyMore (CObjectList::SingleUpdate)", Device.dwFrame, dynamic_cast<void*>(O));
 
-	{
-		PROF_MESSAGE(*shared_str().printf("CObjectList::SingleUpdate | Object: %s", *O->cNameSect()));
-		O->UpdateCL();
-	}
+	O->UpdateCL					();
 
 	VERIFY3						(O->dbg_update_cl == Device.dwFrame, "Broken sequence of calls to 'UpdateCL'",*O->cName());
 #if 0//ndef DEBUG
@@ -267,50 +263,23 @@ void CObjectList::Update		(bool bForce)
 	{
 		// Info
 		for (Objects::iterator oit=objects_active.begin(); oit!=objects_active.end(); oit++)
-		{
-			for (int it = (int)destroy_queue.size() - 1; it >= 0; it--)
-			{
-				CObject* obj = destroy_queue[it];
-				(*oit)->net_Relcase(obj);
+			for (int it = (int)destroy_queue.size()-1; it>=0; it--){
+				(*oit)->net_Relcase		(destroy_queue[it]);
 			}
-		}
 		for (Objects::iterator oit=objects_sleeping.begin(); oit!=objects_sleeping.end(); oit++)
-		{
-			for (int it = (int)destroy_queue.size() - 1; it >= 0; it--)
-			{
-				CObject* obj = destroy_queue[it];
-				(*oit)->net_Relcase(obj);
-			}
-		}
+			for (int it = (int)destroy_queue.size()-1; it>=0; it--)	(*oit)->net_Relcase	(destroy_queue[it]);
 
-		// Clear queued events before the sound system detaches their sources.
-		for (auto It = destroy_queue.rbegin(); It != destroy_queue.rend(); ++It)
-		{
-			g_pGameLevel->SoundEvent_net_Relcase(*It);
-			Sound->object_relcase(*It);
-		}
-
+		for (int it = (int)destroy_queue.size()-1; it>=0; it--)	Sound->object_relcase	(destroy_queue[it]);
+		
 		RELCASE_CALLBACK_VEC::iterator It	= m_relcase_callbacks.begin();
 		RELCASE_CALLBACK_VEC::iterator Ite	= m_relcase_callbacks.end();
-		for(;It!=Ite; ++It)
-		{
-			VERIFY(*(*It).m_ID==(It-m_relcase_callbacks.begin()));
+		for(;It!=Ite; ++It)	{
+			VERIFY			(*(*It).m_ID==(It-m_relcase_callbacks.begin()));
 			Objects::iterator dIt	= destroy_queue.begin();
 			Objects::iterator dIte	= destroy_queue.end();
-			for (;dIt!=dIte; ++dIt)
-			{
-				CObject* obj = *dIt;
-				(*It).m_Callback(obj);
-			}
-		}
-
-		// Callbacks can enqueue new events. Clear their references before destruction.
-		if (!m_relcase_callbacks.empty())
-		{
-			for (CObject* Object : destroy_queue)
-			{
-				g_hud->net_Relcase(Object);
-				g_pGameLevel->SoundEvent_net_Relcase(Object);
+			for (;dIt!=dIte; ++dIt) {
+				(*It).m_Callback(*dIt);
+				g_hud->net_Relcase	(*dIt);
 			}
 		}
 
@@ -486,7 +455,7 @@ void CObjectList::Unload	( )
 	}
 }
 
-CObject*	CObjectList::Create				( const char*	name	)
+CObject*	CObjectList::Create				( LPCSTR	name	)
 {
 	CObject*	O				= g_pGamePersistent->ObjectPool.create(name);
 //	Msg("CObjectList::Create [%x]%s", O, name);
@@ -501,7 +470,7 @@ void		CObjectList::Destroy			( CObject*	O		)
 
 	if ( !Device.Paused() ) {
 		if ( !m_crows[1].empty() ) {
-			Msg								( "assertion !m_crows[1].empty() failed: %zu", m_crows[1].size() );
+			Msg								( "assertion !m_crows[1].empty() failed: %d", m_crows[1].size() );
 
 			Objects::const_iterator i		= m_crows[1].begin( );
 			Objects::const_iterator	const e	= m_crows[1].end( );
@@ -573,7 +542,7 @@ void CObjectList::relcase_unregister	(int* ID)
 	m_relcase_callbacks.pop_back	();
 }
 
-void CObjectList::dump_list(Objects& v, const char* reason)
+void CObjectList::dump_list(Objects& v, LPCSTR reason)
 {
 	Objects::iterator it = v.begin();
 	Objects::iterator it_e = v.end();
@@ -613,7 +582,7 @@ void CObjectList::register_object_to_destroy(CObject *object_to_destroy)
 		if(!O->getDestroy() && O->H_Parent()==object_to_destroy)
 		{
 			Msg("setDestroy called, but not-destroyed child found parent[%d] child[%d]",object_to_destroy->ID(), O->ID(), Device.dwFrame);
-			O->setDestroy(true);
+			O->setDestroy(TRUE);
 		}
 	}
 
@@ -625,7 +594,7 @@ void CObjectList::register_object_to_destroy(CObject *object_to_destroy)
 		if(!O->getDestroy() && O->H_Parent()==object_to_destroy)
 		{
 			Msg("setDestroy called, but not-destroyed child found parent[%d] child[%d]",object_to_destroy->ID(), O->ID(), Device.dwFrame);
-			O->setDestroy(true);
+			O->setDestroy(TRUE);
 		}
 	}
 }

@@ -37,28 +37,24 @@ function stalker_go_to_waypoint(stalker, patrol_path, path_point)
 
 -- Переводит переменную любого типа (включая nil) в строку. Используется для отладочного вывода информации.
 function to_str(what)
-	return PROF_EVENT_CLOSURE("copy_table", function() 
-        if what == nil then
-            return "<nil>"
-        else
-            return tostring(what)
-        end
-    end)
+	if what == nil then
+		return "<nil>"
+	else
+		return tostring(what)
+	end
 end
 
 --'Копирование таблицы по значению
 function copy_table(dest, src)
-	return PROF_EVENT_CLOSURE("copy_table", function() 
-		for k,v in pairs(src) do
-			if type(v) == "table" then
-				--' рекурсивный вызов себя же для подтаблиц
-				dest[k] = {}
-				copy_table(dest[k], v)
-			else
-				dest[k] = v
-			end
+	for k,v in pairs(src) do
+		if type(v) == "table" then
+			--' рекурсивный вызов себя же для подтаблиц
+			dest[k] = {}
+			copy_table(dest[k], v)
+		else
+			dest[k] = v
 		end
-	end)
+	end
 end
 
 function print_table()
@@ -94,7 +90,12 @@ end
 
 --' Возвращает расстояние между двумя точками графа с учетом разности уровней
 function graph_distance(vid1, vid2)
-	return gg_distance(vid1, vid2)
+	local p1 = game_graph():vertex(vid1):game_point()
+	local p2 = game_graph():vertex(vid2):game_point()
+
+	--printf("GRAPH DISTANCE [%s][%s][%s] : [%s][%s][%s]", p1.x, p1.y, p1.z, p2.x, p2.y, p2.z)
+
+	return game_graph():vertex(vid1):game_point():distance_to(game_graph():vertex(vid2):game_point())
 end
 
 --' Сравнивает два вектора
@@ -125,72 +126,66 @@ end
 --
 -- Возвращает true или false
 function cfg_get_bool(char_ini, section, field, object, mandatory, default_val)
-	return PROF_EVENT_CLOSURE("copy_table", function() 
-        if mandatory == nil then
-            abort("section '%s': wrong arguments order in call to cfg_get_bool", section)
-        end
-    
-        --printf("DEBUG: conf_get_bool: section='%s', field='%s'", section, field)
-        if section and char_ini:section_exist(section) and char_ini:line_exist(section, field) then
-            local ret = char_ini:r_bool(section, field)
-            return ret
-        end
-        if not mandatory then
-            if default_val then
-                if default_val ~= false and default_val ~= true then
-                    abort("object '%s': section '%s': field '%s': default value is " ..
-                        "not boolean", object:name(), section, field)
-                end
-                return default_val
-            end
-            return false
-        end
-        abort("object '%s': attempt to read a non-existant boolean field '%s' in " ..
-            "section '%s'", object:name(), field, section)
-    end)
+	if mandatory == nil then
+		abort("section '%s': wrong arguments order in call to cfg_get_bool", section)
+	end
+
+	--printf("DEBUG: conf_get_bool: section='%s', field='%s'", section, field)
+	if section and char_ini:section_exist(section) and char_ini:line_exist(section, field) then
+		local ret = char_ini:r_bool(section, field)
+		return ret
+	end
+	if not mandatory then
+		if default_val then
+			if default_val ~= false and default_val ~= true then
+				abort("object '%s': section '%s': field '%s': default value is " ..
+					"not boolean", object:name(), section, field)
+			end
+			return default_val
+		end
+		return false
+	end
+	abort("object '%s': attempt to read a non-existant boolean field '%s' in " ..
+		"section '%s'", object:name(), field, section)
 end
 
 function cfg_get_string(char_ini, section, field, object, mandatory, gulag_name, default_val)
-	return PROF_EVENT_CLOSURE("cfg_get_string", function() 
-        if mandatory == nil or gulag_name == nil then
-            abort("section '%s': wrong arguments order in call to cfg_get_string", section)
-        end
-    
-    
-        --printf("DEBUG: conf_get_string: section='%s', field='%s'", section, field)
-        if section and char_ini:section_exist(section) and char_ini:line_exist(section, field) then
-            if gulag_name and gulag_name ~= "" then
-                return gulag_name .. "_" .. char_ini:r_string(section, field)
-            else
-                return char_ini:r_string(section, field)
-            end
-        end
-        if not mandatory then
-            return default_val
-        end
-        local err = "'Attempt to read a non-existant string field '" ..
-            field .. "' in section '" .. section .. "'";
-        abort("%s", err)
-    end)
+	if mandatory == nil or gulag_name == nil then
+		abort("section '%s': wrong arguments order in call to cfg_get_string", section)
+	end
+
+
+	--printf("DEBUG: conf_get_string: section='%s', field='%s'", section, field)
+	if section and char_ini:section_exist(section) and char_ini:line_exist(section, field) then
+		if gulag_name and gulag_name ~= "" then
+			return gulag_name .. "_" .. char_ini:r_string(section, field)
+		else
+			return char_ini:r_string(section, field)
+		end
+	end
+	if not mandatory then
+		return default_val
+	end
+	local err = "'Attempt to read a non-existant string field '" ..
+		field .. "' in section '" .. section .. "'";
+	abort("%s", err)
 end
 
 function cfg_get_number(char_ini, section, field, object, mandatory, default_val)
-	return PROF_EVENT_CLOSURE("cfg_get_number", function() 
-        if mandatory == nil then
-            abort("section '%s': wrong arguments order in call to cfg_get_number", section)
-        end
-    
-        --printf("DEBUG: conf_get_number: section='%s', field='%s'", section, field)
-        if section and char_ini:section_exist(section) and char_ini:line_exist(section, field) then
-            return char_ini:r_float(section, field)
-        end
-        if not mandatory then
-            return default_val
-        end
-        -- local err = "object name '" .. object:name() .. "': attempt to read a non-existant numeric field '" ..
-        --	field .. "' in section '" .. section .. "'";
-        -- abort("%s", err)
-    end)
+	if mandatory == nil then
+		abort("section '%s': wrong arguments order in call to cfg_get_number", section)
+	end
+
+	--printf("DEBUG: conf_get_number: section='%s', field='%s'", section, field)
+	if section and char_ini:section_exist(section) and char_ini:line_exist(section, field) then
+		return char_ini:r_float(section, field)
+	end
+	if not mandatory then
+		return default_val
+	end
+	-- local err = "object name '" .. object:name() .. "': attempt to read a non-existant numeric field '" ..
+	--	field .. "' in section '" .. section .. "'";
+	-- abort("%s", err)
 end
 
 function mob_get_string(char_ini, section, field, override, object, mandatory, default_val)
@@ -328,58 +323,56 @@ end
 --При попытке поюзать незапертую дверь она просто силой открывается до максимально допустимого состояния.
 
 function parse_waypoint_data(pathname, wpflags, wpname)
-	return PROF_EVENT_CLOSURE("parse_waypoint_data", function() 
-        local rslt = {}
-    
-        rslt.flags = wpflags
-    
-        local at
-        if string.find(wpname, "|", at, true) == nil then
-            return rslt
-        end
-    
-        local par_num
-        local fld
-        local val
-    
-        par_num = 1
-        for param in string.gfind(wpname, "([%w%+~_\\%=%{%}%s%!%-%,%*]+)|*") do
-            if par_num == 1 then
-                -- continue
-            else
-                if param == "" then
-                    abort("path '%s': waypoint '%s': syntax error in waypoint name", pathname, wpname)
-                end
-    
-                local t_pos = string.find(param, "=", 1, true)
-    
-                if t_pos == nil then
-                    printf("Path_param: %s", param)
-                    abort("path '%s': waypoint '%s': syntax error in waypoint name", pathname, wpname)
-                end
-    
-                fld = string.sub(param, 1,t_pos - 1)
-                val = string.sub(param, t_pos + 1)
-    
-                if not fld or fld == "" then
-                    abort("path '%s': waypoint '%s': syntax error while parsing the param '%s': no field specified",
-                        pathname, wpname, param)
-                end
-    
-                if not val or val == "" then
-                    val = "true"
-                end
-    
-                if fld == "a" then
-                    rslt[fld] = xr_logic.parse_condlist(db.actor, "waypoint_data", "anim_state", val)
-                else
-                    rslt[fld] = val
-                end
-            end
-            par_num = par_num + 1
-        end
-        return rslt
-    end)
+	local rslt = {}
+
+	rslt.flags = wpflags
+
+	local at
+	if string.find(wpname, "|", at, true) == nil then
+		return rslt
+	end
+
+	local par_num
+	local fld
+	local val
+
+	par_num = 1
+	for param in string.gfind(wpname, "([%w%+~_\\%=%{%}%s%!%-%,%*]+)|*") do
+		if par_num == 1 then
+			-- continue
+		else
+			if param == "" then
+				abort("path '%s': waypoint '%s': syntax error in waypoint name", pathname, wpname)
+			end
+
+			local t_pos = string.find(param, "=", 1, true)
+
+			if t_pos == nil then
+				printf("Path_param: %s", param)
+				abort("path '%s': waypoint '%s': syntax error in waypoint name", pathname, wpname)
+			end
+
+			fld = string.sub(param, 1,t_pos - 1)
+			val = string.sub(param, t_pos + 1)
+
+			if not fld or fld == "" then
+				abort("path '%s': waypoint '%s': syntax error while parsing the param '%s': no field specified",
+					pathname, wpname, param)
+			end
+
+			if not val or val == "" then
+				val = "true"
+			end
+
+			if fld == "a" then
+				rslt[fld] = xr_logic.parse_condlist(db.actor, "waypoint_data", "anim_state", val)
+			else
+				rslt[fld] = val
+			end
+		end
+		par_num = par_num + 1
+	end
+	return rslt
 end
 
 function path_parse_waypoints(pathname)
@@ -607,45 +600,6 @@ function w_CTime( p, t )
 	--set_save_marker(p, "save", true, "CTIME")
 end
 
--- Упаковка CTime в таблицу
-function get_table_CTime(t)
-	if t == nil then
-		return {
-			Y = - 2000,
-			M = 0,
-			D = 0,
-			h = 0,
-			m = 0,
-			s = 0,
-			ms = 0
-		}
-	end
-	
-	local Y, M, D, h, m, s, ms = 0, 0, 0, 0, 0, 0, 0
-		Y, M, D, h, m, s, ms = t:get( Y, M, D, h, m, s, ms )
-		
-	return {
-		Y = Y - 2000,
-		M = M,
-		D = D,
-		h = h,
-		m = m,
-		s = s,
-		ms = ms
-	}
-end
-
--- Распаковка CTime из таблицы
-function get_CTime_from_table(c_time_tbl)
-	local tm = game.CTime()
-	if c_time_tbl == nil then
-		tm:set(0, 0, 0, 0, 0, 0, 0)
-		return tm
-	end
-	
-	return tm:set(c_time_tbl.Y + 2000,  c_time_tbl.M, c_time_tbl.D, c_time_tbl.h, c_time_tbl.m, c_time_tbl.s, c_time_tbl.ms)
-end
-
 -- чтение CTime из пакета
 function r_CTime( p )
 	--set_save_marker(p, "load", false, "CTIME")
@@ -671,17 +625,15 @@ end
 -- отослать в ближайшую разрешённую ноду по направлению к заданной.
 -- возвращает vertex_id, в которое отправил персонажа
 function send_to_nearest_accessible_vertex( npc, v_id )
-	return PROF_EVENT_CLOSURE("send_to_nearest_accessible_vertex", function()
-        if not npc:accessible( v_id ) then
-            local vtemp = vector()
-            --printf("vertex_position")
-            v_id, vtemp = npc:accessible_nearest( level.vertex_position( v_id ), vtemp )
-        end
-    
-        npc:set_dest_level_vertex_id( v_id )
-    
-        return v_id
-    end)
+	if not npc:accessible( v_id ) then
+		local vtemp = vector()
+		--printf("vertex_position")
+		v_id, vtemp = npc:accessible_nearest( level.vertex_position( v_id ), vtemp )
+	end
+
+	npc:set_dest_level_vertex_id( v_id )
+
+	return v_id
 end
 
 -- происходит ли в данный момент смена уровня?
@@ -693,7 +645,9 @@ function level_changing()
 		return false
 	end
 
-	return gg_vertex_level_id(sim:actor().m_game_vertex_id) ~= sim:level_id()
+	local actor_gv = game_graph():vertex( sim:actor().m_game_vertex_id )
+
+	return actor_gv:level_id() ~= sim:level_id()
 end
 
 

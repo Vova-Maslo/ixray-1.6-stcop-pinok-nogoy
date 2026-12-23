@@ -11,7 +11,7 @@ protected:
 
 public:
 						CStateControllerAttack	(_Object *obj);
-	virtual				~CStateControllerAttack	() = default;
+	virtual				~CStateControllerAttack	() {}
 
 	virtual void		initialize				();
 	virtual void		finalize				();

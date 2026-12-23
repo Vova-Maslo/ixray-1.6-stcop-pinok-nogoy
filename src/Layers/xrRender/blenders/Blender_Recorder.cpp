@@ -11,7 +11,7 @@
 
 #include "../dxRenderDeviceRender.h"
 
-static int ParseName(const char* N)
+static int ParseName(LPCSTR N)
 {
 	if (0==xr_strcmp(N,"$null"))	return -1;
 	if (0==xr_strcmp(N,"$base0"))	return	0;
@@ -47,7 +47,7 @@ void	CBlender_Compile::_cpp_Compile	(ShaderElement* _SH)
 	// Analyze possibility to detail this shader
 	detail_texture	= nullptr;
 	detail_scaler	= nullptr;
-	const char*	base	= nullptr;
+	LPCSTR	base	= nullptr;
 	if (bDetail && BT->canBeDetailed())
 	{
 		// 
@@ -59,8 +59,8 @@ void	CBlender_Compile::_cpp_Compile	(ShaderElement* _SH)
 			if (id>=int(lst.size()))	Debug.fatal(DEBUG_INFO,"Not enought textures for shader. Base texture: '%s'.",*lst[0]);
 			base	=	*lst [id];
 		}
-//.		if (!dxRenderDeviceRender::Instance().Resources->_GetDetailTexture(base,detail_texture,detail_scaler))	bDetail	= false;
-		if (!DEV->m_textures_description.GetDetailTexture(base,detail_texture,detail_scaler))	bDetail	= false;
+//.		if (!dxRenderDeviceRender::Instance().Resources->_GetDetailTexture(base,detail_texture,detail_scaler))	bDetail	= FALSE;
+		if (!DEV->m_textures_description.GetDetailTexture(base,detail_texture,detail_scaler))	bDetail	= FALSE;
 	} 
 	else 
 	{
@@ -81,17 +81,17 @@ void	CBlender_Compile::_cpp_Compile	(ShaderElement* _SH)
 		//	Igor
 		////////////////////
 
-		bDetail	= false;
+		bDetail	= FALSE;
 	}
 
 	// Validate for R1 or R2
-	bDetail_Diffuse	= false;
-	bDetail_Bump	= false;
+	bDetail_Diffuse	= FALSE;
+	bDetail_Bump	= FALSE;
 
 #ifndef _EDITOR
 #if RENDER==R_R1
 	if (RImplementation.o.no_detail_textures)
-		bDetail = false;
+		bDetail = FALSE;
 #endif
 #endif
 
@@ -135,24 +135,25 @@ void	CBlender_Compile::SetParams		(int iPriority, bool bStrictB2F)
 #ifdef _EDITOR    
 		if (1!=(SH->flags.iPriority/2)){
         	Log("!If StrictB2F true then Priority must div 2.");
-            SH->flags.bStrictB2F	= false;
+            SH->flags.bStrictB2F	= FALSE;
         }
 #else
     	VERIFY(1==(SH->flags.iPriority/2));
 #endif
     }
-	//SH->Flags.bLighting		= false;
+	//SH->Flags.bLighting		= FALSE;
 }
 
-void	CBlender_Compile::PassBegin()
+//
+void	CBlender_Compile::PassBegin		()
 {
-	RS.Invalidate();
-	passTextures.clear();
-	passMatrices.clear();
-	passConstants.clear();
-	xr_strcpy(pass_ps, "null");
-	xr_strcpy(pass_vs, "null");
-	dwStage = 0;
+	RS.Invalidate			();
+	passTextures.clear		();
+	passMatrices.clear		();
+	passConstants.clear		();
+	xr_strcpy					(pass_ps,"null");
+	xr_strcpy					(pass_vs,"null");
+	dwStage					= 0;
 }
 
 void	CBlender_Compile::PassEnd			()
@@ -190,23 +191,21 @@ void	CBlender_Compile::PassEnd			()
 	SH->passes.push_back	(_pass_);
 }
 
-void	CBlender_Compile::PassSET_PS		(const char* name)
+void	CBlender_Compile::PassSET_PS		(LPCSTR name)
 {
 	xr_strcpy	(pass_ps,name);
 	_strlwr	(pass_ps);
 }
 
-void	CBlender_Compile::PassSET_VS		(const char* name)
+void	CBlender_Compile::PassSET_VS		(LPCSTR name)
 {
 	xr_strcpy	(pass_vs,name);
 	_strlwr	(pass_vs);
 }
 
-void	CBlender_Compile::PassSET_ZB		(bool bZTest, bool bZWrite, bool bInvertZTest)
+void	CBlender_Compile::PassSET_ZB		(BOOL bZTest, BOOL bZWrite, BOOL bInvertZTest)
 {
-#ifndef USE_DX11
-	if (Pass())	bZWrite = false;
-#endif
+	if (Pass())	bZWrite = FALSE;
 	RS.SetRS	(D3DRS_ZFUNC,			bZTest?(bInvertZTest?D3DCMP_GREATER:D3DCMP_LESSEQUAL):D3DCMP_ALWAYS);
 	RS.SetRS	(D3DRS_ZWRITEENABLE,	BC(bZWrite));
 	/*
@@ -214,62 +213,41 @@ void	CBlender_Compile::PassSET_ZB		(bool bZTest, bool bZWrite, bool bInvertZTest
 	else								RS.SetRS	(D3DRS_ZENABLE,	D3DZB_FALSE);
 	*/
 }
-void	CBlender_Compile::PassSET_ablend_mode(u32 idx, bool bABlend, u32 abSRC, u32 abDST)
+
+void	CBlender_Compile::PassSET_ablend_mode	(BOOL bABlend,	u32 abSRC, u32 abDST)
 {
-	if (bABlend && D3DBLEND_ONE == abSRC && D3DBLEND_ZERO == abDST)
-	{
-		bABlend = false;
-	}
-
-	RS.SetRS(idx, D3DRS_ALPHABLENDENABLE, BC(bABlend));
-
-	RS.SetRS(idx, D3DRS_SRCBLEND, bABlend ? abSRC : D3DBLEND_ONE);
-	RS.SetRS(idx, D3DRS_DESTBLEND, bABlend ? abDST : D3DBLEND_ZERO);
+	if (bABlend && D3DBLEND_ONE==abSRC && D3DBLEND_ZERO==abDST)		bABlend = FALSE;
+	RS.SetRS(D3DRS_ALPHABLENDENABLE,	BC(bABlend));
+	RS.SetRS(D3DRS_SRCBLEND,			bABlend?abSRC:D3DBLEND_ONE	);
+	RS.SetRS(D3DRS_DESTBLEND,			bABlend?abDST:D3DBLEND_ZERO	);
 
 #ifdef USE_DX11
-	// UI targets need coverage alpha.
-	const bool IsUIBlend = iElement == SE_R2_UI && bABlend;
-	RS.SetRS(idx, D3DRS_SRCBLENDALPHA, IsUIBlend ? D3DBLEND_ONE : (bABlend ? abSRC : D3DBLEND_ONE));
-	RS.SetRS(idx, D3DRS_DESTBLENDALPHA, bABlend ? abDST : D3DBLEND_ZERO);
+	//	Since in our engine D3DRS_SEPARATEALPHABLENDENABLE state is
+	//	always set to false and in DirectX 10 blend functions for 
+	//	color and alpha are always independent, assign blend options for
+	//	alpha in DX10 identical to color.
+	RS.SetRS(D3DRS_SRCBLENDALPHA,		bABlend?abSRC:D3DBLEND_ONE	);
+	RS.SetRS(D3DRS_DESTBLENDALPHA,		bABlend?abDST:D3DBLEND_ZERO	);
 #endif	//	USE_DX11
 }
-
-void CBlender_Compile::PassSET_ablend_mode(bool bABlend, u32 abSRC, u32 abDST)
+void	CBlender_Compile::PassSET_ablend_aref	(BOOL bATest,	u32 aRef)
 {
-	PassSET_ablend_mode(u32(-1), bABlend, abSRC, abDST);
+	clamp		(aRef,0u,255u);
+	RS.SetRS	(D3DRS_ALPHATESTENABLE,		BC(bATest));
+	if (bATest)	RS.SetRS(D3DRS_ALPHAREF,	u32(aRef));
 }
 
-void CBlender_Compile::PassSET_ablend_aref(u32 idx, bool bATest, u32 aRef)
+void	CBlender_Compile::PassSET_Blend	(BOOL bABlend, u32 abSRC, u32 abDST, BOOL bATest, u32 aRef)
 {
-	clamp(aRef, 0u, 255u);
-	RS.SetRS(idx, D3DRS_ALPHATESTENABLE, BC(bATest));
-
-	if (bATest)	
-	{
-		RS.SetRS(idx, D3DRS_ALPHAREF, u32(aRef));
-	}
+	PassSET_ablend_mode					(bABlend,abSRC,abDST);
+	PassSET_ablend_aref					(bATest,aRef);
 }
 
-void CBlender_Compile::PassSET_ablend_aref(bool bATest, u32 aRef)
+void	CBlender_Compile::PassSET_LightFog	(BOOL bLight, BOOL bFog)
 {
-	PassSET_ablend_aref(u32(-1), bATest, aRef);
-}
-
-void CBlender_Compile::PassSET_Blend(u32 idx, bool bABlend, u32 abSRC, u32 abDST, bool bATest, u32 aRef)
-{
-	PassSET_ablend_mode(idx, bABlend, abSRC, abDST);
-	PassSET_ablend_aref(idx, bATest, aRef);
-}
-
-void CBlender_Compile::PassSET_Blend(bool bABlend, u32 abSRC, u32 abDST, bool bATest, u32 aRef)
-{
-	PassSET_Blend(u32(-1), bABlend, abSRC, abDST, bATest, aRef);
-}
-
-void CBlender_Compile::PassSET_LightFog(bool bLight, bool bFog)
-{
-	RS.SetRS(D3DRS_LIGHTING, BC(bLight));
-	RS.SetRS(D3DRS_FOGENABLE, BC(bFog));
+	RS.SetRS(D3DRS_LIGHTING,			BC(bLight));
+	RS.SetRS(D3DRS_FOGENABLE,			BC(bFog));
+	//SH->Flags.bLighting				|= !!bLight;
 }
 
 //
@@ -286,11 +264,12 @@ void	CBlender_Compile::StageSET_Address	(u32 adr)
 	RS.SetSAMP	(Stage(),D3DSAMP_ADDRESSU,	adr);
 	RS.SetSAMP	(Stage(),D3DSAMP_ADDRESSV,	adr);
 }
-#ifndef USE_DX11
 void	CBlender_Compile::StageSET_XForm	(u32 tf, u32 tc)
 {
+#ifdef _EDITOR
 	RS.SetTSS	(Stage(),D3DTSS_TEXTURETRANSFORMFLAGS,	tf);
 	RS.SetTSS	(Stage(),D3DTSS_TEXCOORDINDEX,			tc);
+#endif
 }
 void	CBlender_Compile::StageSET_Color	(u32 a1, u32 op, u32 a2)
 {
@@ -304,7 +283,8 @@ void	CBlender_Compile::StageSET_Alpha	(u32 a1, u32 op, u32 a2)
 {
 	RS.SetAlpha	(Stage(),a1,op,a2);
 }
-void	CBlender_Compile::StageSET_TMC		(const char* T, const char* M, const char* C, int UVW_channel)
+#ifndef USE_DX11
+void	CBlender_Compile::StageSET_TMC		(LPCSTR T, LPCSTR M, LPCSTR C, int UVW_channel)
 {
 	Stage_Texture		(T);
 	Stage_Matrix		(M,UVW_channel);
@@ -319,11 +299,11 @@ void	CBlender_Compile::StageTemplate_LMAP0	()
 	StageSET_TMC		("$base1","$null","$null",1);
 }
 
-void	CBlender_Compile::Stage_Texture	(const char* name, u32 ,	u32	 fmin, u32 fmip, u32 fmag)
+void	CBlender_Compile::Stage_Texture	(LPCSTR name, u32 ,	u32	 fmin, u32 fmip, u32 fmag)
 {
 	sh_list& lst=	L_textures;
 	int id		=	ParseName(name);
-	const char* N	=	name;
+	LPCSTR N	=	name;
 	if (id>=0)	{
 		if (id>=int(lst.size()))	Debug.fatal(DEBUG_INFO,"Not enought textures for shader. Base texture: '%s'.",*lst[0]);
 		N = *lst [id];
@@ -332,11 +312,11 @@ void	CBlender_Compile::Stage_Texture	(const char* name, u32 ,	u32	 fmin, u32 fmi
 //	i_Address				(Stage(),address);
 	i_Filter				(Stage(),fmin,fmip,fmag);
 }
-
-void CBlender_Compile::Stage_Matrix(const char* name, int iChannel)
+#endif	//	USE_DX11
+void	CBlender_Compile::Stage_Matrix		(LPCSTR name, int iChannel)
 {
-	sh_list& lst = L_matrices;
-	int id = ParseName(name);
+	sh_list& lst	= L_matrices; 
+	int id			= ParseName(name);
 	CMatrix* M = DEV->_CreateMatrix((id >= 0 && id < lst.size()) ? *lst[id] : name);
 	passMatrices.push_back(M);
 
@@ -356,9 +336,7 @@ void CBlender_Compile::Stage_Matrix(const char* name, int iChannel)
 		StageSET_XForm	(D3DTTFF_DISABLE,D3DTSS_TCI_PASSTHRU|iChannel);	
 	}
 }
-#endif
-
-void CBlender_Compile::Stage_Constant(const char* name)
+void	CBlender_Compile::Stage_Constant	(LPCSTR name)
 {
 	sh_list& lst= L_constants;
 	int id		= ParseName(name);

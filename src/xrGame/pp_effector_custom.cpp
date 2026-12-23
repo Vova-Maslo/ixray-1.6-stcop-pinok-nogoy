@@ -21,16 +21,16 @@ inherited(TRANSLATE_TYPE(one_instance), flt_max, destroy_from_engine)
 
 #define SET_VALUE(def, target, factor) (def + (target-def) * factor)
 
-bool CPPEffectorCustom::Process(SPPInfo& pp)
+BOOL CPPEffectorCustom::Process(SPPInfo& pp)
 {
-	if (!inherited::Process(pp)) return false;
+	if (!inherited::Process(pp)) return FALSE;
 
 	// update factor
-	if (!update()) return false;
+	if (!update()) return FALSE;
 
 	pp.lerp				(pp_identity, m_state, m_factor);
 
-	return true;
+	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -39,10 +39,10 @@ CPPEffectorControlled::CPPEffectorControlled(CPPEffectorController *controller, 
 {
 	m_controller = controller;
 }
-bool CPPEffectorControlled::update()
+BOOL CPPEffectorControlled::update()
 {
 	m_controller->update_factor();
-	return true;
+	return TRUE;
 }
 
 

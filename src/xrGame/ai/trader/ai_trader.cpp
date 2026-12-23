@@ -6,7 +6,7 @@
 //	Description : AI Behaviour for monster "Trader"
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "ai_trader.h"
 #include "../../trade.h"
@@ -36,9 +36,9 @@ CAI_Trader::~CAI_Trader()
 	xr_delete		(AnimMan);
 }
 
-void CAI_Trader::Load(const char* section)
+void CAI_Trader::Load(LPCSTR section)
 {
-	//	setEnabled						(false);
+	//	setEnabled						(FALSE);
 	inherited::Load					(section);
 
 	//fHealth							= pSettings->r_float	(section,"Health");
@@ -61,7 +61,7 @@ void CAI_Trader::reinit	()
 	m_busy_now				= false;
 }
 
-void CAI_Trader::reload	(const char* section)
+void CAI_Trader::reload	(LPCSTR section)
 {
 	CEntityAlive::reload	(section);
 	CInventoryOwner::reload	(section);
@@ -95,9 +95,6 @@ void CAI_Trader::BoneCallback(CBoneInstance *B)
 
 void CAI_Trader::LookAtActor(CBoneInstance *B)
 {
-	if (!Level().CurrentEntity())
-		return;
-
 	Fvector dir;
 	dir.sub(Level().CurrentEntity()->Position(),Position());
 
@@ -107,7 +104,7 @@ void CAI_Trader::LookAtActor(CBoneInstance *B)
 	float h,p,b;
 	XFORM().getHPB(h,p,b);
 	float cur_yaw	= h;
-	float dy		= std::abs(angle_normalize_signed(yaw - cur_yaw));
+	float dy		= _abs(angle_normalize_signed(yaw - cur_yaw));
 	clamp			(dy, 0.f, 1.f);
 
 	if (angle_normalize_signed(yaw - cur_yaw) > 0) dy *= -1.f;
@@ -119,40 +116,32 @@ void CAI_Trader::LookAtActor(CBoneInstance *B)
 
 //////////////////////////////////////////////////////////////////////////
 
-bool CAI_Trader::net_Spawn(CSE_Abstract* DC)
+BOOL CAI_Trader::net_Spawn			(CSE_Abstract* DC)
 {
-	CSE_Abstract* e = (CSE_Abstract*)(DC);
-	CSE_ALifeTrader* l_tpTrader = e->cast_trader();
-	R_ASSERT(l_tpTrader);
+	CSE_Abstract			*e	= (CSE_Abstract*)(DC);
+	CSE_ALifeTrader			*l_tpTrader = smart_cast<CSE_ALifeTrader*>(e);
+	R_ASSERT				(l_tpTrader);
 
 	//проспавнить PDA у InventoryOwner
 	if (!CInventoryOwner::net_Spawn(DC))
-	{
-		return false;
-	}
+		return				(FALSE);
 
 	if (!inherited::net_Spawn(DC) || !CScriptEntity::net_Spawn(DC))
-	{
-		return false;
-	}
+		return				(FALSE);
 
-	setVisible(true);
-	setEnabled(true);
+	setVisible				(TRUE);
+	setEnabled				(TRUE);
 
-	set_money(l_tpTrader->m_dwMoney, false);
+	set_money				( l_tpTrader->m_dwMoney, false );
 
 	// Установка callback на кости
-	IKinematics* kin = PKinematics(Visual());
-	CBoneInstance* bone_head = &kin->LL_GetBoneInstance(kin->LL_BoneID("bip01_head"));
-	bone_head->set_callback(bctCustom, BoneCallback, this);
+	CBoneInstance			*bone_head =	&smart_cast<IKinematics*>(Visual())->LL_GetBoneInstance(smart_cast<IKinematics*>(Visual())->LL_BoneID("bip01_head"));
+	bone_head->set_callback	(bctCustom,BoneCallback,this);
 
-	shedule.t_min = 100;
-	shedule.t_max = 2500; // This equaltiy is broken by Dima :-( // 30 * NET_Latency / 4;
+	shedule.t_min			= 100;
+	shedule.t_max			= 2500; // This equaltiy is broken by Dima :-( // 30 * NET_Latency / 4;
 
-	SpatialComponent->type |= ESPATIAL_TYPE::AI;
-	SpatialComponent->type |= ESPATIAL_TYPE::AI_ALIVE;
-
-	return true;
+	return					(TRUE);
 }
 
 void CAI_Trader::net_Export		(NET_Packet& P)
@@ -171,78 +160,66 @@ void CAI_Trader::net_Import		(NET_Packet& P)
 	P.r_float						(fDummy);
 	set_money						( P.r_u32(), false );
 
-	setVisible						(true);
-	setEnabled						(true);
+	setVisible						(TRUE);
+	setEnabled						(TRUE);
 }
 
-void CAI_Trader::OnEvent(NET_Packet& P, u16 type)
+void CAI_Trader::OnEvent		(NET_Packet& P, u16 type)
 {
-	inherited::OnEvent(P, type);
-	CInventoryOwner::OnEvent(P, type);
+	inherited::OnEvent			(P,type);
+	CInventoryOwner::OnEvent	(P,type);
 
 	u16 id;
 	CObject* Obj;
 
-	switch (type)
-	{
-	case GE_TRADE_BUY:
-	case GE_OWNERSHIP_TAKE:
-	{
-		P.r_u16(id);
-		Obj = Level().Objects.net_Find(id);
-		if (inventory().CanTakeItem(Obj->cast_inventory_item()))
-		{
-			Obj->H_SetParent(this);
-			inventory().Take(Obj->cast_game_object(), false, false);
-		}
-		else
-		{
-			NET_Packet P_;
-			u_EventGen(P_, GE_OWNERSHIP_REJECT, ID());
-			P_.w_u16(u16(Obj->ID()));
-			u_EventSend(P_);
-		}
-		break;
-	}
-	case GE_TRADE_SELL:
-	case GE_OWNERSHIP_REJECT:
-	{
-		P.r_u16(id);
-		Obj = Level().Objects.net_Find(id);
-		bool just_before_destroy = !P.r_eof() && P.r_u8();
-		bool dont_create_shell = (type == GE_TRADE_SELL) || just_before_destroy;
+	switch (type) {
+		case GE_TRADE_BUY:
+		case GE_OWNERSHIP_TAKE:
+			P.r_u16		(id);
+			Obj = Level().Objects.net_Find	(id);
+			if(inventory().CanTakeItem(smart_cast<CInventoryItem*>(Obj))){
+				Obj->H_SetParent(this);
+				inventory().Take(smart_cast<CGameObject*>(Obj), false, false);
+			}else
+			{
+				NET_Packet				P_;
+				u_EventGen				(P_,GE_OWNERSHIP_REJECT,ID());
+				P_.w_u16					(u16(Obj->ID()));
+				u_EventSend				(P_);
+			}
+			break;
+		case GE_TRADE_SELL:
+		case GE_OWNERSHIP_REJECT:
+			{
+				P.r_u16		(id);
+				Obj = Level().Objects.net_Find	(id);
+				bool just_before_destroy		= !P.r_eof() && P.r_u8();
+				bool dont_create_shell			= (type==GE_TRADE_SELL) || just_before_destroy;
 
-		Obj->SetTmpPreDestroy(just_before_destroy);
-		inventory().DropItem(Obj->cast_game_object(), just_before_destroy, dont_create_shell);
-	}break;
-	case GE_TRANSFER_AMMO:
-	{
-		break;
-	}
+				Obj->SetTmpPreDestroy			(just_before_destroy);
+				inventory().DropItem			(smart_cast<CGameObject*>(Obj), just_before_destroy, dont_create_shell);
+				//if(inventory().DropItem(smart_cast<CGameObject*>(Obj), just_before_destroy)) 
+				//	Obj->H_SetParent(0, just_before_destroy); //moved to DropItem
+			}break;
+		case GE_TRANSFER_AMMO:
+			break;
 	}
 }
 
-void CAI_Trader::feel_touch_new(CObject* O)
+void CAI_Trader::feel_touch_new				(CObject* O)
 {
-	if (!g_Alive())
-	{
-		return;
-	}
+	if (!g_Alive())		return;
+	if (Remote())		return;
 
-	if (Remote())
-	{
-		return;
-	}
+	// Now, test for game specific logical objects to minimize traffic
+	CInventoryItem		*I	= smart_cast<CInventoryItem*>	(O);
 
-	CInventoryItem* I = O != nullptr ? O->cast_inventory_item() : nullptr;
-
-	if (I != nullptr && I->useful_for_NPC())
-	{
-		Msg("Taking item %s!", *I->object().cName());
-		NET_Packet P;
-		u_EventGen(P, GE_OWNERSHIP_TAKE, ID());
-		P.w_u16(u16(I->object().ID()));
-		u_EventSend(P);
+	if (I && I->useful_for_NPC()) {
+		Msg("Taking item %s!",*I->object().cName());
+		NET_Packet		P;
+		u_EventGen		(P,GE_OWNERSHIP_TAKE,ID());
+		P.w_u16			(u16(I->object().ID()));
+		u_EventSend		(P);
 	}
 }
 
@@ -268,22 +245,20 @@ void CAI_Trader::shedule_Update	(u32 dt)
 	else Think();
 }
 
-void CAI_Trader::g_WeaponBones(u16& L, u16& R1, u16& R2)
+void CAI_Trader::g_WeaponBones	(int &L, int &R1, int &R2)
 {
-	IKinematics* V = PKinematics(Visual());
-	R1 = V->LL_BoneID("bip01_r_hand");
-	R2 = V->LL_BoneID("bip01_r_finger2");
-	L = V->LL_BoneID("bip01_l_finger1");
+	IKinematics *V	= smart_cast<IKinematics*>(Visual());
+	R1				= V->LL_BoneID("bip01_r_hand");
+	R2				= V->LL_BoneID("bip01_r_finger2");
+	L				= V->LL_BoneID("bip01_l_finger1");
 }
 
 void CAI_Trader::g_fireParams(const CHudItem* pHudItem, Fvector& P, Fvector& D)
 {
-	VERIFY(inventory().ActiveItem());
-
-	if (g_Alive() && inventory().ActiveItem())
-	{
+	VERIFY			(inventory().ActiveItem());
+	if (g_Alive() && inventory().ActiveItem()) {
 		Center(P);
-		D.setHP(0.0f, 0.0f);
+		D.setHP(0,0);
 		D.normalize_safe();
 	}
 }
@@ -313,9 +288,9 @@ void CAI_Trader::UpdateCL()
 		animation().update_frame();
 }
 
-bool CAI_Trader::UsedAI_Locations()
+BOOL CAI_Trader::UsedAI_Locations()
 {
-	return					(true);
+	return					(TRUE);
 }
 
 void CAI_Trader::OnStartTrade()
@@ -375,26 +350,19 @@ bool CAI_Trader::BuyArtefact (CArtefact* pArtefact)
 	return false;
 }
 
-ALife::ERelationType CAI_Trader::tfGetRelationType(const CEntityAlive* tpEntityAlive) const
+ALife::ERelationType  CAI_Trader::tfGetRelationType	(const CEntityAlive *tpEntityAlive) const
 {
-	CEntityAlive* cast_entity_alive = const_cast<CEntityAlive*>(tpEntityAlive);
-	const CInventoryOwner* pOtherIO = cast_entity_alive != nullptr ? cast_entity_alive->cast_inventory_owner() : nullptr;
+	const CInventoryOwner* pOtherIO = smart_cast<const CInventoryOwner*>(tpEntityAlive);
 
 	ALife::ERelationType relation = ALife::eRelationTypeDummy;
 
-	if (pOtherIO != nullptr && !(const_cast<CEntityAlive*>(tpEntityAlive)->cast_base_monster()))
-	{
+	if(pOtherIO && !(const_cast<CEntityAlive *>(tpEntityAlive)->cast_base_monster()))
 		relation = RELATION_REGISTRY().GetRelationType(static_cast<const CInventoryOwner*>(this), pOtherIO);
-	}
 
-	if (ALife::eRelationTypeDummy != relation)
-	{
+	if(ALife::eRelationTypeDummy != relation)
 		return relation;
-	}
 	else
-	{
 		return inherited::tfGetRelationType(tpEntityAlive);
-	}
 }
 
 DLL_Pure *CAI_Trader::_construct	()
@@ -419,7 +387,7 @@ bool CAI_Trader::AllowItemToTrade 	(CInventoryItem const * item, const SInvItemP
 	return						(CInventoryOwner::AllowItemToTrade(item,place));
 }
 
-void CAI_Trader::dialog_sound_start(const char* phrase)
+void CAI_Trader::dialog_sound_start(LPCSTR phrase)
 {
 	animation().external_sound_start(phrase);
 }

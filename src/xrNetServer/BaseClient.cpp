@@ -25,12 +25,12 @@ BaseClient::BaseClient(CTimer * timer) : net_Statistic(timer)
 // -----------------------------------------------------------------------------
 BaseClient::~BaseClient()
 {
-	psNET_direct_connect = false;
+	psNET_direct_connect = FALSE;
 }
 
 // -----------------------------------------------------------------------------
 #pragma region connect / disconnect
-void BaseClient::ParseConnectionOptions(const char* options, ClientConnectionOptions& out)
+void BaseClient::ParseConnectionOptions(LPCSTR options, ClientConnectionOptions& out)
 {
 	// SERVER NAME
 	if (strchr(options, '/'))
@@ -84,7 +84,7 @@ void BaseClient::ParseConnectionOptions(const char* options, ClientConnectionOpt
 	};
 
 	// CLIENT PORT
-	out.bClPortWasSet = false;
+	out.bClPortWasSet = FALSE;
 	out.cl_port = START_PORT_LAN_CL;
 	if (strstr(options, "portcl="))
 	{
@@ -93,15 +93,15 @@ void BaseClient::ParseConnectionOptions(const char* options, ClientConnectionOpt
 		if (strchr(portstr, '/'))	*strchr(portstr, '/') = 0;
 		out.cl_port = atol(portstr);
 		clamp(out.cl_port, int(START_PORT), int(END_PORT));
-		out.bClPortWasSet = true;
+		out.bClPortWasSet = TRUE;
 	};
 }
 
-bool BaseClient::Connect(const char* options)
+bool BaseClient::Connect(LPCSTR options)
 {
 	R_ASSERT(options);
 
-	net_Disconnected = false;
+	net_Disconnected = FALSE;
 
 	if (!psNET_direct_connect)
 	{
@@ -109,8 +109,8 @@ bool BaseClient::Connect(const char* options)
 		ParseConnectionOptions(options, connectOpt);
 
 		net_Connected = EnmConnectionWait;
-		net_Syncronised = false;
-		net_Disconnected = false;
+		net_Syncronised = FALSE;
+		net_Disconnected = FALSE;
 
 		bool success = CreateConnection(connectOpt);
 		if (!success)
@@ -123,13 +123,13 @@ bool BaseClient::Connect(const char* options)
 
 	// Sync	
 	net_TimeDelta = 0;
-	return true;
+	return TRUE;
 }
 
 void BaseClient::Disconnect()
 {
 	net_Connected = EnmConnectionWait;
-	net_Syncronised = false;
+	net_Syncronised = FALSE;
 
 	DestroyConnection();
 }
@@ -188,14 +188,14 @@ void client_sync_thread(void* P)
 
 void BaseClient::net_Syncronize()
 {
-	net_Syncronised = false;
+	net_Syncronised = FALSE;
 	net_DeltaArray.clear();
 	thread_spawn(client_sync_thread, "network-time-sync", 0, this);
 }
 
 bool BaseClient::Sync_Thread()
 {
-	MSYS_PING clPing;
+	MSYS_PING			clPing;
 
 	//***** Ping server
 	net_DeltaArray.clear();
@@ -204,19 +204,13 @@ bool BaseClient::Sync_Thread()
 	for (; IsConnectionInit() && !net_Disconnected; )
 	{
 		// Waiting for queue empty state
-		if (net_Syncronised)
-		{
-			break;
-		}
-
+		if (net_Syncronised)	break; // Sleep(2000);
 		else {
-			DWORD dwPending = 0;
-			do 
-			{
+			DWORD			dwPending = 0;
+			do {
 				GetPendingMessagesCount(dwPending);
-				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-			}
-			while (dwPending);
+				Sleep(1);
+			} while (dwPending);
 		}
 
 		// Construct message
@@ -225,7 +219,8 @@ bool BaseClient::Sync_Thread()
 		clPing.dwTime_ClientSend = TimerAsync(device_timer);
 
 		// Send it
-		try
+#ifdef IXR_WINDOWS
+		__try
 		{
 			if (!IsConnectionInit() || net_Disconnected)
 				break;
@@ -236,25 +231,37 @@ bool BaseClient::Sync_Thread()
 				break;
 			}
 		}
-		catch (...)
+		__except (EXCEPTION_EXECUTE_HANDLER)
 		{
 			Msg("* CLIENT: SyncThread: EXIT. (failed to send - disconnected?)");
 			break;
 		}
+#else
+	try
+	 {
+        if (!IsConnectionInit() || net_Disconnected)
+			break;
 
-		// Waiting for reply-packet to arrive
-		if (!net_Syncronised)
+        if (!SendPingMessage(clPing))
 		{
+            Msg("* DirectPlayClient: SyncThread: EXIT. (failed to send - disconnected?)");
+            break;
+        }
+    }
+    catch (...)
+	{
+        Msg("* CLIENT: SyncThread: EXIT. (failed to send - disconnected?)");
+        break;
+    }
+#endif
+		// Waiting for reply-packet to arrive
+		if (!net_Syncronised) {
 			u32	old_size = net_DeltaArray.size();
 			u32	timeBegin = TimerAsync(device_timer);
-			while ((net_DeltaArray.size() == old_size) && (TimerAsync(device_timer) - timeBegin < 5000))
-			{
-				Sleep(1);
-			}
+			while ((net_DeltaArray.size() == old_size) && (TimerAsync(device_timer) - timeBegin < 5000))		Sleep(1);
 
-			if (net_DeltaArray.size() >= syncSamples) 
-			{
-				net_Syncronised = true;
+			if (net_DeltaArray.size() >= syncSamples) {
+				net_Syncronised = TRUE;
 				net_TimeDelta = net_TimeDelta_Calculated;
 				return true;
 			}
@@ -264,7 +271,7 @@ bool BaseClient::Sync_Thread()
 	return false;
 }
 
-void BaseClient::Sync_Average()
+void	BaseClient::Sync_Average()
 {
 	//***** Analyze results
 	s64	 summary_delta = 0;
@@ -294,7 +301,7 @@ void BaseClient::_Recieve(const void* data, u32 data_size, u32 /*param*/)
 		)
 	{
 		// Internal system message
-		if (data_size == (u32)sizeof(MSYS_PING))
+		if ((data_size == sizeof(MSYS_PING)))
 		{
 			// It is reverted(server) ping
 			u32		    time = TimerAsync(device_timer);
@@ -328,7 +335,7 @@ bool BaseClient::net_HasBandwidth()
 	u32 dwTime = TimeGlobal(device_timer);
 	u32 dwInterval = 0;
 	if (net_Disconnected) 
-		return false;
+		return FALSE;
 
 	if (psNET_ClientUpdate != 0) dwInterval = 1000 / psNET_ClientUpdate;
 	if (psNET_Flags.test(NETFLAG_MINIMIZEUPDATES))	dwInterval = 1000;	// approx 3 times per second
@@ -338,7 +345,7 @@ bool BaseClient::net_HasBandwidth()
 		if (0 != psNET_ClientUpdate && (dwTime - net_Time_LastUpdate) > dwInterval)
 		{
 			net_Time_LastUpdate = dwTime;
-			return true;
+			return TRUE;
 		}
 	}
 	else if (0 != psNET_ClientUpdate && (dwTime - net_Time_LastUpdate) > dwInterval)
@@ -349,22 +356,22 @@ bool BaseClient::net_HasBandwidth()
 		DWORD dwPending = 0;
 		if (!GetPendingMessagesCount(dwPending))
 		{
-			return false;
+			return FALSE;
 		}
 
 		if (dwPending > u32(psNET_ClientPending))
 		{
 			net_Statistic.dwTimesBlocked++;
-			return false;
+			return FALSE;
 		};
 
 		UpdateStatistic();
 
 		// ok
 		net_Time_LastUpdate = dwTime;
-		return true;
+		return TRUE;
 	}
 
-	return false;
+	return FALSE;
 }
 #pragma endregion

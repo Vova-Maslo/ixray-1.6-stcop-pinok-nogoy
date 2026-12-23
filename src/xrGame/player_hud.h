@@ -1,18 +1,13 @@
 #pragma once
 #include "firedeps.h"
-#include "../xrCore/Collision/xrCDB.h"
 
 #include "../Include/xrRender/Kinematics.h"
 #include "../Include/xrRender/KinematicsAnimated.h"
 #include "actor_defs.h"
-#include "../xrEngine/ObjectAnimator.h"
-#include "../../xrUI/ui_base.h"
 
 class player_hud;
 class CHudItem;
 class CMotionDef;
-class CHudAnimatorBase;
-class CObjectAnimator;
 
 enum EHudMixType : u8
 {
@@ -21,37 +16,13 @@ enum EHudMixType : u8
 	eMixAll
 };
 
-enum EHudOffsetType : u8
-{
-	eDefault,
-	eAim,
-	eAimGL,
-	eAimAlt,
-	eSafemode,
-	eCollision,
-	eHudOffsetsMax
-};
-
-enum EMovementLayers : u8
-{
-	eWalk = 0,
-	eWalkSlow,
-	eCrouch,
-	eCrouchSlow,
-	eSprint,
-	eIdle,
-	eIdleAim,
-	eAimWalk,
-	eLayersCount
-};
-
-struct motion_descr final
+struct motion_descr
 {
 	MotionID		mid;
 	shared_str		name;
 };
 
-struct player_hud_motion final
+struct player_hud_motion
 {
 	shared_str				m_alias_name;
 	shared_str				m_base_name;
@@ -61,7 +32,7 @@ struct player_hud_motion final
 	xr_vector<motion_descr>	m_animations;
 };
 
-struct attachable_hud_item_motion final
+struct attachable_hud_item_motion
 {
 	shared_str				m_alias_name;
 	shared_str				m_name;
@@ -70,7 +41,7 @@ struct attachable_hud_item_motion final
 	xr_vector<motion_descr>	m_animations;
 };
 
-struct player_hud_motion_container final
+struct player_hud_motion_container
 {
 	xr_vector<player_hud_motion> m_anims;
 	xr_vector<attachable_hud_item_motion> m_item_anims;
@@ -80,11 +51,11 @@ struct player_hud_motion_container final
 	attachable_hud_item_motion* find_item_motion(const shared_str& name);
 	bool has_motion(const shared_str& name);
 	void load(IKinematicsAnimated* model, const shared_str& sect, IKinematicsAnimated* item_model = nullptr);
-	void load_default_motions(IKinematicsAnimated* model, const CInifile::Item& data, const shared_str& sect);
-	void load_bonepart_motions(IKinematicsAnimated* model, const CInifile::Item& data, const shared_str& sect);
+	void load_default_motions(IKinematicsAnimated* model, const CInifile::Item& data);
+	void load_bonepart_motions(IKinematicsAnimated* model, const CInifile::Item& data);
 };
 
-struct weapon_inertion final
+struct weapon_inertion
 {
 	struct base_params
 	{
@@ -115,16 +86,8 @@ struct weapon_inertion final
 	base_params aim_move_to_llookout_offset;
 	base_params aim_move_from_llookout_offset;
 
-	base_params aim_move_jump_offset;
-	base_params aim_move_fall_offset;
-	base_params aim_move_landing_offset;
-	base_params aim_move_landing2_offset;
-
 	base_params move_rlookout_offset;
 	base_params move_llookout_offset;
-
-	base_params aim_move_rlookout_offset;
-	base_params aim_move_llookout_offset;
 
 	base_params move_left_offset;
 	base_params move_right_offset;
@@ -176,7 +139,7 @@ struct weapon_inertion final
 	void Load(const shared_str& section, bool is_16x9);
 };
 
-struct hud_item_measures final
+struct hud_item_measures
 {
 	enum{e_fire_point=(1<<0), e_fire_point2=(1<<1), e_shell_point=(1<<2), e_16x9_mode_now=(1<<3)};
 	Flags8							m_prop_flags;
@@ -186,10 +149,8 @@ struct hud_item_measures final
 	struct hud_hands_positions
 	{
 		void Load(const shared_str& section, bool is_16x9);
-		void LoadAimParams(const shared_str& section, bool is_16x9, bool default_is_self);
-		Fvector hands_offsets[2][EHudOffsetType::eHudOffsetsMax]; // pos,rot //normal, aim, gl, alt-aim, safemode
-		Fvector hands_offsets_saved[2]; //pos,rot
-		Fvector hands_offsets_tune[2][EHudOffsetType::eHudOffsetsMax];
+		Fvector hands_offsets[2][3]; //pos,rot //normal, aim, gl
+		Fvector hands_offsets_tune[2][3];
 		bool bIs16x9 = false;
 		shared_str sSection;
 	} m_hands_positions;
@@ -202,48 +163,29 @@ struct hud_item_measures final
 		float m_tendto_ret_speed_aim;
 	};
 
-	struct collision_params
-	{
-		float stifness = 250.0f;
-		float damping = 250.0f;
-		Fvector obb_scale = { 1.0f, 1.0f, 1.0f };
-		Fvector obb_pos = zero_vel;
-		float dist_min = 0.5f;
-		float dist_max = 0.8f;
-	} m_collision_params;
-
 	inertion_params m_inertion_params; //--#SM+#--
 	weapon_inertion m_weapon_inertion;
 
-	u16								m_fire_bone = u16(-1);
+	u16								m_fire_bone;
 	Fvector							m_fire_point_offset;
-	u16								m_fire_bone2 = u16(-1);
+	u16								m_fire_bone2;
 	Fvector							m_fire_point2_offset;
-	u16								m_shell_bone = u16(-1);
+	u16								m_shell_bone;
 	Fvector							m_shell_point_offset;
-	xr_map<shared_str, Fvector>		m_additional_shell_points;
 
 	Fvector							m_hands_attach_real[2];//pos,rot
 
-	void load						(const shared_str& sect_name, IKinematics* K, bool combined_model);
+	void load						(const shared_str& sect_name, IKinematics* K);
 };
 
-struct attachable_hud_item final
+struct attachable_hud_item
 {
-	Fobb							m_collision_box;
-	CDB::COLLIDER CollisionQuery;
-	Fvector							m_collision_inertia_pos = zero_vel;
-	Fvector							m_collision_inertia_pos_vel = zero_vel;
-	Fvector							m_collision_inertia_rot = zero_vel;
-	Fvector							m_collision_inertia_rot_vel = zero_vel;
 	player_hud*						m_parent;
 	CHudItem*						m_parent_hud_item;
 	shared_str						m_sect_name;
 	IKinematics*					m_model;
 	u16								m_attach_place_idx;
 	hud_item_measures				m_measures;
-	shared_str						m_visual_name;
-	bool							m_model_combined = false;
 
 	//runtime positioning
 	Fmatrix							m_attach_offset;
@@ -268,19 +210,17 @@ struct attachable_hud_item final
 	void AddOffsets(weapon_inertion::base_params& base, Fvector& pos, Fvector& rot, float koef = 1.0f);
 	void AddSuicideOffset(weapon_inertion& inertion_params, const shared_str& section, Fvector& pos, Fvector& rot);
 
-			attachable_hud_item(player_hud* pparent)
-		: m_parent(pparent), m_upd_firedeps_frame(u32(-1)), m_parent_hud_item(NULL) {}
+			attachable_hud_item		(player_hud* pparent):m_parent(pparent),m_upd_firedeps_frame(u32(-1)),m_parent_hud_item(NULL){}
 			~attachable_hud_item	();
 	void load						(const shared_str& sect_name);
 	void update						(bool bForce);
 	void update_hud_additional		(Fmatrix& trans);
 	void setup_firedeps				(firedeps& fd);
-	bool GetAdditionalShellPoint(const shared_str& PointKey, Fvector& Point) const;
 	void render						();	
 	void render_item_ui				();
 	bool render_item_ui_query		();
 	bool need_renderable			();
-	void set_bone_visible			(const shared_str& bone_name, bool bVisibility, bool bSilent=false);
+	void set_bone_visible			(const shared_str& bone_name, BOOL bVisibility, BOOL bSilent=FALSE);
 	void debug_draw_firedeps		();
 	void UpdateInertion				(u32 delta, CActor* actor);
 
@@ -296,346 +236,34 @@ struct attachable_hud_item final
 	u32								m_upd_firedeps_frame;
 	void		tune				(Fvector values);
 	void		anim_play			(const shared_str& item_anm_name, EHudMixType bMixIn, float speed, player_hud_motion* anm = nullptr);
-	void		anim_play_bonepart	(const shared_str& anim, bool bMixIn);
-	u32			anim_play			(const shared_str& anim_name, EHudMixType bMixIn, const CMotionDef*& md, u8& rnd, bool disable_random);
-	void UpdateHandsMotions();
-	void InvalidateHandsMotions() { HandsMotionSection = nullptr; }
+	void		anim_play_bonepart	(const shared_str& anim, BOOL bMixIn);
+	u32			anim_play			(const shared_str& anim_name, EHudMixType bMixIn, const CMotionDef*& md, u8& rnd);
 
-private:
-	shared_str HandsMotionSection;
 };
 
 struct animator_item
 {
 	player_hud* m_parent = nullptr;
 	IKinematics* m_item = nullptr;
-	CHudAnimatorBase* m_animator = nullptr;
 
 	Fmatrix m_attach_offset;
 	Fmatrix m_item_transform;
 	Fvector m_item_attach[2];
+	Fvector m_hands_attach[2];
 	u32	m_upd_firedeps_frame = u32(-1);
 	bool IsPlaying = false;
-	hud_item_measures::hud_hands_positions m_hands_positions;
+
 	player_hud_motion_container	m_hand_motions;
-	bool m_has_fire_point = false;
-	u16 m_fire_bone = u16(-1);
-	Fvector m_fire_point_offset;
 
 	shared_str m_section;
 
-	animator_item(CHudAnimatorBase* animator, player_hud* pParent, const shared_str& section);
+	animator_item(player_hud* pParent, const shared_str& section);
 	~animator_item();
 	void update(bool bForce);
 	void render();
 
-	Fvector& hands_attach_pos();
-	Fvector& hands_attach_rot();
-	
-	bool NeedMovementBlend();
-
-	void update_hud_additional(Fmatrix& trans);
-
-	void anim_play(const shared_str& item_anm_name, bool bMixIn, float speed);
-	u32 anim_play(const shared_str& anim_name, bool bMixIn, const CMotionDef*& md);
-	bool setup_firedeps(firedeps& fd);
-};
-
-struct script_layer
-{
-	enum EBlendLayers : u8
-	{
-		eNone = 0,
-		eAimStart,
-		eAimEnd,
-		eSafemodeIn,
-		eSafemodeOut,
-		eWatchesIn,
-		eWatchesOut,
-	};
-
-	shared_str name;
-	CObjectAnimator* anim = nullptr;
-	float blend_scale = 0.0f;
-	float power = 1.0f;
-	float speed = 1.0f;
-	Fvector2 blend_factors = { 0.4f, 0.4f }; //x+, y-
-	bool active = false;
-	bool mix = false;
-	Fmatrix m_XFORM;
-	u8 part = 0;
-	u8 item = 0;
-	u8 state = EBlendLayers::eNone;
-
-	script_layer()
-	{
-		m_XFORM.identity();
-		anim = new CObjectAnimator();
-	}
-
-	script_layer(const shared_str& name, float speed, float power, Fvector2 blend_factors, bool looped, bool mix, u8 part, u8 item, u8 state)
-	{
-		m_XFORM.identity();
-		anim = new CObjectAnimator();
-
-		Play(name, speed, power, blend_factors, looped, mix, part, item, state);
-	}
-
-	void Play(const shared_str& name, float speed, float power, Fvector2 blend_factors, bool looped, bool mix, u8 part, u8 item, u8 state)
-	{
-		m_XFORM.identity();
-
-		this->name = name;
-		this->power = power;
-		this->speed = speed;
-		this->blend_factors = blend_factors;
-
-		anim->Load(*name);
-
-		this->part = part;
-		this->mix = mix;
-		this->state = state;
-		this->item = item;
-
-		blend_scale = 0.0f;
-		active = true;
-
-		if (state != EBlendLayers::eNone)
-		{
-			CallStartCallback();
-		}
-
-		m_XFORM.identity();
-		anim->Play(looped);
-		anim->Speed() = speed;
-	}
-
-	void CallStartCallback();
-	void CallEndCallback();
-
-	~script_layer()
-	{
-		m_XFORM.identity();
-		xr_delete(anim);
-	}
-
-	bool IsPlaying()
-	{
-		return anim->IsPlaying();
-	}
-
-	void Stop(bool bForce)
-	{
-		if (bForce)
-		{
-			anim->Stop();
-			blend_scale = 0.0f;
-			m_XFORM.identity();
-		}
-		else
-		{
-			mix = true;
-		}
-
-		active = false;
-		state = EBlendLayers::eNone;
-	}
-
-	void Loop()
-	{
-		anim->Stop();
-		anim->Play(true);
-	}
-
-	const Fmatrix& XFORM()
-	{
-		m_XFORM.set(anim->XFORM());
-
-		Fvector rotation = zero_vel, position = zero_vel;
-		m_XFORM.getXYZ(rotation);
-		position = m_XFORM.c;
-
-		position.mul(power * blend_scale);
-		rotation.mul(power * blend_scale);
-
-		m_XFORM.setXYZ(rotation);
-		m_XFORM.translate_over(position);
-
-		return m_XFORM;
-	}
-};
-
-struct SBlendParams
-{
-	shared_str camera_name;
-	Fvector2 speed_power = { 1.0f, 1.0f };
-	Fvector2 blend_params = { 0.4f, 0.4f };
-
-	bool has_motion = false;
-
-	void Load(const shared_str& section, const shared_str& anim_name, bool add_folder_name = true)
-	{
-		if (pSettings->line_exist(section, anim_name) && pSettings->r_string(section, *anim_name))
-		{
-			shared_str line = pSettings->r_string(section, *anim_name);
-			string512 tmp = {};
-			u8 params_count = _GetItemCount(*line);
-
-			//name
-			_GetItem(*line, 0, tmp);
-			if (add_folder_name)
-			{
-				camera_name.printf("blend\\%s.anm", tmp);
-			}
-			else
-			{
-				camera_name._set(tmp);
-			}
-
-			//speed
-			if (params_count >= 2)
-			{
-				_GetItem(*line, 1, tmp);
-				speed_power.x = atof(tmp) ? atof(tmp) : 1.0f;
-			}
-
-			//power
-			if (params_count >= 3)
-			{
-				_GetItem(*line, 2, tmp);
-				speed_power.y = atof(tmp) ? atof(tmp) : 1.0f;
-			}
-
-			//blend factor +
-			if (params_count >= 4)
-			{
-				_GetItem(*line, 3, tmp);
-				blend_params.x = atof(tmp) ? atof(tmp) : 0.4f;
-			}
-
-			///blend factor -
-			if (params_count >= 5)
-			{
-				_GetItem(*line, 4, tmp);
-				blend_params.y = atof(tmp) ? atof(tmp) : 0.4f;
-			}
-
-			has_motion = true;
-		}
-	}
-};
-
-struct movement_layer
-{
-	Fmatrix m_XFORM;
-
-	shared_str name;
-
-	float speed = 1.0f;
-	float power = 1.0f;
-	float blend_scale = 0.0f;
-	Fvector2 blend_factors = { 0.4f, 0.4f }; //x+, y-
-
-	bool playing = false;
-
-	CObjectAnimator* anim = nullptr;
-
-	movement_layer()
-	{
-		m_XFORM.identity();
-		anim = new CObjectAnimator();
-	}
-
-	~movement_layer()
-	{
-		m_XFORM.identity();
-		xr_delete(anim);
-	}
-
-	const Fmatrix& XFORM()
-	{
-		m_XFORM.set(anim->XFORM());
-
-		Fvector rotation = zero_vel, position = zero_vel;
-		m_XFORM.getXYZ(rotation);
-		position = m_XFORM.c;
-
-		position.mul(power * blend_scale);
-		rotation.mul(power * blend_scale);
-
-		m_XFORM.setXYZ(rotation);
-		m_XFORM.translate_over(position);
-
-		return m_XFORM;
-	}
-
-	void Load(const shared_str& anim_name)
-	{
-		name = anim_name;
-		anim->Load(anim_name.c_str());
-	}
-
-	void Play(bool loop = true)
-	{
-		if (!anim->Name())
-		{
-			return;
-		}
-
-		if (anim->IsPlaying())
-		{
-			playing = true;
-			return;
-		}
-
-		playing = true;
-		anim->Speed() = speed;
-		anim->Play(loop);
-	}
-
-	void Stop(bool bForce = false)
-	{
-		if (bForce)
-		{
-			anim->Stop();
-			blend_scale = 0.0f;
-			m_XFORM.identity();
-		}
-
-		playing = false;
-	}
-
-	void Reload(const shared_str& anim_name, Fvector2 speed_power, Fvector2 blend_factors)
-	{
-		if (anim_name.size() == 0)
-		{
-			return;
-		}
-
-		if (name != anim_name)
-		{
-			Stop(true);
-			name = anim_name;
-			anim->Clear();
-			anim->Load(anim_name.c_str());
-		}
-
-		power = speed_power.y;
-		speed = speed_power.x;
-		this->blend_factors = blend_factors;
-	}
-};
-
-struct BoneCallbackParams
-{
-	Fvector Rotation = zero_vel;
-};
-
-enum EBoneCallbackParam
-{
-	r_finger0 = 0,
-	r_finger01,
-	r_finger02,
+	void anim_play(const shared_str& item_anm_name, BOOL bMixIn, float speed);
+	u32 anim_play(const shared_str& anim_name, BOOL bMixIn, const CMotionDef*& md);
 };
 
 class player_hud
@@ -650,12 +278,10 @@ public:
 	void			render_item_ui		();
 	bool			render_item_ui_query();
 
-	u32				anim_play			(u16 part, const MotionID& M, bool bMixIn, const CMotionDef*& md, float speed, IKinematicsAnimated* model);
+	u32				anim_play			(u16 part, const MotionID& M, BOOL bMixIn, const CMotionDef*& md, float speed);
 	bool			check_anim			(const shared_str& anim_name, u16 place_idx);
 
-	bool			animator_play			(const shared_str& anim_name, u16 place_idx = u16(-1), u16 part_id = u16(-1), bool bMixIn = false, float speed = 1.0f, u8 anm_idx = u8(0), bool impact_on_item = false, bool similar_check = false, PlayCallback Callback = PlayCallback(0), LPVOID CallbackParam = nullptr, bool UpdateCallbackType = 0);
-
-	// анимация-эффект которая не будет отключать обычные анимации но позволит создать подрагивания уклонения и прочие анимационные эффекты
+	bool			animator_play			(const shared_str& anim_name, u16 place_idx = u16(-1), u16 part_id = u16(-1), BOOL bMixIn = FALSE, float speed = 1.0f, u8 anm_idx = u8(0), bool impact_on_item = false, bool similar_check = false, PlayCallback Callback = PlayCallback(0), LPVOID CallbackParam = LPVOID(0), BOOL UpdateCallbackType = 0);
 	void			animator_fx_play		(const shared_str& anim_name, u16 place_idx = u16(-1), u16 part_id = u16(-1), u8 anm_idx = u8(0), float blendAccrue = 1.f, float blendFalloff = 1.f, float Speed = 1.f, float Power = 1.f);
 
 	const shared_str& section_name		() const {return m_sect_name;}
@@ -667,51 +293,36 @@ public:
 	attachable_hud_item* attached_item	(u16 item_idx)	{return m_attached_items[item_idx];};
 	void			detach_item_idx		(u16 idx);
 	void			detach_item			(CHudItem* item);
-	void			detach_all_items();
+	void			detach_all_items	(){m_attached_items[0]=NULL; m_attached_items[1]=NULL;};
 
-	void			calc_transform		(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result, bool forceLegacyTransform = false);
+	void			calc_transform		(u16 attach_slot_idx, const Fmatrix& offset, Fmatrix& result);
 	void			tune				(Fvector values);
-	u32				motion_length		(const MotionID& M, const CMotionDef*& md, float speed, IKinematicsAnimated* model);
+	u32				motion_length		(const MotionID& M, const CMotionDef*& md, float speed);
 	u32				motion_length		(const shared_str& anim_name, const shared_str& hud_name, const CMotionDef*& md);
 	void			OnMovementChanged	(ACTOR_DEFS::EMoveCommand cmd)	;
-	void			RestoreHandBlends(const char* ignored_part);
+	void			RestoreHandBlends(LPCSTR ignored_part);
 
 	void			ResetBlockedPartID(){m_blocked_part_idx=u16(-1); };
 	void			SetBlockedPartID(u16 val){m_blocked_part_idx = val; }
 	void			SetHandsVisible(bool val){m_bhands_visible=val;};
 	bool			GetHandsVisible(){return m_bhands_visible;};
 
-	Fmatrix&		GetTransform(){return m_transform;};
-
 	void			UpdateWeaponOffset(u32 delta);
 
 	IKinematics*	m_legs_model;
 	s32				m_show_legs = 1;
 	bool			m_need_reload = true;
-	bool ShellMotion(attachable_hud_item& Item, const shared_str& Alias, u8 Variant, u16 Bone, float Time, Fvector& Linear, Fvector& Angular, Fmatrix* Pose) const;
 	shared_str		NextHUDSect;
-	SBlendParams m_default_movement_layers_params[EMovementLayers::eLayersCount] = {};
-	movement_layer* m_movement_layers[EMovementLayers::eLayersCount] = {};
-	xr_vector<script_layer*> m_script_layers = {};
 
 	IKinematicsAnimated* GetModel() { return m_model; }
-	float GetBareHudFov() const { return BareVisible ? BareHudFov : 0.0f; }
-	bool IsBareVisible() const { return BareVisible; }
-	animator_item* create_animator_item(CHudAnimatorBase* animator, const shared_str& section);
+	animator_item* create_animator_item(const shared_str& section);
 	void			delete_animator_item();
 	animator_item* GetAnimator() { return m_animator_item; }
-	void UpdateMovementLayers(bool reload_anims = false);
-
-	script_layer* PlayBlendAnm(const shared_str& name, float speed, float power, Fvector2 blend_factors, bool looped, bool mix, bool restart, u8 part, u8 item, u8 state);
-	void StopBlendAnm(const shared_str& name, bool bForce = false);
-	void StopAllBlendAnms(bool bForce);
-	bool IsBlendAnmActive(const shared_str& name);
 
 private:
-	void UpdateHudViewportNear();
-	void UpdateBareSprint();
-	void PlayBareMotion(MotionID Motion, bool Mix);
 	void			update_inertion		(Fmatrix& trans);
+	void			update_additional	(Fmatrix& trans);
+private:
 	const Fvector&	attach_rot			() const;
 	const Fvector&	attach_pos			() const;
 
@@ -722,15 +333,7 @@ private:
 	Fmatrix								m_transform;
 	Fmatrix								m_transformL;
 
-	IKinematicsAnimated*				m_model = nullptr;
-	shared_str							BareSprintStart;
-	shared_str							BareSprintIdle;
-	shared_str							BareSprintEnd;
-	float								BareBlend = 0.3f;
-	float								BareHudFov = 0.0f;
-	u32									BareTime = 0;
-	bool								BareSprint = false;
-	bool								BareVisible = false;
+	IKinematicsAnimated*				m_model;
 	xr_vector<u16>						m_ancors;
 	attachable_hud_item*				m_attached_items[2];
 	animator_item*						m_animator_item = nullptr;
@@ -741,24 +344,6 @@ private:
 	bool								m_binverted;
 	int									item_idx_priority;
 	void  LeftArmCallback(CBoneInstance* B);
-	static void FingerCallback(CBoneInstance* B);
-public:
-	xr_map<EBoneCallbackParam, BoneCallbackParams*> m_bone_callback_params; // bonename,params
-
-	IKinematics* m_watches_model = nullptr;
-	Fmatrix m_watches_transform = Fidentity;
-	Fmatrix m_watches_attach_offset = Fidentity;
-	Fvector m_watches_pos = zero_vel;
-	Fvector m_watches_rot = zero_vel;
-	float m_watches_scale = 1.0f;
-	u16 m_watches_bone = BI_NONE;
-
-	void reset_thumb()
-	{
-		m_bone_callback_params[r_finger0]->Rotation.set(0.f, 0.f, 0.f);
-		m_bone_callback_params[r_finger01]->Rotation.set(0.f, 0.f, 0.f);
-		m_bone_callback_params[r_finger02]->Rotation.set(0.f, 0.f, 0.f);
-	}
 };
 
 extern player_hud* g_player_hud;

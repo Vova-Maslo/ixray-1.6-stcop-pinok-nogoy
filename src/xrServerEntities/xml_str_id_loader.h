@@ -42,9 +42,9 @@ private:
 protected:
 	//имена xml файлов (разделенных запятой) из которых 
 	//производить загрузку элементов
-	static const char*					file_str;
+	static LPCSTR					file_str;
 	//имена тегов
-	static const char*					tag_name;
+	static LPCSTR					tag_name;
 public:
 									CXML_IdToIndex							();
 	virtual							~CXML_IdToIndex					();
@@ -59,7 +59,7 @@ public:
 		const ITEM_DATA* item = GetById(str_id, no_assert);
 		return item?item->index:default_index;
 	}
-	static const shared_str		IndexToId	(int index, shared_str default_id = nullptr, bool no_assert = false)
+	static const shared_str		IndexToId	(int index, shared_str default_id = NULL, bool no_assert = false)
 	{
 		const ITEM_DATA* item = GetByIndex(index, no_assert);
 		return item?item->id:default_id;
@@ -73,16 +73,18 @@ public:
 
 
 TEMPLATE_SPECIALIZATION
-T_VECTOR* CSXML_IdToIndex::m_pItemDataVector = nullptr;
+typename T_VECTOR* CSXML_IdToIndex::m_pItemDataVector = NULL;
 
 TEMPLATE_SPECIALIZATION
-const char* CSXML_IdToIndex::file_str = nullptr;
+LPCSTR CSXML_IdToIndex::file_str = NULL;
 TEMPLATE_SPECIALIZATION
-const char* CSXML_IdToIndex::tag_name = nullptr;
+LPCSTR CSXML_IdToIndex::tag_name = NULL;
 
 
 TEMPLATE_SPECIALIZATION
-CSXML_IdToIndex::CXML_IdToIndex() = default;
+CSXML_IdToIndex::CXML_IdToIndex()
+{
+}
 
 
 TEMPLATE_SPECIALIZATION
@@ -92,7 +94,7 @@ CSXML_IdToIndex::~CXML_IdToIndex()
 
 
 TEMPLATE_SPECIALIZATION
-const ITEM_DATA* CSXML_IdToIndex::GetById (const shared_str& str_id, bool no_assert)
+const typename ITEM_DATA* CSXML_IdToIndex::GetById (const shared_str& str_id, bool no_assert)
 {
 	T_INIT::InitXmlIdToIndex();
 	T_VECTOR::iterator it = m_pItemDataVector->begin();
@@ -105,11 +107,9 @@ const ITEM_DATA* CSXML_IdToIndex::GetById (const shared_str& str_id, bool no_ass
 
 	if(m_pItemDataVector->end() == it)
 	{
-#ifdef DEBUG
 		int i=0;
 		for(T_VECTOR::iterator it_ = m_pItemDataVector->begin();	m_pItemDataVector->end() != it_; it_++,i++)
 			Msg("[%d]=[%s]",i,*(*it_).id );
-#endif
 
 		R_ASSERT3(no_assert, "item not found, id", *str_id);
 		return NULL;
@@ -119,7 +119,7 @@ const ITEM_DATA* CSXML_IdToIndex::GetById (const shared_str& str_id, bool no_ass
 }
 
 TEMPLATE_SPECIALIZATION
-const ITEM_DATA* CSXML_IdToIndex::GetByIndex(int index, bool no_assert)
+const typename ITEM_DATA* CSXML_IdToIndex::GetByIndex(int index, bool no_assert)
 {
 	if((size_t)index>=m_pItemDataVector->size())
 	{
@@ -139,16 +139,15 @@ void CSXML_IdToIndex::DeleteIdToIndexData	()
 }
 
 TEMPLATE_SPECIALIZATION
-void CSXML_IdToIndex::InitInternal ()
+typename void	CSXML_IdToIndex::InitInternal ()
 {
 	VERIFY(!m_pItemDataVector);
 	T_INIT::InitXmlIdToIndex();
 
 	m_pItemDataVector = new T_VECTOR();
 
+	VERIFY(file_str);
 	VERIFY(tag_name);
-	if (!file_str || !file_str[0])
-		return;
 
 	string_path	xml_file;
 	int			count = _GetItemCount	(file_str);
@@ -161,47 +160,32 @@ void CSXML_IdToIndex::InitInternal ()
 		xr_string				xml_file_full;
 		xml_file_full			= xml_file;
 		xml_file_full			+= ".xml";
+		uiXml->Load				(CONFIG_PATH, "gameplay", xml_file_full.c_str());
 
-		if (!uiXml->Load(CONFIG_PATH, "gameplay", xml_file_full.c_str())) {
-			delete_data(uiXml);
-			continue;
-		}
 		//общий список
 		int items_num			= uiXml->GetNodesNum(uiXml->GetRoot(), tag_name);
 
 		for(int i=0; i<items_num; ++i)
 		{
-			XML_NODE* Node = uiXml->NavigateToNode(uiXml->GetRoot(), tag_name, i);
-			shared_str ItemName = uiXml->ReadAttrib(Node, "id", nullptr);
+			LPCSTR item_name	= uiXml->ReadAttrib(uiXml->GetRoot(), tag_name, i, "id", NULL);
 
-			string256 buf;
-			xr_sprintf(buf, "id for item don't set, number %d in %s", i, xml_file);
-			if constexpr (requires { T_INIT::ReadFallbackXmlId(*uiXml, Node); })
-			{
-				if (ItemName.size() == 0)
-				{
-					ItemName = T_INIT::ReadFallbackXmlId(*uiXml, Node);
-				}
-				CHECK_OR_EXIT(*ItemName, buf);
-			}
-			else
-			{
-				R_ASSERT2(*ItemName, buf);
-			}
+			string256			buf;
+			xr_sprintf				(buf, "id for item don't set, number %d in %s", i, xml_file);
+			R_ASSERT2			(item_name, buf);
 
 
 			//проверетить ID на уникальность
 			T_VECTOR::iterator t_it = m_pItemDataVector->begin();
 			for(;m_pItemDataVector->end() != t_it; t_it++)
 			{
-				if(t_it->id == ItemName)
+				if(shared_str((*t_it).id) == shared_str(item_name))
 					break;
 			}
 
-			R_ASSERT3(m_pItemDataVector->end() == t_it, "duplicate item id", *ItemName);
+			R_ASSERT3(m_pItemDataVector->end() == t_it, "duplicate item id", item_name);
 
 			ITEM_DATA			data;
-			data.id				= ItemName;
+			data.id				= item_name;
 			data.index			= index;
 			data.pos_in_file	= i;
 //.				data.file_name		= xml_file;
@@ -216,3 +200,4 @@ void CSXML_IdToIndex::InitInternal ()
 }
 
 #undef TEMPLATE_SPECIALIZATION
+

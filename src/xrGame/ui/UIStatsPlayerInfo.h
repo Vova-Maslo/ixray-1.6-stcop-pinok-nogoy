@@ -10,7 +10,7 @@ typedef struct {
 	float		width;
 } PI_FIELD_INFO;
 
-class CUIStatsPlayerInfo final : public CUIWindow
+class CUIStatsPlayerInfo : public CUIWindow 
 {
 public:
 						CUIStatsPlayerInfo	(xr_vector<PI_FIELD_INFO>* info, CGameFont* pF, u32 text_col);

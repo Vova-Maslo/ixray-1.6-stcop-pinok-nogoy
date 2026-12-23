@@ -29,12 +29,35 @@ CSpaceRestrictionHolder::~CSpaceRestrictionHolder			()
 
 void CSpaceRestrictionHolder::clear							()
 {
-	// Drop composition references while every bridge is still alive. Otherwise
-	// map order can destroy a referenced bridge before its intrusive pointer.
-	for (auto& [name, bridge] : m_restrictions)
-		if (auto* composition = smart_cast<CSpaceRestrictionComposition*>(bridge->m_object))
-			composition->m_restrictions.clear();
+#ifdef IXR_ASAN
+	// FX: Сначала нужно удалять групповые рестрикторы, 
+	// т.к. они используют ref_counter. Если чистить простые, то в IntrusivePtr остаются битые указатели
+	// что приводит к порче памяти
+
+	for (auto& [_, SharedPtr] : m_restrictions)
+	{
+		if (CSpaceRestrictionComposition* Obj = smart_cast<CSpaceRestrictionComposition*>(SharedPtr->m_object))
+		{
+			if (Obj->m_restrictions.size() > 0)
+			{
+				xr_delete(SharedPtr);
+			}
+		}
+		continue;
+	}
+
+	for (auto& [_, SharedPtr] : m_restrictions)
+	{
+		if (SharedPtr == nullptr)
+			continue;
+
+		xr_delete(SharedPtr);
+	}
+
+	m_restrictions.clear();
+#else
 	delete_data(m_restrictions);
+#endif
 
 	m_default_out_restrictions	= "";
 	m_default_in_restrictions	= "";
@@ -51,7 +74,7 @@ shared_str CSpaceRestrictionHolder::normalize_string		(shared_str space_restrict
 	LPSTR					*string_current = strings;
 
 	LPSTR					temp_string = (LPSTR)_alloca((n+1)*sizeof(char));
-	const char*					I = *space_restrictors;
+	LPCSTR					I = *space_restrictors;
 	LPSTR					i = temp_string, j = i;
 	for ( ; *I; ++I, ++i) {
 		if (*I != ',') {
@@ -73,7 +96,7 @@ shared_str CSpaceRestrictionHolder::normalize_string		(shared_str space_restrict
 	*string_current			= j;
 	++string_current;
 
-	//2. sort the vector (FixedVector???)
+	//2. sort the vector (svector???)
 	std::sort				(strings,string_current,pred_str());
 
 	//3. copy back to another temp string, based on sorted vector

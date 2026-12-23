@@ -1,15 +1,13 @@
 #pragma once
-#include <atomic>
-#include <thread>
 #include "DateTime.hpp"
+#include <atomic>
+#define VPUSH(a)	((a).x), ((a).y), ((a).z)
 
-#define VPUSH(a) ((a).x), ((a).y), ((a).z)
-
-void XRCORE_API Msg(const char* format, ...);
+void 	XRCORE_API		Msg	(const char* format, ...);
 // Old shit
-void XRCORE_API Log(const char* msg);
-void XRCORE_API Log(const char* msg, const Fvector& dop);
-void XRCORE_API Log(const char* msg, const Fmatrix& dop);
+void 	XRCORE_API		Log			(const char* msg);
+void 	XRCORE_API		Log			(const char* msg, const Fvector& dop);
+void 	XRCORE_API		Log			(const char* msg, const Fmatrix& dop);
 
 #include "ChZGlobalLogger.h"
 
@@ -18,16 +16,14 @@ class XRCORE_API xrLogger
 public:
 	using LogCallback = void(*)	(const char* string);
 
-	void Msg(const char* Msg, va_list argList);
-	void SimpleMessage(const char* Message, u32 MessageSize = 0);
+	void Msg(LPCSTR Msg, va_list argList);
+	void SimpleMessage(LPCSTR Message, u32 MessageSize = 0);
 
 	static void OpenLogFile();
 	static const string_path& GetLogPath();
 	static void EnableFastDebugLog();
 	static void InitLog();
 	static void FlushLog();
-	static void EmergencyFlush();
-	static void WriteCrashLine(const char* Line);
 	static void CloseLog();
 
 	static void AddLogCallback(LogCallback logCb);
@@ -40,34 +36,27 @@ public:
 
 private:
 	void InternalCloseLog();
-	void InternalFlushLog();
-	void InternalEmergencyFlush();
-	void InternalWriteCrashText(const char* Text, u32 Size, bool bAppendNewLine);
+	volatile bool bIsAlive;
+	ThreadID hLogThread;
+
 	void InternalOpenLogFile();
 
-	string_path logFileName = {};
-	IWriter* logFile;
+	string_path logFileName;
+	volatile IWriter* logFile;
 
 	struct LogRecord
 	{
-		LogRecord() = default;
-		LogRecord(const char* Msg, u32 sizeMsg);
+		LogRecord() {}
+		LogRecord(LPCSTR Msg, u32 sizeMsg);
 		xr_string Message;
 		Time time;
 	};
 
-	void WriteRecord(const LogRecord& Record, bool bRunCallbacks);
-
 	xrCriticalSection logDataGuard;
-	xrCriticalSection logFileGuard;
 	xrCriticalSection logCallbackGuard;
 	bool bFastDebugLog;
-	std::atomic_bool bLogFileOpened;
 
-	std::atomic_bool bIsAlive = true;
-	std::thread Worker;
-	xrCriticalSection DrainGuard;
-	std::atomic_bool bCrashMode;
+	std::atomic_bool bFlushRequested;
 
 	//LogCallback onLogMsg;
 	xr_list<LogCallback> logCallbackList;

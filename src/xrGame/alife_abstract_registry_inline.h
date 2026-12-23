@@ -12,7 +12,9 @@
 #define CSALifeAbstractRegistry CALifeAbstractRegistry<_index_type,_data_type>
 
 TEMPLATE_SPECIALIZATION
-IC	CSALifeAbstractRegistry::CALifeAbstractRegistry	() = default;
+IC	CSALifeAbstractRegistry::CALifeAbstractRegistry	()
+{
+}
 
 TEMPLATE_SPECIALIZATION
 CSALifeAbstractRegistry::~CALifeAbstractRegistry		()

@@ -1,6 +1,8 @@
-#pragma once
 #include "PHSynchronize.h"
-#include "xrServer_Space.h"
+#include "xrserver_space.h"
+
+#pragma once
+
 
 #define ACTOR_HEIGHT			1.75f
 #define ACTOR_LOOKOUT_SPEED		2.f
@@ -22,18 +24,6 @@ enum EActorCameras {
 };
 enum EDamages {DAMAGE_FX_COUNT = 12};
 
-enum class EMenuBlock : u8
-{
-	None = 0,
-	Script = 1 << 0,
-	HudItem = 1 << 1,
-	HudState = 1 << 2,
-	Burn = 1 << 3,
-	Bloodsucker = 1 << 4,
-	Controller = 1 << 5,
-	PdaPower = 1 << 6
-};
-
 enum EActorKeyflags
 {
 	kfFIRE = (1ul << 0ul),
@@ -51,9 +41,6 @@ enum EActorKeyflags
 	kfLASER = (1ul << 12ul),
 	kfMAGCHECK = (1ul << 13ul),
 	kfFIREMODECHECK = (1ul << 14ul),
-	kfCHAMBERLOAD = (1ul << 15ul),
-	kfCHAMBERUNLOAD = (1ul << 16ul),
-	kfCHAMBERCHECK = (1ul << 17ul),
 };
 
 enum EMovementStates
@@ -88,7 +75,30 @@ enum EMoveCommand
 	mcJumpSeq	= (mcJump | mcFall | mcLanding | mcLanding2),
 };
 
+// enum дл€ определени€ действи€ над вещью на которую наведен в текущее врем€ прицел.
+// »спользуетс€ дл€ показа всплывающих динамических подсказок
+enum EActorAction
+{
+	eaaNoAction			= 0,
+	eaaPickup,
+	eaaTalk,
+	eaaOpenDoor,
+	eaaSearchCorpse,
+};
+
+typedef const char*		EActorSleep;
+extern EActorSleep		easCanSleepResult;
 extern 	string32		g_quick_use_slots[4];
+
+/*
+//результат функции GoSleep у актера
+enum EActorSleep
+{
+	easCanSleep			= 0,
+	easNotSolidGround,
+	easEnemies		
+};
+*/
 
 //---------------------------------------------
 // ввод с клавиатуры и мыши

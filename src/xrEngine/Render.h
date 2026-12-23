@@ -6,10 +6,8 @@
 #include "vis_common.h"
 //#include "IRenderDetailModel.h"
 
-#include "WallmarkHandle.h"
 #include "../xrCore/API/xrAPI.h"
 #include "../Include/xrRender/FactoryPtr.h"
-#include "../Include/xrRender/LevelSurfacePicker.h"
 class IUIShader;
 typedef FactoryPtr<IUIShader> wm_shader;
 
@@ -21,8 +19,6 @@ struct ENGINE_API	FSlideWindowItem;
 class IRenderVisual;
 class IKinematics;
 class CGameFont;
-class IRHISurface;
-struct RHITextureMetadata;
 
 #ifndef _EDITOR
 extern const	float		fLightSmoothFactor;
@@ -30,21 +26,6 @@ extern const	float		fLightSmoothFactor;
 const	float		fLightSmoothFactor = 4.f;
 #endif
 //////////////////////////////////////////////////////////////////////////
-struct LightBeamParams
-{
-	bool Enabled = false;
-	float CoreSize = 0.2f;
-	float BeamSize = 0.6f;
-	float EdgeSoftness = 0.5f;
-	float SpillLevel = 0.1f;
-	float CoreGain = 1.5f;
-	float RingLevel = 0.08f;
-	float Intensity = 3.0f;
-	float EdgeWarmth = 0.3f;
-	float ReferenceDistance = 6.0f;
-	float NearBoostMax = 2.5f;
-};
-
 // definition (Dynamic Light)
 class ENGINE_API IRender_Light: 
 	public xr_resource,
@@ -60,8 +41,6 @@ public:
 		REFLECTED	= 4,
 	};
 public:
-	virtual void SetBeam(const LightBeamParams&) {}
-	virtual bool IsBeamEnabled() const { return false; }
 	virtual void					set_type			(LT type)							= 0;
 	virtual void					set_active			(bool)								= 0;
 	virtual bool					get_active			()									= 0;
@@ -76,7 +55,7 @@ public:
 	virtual void					set_cone			(float angle)						= 0;
 	virtual void					set_range			(float R)							= 0;
 	virtual void					set_virtual_size	(float R)							= 0;
-	virtual void					set_texture			(const char* name)						= 0;
+	virtual void					set_texture			(LPCSTR name)						= 0;
 	virtual void					set_color			(const Fcolor& C)					= 0;
 	virtual void					set_color			(float r, float g, float b)			= 0;
 	virtual void					set_hud_mode		(bool b)							= 0;
@@ -94,7 +73,6 @@ public:
 
 	virtual ~IRender_Light()		;
 	virtual void					destroy(bool deffered = true)							= 0;
-	virtual void set_shadow_screen_lod(bool) {}
 };
 
 struct ENGINE_API resptrcode_light : public resptr_base<IRender_Light>
@@ -118,7 +96,7 @@ public:
 	virtual void					set_position		(const Fvector& P)					= 0;
 	virtual void					set_direction		(const Fvector& P)					= 0;
 	virtual void					set_radius			(float R)							= 0;
-	virtual void					set_texture			(const char* name)						= 0;
+	virtual void					set_texture			(LPCSTR name)						= 0;
 	virtual void					set_color			(const Fcolor& C)					= 0;
 	virtual void					set_color			(float r, float g, float b)			= 0;
 	virtual ~IRender_Glow()			;
@@ -242,15 +220,15 @@ public:
 	virtual	void					level_Load				(IReader*)									{};
 	virtual void					level_Unload			()											{};
 
-	virtual bool					InIndoor				()											{ return false; }
+	virtual BOOL					InIndoor				()											{ return false; }
 	virtual size_t					SectorsCount			()											{ return size_t(0); }
 
 	virtual HRESULT					shader_compile			(
-		const char*							name,
+		LPCSTR							name,
 		DWORD const*                    pSrcData,
 		UINT                            SrcDataLen,
-		const char*                          pFunctionName,
-		const char*                          pTarget,
+		LPCSTR                          pFunctionName,
+		LPCSTR                          pTarget,
 		DWORD                           Flags,
 		void*&							result
 	)																									{return S_OK;};
@@ -258,7 +236,7 @@ public:
 	// Information
 	virtual	void					Statistics				(CGameFont* F	)							{};
 
-	virtual const char*					getShaderPath			()											{return 0;};
+	virtual LPCSTR					getShaderPath			()											{return 0;};
 	virtual IRender_Sector*			getSector				(int id)									{return 0;};
 	virtual IRenderVisual*			getVisual				(int id)									{return 0;};
 	virtual IRender_Sector*			detectSector			(const Fvector& P)							{return 0;};
@@ -276,23 +254,19 @@ public:
 	// Main 
 	IC		void					set_Frustum				(CFrustum*	O	)							{ VERIFY(O);	View = O;			}
 	virtual void					set_Transform			(Fmatrix*	M	)							{};
-	virtual void					set_LocalTransform		(Fmatrix*	M	)							{};
-	virtual void					set_UI					(bool 		V	)							= 0;
-	virtual void					set_HUD					(bool 		V	)							{};
-	virtual bool					get_HUD					()											{ return 0; };
-	virtual void					set_Invisible			(bool 		V	)							{};
+	virtual void					set_HUD					(BOOL 		V	)							{};
+	virtual BOOL					get_HUD					()											{ return 0; };
+	virtual void					set_Invisible			(BOOL 		V	)							{};
 	virtual void					flush					()											{};	
 	virtual void					set_Object				(IRenderable*		O	)					{};
 	virtual	void					add_Occluder			(Fbox2&	bb_screenspace	)					{};	// mask screen region as oclluded (-1..1, -1..1)
-	virtual void					add_Visual				(IRenderVisual*	V, bool IgnoreOptimize = false)	{};	// add visual leaf	(no culling performed at all)
+	virtual void					add_Visual				(IRenderVisual*	V)						{};	// add visual leaf	(no culling performed at all)
 	virtual void					add_Geometry			(IRenderVisual*	V	)					{};	// add visual(s)	(all culling performed)
 	virtual void					add_StaticWallmark		(const wm_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V) {};
 
 	//	Prefer this function when possible
 	virtual void					add_StaticWallmark		(IWallMarkArray *pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V, bool UseCameraDirection = false) {};
 	virtual void					clear_static_wallmarks	() {};
-
-	virtual StaticWallmarkHandle::WallmarkHandlePtr add_DynamicWallmark		(const wm_shader& S, const Fvector& P, float w, float h, float r, CDB::TRI* T, Fvector* V) = 0;
 
 	//	Prefer this function when possible
 	virtual void					add_SkeletonWallmark	(const Fmatrix* xf, IKinematics* obj, IWallMarkArray *pArray, const Fvector& start, const Fvector& dir, float size) {};
@@ -307,31 +281,25 @@ public:
 	virtual void					glow_destroy			(IRender_Glow* p_)							{ };
 
 	// Models
-	virtual IRenderVisual*			model_CreateParticles	(const char* name)								{return 0;};
-	virtual IRenderVisual*			model_Create			(const char* name, IReader*	data=0)				{return 0;};
-	virtual IRenderVisual*			model_CreateChild		(const char* name, IReader*	data)				{return 0;};
+	virtual IRenderVisual*			model_CreateParticles	(LPCSTR name)								{return 0;};
+	virtual IRenderVisual*			model_Create			(LPCSTR name, IReader*	data=0)				{return 0;};
+	virtual IRenderVisual*			model_CreateChild		(LPCSTR name, IReader*	data)				{return 0;};
 	virtual IRenderVisual*			model_Duplicate			(IRenderVisual*	V)							{return 0;};
-	virtual void					model_Delete			(IRenderVisual* &	V, bool bDiscard=false)	{};
+	virtual void					model_Delete			(IRenderVisual* &	V, BOOL bDiscard=FALSE)	{};
 	virtual void					model_Delete_Deffered	(IRenderVisual* &	V)						{};
 	virtual void					models_Prefetch			()											{};
-	virtual void					models_Clear			(bool b_complete)							{};
+	virtual void					models_Clear			(BOOL b_complete)							{};
 
 	// Occlusion culling
-	virtual bool					occ_visible				(vis_data&	V)								{return false;};
-	virtual bool					occ_visible				(Fbox&		B)								{return false;};
-	virtual bool					occ_visible				(sPoly&		P)								{return false;};
-	virtual CDB::MODEL* GetHOMModel() { return nullptr; }
-	virtual xr_vector<u32>* GetHOMInvaltids() { return nullptr; }
+	virtual BOOL					occ_visible				(vis_data&	V)								{return false;};
+	virtual BOOL					occ_visible				(Fbox&		B)								{return false;};
+	virtual BOOL					occ_visible				(sPoly&		P)								{return false;};
+
 	// Main
-	virtual void					Calculate				()											= 0;
-	virtual void					Render					()											= 0;
-	virtual void OnCameraUpdated() {}
-	virtual void FinishStaticSceneFrame() {}
-	virtual void OnRenderTasksFinished() {}
-	virtual xr_delegate<void()> GetGameRenderPreparation() { return {}; }
-	virtual void					RenderUI				(Fcolor* = nullptr)							= 0;
+	virtual void					Calculate				()											{};
+	virtual void					Render					()											{};
 	
-	virtual void					Screenshot				(ScreenshotMode mode=SM_NORMAL, const char* name = 0) {};
+	virtual void					Screenshot				(ScreenshotMode mode=SM_NORMAL, LPCSTR name = 0) {};
 	virtual	void					Screenshot				(ScreenshotMode mode, CMemoryWriter& memory_writer) {};
 	virtual void					ScreenshotAsyncBegin	() {};
 	virtual void					ScreenshotAsyncEnd		(CMemoryWriter& memory_writer) {};
@@ -342,19 +310,10 @@ public:
 	virtual void					rmNormal				()											{};
 	virtual u32						memory_usage			()											{ return 0;};
 
-	virtual IRHISurface* load_texture(const char* fname, u32& msize, bool bStaging=false)=0;
-	virtual bool get_texture_metadata(const char* fname, RHITextureMetadata* p_data) = 0;
-
-	virtual void renderImGuiDebugWindow_SVGStorage() {}
-		
 	// Constructor/destructor
 	virtual ~IRender_interface() = default;
 protected:
-	virtual	void					ScreenshotImpl			(ScreenshotMode mode, const char* name, CMemoryWriter* memory_writer) {};
-
-public:
-	virtual bool PuddlesEnabled() const { return false; }
-	virtual xr_unique_ptr<ILevelSurfacePicker> CreateLevelSurfacePicker() { return {}; }
+	virtual	void					ScreenshotImpl			(ScreenshotMode mode, LPCSTR name, CMemoryWriter* memory_writer) {};
 };
 
 //extern ENGINE_API	IRender_interface*	Render;

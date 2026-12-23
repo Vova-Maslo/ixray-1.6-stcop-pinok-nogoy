@@ -19,17 +19,17 @@ IC void iBuildGroups(CBoneData* B, U16Vec& tgt, u16 id, u16& last_id)
 }
 void CDS0_Kinematics::LL_Validate()
 {
-	bool bCheckBreakable = false;
+	BOOL bCheckBreakable = FALSE;
 	for (u16 k = 0; k < LL_BoneCount(); k++) {
 		if (LL_GetData(k).IK_data.ik_flags.is(SJointIKData::flBreakable) && (LL_GetData(k).IK_data.type != jtNone)) {
-			bCheckBreakable = true;
+			bCheckBreakable = TRUE;
 			break;
 		}
 	}
 
 	if (bCheckBreakable)
 	{
-		bool bValidBreakable = true;
+		BOOL bValidBreakable = TRUE;
 
 #pragma todo("container is created in stack!")
 		xr_vector<xr_vector<u16> > 	groups;
@@ -45,14 +45,14 @@ void CDS0_Kinematics::LL_Validate()
 			xr_vector<u16>& group = groups[g];
 			u16 bp_id = b_parts[group[0]];
 			for (u32 b = 1; b < groups[g].size(); b++)
-				if (bp_id != b_parts[groups[g][b]]) { bValidBreakable = false; break; }
+				if (bp_id != b_parts[groups[g][b]]) { bValidBreakable = FALSE; break; }
 		}
 
-		if (bValidBreakable == false) {
+		if (bValidBreakable == FALSE) {
 			for (u16 k = 0; k < LL_BoneCount(); k++) {
 				CBoneData& BD = LL_GetData(k);
 				if (BD.IK_data.ik_flags.is(SJointIKData::flBreakable))
-					BD.IK_data.ik_flags.set(SJointIKData::flBreakable, false);
+					BD.IK_data.ik_flags.set(SJointIKData::flBreakable, FALSE);
 			}
 #ifdef DEBUG            
 			Msg("! ERROR: Invalid breakable object: '%s'", *DebugName);
@@ -327,7 +327,7 @@ void CDS0_Kinematics::BoneChain_Calculate(const CBoneData* bd, CBoneInstance& bi
 	//CBlendInstance::BlendSVec &Blend = BLEND_INST.blend_vector();
 //ignore callbacks
 	BoneCallback bc = bi.callback();
-	bool		 ow = bi.callback_overwrite();
+	BOOL		 ow = bi.callback_overwrite();
 	if (ignore_callbacks)
 	{
 		bi.set_callback(bi.callback_type(), 0, bi.callback_param(), 0);
@@ -363,7 +363,7 @@ void CDS0_Kinematics::OnCalculateBones()
 
 void CDS0_Kinematics::Visibility_Update()
 {
-	Update_Visibility = false;
+	Update_Visibility = FALSE;
 	// check visible
 	for (u32 c_it = 0; c_it < children.size(); c_it++) 
 	{
@@ -374,7 +374,7 @@ void CDS0_Kinematics::Visibility_Update()
 			children_invisible.push_back(children[c_it]);
 			swap(children[c_it], children.back());
 			children.pop_back();
-			Update_Visibility = true;
+			Update_Visibility = TRUE;
 		}
 	}
 
@@ -388,7 +388,7 @@ void CDS0_Kinematics::Visibility_Update()
 			children.push_back(children_invisible[_it]);
 			swap(children_invisible[_it], children_invisible.back());
 			children_invisible.pop_back();
-			Update_Visibility = true;
+			Update_Visibility = TRUE;
 		}
 	}
 }
@@ -431,7 +431,7 @@ CDS0_Kinematics::CDS0_Kinematics()
 {
 	Update_Callback = 0;
 #ifdef DEBUG
-	dbg_single_use_marker = false;
+	dbg_single_use_marker = FALSE;
 #endif
 
 	m_is_original_lod = false;
@@ -545,7 +545,7 @@ int CDS0_Kinematics::LL_GetBoneGroups(xr_vector<xr_vector<u16>>& groups)
 	return groups.size();
 }
 
-void CDS0_Kinematics::LL_SetBoneVisible(u16 bone_id, bool val, bool bRecursive)
+void CDS0_Kinematics::LL_SetBoneVisible(u16 bone_id, BOOL val, BOOL bRecursive)
 {
 	//VERIFY2(bone_id < LL_BoneCount(), make_string<const char*>("visual_name: %s, bone: %s, bone_id: %d", dbg_name.c_str(), LL_BoneName_dbg(bone_id), bone_id));
 	visimask.set(bone_id, !!val);
@@ -586,7 +586,7 @@ void CDS0_Kinematics::LL_SetBonesVisible(VisMask mask)
 	Visibility_Invalidate();
 }
 
-void CDS0_Kinematics::CalculateBones(bool bForceExact)
+void CDS0_Kinematics::CalculateBones(BOOL bForceExact)
 {
 	// early out.
 	// check if the info is still relevant

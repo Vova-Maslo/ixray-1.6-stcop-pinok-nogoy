@@ -1,4 +1,4 @@
-{
+﻿{
     "configurations": [
         {
             "name": "Engine-x64-Windows-Debug",
@@ -50,11 +50,6 @@
                 },
                 {
                     "name": "IXRAY_UNITYBUILD",
-                    "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
                     "value": "True",
                     "type": "BOOL"
                 }
@@ -112,11 +107,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "True",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -171,11 +161,6 @@
                 {
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
                     "type": "BOOL"
                 }
             ]
@@ -232,11 +217,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "False",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "True",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -292,11 +272,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "False",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "True",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -350,11 +325,6 @@
                 },
                 {
                     "name": "IXRAY_UNITYBUILD",
-                    "value": "False",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
                     "value": "False",
                     "type": "BOOL"
                 }
@@ -412,11 +382,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "True",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -470,11 +435,6 @@
                 },
                 {
                     "name": "IXRAY_UNITYBUILD",
-                    "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
                     "value": "True",
                     "type": "BOOL"
                 }
@@ -532,11 +492,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -590,11 +545,6 @@
                 },
                 {
                     "name": "IXRAY_UNITYBUILD",
-                    "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
                     "value": "True",
                     "type": "BOOL"
                 }
@@ -652,11 +602,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "True",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -710,11 +655,6 @@
                 },
                 {
                     "name": "IXRAY_UNITYBUILD",
-                    "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
                     "value": "True",
                     "type": "BOOL"
                 }
@@ -772,11 +712,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "True",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -831,11 +766,6 @@
                 {
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
                     "type": "BOOL"
                 }
             ]
@@ -892,11 +822,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -951,11 +876,6 @@
                 {
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
                     "type": "BOOL"
                 }
             ]
@@ -1012,11 +932,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -1071,11 +986,6 @@
                 {
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
                     "type": "BOOL"
                 }
             ]
@@ -1132,11 +1042,6 @@
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
                     "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
-                    "type": "BOOL"
                 }
             ]
         },
@@ -1191,11 +1096,6 @@
                 {
                     "name": "IXRAY_UNITYBUILD",
                     "value": "True",
-                    "type": "BOOL"
-                },
-                {
-                    "name": "IXRAY_PROFILER",
-                    "value": "False",
                     "type": "BOOL"
                 }
             ]

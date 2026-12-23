@@ -24,7 +24,7 @@ CEffectorZoomInertion::~CEffectorZoomInertion	()
 
 }
 
-void CEffectorZoomInertion::LoadParams			(const char* Section, const char* Prefix)
+void CEffectorZoomInertion::LoadParams			(LPCSTR Section, LPCSTR Prefix)
 {
 	string256 full_name;
 	m_fCameraMoveEpsilon	= READ_IF_EXISTS(pSettings, r_float, Section, xr_strconcat(full_name, Prefix, "camera_move_epsilon"),	pSettings->r_float(EFFECTOR_ZOOM_SECTION, "camera_move_epsilon"));
@@ -90,7 +90,7 @@ void			CEffectorZoomInertion::CalcNextPoint		()
 	m_vTargetVel.sub(m_vTargetPoint, m_vLastPoint);
 };
 
-bool CEffectorZoomInertion::ProcessCam(SCamEffectorInfo& info)
+BOOL CEffectorZoomInertion::ProcessCam(SCamEffectorInfo& info)
 {
 	bool camera_moved = false;
 
@@ -127,5 +127,5 @@ bool CEffectorZoomInertion::ProcessCam(SCamEffectorInfo& info)
 
 	m_dwTimePassed += Device.dwTimeDelta;
 
-	return true;
+	return TRUE;
 }

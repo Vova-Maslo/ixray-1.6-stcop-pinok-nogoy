@@ -20,7 +20,7 @@ void Group::construct(const shared_str& group_id, UpgradeBase& parent_upgrade, M
 
 	VERIFY2(pSettings->section_exist(m_id), make_string<const char*>("Upgrade <%s> : group section [%s] does not exist!", parent_upgrade.id_str(), m_id.c_str()));
 
-	const char* upgrades_str = pSettings->r_string(m_id, "elements");
+	LPCSTR upgrades_str = pSettings->r_string(m_id, "elements");
 	VERIFY2(upgrades_str, make_string<const char*>("in upgrade group <%s> elements are empty!", m_id.c_str()));
 
 	string512 temp = {};
@@ -43,7 +43,7 @@ void Group::add_parent_upgrade(UpgradeBase& parent_upgrade)
 
 #ifdef DEBUG
 
-void Group::log_hierarchy(const char* nest)
+void Group::log_hierarchy(LPCSTR nest)
 {
 	u32 sz = (xr_strlen(nest) + 4) * sizeof(char);
 	char* nest2 = (char*)_alloca(sz);
@@ -76,30 +76,25 @@ UpgradeStateResult Group::can_install(CInventoryItem& item, UpgradeBase& test_up
 			continue;
 		}
 
-		Upgrade* parent = smart_cast<Upgrade*>(upgrade_base);
-		bool cant_install = false;
-		if (item.m_legacy_upgrade_mode)
+        bool cant_install = false;
+		const static bool isLegacyUpgrade = EngineExternal()[EEngineExternalGame::EnableLegacyUpgradeSystem];
+		if (isLegacyUpgrade)
 		{
-			cant_install = !item.has_upgrade(parent->id());
+			cant_install = !item.has_upgrade(upgrade_base->id());
 		}
-		else
-		{
-			cant_install = !item.has_upgrade_group(parent->parent_group_id());
-		}
+        else
+        {
+            Upgrade* U = smart_cast<Upgrade*>(upgrade_base);
+            cant_install = !item.has_upgrade_group(U->parent_group_id());;
+        }
 
-		if (cant_install)
+        if (cant_install)
 		{
 			if (loading)
 			{
 				FATAL(make_string<const char*>("Loading item: Upgrade <%s> of inventory item [%s] (id = %d) can`t be installed! Error = result_e_parents",
 					test_upgrade.id_str(), item.m_section_id.c_str(), item.object_id()));
 			}
-
-			if (IsParentUnreachable(item, *parent))
-			{
-				return ParentBlocked;
-			}
-
 			return result_e_parents;
 		}
 	}
@@ -123,56 +118,6 @@ UpgradeStateResult Group::can_install(CInventoryItem& item, UpgradeBase& test_up
 	}
 
 	return result_ok;
-}
-
-bool Group::IsUnreachable(CInventoryItem& item, const UpgradeBase& test_upgrade) const
-{
-	for (const auto& included_upgrade : m_included_upgrades)
-	{
-		if (included_upgrade != &test_upgrade && item.has_upgrade(included_upgrade->id()))
-		{
-			return true;
-		}
-	}
-
-	for (const auto& upgrade_base : m_parent_upgrades)
-	{
-		if (upgrade_base->is_root())
-		{
-			continue;
-		}
-
-		if (IsParentUnreachable(item, *smart_cast<Upgrade*>(upgrade_base)))
-		{
-			return true;
-		}
-	}
-
-	return false;
-}
-
-bool Group::IsParentUnreachable(CInventoryItem& item, Upgrade& parent_upgrade) const
-{
-	if (item.m_legacy_upgrade_mode)
-	{
-		return parent_upgrade.IsUnreachable(item);
-	}
-
-	if (item.has_upgrade_group(parent_upgrade.parent_group_id()))
-	{
-		return false;
-	}
-
-	const Group* parent_group = parent_upgrade.parent_group();
-	for (const auto& upgrade_base : parent_group->m_included_upgrades)
-	{
-		if (!smart_cast<Upgrade*>(upgrade_base)->IsUnreachable(item))
-		{
-			return false;
-		}
-	}
-
-	return true;
 }
 
 void Group::highlight_up()

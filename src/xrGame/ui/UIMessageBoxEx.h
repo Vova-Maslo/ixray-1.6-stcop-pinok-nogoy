@@ -4,21 +4,21 @@
 
 class CUIMessageBox;
 
-class CUIMessageBoxEx final : public CUIDialogWnd, public CUIWndCallback
+class CUIMessageBoxEx : public CUIDialogWnd, public CUIWndCallback
 {
 public:
 					CUIMessageBoxEx		();
 	virtual			~CUIMessageBoxEx	();
-			void	 SetText			(const char* text);
-			const char*	GetText				();
-	virtual void	InitMessageBox		(const char* xml_template);
+			void	 SetText			(LPCSTR text);
+			LPCSTR	GetText				();
+	virtual void	InitMessageBox		(LPCSTR xml_template);
 	virtual void	SendMessage			(CUIWindow* pWnd, s16 msg, void* pData = NULL);
 
-	const char*			GetHost				();
-	const char*			GetPassword			();
+	LPCSTR			GetHost				();
+	LPCSTR			GetPassword			();
 
-	void			SetTextEditURL		(const char* text);
-	const char*			GetTextEditURL		();
+	void			SetTextEditURL		(LPCSTR text);
+	LPCSTR			GetTextEditURL		();
 
 	CUIWndCallback::void_function		func_on_ok;
 	CUIWndCallback::void_function		func_on_no;
@@ -26,7 +26,6 @@ public:
 	void 	OnNOClicked			(CUIWindow*, void*);
 
 	virtual bool	OnKeyboardAction			(int dik, EUIMessages keyboard_action);
-	virtual bool	OnGamepadKeyAction			(int id, EUIMessages gamepad_action);
 	virtual bool	NeedCenterCursor	()const	 {return false;}
 
 	virtual CUIWindow* ui_cast_window() { return this; }

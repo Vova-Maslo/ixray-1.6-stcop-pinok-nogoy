@@ -6,7 +6,7 @@
 
 // refs
 class ENGINE_API	CObject;
-class XRCORE_API	CInifile;
+class ENGINE_API	CInifile;
 
 // t-defs
 const u32	clGET_TRIS			= (1<<0);
@@ -81,6 +81,7 @@ enum /*ENGINE_API*/	ECollisionFormType{
 	cftShape
 };
 class ENGINE_API CCF_Skeleton;
+class ENGINE_API CCF_EventBox;
 class ENGINE_API CCF_Shape;
 
 class ENGINE_API	ICollisionForm
@@ -98,7 +99,7 @@ public:
 					ICollisionForm	( CObject* _owner, ECollisionFormType tp );
 	virtual			~ICollisionForm	( );
 
-	virtual bool	_RayQuery		( const collide::ray_defs& Q, collide::rq_results& R) = 0;
+	virtual BOOL	_RayQuery		( const collide::ray_defs& Q, collide::rq_results& R) = 0;
 	//virtual void	_BoxQuery		( const Fbox& B, const Fmatrix& M, u32 flags)	= 0;
 
 	IC CObject*		Owner			( )	const				{ return owner;			}
@@ -108,6 +109,7 @@ public:
 	const ECollisionFormType Type	( ) const				{ return m_type;		}
 
 	virtual	CCF_Skeleton* cast_cff_skeleton() { return nullptr; };
+	virtual	CCF_EventBox* cast_event_box() { return nullptr; };
 	virtual	CCF_Shape* cast_shape() { return nullptr; };
 };
 
@@ -129,11 +131,10 @@ public:
 		};
 		u16				type;
 		u16				elem_id;
-		bool				ValidTransform = false;
 	public:
 						SElement	()				:elem_id(u16(-1)),type(0)	{}
 						SElement	(u16 id, u16 t)	:elem_id(id),type(t)		{}
-		bool			valid		() const									{return ValidTransform;}
+		BOOL			valid		() const									{return (elem_id!=(u16(-1)))&&(type!=0);}
 		void			center		(Fvector& center) const;
 	};
 
@@ -159,7 +160,7 @@ public:
 		CCF_bone_callback = callback;
 		CCF_bone_callback_param = param;
 	};
-	virtual bool		_RayQuery		( const collide::ray_defs& Q, collide::rq_results& R);
+	virtual BOOL		_RayQuery		( const collide::ray_defs& Q, collide::rq_results& R);
 	bool				_ElementCenter	(u16 elem_id, Fvector& e_center);
 	const ElementVec&	_GetElements	() {return elements;}
 #ifdef DEBUG
@@ -169,8 +170,22 @@ public:
 	virtual	CCF_Skeleton* cast_cff_skeleton() { return this; };
 };
 
-class ENGINE_API CCF_Shape :
-	public ICollisionForm
+class ENGINE_API	CCF_EventBox : public ICollisionForm
+{
+private:
+	Fplane			Planes[6];
+public:
+					CCF_EventBox	( CObject* _owner );
+
+	virtual BOOL	_RayQuery		( const collide::ray_defs& Q, collide::rq_results& R);
+	//virtual void	_BoxQuery		( const Fbox& B, const Fmatrix& M, u32 flags);
+
+	BOOL			Contact			( CObject* O );
+
+	virtual	CCF_EventBox* cast_event_box() { return this; };
+};
+
+class ENGINE_API	CCF_Shape	: public ICollisionForm
 {
 public:
 	union shape_data
@@ -195,13 +210,13 @@ public:
 public:
 					CCF_Shape		( CObject* _owner );
 
-	virtual bool	_RayQuery		( const collide::ray_defs& Q, collide::rq_results& R);
+	virtual BOOL	_RayQuery		( const collide::ray_defs& Q, collide::rq_results& R);
 	//virtual void	_BoxQuery		( const Fbox& B, const Fmatrix& M, u32 flags);
 
 	void			add_sphere		( Fsphere& S	);
 	void			add_box			( Fmatrix& B	);
 	void			ComputeBounds	( );
-	bool			Contact			( CObject* O	);
+	BOOL			Contact			( CObject* O	);
 	xr_vector<shape_def>& Shapes	(){return shapes;}
 
 	virtual	CCF_Shape* cast_shape() { return this; };

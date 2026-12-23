@@ -1,14 +1,17 @@
 #pragma once
 #include "../xrEngine/GameMtlLib.h"
 
-class CGameObject;
+class CPhysicsShellHolder;
 
-struct CPHSoundPlayer
+class CPHSoundPlayer
 {
-	ref_sound m_sound;
-	CGameObject *m_object;
+		ref_sound					m_sound																		;
+		CPhysicsShellHolder			*m_object;
+public:
+		void						Play					(SGameMtlPair* mtl_pair,const Fvector& pos)			;
+									CPHSoundPlayer			(CPhysicsShellHolder *m_object)									;
+virtual								~CPHSoundPlayer			()													;
 
-	ICF CPHSoundPlayer(CGameObject* obj) : m_object(obj) {};
-	void Play(SGameMtlPair* mtl_pair,const Fvector& pos);
-	virtual ~CPHSoundPlayer();
+
+private:
 };

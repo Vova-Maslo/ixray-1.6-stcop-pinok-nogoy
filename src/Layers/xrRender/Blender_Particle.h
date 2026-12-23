@@ -12,8 +12,8 @@ class CBlender_Particle		: public IBlender
 	xrP_Integer	oAREF;
 	xrP_BOOL	oClamp;
 public:
-	virtual		const char*		getComment()	{ return "particles";	}
-	virtual		bool		canBeLMAPped()	{ return false;			}
+	virtual		LPCSTR		getComment()	{ return "particles";	}
+	virtual		BOOL		canBeLMAPped()	{ return FALSE;			}
 	
 	virtual		void		Save			(IWriter&  fs);
 	virtual		void		Load			(IReader&	fs, u16 version);

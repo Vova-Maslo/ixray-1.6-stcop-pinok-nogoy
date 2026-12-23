@@ -10,19 +10,19 @@
 class CUIAHuntFragList;
 class CUIAHuntPlayerList;
 class game_cl_ArtefactHunt;
-class CUIStatic;
+class CUITextWnd;
 class CUIProgressShape;
 class CUIMessageBoxEx;
 
-class CUIGameAHunt final : public CUIGameTDM
+class CUIGameAHunt: public CUIGameTDM
 {
 private:
 	game_cl_ArtefactHunt * m_game;
 	typedef CUIGameTDM inherited;
 
 public:
-	CUIStatic*	m_pReinforcementInidcator = nullptr;
-	CUIProgressShape* m_pReinforcementInidcator_old = nullptr;
+	CUITextWnd*	m_pReinforcementInidcator;
+	CUIProgressShape* m_pReinforcementInidcator_old;
 	CUIMessageBoxEx*	m_pBuySpawnMsgBox;
 
 public:
@@ -32,11 +32,10 @@ public:
 
 	virtual	void		Init					(int stage);
 	virtual	void		UnLoad					();
-			void		SetBuyMsgCaption		(const char* str);
+			void		SetBuyMsgCaption		(LPCSTR str);
 	virtual void		Render					();
 	virtual void		OnFrame					();
 
 protected:
-	CUIStatic*	m_buy_msg_caption;
-	shared_str	m_buy_msg_caption_legacy = "ah_buy";
+	CUITextWnd*	m_buy_msg_caption;		
 };

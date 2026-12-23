@@ -3,12 +3,11 @@
 #include "UIListBoxItem.h"
 #include "UIScrollBar.h"
 #include "UIStatic.h"
-#include <algorithm>
 
 CUIListBox::CUIListBox()
 {
 	m_pFont					= nullptr;
-	m_flags.set				(eItemsSelectabe, true);
+	m_flags.set				(eItemsSelectabe, TRUE);
 
 	m_def_item_height		 = 20;
 	m_text_color			= 0xff000000;
@@ -19,7 +18,7 @@ CUIListBox::CUIListBox()
 	InitScrollView			();
 }
 
-void CUIListBox::SetSelectionTexture(const char* texture){
+void CUIListBox::SetSelectionTexture(LPCSTR texture){
 	m_selection_texture = texture;
 }
 
@@ -41,7 +40,7 @@ bool CUIListBox::OnMouseAction(float x, float y, EUIMessages mouse_action)
 }
 
 #include "../../xrEngine/string_table.h"
-CUIListBoxItem* CUIListBox::AddTextItem(const char* text)
+CUIListBoxItem* CUIListBox::AddTextItem(LPCSTR text)
 {
 	CUIListBoxItem* pItem			= AddItem();
 
@@ -86,36 +85,6 @@ void CUIListBox::AddExistingItem(CUIListBoxItem* item)
 	AddWindow					(item, true);
 }
 
-void CUIListBox::MoveItemToIndex(CUIListBoxItem* Item, int Index)
-{
-	if (Item == nullptr || m_pad == nullptr)
-	{
-		return;
-	}
-
-	{
-		xrCriticalSectionGuard Guard(m_pad->csUi);
-		WINDOW_LIST& Items = m_pad->GetChildWndList();
-		WINDOW_LIST_it It = std::find(Items.begin(), Items.end(), (CUIWindow*)Item);
-		if (It == Items.end())
-		{
-			return;
-		}
-
-		Items.erase(It);
-		if (Index < 0 || Index >= (int)Items.size())
-		{
-			Items.push_back(Item);
-		}
-		else
-		{
-			Items.insert(Items.begin() + Index, Item);
-		}
-	}
-
-	ForceUpdate();
-}
-
 void CUIListBox::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
 {
 	if (m_pad->IsChild(pWnd))
@@ -148,7 +117,7 @@ CUIListBoxItem* CUIListBox::GetSelectedItem()
 	return nullptr;
 }
 
-const char* CUIListBox::GetSelectedText()
+LPCSTR CUIListBox::GetSelectedText()
 {
 	if (CUIWindow* w = GetSelected())
 	{
@@ -162,29 +131,27 @@ const char* CUIListBox::GetSelectedText()
 u32 CUIListBox::GetSelectedIDX()
 {
 	u32 _idx = 0;
+	CUIWindow* w = GetSelected();
 
-	if (CUIWindow* w = GetSelected())
+	xrCriticalSectionGuard guard(m_pad->csUi);
+
+	for (CUIWindow* child : m_pad->GetChildWndList())
 	{
-		xrCriticalSectionGuard guard(m_pad->csUi);
-
-		for (CUIWindow* child : m_pad->GetChildWndList())
+		if (CUIListBoxItem* item = child->ui_cast_list_box_item())
 		{
-			if (child->ui_cast_list_box_item() != nullptr)
+			if (child == w)
 			{
-				if (child == w)
-				{
-					return _idx;
-				}
-
-				++_idx;
+				return _idx;
 			}
+
+			++_idx;
 		}
 	}
 
 	return u32(-1);
 }
 
-const char* CUIListBox::GetText(int idx)
+LPCSTR CUIListBox::GetText(int idx)
 {
 	if (idx == -1)
 	{
@@ -271,7 +238,7 @@ void CUIListBox::SetSelectedTAG(u32 tag_val)
 	SetSelected(GetItemByTAG(tag_val));
 }
 
-void CUIListBox::SetSelectedText(const char* txt)
+void CUIListBox::SetSelectedText(LPCSTR txt)
 {
 	SetSelected(GetItemByText(txt));
 }
@@ -345,7 +312,7 @@ CUIListBoxItem* CUIListBox::GetItemByIDX(int idx)
 	return nullptr;
 }
 
-CUIListBoxItem* CUIListBox::GetItemByText(const char* txt)
+CUIListBoxItem* CUIListBox::GetItemByText(LPCSTR txt)
 {
 	xrCriticalSectionGuard guard(m_pad->csUi);
 
@@ -418,60 +385,4 @@ float CUIListBox::GetLongestLength()
 void CUIListBox::SetImmediateSelection(bool f)
 {
 	m_bImmediateSelection = f;
-}
-
-void CUIListBox::NextItem(bool selectOnly)
-{
-	if (m_pad->GetChildWndList().empty())
-	{
-		return;
-	}
-
-	int nextIdx = GetSelectedIDX() + 1;
-	if (nextIdx > m_pad->GetChildWndList().size() - 1)
-	{
-		nextIdx = 0;
-		ScrollToBegin();
-	}
-	SetSelectedIDX(nextIdx);
-	GetSelectedItem()->SendSelectionCallback();
-	if (!selectOnly)
-	{
-		GetSelectedItem()->SendClickCallback();
-	}
-
-	int pos = GetSelectedIDX() * GetItemHeight();
-	pos -= GetHeight()/2;
-	if (pos < 0)
-		pos = 0;
-
-	SetScrollPos(pos);
-}
-
-void CUIListBox::PrevItem(bool selectOnly)
-{
-	if (m_pad->GetChildWndList().empty())
-	{
-		return;
-	}
-
-	int nextIdx = GetSelectedIDX() - 1;
-	if (nextIdx < 0)
-	{
-		nextIdx = m_pad->GetChildWndList().size() - 1;
-		ScrollToEnd();
-	}
-	SetSelectedIDX(nextIdx);
-	GetSelectedItem()->SendSelectionCallback();
-	if (!selectOnly)
-	{
-		GetSelectedItem()->SendClickCallback();
-	}
-
-	int pos = GetSelectedIDX() * GetItemHeight();
-	pos -= GetHeight() / 2;
-	if (pos < 0)
-		pos = 0;
-
-	SetScrollPos(pos);
 }

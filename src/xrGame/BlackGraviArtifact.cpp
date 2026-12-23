@@ -14,7 +14,6 @@
 #include "Explosive.h"
 #include "../xrPhysics/IPHWorld.h"
 #include "CharacterPhysicsSupport.h"
-#include "ParticlesObject.h"
 //extern CPHWorld*	ph_world;
 CBlackGraviArtefact::CBlackGraviArtefact(void) 
 {
@@ -32,7 +31,7 @@ CBlackGraviArtefact::~CBlackGraviArtefact(void)
 
 
 
-void CBlackGraviArtefact::Load(const char* section) 
+void CBlackGraviArtefact::Load(LPCSTR section) 
 {
 	inherited::Load(section);
 
@@ -42,11 +41,11 @@ void CBlackGraviArtefact::Load(const char* section)
 	m_sParticleName = pSettings->r_string(section,"particle");
 }
 
-bool CBlackGraviArtefact::net_Spawn(CSE_Abstract* DC)
+BOOL CBlackGraviArtefact::net_Spawn(CSE_Abstract* DC)
 {
-	if(!inherited::net_Spawn(DC)) return false;
+	if(!inherited::net_Spawn(DC)) return FALSE;
 
-	CParticlesObject* pStaticPG = Particles::Details::Create("anomaly\\galantine",false).get();
+	CParticlesObject* pStaticPG = Particles::Details::Create("anomaly\\galantine",FALSE).get();
 	Fmatrix pos;
 	//pos.rotateY(1.57);
 	//pos.mulA(pos);
@@ -60,7 +59,7 @@ bool CBlackGraviArtefact::net_Spawn(CSE_Abstract* DC)
 
 
 
-	return true;
+	return TRUE;
 }
 struct SRP
 {
@@ -78,7 +77,7 @@ void CBlackGraviArtefact::net_Relcase(CObject* O)
 {
 	inherited::net_Relcase(O);
 	//for vector
-	GAME_OBJECT_LIST_it I=std::remove_if(m_GameObjectList.begin(),m_GameObjectList.end(),SRP(O->cast_physics_shell_holder()));
+	GAME_OBJECT_LIST_it I=std::remove_if(m_GameObjectList.begin(),m_GameObjectList.end(),SRP(smart_cast<CPhysicsShellHolder*>(O)));
 	m_GameObjectList.erase(I,m_GameObjectList.end());
 	//for list
 	//m_GameObjectList.remove_if(SRP(smart_cast<CPhysicsShellHolder*>(O)));
@@ -96,7 +95,7 @@ void CBlackGraviArtefact::UpdateCLChild()
 
 			GraviStrike();
 
-			CParticlesObject* pStaticPG = Particles::Details::Create(*m_sParticleName,true).get();
+			CParticlesObject* pStaticPG = Particles::Details::Create(*m_sParticleName,TRUE).get();
 			Fmatrix pos; 
 			pos.set(XFORM()); 
 			Fvector vel; 
@@ -132,8 +131,8 @@ void	CBlackGraviArtefact::Hit					(SHit* pHDS)
 
 void CBlackGraviArtefact::feel_touch_new(CObject* O) 
 {
-	CPhysicsShellHolder* pGameObject = O->cast_physics_shell_holder();
-	CArtefact* pArtefact = O->cast_artefact();
+	CPhysicsShellHolder* pGameObject = smart_cast<CPhysicsShellHolder*>(O);
+	CArtefact* pArtefact = smart_cast<CArtefact*>(O);
 
 	if(pGameObject && !pArtefact) 
 	{
@@ -144,7 +143,7 @@ void CBlackGraviArtefact::feel_touch_new(CObject* O)
 void CBlackGraviArtefact::feel_touch_delete(CObject* O) 
 {
 	CGameObject* pGameObject = static_cast<CGameObject*>(O);
-	CArtefact* pArtefact = O->cast_artefact();
+	CArtefact* pArtefact = smart_cast<CArtefact*>(O);
 
 	if(pGameObject && !pArtefact)
 	{
@@ -154,14 +153,14 @@ void CBlackGraviArtefact::feel_touch_delete(CObject* O)
 	}
 }
 
-bool CBlackGraviArtefact::feel_touch_contact(CObject* O) 
+BOOL CBlackGraviArtefact::feel_touch_contact(CObject* O) 
 {
 	CGameObject* pGameObject = static_cast<CGameObject*>(O);
 
 	if(pGameObject)
-		return true;
+		return TRUE;
 	else
-		return false;
+		return FALSE;
 }
 
 void CBlackGraviArtefact::GraviStrike()
@@ -193,14 +192,14 @@ void CBlackGraviArtefact::GraviStrike()
 						
 		if(impulse > .001f) 
 		{
-//?			bool		enabled = getEnabled();
-//?			setEnabled	(false);
+//?			BOOL		enabled = getEnabled();
+//?			setEnabled	(FALSE);
 			impulse		*= CExplosive::ExplosionEffect	(rq_storage,nullptr,pGameObject, Position(),m_fRadius);
 //?			setEnabled	(enabled);
 		}
 
 		float hit_power		;
-		CEntityAlive* pEntityAlive = pGameObject->cast_entity_alive();
+		CEntityAlive* pEntityAlive = smart_cast<CEntityAlive*>(pGameObject);
 		if(pGameObject->m_pPhysicsShell)	hit_power = 0;
 		else if(pEntityAlive && pEntityAlive->g_Alive() && 
 				pEntityAlive->character_physics_support()->movement()->CharacterExist())

@@ -4,16 +4,13 @@
 #include "IGame_Persistent.h"
 #include "IGame_Level.h"
 #include "Rain.h"
-#include "../Include/xrRender/RenderVisual.h"
-#include "../Include/xrRender/ParticleCustom.h"
-#include "../xrCore/Platform/FloatingPointMode.h"
+
 #include "../xrCore/discord/discord.h"
 
 void XRay::Engine::PreRenderThread()
 {
-	const Platform::ScopedEngineFloatingPointMode FloatingPointMode;
 	Platform::SetThreadName("X-Ray Pre-Render");
-	PROF_START_THREAD("X-Ray Pre-Render");
+	PROF_THREAD("X-Ray Pre-Render");
 	{
 		PROF_EVENT("Discord Sync");
 		g_Discord.Update();
@@ -25,58 +22,55 @@ void XRay::Engine::PreRenderThread()
 			it();
 	}
 
-	if (g_pGamePersistent && (g_pGamePersistent->m_pMainMenu == nullptr || !g_pGamePersistent->m_pMainMenu->IsActive()))
+	if (g_pGamePersistent && g_pGamePersistent->pEnvironment && g_pGamePersistent->pEnvironment->eff_Rain)
 	{
-		if (g_pGamePersistent->pEnvironment && g_pGamePersistent->pEnvironment->eff_Rain)
-			g_pGamePersistent->pEnvironment->eff_Rain->UpdateItems();
-
-		g_pGamePersistent->UpdateParticles();
+		g_pGamePersistent->pEnvironment->eff_Rain->UpdateItems();
 	}
-	PROF_STOP_THREAD();
+
+	if (Device.ParticleWorkerCallback)
+	{
+		PROF_EVENT("Process Particles");
+		Device.ParticleWorkerCallback();
+	}
+
 	Platform::SetThreadName("X-Ray Empty Task");
 }
 
 void XRay::Engine::GameThread()
 {
-	const Platform::ScopedEngineFloatingPointMode FloatingPointMode;
 	Platform::SetThreadName("X-Ray Game Thread");
-	PROF_START_THREAD("X-Ray Game Thread");
+
+	PROF_THREAD("X-Ray Game Thread")
+		// we has granted permission to execute
 	{
-		PROF_EVENT("g_hud OnFrameMT");
-		if (g_hud != nullptr)
-		{
-			g_hud->OnFrameMT();
-		}
+		PROF_EVENT("g_hud OnFrameMT")
+			if (g_hud)
+				g_hud->OnFrameMT();
 	}
 
 	{
-		PROF_EVENT("SoundEvent_Dispatch");
-		if (g_pGameLevel && g_pGameLevel->bReady)
-			g_pGameLevel->SoundEvent_Dispatch();
+		PROF_EVENT("SoundEvent_Dispatch")
+			if (g_pGameLevel && g_pGameLevel->bReady)
+				g_pGameLevel->SoundEvent_Dispatch();
 	}
 
 	{
-		PROF_EVENT("Sheduler");
-		if (!Device.Paused())
-			::Engine.Sheduler.Update();
+		PROF_EVENT("Sheduler")
+			if (!Device.Paused())
+				::Engine.Sheduler.Update();
 	}
 
 	{
-		PROF_EVENT("seqParallel");
-		for (u32 pit = 0; pit < Device.seqParallel.size(); pit++)
-			Device.seqParallel[pit]();
-		Device.seqParallel.clear();
+		PROF_EVENT("seqParallel")
+			for (u32 pit = 0; pit < Device.seqParallel.size(); pit++)
+				Device.seqParallel[pit]();
+		Device.seqParallel.resize(0);
 	}
 
 	{
-		PROF_EVENT("seqFrameMT");
-		Device.seqFrameMT.Process<&pureFrame::OnFrame>();
+		PROF_EVENT("seqFrameMT")
+			Device.seqFrameMT.Process(rp_Frame);
 	}
-	PROF_STOP_THREAD();
+
 	Platform::SetThreadName("X-Ray Empty Task");
-
-	if (g_pGamePersistent != nullptr)
-	{
-		g_pGamePersistent->OnFrameMT();
-	}
 }

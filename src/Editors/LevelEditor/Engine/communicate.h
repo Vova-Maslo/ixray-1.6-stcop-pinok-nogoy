@@ -1,6 +1,8 @@
-#pragma once
-#include <RedImage/RedImage.hpp>
-#include "../../xrEngine/xrLevel.h"
+#ifndef _XR_COMM_
+#define _XR_COMM_
+
+	//#include "RedImageTool/RedImage.hpp"
+	#include "../../xrEngine/xrLevel.h"
 #pragma pack(push,4)
 
 const u32 XR_MAX_PORTAL_VERTS	= 6;
@@ -43,18 +45,18 @@ struct b_texture_real
 	string128			name;
 	u32					dwWidth;
 	u32					dwHeight;
-	bool				bHasAlpha;
+	BOOL				bHasAlpha;
 	u32					RESERVE;
 };
 
-struct b_texture
-{
-	string128			name = {};
-	u32					dwWidth;
-	u32					dwHeight;
-	bool				bHasAlpha;
-	RedImageTool::RedImage pSurface;
-};
+//struct b_texture
+//{
+//	string128			name;
+//	u32					dwWidth;
+//	u32					dwHeight;
+//	BOOL				bHasAlpha;
+//	RedImageTool::RedImage pSurface;
+//};
 
 struct b_light_control						// controller or "layer", 30fps
 {
@@ -75,7 +77,7 @@ struct b_light_static	: public b_light	// For static lighting
 
 struct b_light_dynamic	: public b_light	// For dynamic models
 {
-	FixedVector<u16,16>		sectors;
+	svector<u16,16>		sectors;
 };
 
 struct b_glow
@@ -90,7 +92,7 @@ struct b_portal
 {
 	u16					sector_front;
 	u16					sector_back;
-	FixedVector<Fvector,XR_MAX_PORTAL_VERTS>	vertices;
+	svector<Fvector,XR_MAX_PORTAL_VERTS>	vertices;
 };
 
 struct b_lod_face
@@ -117,13 +119,13 @@ struct b_lod
 */
 struct b_mu_model
 {
-	string128 name;
-	int m_iVertexCount;
-	b_vertex* m_pVertices;
-	int m_iFaceCount;
-	b_face* m_pFaces;
-	u32* m_smgroups;
-	u16 lod_id;				// u16(-1) = no lod, just static geometry
+	string128			name;
+    int					m_iVertexCount;
+    b_vertex*			m_pVertices;
+    int					m_iFaceCount;
+    b_face*				m_pFaces;
+    u32*				m_smgroups;
+	u16					lod_id;				// u16(-1) = no lod, just static geometry
 };
 
 /*
@@ -136,12 +138,6 @@ struct b_mu_reference
     Flags32				flags;
 	u16					sector;
     u32					reserved	[8];
-};
-
-struct b_mu_mesh_lods
-{
-	u32 model_index[4] = {u32(-1), u32(-1), u32(-1), u32(-1)};
-	bool UseMeshLods = false;
 };
 
 struct b_params
@@ -165,7 +161,7 @@ struct b_params
 
     void SaveLTX(CInifile& ini)
     {
-    	const char* section 	= "build_params";
+    	LPCSTR section 	= "build_params";
     	ini.w_float		(section,"smooth_angle",m_sm_angle);
     	ini.w_float		(section,"weld_distance",m_weld_distance);
     	ini.w_float		(section,"light_pixel_per_meter",m_lm_pixels_per_meter);
@@ -183,7 +179,7 @@ struct b_params
     }
     void LoadLTX(CInifile& ini)
     {
-    	const char* section 			= "build_params";
+    	LPCSTR section 			= "build_params";
     	m_sm_angle				= ini.r_float		(section,"smooth_angle");
     	m_weld_distance			= ini.r_float		(section,"weld_distance");
     	m_lm_pixels_per_meter 	= ini.r_float		(section,"light_pixel_per_meter");
@@ -246,7 +242,8 @@ enum EBUILD_CHUNKS
     EB_MU_models,
     EB_MU_refs,
     EB_SmoothGroups,
-    EB_MU_Mesh_LODs,
 
 	EB_FORCE_DWORD = u32(-1)
 };
+
+#endif

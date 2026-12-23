@@ -4,6 +4,9 @@
 #include "Scene/LEPhysics.h"
 #include "../Viewports/ViewportMesh.h"
 
+#define DETACH_FRAME(a) 	if (a){ a=0; }
+#define ATTACH_FRAME(a,b)	if (a){b=a;}
+
 CLevelTool*	LTools=(CLevelTool*)Tools;
 
 TShiftState ssRBOnly;
@@ -31,7 +34,9 @@ CLevelTool::CLevelTool()
 	m_ToolForm = 0;
 	m_CompilerProcess.hProcess = 0;
 
-	CurrentTool = nullptr;
+	pCurTool = nullptr;
+	mtPropObj = CreateEventA(nullptr, true, false, nullptr);
+	thread_spawn(mtUpdateProperties, "PropertiesAsync", 1, this);
 }
 
 CLevelTool::~CLevelTool()
@@ -44,10 +49,10 @@ bool CLevelTool::OnCreate()
 	inherited::OnCreate();
 	target = OBJCLASS_DUMMY;
 	sub_target = -1;
-	CurrentTool = 0;
+	pCurTool = 0;
 	ssRBOnly = ssRight;
-	m_Flags.set(flChangeAction, false);
-	m_Flags.set(flChangeTarget, false);
+	m_Flags.set(flChangeAction, FALSE);
+	m_Flags.set(flChangeTarget, FALSE);
 	Scene->OnCreate();
 	ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_SCENEOBJECT);
 	m_Props = new UIPropertiesForm();
@@ -58,19 +63,18 @@ bool CLevelTool::OnCreate()
 	return true;
 }
 
+
 void CLevelTool::OnDestroy()
 {
 	inherited::OnDestroy();
 	xr_delete(m_Props);
 	xr_delete(m_WorldProps);
-
+	/*TfrmObjectList::DestroyForm(pObjectListForm);
+	TProperties::DestroyForm(m_Props);*/
 	// scene destroing
-	if (CurrentTool)
-	{
-		CurrentTool->OnDeactivate();
-	}
-
-	Scene->OnDestroy();
+	if (pCurTool)
+		pCurTool->OnDeactivate();
+	Scene->OnDestroy		();
 }
 
 void CLevelTool::Reset()
@@ -79,191 +83,172 @@ void CLevelTool::Reset()
 }
 
 
-bool CLevelTool::MouseStart(TShiftState Shift)
+bool  CLevelTool::MouseStart(TShiftState Shift)
 {
 	if (Scene->IsPlayInEditor())
-	{
 		return false;
-	}
 
 	inherited::MouseStart(Shift);
-	if(CurrentTool && CurrentTool->pCurControl)
+	if(pCurTool && pCurTool->pCurControl)
 	{
-		if ((CurrentTool->pCurControl->Action() != etaSelect) && (!CurrentTool->IsEditable() || !CurrentTool->AllowMouseStart() || (CurrentTool->FClassID == OBJCLASS_DUMMY)))
-		{
+		if ((pCurTool->pCurControl->Action()!=etaSelect)&&
+			(!pCurTool->IsEditable() || !pCurTool->AllowMouseStart() || (pCurTool->FClassID==OBJCLASS_DUMMY)))
 			return false;
-		}
 
-		return CurrentTool->pCurControl->Start(Shift);
+		return pCurTool->pCurControl->Start(Shift);
 	}
 	return false;
 }
 
-void CLevelTool::MouseMove(TShiftState Shift)
+void  CLevelTool::MouseMove(TShiftState Shift)
 {
 	inherited::MouseMove(Shift);
-	if(CurrentTool&&CurrentTool->pCurControl)
+	if(pCurTool&&pCurTool->pCurControl)
 	{
 		if (HiddenMode())
-		{
 			ExecCommand(COMMAND_UPDATE_PROPERTIES);
-		}
 
-		CurrentTool->pCurControl->Move(Shift);
+		pCurTool->pCurControl->Move(Shift);
 	}
 }
 
-bool CLevelTool::MouseEnd(TShiftState Shift)
+bool  CLevelTool::MouseEnd(TShiftState Shift)
 {
 	inherited::MouseEnd(Shift);
-	if(CurrentTool&&CurrentTool->pCurControl)
+	if(pCurTool&&pCurTool->pCurControl)
 	{
 		if (HiddenMode())
-		{
 			ExecCommand(COMMAND_UPDATE_PROPERTIES);
-		}
 
-		return CurrentTool->pCurControl->End(Shift);
+		return pCurTool->pCurControl->End(Shift);
 	}
 	return false;
 }
 
-void CLevelTool::OnObjectsUpdate()
+void  CLevelTool::OnObjectsUpdate()
 {
 	UpdateProperties(false);
-	if (CurrentTool && CurrentTool->pCurControl)
-	{
-		return CurrentTool->OnObjectsUpdate();
-	}
+	if(pCurTool&&pCurTool->pCurControl)
+		return pCurTool->OnObjectsUpdate();
 }
 
-bool CLevelTool::HiddenMode()
+bool  CLevelTool::HiddenMode()
 {
-	if (CurrentTool && CurrentTool->pCurControl)
-	{
-		return CurrentTool->pCurControl->HiddenMode();
-	}
-	
+	if(pCurTool&&pCurTool->pCurControl)
+		return pCurTool->pCurControl->HiddenMode();
 	return false;
 }
 
-bool CLevelTool::KeyDown(WORD Key, TShiftState Shift)
+bool  CLevelTool::KeyDown   (WORD Key, TShiftState Shift)
 {
-	if (CurrentTool && CurrentTool->pCurControl)
-	{
-		return CurrentTool->pCurControl->KeyDown(Key, Shift);
-	}
+	if(pCurTool&&pCurTool->pCurControl)
+		return pCurTool->pCurControl->KeyDown(Key,Shift);
 
 	return false;
 }
 
-bool CLevelTool::KeyUp(WORD Key, TShiftState Shift)
+bool  CLevelTool::KeyUp     (WORD Key, TShiftState Shift)
 {
-	if (CurrentTool && CurrentTool->pCurControl)
-	{
-		return CurrentTool->pCurControl->KeyUp(Key, Shift);
-	}
+	if(pCurTool&&pCurTool->pCurControl)
+		return pCurTool->pCurControl->KeyUp(Key,Shift);
 
 	return false;
 }
 
-bool CLevelTool::KeyPress(WORD Key, TShiftState Shift)
+bool  CLevelTool::KeyPress  (WORD Key, TShiftState Shift)
 {
-	if (CurrentTool && CurrentTool->pCurControl)
-	{
-		return CurrentTool->pCurControl->KeyPress(Key, Shift);
-	}
+	if(pCurTool&&pCurTool->pCurControl)
+		return pCurTool->pCurControl->KeyPress(Key,Shift);
 
 	return false;
 }
 
-void CLevelTool::RealSetAction(ETAction act)
+
+void CLevelTool::RealSetAction   (ETAction act)
 {
 	inherited::SetAction(act);
-	if (CurrentTool)
-	{
-		CurrentTool->SetAction(act);
-	}
+	if (pCurTool)
+		pCurTool->SetAction(act);
 
-	m_Flags.set	(flChangeAction,false);
+	ExecCommand(COMMAND_UPDATE_TOOLBAR);
+	m_Flags.set	(flChangeAction,FALSE);
 }
 
-void CLevelTool::SetAction(ETAction act)
+void  CLevelTool::SetAction(ETAction act)
 {
 	// если мышь захвачена - изменим action после того как она освободится
 	if (UI->IsMouseCaptured() || UI->IsMouseInUse())
 	{
-		m_Flags.set(flChangeAction, true);
+		m_Flags.set(flChangeAction, TRUE);
 		iNeedAction = act;
-		return;
-	}
-
-	RealSetAction(act);
-}
-
-void  CLevelTool::RealSetTarget(ObjClassID tgt, int sub_tgt, bool bForced)
-{
-	if (bForced || (target != tgt) || (sub_target != sub_tgt))
-	{
-		target = tgt;
-		sub_target = sub_tgt;
-
-		if (CurrentTool)
-		{
-			m_ToolForm = nullptr;
-			CurrentTool->OnDeactivate();
-		}
-
-		CurrentTool = Scene->GetTool(tgt);
-		VERIFY(CurrentTool);
-
-		CurrentTool->SetSubTarget(sub_target);
-		CurrentTool->OnActivate();
-		CurrentTool->SetAction(GetAction());
-
-		if (CurrentTool->IsEditable())
-		{
-			if (CurrentTool->pForm)
-			{
-				m_ToolForm = CurrentTool->pForm;
-			};
-		}
-	}
-
-	UI->RedrawScene();
-	m_Flags.set(flChangeTarget, false);
-}
-
-void CLevelTool::ResetSubTarget()
-{
-	VERIFY(CurrentTool);
-	CurrentTool->ResetSubTarget();
-}
-
-void CLevelTool::SetTarget(ObjClassID tgt, int sub_tgt)
-{
-	m_Flags.set(flChangeTarget, true);
-	if (tgt == OBJCLASS_WAY && sub_tgt == 2 && target == tgt)
-	{
-		iNeedTarget = tgt;
-		iNeedSubTarget = (sub_target) ? 0 : 1;
 	}
 	else
-	{
-		iNeedTarget = tgt;
-		iNeedSubTarget = sub_tgt;
-	}
+		RealSetAction(act);
 }
+
+void  CLevelTool::RealSetTarget   (ObjClassID tgt,int sub_tgt,bool bForced)
+{
+	if(bForced||(target!=tgt)||(sub_target!=sub_tgt)){
+		target 					= tgt;
+		sub_target 				= sub_tgt;
+		if (pCurTool){
+			DETACH_FRAME(m_ToolForm);
+			pCurTool->OnDeactivate();
+		}
+		pCurTool				= Scene->GetTool(tgt);
+		VERIFY					(pCurTool);
+		pCurTool->SetSubTarget	(sub_target);
+
+		pCurTool->OnActivate	();
+
+		pCurTool->SetAction		(GetAction());
+
+		if (pCurTool->IsEditable())
+			ATTACH_FRAME(pCurTool->pForm, m_ToolForm);
+	}
+	UI->RedrawScene();
+	//fraLeftBar->ChangeTarget(tgt);
+	//fraLeftBar->UpdateSnapList();
+	ExecCommand(COMMAND_UPDATE_TOOLBAR);
+	m_Flags.set(flChangeTarget,FALSE);
+}
+
+void  CLevelTool::ResetSubTarget()
+{
+	VERIFY(pCurTool);
+	pCurTool->ResetSubTarget();
+}
+
+void  CLevelTool::SetTarget(ObjClassID tgt, int sub_tgt)
+{
+	// если мышь захвачена - изменим target после того как она освободится
+	if (UI->IsMouseCaptured()||UI->IsMouseInUse()||!false){
+		m_Flags.set(flChangeTarget,TRUE);
+		if(tgt == OBJCLASS_WAY && sub_tgt==2 && target==tgt)
+		{
+			iNeedTarget		= tgt;
+			iNeedSubTarget  = (sub_target)?0:1;
+		}else
+		{
+			iNeedTarget		= tgt;
+			iNeedSubTarget  = sub_tgt;
+		}
+	}else
+		RealSetTarget(tgt,sub_tgt,false);
+}
+
 
 ObjClassID CLevelTool::CurrentClassID()
 {
 	return GetTarget();
 }
 
+
 void CLevelTool::OnShowHint(AStringVec& ss)
 {
 	Scene->OnShowHint(ss);
 }
+
 
 bool CLevelTool::Pick(TShiftState Shift)
 {
@@ -278,81 +263,132 @@ bool CLevelTool::Pick(TShiftState Shift)
 	return false;
 }
 
+
+void CLevelTool::RefreshProperties()
+{
+	//m_Props->RefreshForm();
+}
+
 bool CLevelTool::UpdateCamera()
 {
 	if (Scene->IsPlayInEditor())
 	{
+		//g_pGameLevel->Cameras().ApplyDevice(VIEWPORT_NEAR);
+
 		extern ENGINE_API float psHUD_FOV;
-		Device.mProject_hud.build_projection(deg2rad(psHUD_FOV), Device.fASPECT, Device.fHUDViewportNear, g_pGamePersistent->Environment().CurrentEnv->far_plane);
+		Device.mProject_hud.build_projection(deg2rad(psHUD_FOV), Device.fASPECT,
+			Device.fHUDViewportNear, g_pGamePersistent->Environment().CurrentEnv->far_plane);
 
 		Device.mView_hud.set(Device.mView);
 		Device.mFullTransform_hud.mul(Device.mProject_hud, Device.mView_hud);
 
 		return true;
 	}
-
 	return false;
 }
 
-void CLevelTool::ShowProperties(const char* focus_to_item)
+void CLevelTool::ShowProperties(LPCSTR focus_to_item)
 {
-	UpdateProperties();
-	if (MainForm)
-	{
+	RealUpdateProperties	();
+	if(MainForm)
 		MainForm->GetPropertiesForm()->Open();
+   
+	/*
+	if(focus_to_item)
+		m_Props->SelectFolder	(focus_to_item);
+	else
+	{
+		if(pCurTool && pCurTool->ClassID!=OBJCLASS_DUMMY)
+		{
+			LPCSTR cn = pCurTool->ClassDesc();
+			m_Props->SelectFolder	(cn);
+		}
 	}
-
-	UI->RedrawScene();
+	*/
+	UI->RedrawScene			();
 }
 
-void CLevelTool::UpdateProperties()
+
+void CLevelTool::mtUpdateProperties(void* This)
 {
-	if (!m_WorldProps->DrawComplete || !m_Props->DrawComplete)
+	CLevelTool* pTool = (CLevelTool*)This;
+
+	while (true)
 	{
-		m_Flags.set(flUpdateProperties, true);
-		return;
+		WaitForSingleObject(pTool->mtPropObj, INFINITE);
+
+		pTool->m_WorldProps->ClearProperties();
+		pTool->m_Props->ClearProperties();
+
+		if (pTool->m_WorldProps->IsModified()) Scene->UndoSave();
+
+		PropItemVec itemsworld;
+
+		// scene common props
+		Scene->FillProp("", itemsworld, pTool->CurrentClassID());
+		pTool->m_WorldProps->AssignItems(itemsworld);
+
+		if (pTool->m_Props->IsModified())
+			Scene->UndoSave();
+
+		PropItemVec items;
+		Scene->FillPropObjects("", items, pTool->CurrentClassID());
+		pTool->m_Props->AssignItemsAsync(std::move(items));
+
+		pTool->PropUpdateIsCompleted = true;
+
+		ResetEvent(pTool->mtPropObj);
 	}
-
-	m_Flags.set(flUpdateProperties, false);
-
-	// Undo snapshots and explicit saves share the scene buffer and Lua state.
-	if (m_WorldProps->IsModified() || m_Props->IsModified())
-	{
-		m_WorldProps->setModified(false);
-		m_Props->setModified(false);
-		Scene->UndoSave();
-	}
-
-	m_WorldProps->ClearProperties();
-	m_Props->ClearProperties();
-
-	PropItemVec WorldItems;
-	Scene->FillProp("", WorldItems, CurrentClassID());
-	m_WorldProps->AssignItemsAsync(std::move(WorldItems));
-
-	PropItemVec Items;
-	Scene->FillPropObjects("", Items, CurrentClassID());
-	m_Props->AssignItemsAsync(std::move(Items));
 }
+
+void CLevelTool::RealUpdateProperties()
+{
+	PropUpdateIsCompleted = false;
+	SetEvent(mtPropObj);
+	m_Flags.set(flUpdateProperties, FALSE);
+	m_Props->setModified(FALSE);
+}
+
+
+void CLevelTool::OnPropsClose()
+{
+	/*if (m_Props->IsModified()) Scene->UndoSave();*/
+}
+
 
 void  CLevelTool::OnPropsModified()
 {
 	Scene->Modified();
+//	Scene->UndoSave();
 	UI->RedrawScene();
 }
 
+
+
 bool CLevelTool::IfModified()
 {
+  /*  EEditorState est 		= UI->GetEState();
+	switch(est){
+	case esEditLightAnim: 	return TfrmEditLightAnim::FinalClose();
+	case esEditLibrary: 	return TfrmEditLibrary::FinalClose();
+	case esEditScene:		return Scene->IfModified();
+	default: THROW;
+	}*/
 	return false;
 }
 
-void CLevelTool::ZoomObject(bool bSelectedOnly)
+
+void CLevelTool::ZoomObject(BOOL bSelectedOnly)
 {
-	if (!Scene->locked())
-	{
-		Scene->ZoomExtents(CurrentClassID(), bSelectedOnly);
+	if( !Scene->locked() ){
+		Scene->ZoomExtents(CurrentClassID(),bSelectedOnly);
+	} else {
+		if (UI->GetEState()==esEditLibrary){
+		   //   TfrmEditLibrary::ZoomObject();
+		}
 	}
 }
+
 
 void CLevelTool::GetCurrentFog(u32& fog_color, float& s_fog, float& e_fog)
 {
@@ -370,7 +406,8 @@ void CLevelTool::GetCurrentFog(u32& fog_color, float& s_fog, float& e_fog)
 	}
 }
 
-const char* CLevelTool::GetInfo()
+
+LPCSTR CLevelTool::GetInfo()
 {
 	static xr_string sel;
 	int cnt = Scene->SelectionCount(true,CurrentClassID());
@@ -379,23 +416,27 @@ const char* CLevelTool::GetInfo()
 	return sel.c_str();
 }
 
-void CLevelTool::OnFrame()
+
+void  CLevelTool::OnFrame()
 {
-	if (psDeviceFlags.is(rsEnvironment) && !UI->IsPlayInEditor() && g_pGamePersistent && g_pGamePersistent->pEnvironment)
+
+	if (psDeviceFlags.is(rsEnvironment) &&! UI->IsPlayInEditor()&& g_pGamePersistent&&g_pGamePersistent->pEnvironment)
 	{
 		g_pGamePersistent->Environment().SetGameTime(g_pGamePersistent->Environment().GetGameTime() + Device.fTimeDelta * g_pGamePersistent->Environment().fTimeFactor, g_pGamePersistent->Environment().fTimeFactor);
 	}
-	Scene->OnFrame(EDevice->fTimeDelta);
-	EEditorState est = UI->GetEState();
-	if ((est == esEditScene) || (est == esEditLibrary) || (est == esEditLightAnim))
-	{
-		// если нужно изменить target выполняем после того как мышь освободится
-		if (m_Flags.is(flChangeTarget)) 		RealSetTarget(iNeedTarget, iNeedSubTarget, false);
-		// если нужно изменить action выполняем после того как мышь освободится
-		if (m_Flags.is(flChangeAction)) 		RealSetAction(ETAction(iNeedAction));
-
-		if (m_Flags.is(flUpdateProperties)) 	UpdateProperties();
-		if (m_Flags.is(flUpdateObjectList)) 	UpdateObjectList();
+	Scene->OnFrame		(EDevice->fTimeDelta);
+	EEditorState est 	= UI->GetEState();
+	if ((est==esEditScene)||(est==esEditLibrary)||(est==esEditLightAnim)){
+		if (true/*!UI->IsMouseCaptured()*/)
+		{
+			// если нужно изменить target выполняем после того как мышь освободится
+			if(m_Flags.is(flChangeTarget)) 		RealSetTarget(iNeedTarget,iNeedSubTarget,false);
+			// если нужно изменить action выполняем после того как мышь освободится
+			if(m_Flags.is(flChangeAction)) 		RealSetAction(ETAction(iNeedAction));
+		}
+		if (m_Flags.is(flUpdateProperties)) 	RealUpdateProperties();
+		if (m_Flags.is(flUpdateObjectList)) 	RealUpdateObjectList();
+		//TfrmEditLightAnim::OnIdle();
 	}
 
 	if (IsCompilerRunning())
@@ -416,7 +457,7 @@ void CLevelTool::OnFrame()
 				m_CompilerProcess.hProcess = 0;
 			}
 		}
-	}
+	}  
 	if (IsGameRunning())
 	{
 		DWORD ExitCode = 0;
@@ -438,6 +479,7 @@ void CLevelTool::OnFrame()
 	}
 }
 
+
 void  CLevelTool::RenderEnvironment()
 {
 	// draw sky
@@ -453,11 +495,10 @@ void  CLevelTool::RenderEnvironment()
 	}
 }
 
-void CLevelTool::Render()
+void  CLevelTool::Render()
 {
 	// Render update
-	if(!Scene->IsPlayInEditor())
-	{
+	if(!Scene->IsPlayInEditor()) {
 		::Render->Calculate();
 		::Render->Render();
 	}
@@ -466,27 +507,27 @@ void CLevelTool::Render()
 	// draw scene
 	switch(est)
 	{
-		case esEditLibrary:
-			UIEditLibrary::OnRender(); 
-			break;
-
-		case esEditLightAnim:
-		case esEditScene:
-			Scene->Render(UI->CurrentView().m_Camera.GetTransform());
-		    if (psDeviceFlags.is(rsEnvironment) || UI->IsPlayInEditor())
-		    {
-		        g_pGamePersistent->Environment().RenderFlares();
-		        g_pGamePersistent->Environment().RenderLast();
-		    }
+	case esEditLibrary:
+		UIEditLibrary::OnRender(); 
 		break;
-		case esBuildLevel: Builder.OnRender(); break;
-		case esEditCustom:
+
+	case esEditLightAnim:
+	case esEditScene:
+		Scene->Render(UI->CurrentView().m_Camera.GetTransform());
+        if (psDeviceFlags.is(rsEnvironment) || UI->IsPlayInEditor())
+        {
+            g_pGamePersistent->Environment().RenderFlares();
+            g_pGamePersistent->Environment().RenderLast();
+        }
+	break;
+	case esBuildLevel: Builder.OnRender(); break;
+	case esEditCustom:
+	{
+		for (IViewport* VP : Viewlist)
 		{
-			for (IViewport* VP : Viewlist)
-			{
-				VP->Render();
-			}
+			VP->Render();
 		}
+	}
 	}
 
 	// draw cursor
@@ -494,9 +535,15 @@ void CLevelTool::Render()
     inherited::Render();
 }
 
-void CLevelTool::UpdateObjectList()
+void CLevelTool::ShowObjectList()
 {
-	m_Flags.set(flUpdateObjectList,false);
+ //if (pObjectListForm) pObjectListForm->ShowObjectList();
+}
+
+void CLevelTool::RealUpdateObjectList()
+{
+   //if (pObjectListForm) pObjectListForm->UpdateObjectList();
+	m_Flags.set(flUpdateObjectList,FALSE);
 }
 
 bool CLevelTool::IsModified()
@@ -535,61 +582,54 @@ bool CLevelTool::RayPick(const Fvector& start, const Fvector& dir, float& dist, 
 
 bool CLevelTool::GetSelectionPosition(Fmatrix& result)
 {
-	if (CurrentTool)
+	if(pCurTool)
 	{
-		Fvector center;
-		Fbox BB;
-		BB.invalidate();
+		Fvector 			center;
+		Fbox 				BB;
+		BB.invalidate		();
+//    	pCurTool->GetBBox	(BB, true);
 
-		const CCustomObject* object = CurrentTool->LastSelected();
-		if (!object)
-		{
+		const CCustomObject* object = pCurTool->LastSelected();
+		if(!object)
 			return false;
-		}
+			
+		const_cast<CCustomObject*>(object)->GetBox		(BB);
+		
+		BB.getcenter		(center);
+		center.y			= BB.max.y;
 
-		const_cast<CCustomObject*>(object)->GetBox(BB);
-
-		BB.getcenter(center);
-		center.y = BB.max.y;
-
-		Fvector2 pt_ss;
-		pt_ss.set(10000, -10000);
-		Fvector pt_ss_3d;
-		BB.setb(center, Fvector().set(1.0f, 1.0f, 1.0f));
-		for (int k = 0; k < 8; ++k)
+		Fvector2			pt_ss;
+		pt_ss.set			(10000,-10000);
+		Fvector				pt_ss_3d;
+		BB.setb				(center, Fvector().set(1.0f,1.0f,1.0f));
+		for(int k=0;k<8;++k)
 		{
 			Fvector pt;
-			BB.getpoint(k, pt);
+			BB.getpoint(k,pt);
 			EDevice->mFullTransform.transform(pt_ss_3d, pt);
-
-			pt_ss.x = std::min(pt_ss.x, pt_ss_3d.y);
-			pt_ss.y = std::max(pt_ss.y, pt_ss_3d.y);
+			
+			pt_ss.x = _min(pt_ss.x, pt_ss_3d.y);
+			pt_ss.y = _max(pt_ss.y, pt_ss_3d.y);
 		}
 
-		float r_bb_ss = pt_ss.y - pt_ss.x;
-		clamp(r_bb_ss, 0.0f, 0.10f);
-		float des_radius = 0.2f;
-		float csale = des_radius / r_bb_ss;
-
-		result.scale(csale, csale, csale);
-		result.c = center;
-		return true;
-	}
-
-	return false;
+		float r_bb_ss	 = pt_ss.y - pt_ss.x;
+		clamp(r_bb_ss, 0.0f,0.10f);
+		float des_radius = 0.2f; 
+		float csale 	 = des_radius/r_bb_ss;
+		
+		result.scale	(csale,csale,csale);
+		result.c 		= center;
+		return 			true;
+	}else
+		return 			false;
 }
 
 void CLevelTool::Simulate()
 {
-	if (!g_scene_physics.Simulating())
-	{
-		g_scene_physics.CreateShellsSelected();
-	}
-	else
-	{
-		g_scene_physics.DestroyAll();
-	}
-
+    if (!g_scene_physics.Simulating())
+        g_scene_physics.CreateShellsSelected();
+    else
+        g_scene_physics.DestroyAll();
     UI->RedrawScene();
 }
 
@@ -620,7 +660,7 @@ void CLevelTool::RunGame(const char* Params)
 		CommandLine,        // Command line
 		NULL,           // Process handle not inheritable
 		NULL,           // Thread handle not inheritable
-		false,          // Set handle inheritance to false
+		FALSE,          // Set handle inheritance to FALSE
 		0,              // No creation flags
 		NULL,           // Use parent's environment block
 		NULL,           // Use parent's starting directory 
@@ -667,7 +707,7 @@ void CLevelTool::RunXrLC()
 		CommandLine,        // Command line
 		NULL,           // Process handle not inheritable
 		NULL,           // Thread handle not inheritable
-		false,          // Set handle inheritance to false
+		FALSE,          // Set handle inheritance to FALSE
 		0,              // No creation flags
 		NULL,           // Use parent's environment block
 		NULL,           // Use parent's starting directory 
@@ -710,7 +750,7 @@ void CLevelTool::RunXrDO()
 		CommandLine,        // Command line
 		NULL,           // Process handle not inheritable
 		NULL,           // Thread handle not inheritable
-		false,          // Set handle inheritance to false
+		FALSE,          // Set handle inheritance to FALSE
 		0,              // No creation flags
 		NULL,           // Use parent's environment block
 		NULL,           // Use parent's starting directory 
@@ -753,7 +793,7 @@ void CLevelTool::RunXrAI_Spawn(bool current_level)
 		CommandLine,        // Command line
 		NULL,           // Process handle not inheritable
 		NULL,           // Thread handle not inheritable
-		false,          // Set handle inheritance to false
+		FALSE,          // Set handle inheritance to FALSE
 		0,              // No creation flags
 		NULL,           // Use parent's environment block
 		NULL,           // Use parent's starting directory 
@@ -797,7 +837,7 @@ void CLevelTool::RunXrAI_AIMap(bool draw)
 		CommandLine,        // Command line
 		NULL,           // Process handle not inheritable
 		NULL,           // Thread handle not inheritable
-		false,          // Set handle inheritance to false
+		FALSE,          // Set handle inheritance to FALSE
 		0,              // No creation flags
 		NULL,           // Use parent's environment block
 		NULL,           // Use parent's starting directory 
@@ -841,7 +881,7 @@ void CLevelTool::RunXrAI_Verify()
 		CommandLine,        // Command line
 		NULL,           // Process handle not inheritable
 		NULL,           // Thread handle not inheritable
-		false,          // Set handle inheritance to false
+		FALSE,          // Set handle inheritance to FALSE
 		0,              // No creation flags
 		NULL,           // Use parent's environment block
 		NULL,           // Use parent's starting directory 

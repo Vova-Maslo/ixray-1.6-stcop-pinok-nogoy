@@ -15,15 +15,15 @@ struct WaveForm
 		fINVSAWTOOTH,
 		fFORCE32		= u32(-1)
 	};
-	IC float signf		(float t) { return t/ std::abs(t); }
+	IC float signf		(float t) { return t/_abs(t); }
 	IC float Func		(float t)
 	{
 		switch (F)
 		{
 			case fCONSTANT:		return 0;
-			case fSIN:			return std::sin(t*PI_MUL_2);
-			case fTRIANGLE:		return asinf(std::sin((t-0.25f)*PI_MUL_2))/PI_DIV_2;
-			case fSQUARE:		return signf(std::cos(t*PI));
+			case fSIN:			return _sin(t*PI_MUL_2);
+			case fTRIANGLE:		return asinf(_sin((t-0.25f)*PI_MUL_2))/PI_DIV_2;
+			case fSQUARE:		return signf(_cos(t*PI));
 			case fSAWTOOTH:		return atanf(tanf((t+0.5f)*PI))/PI_DIV_2;
 			case fINVSAWTOOTH:	return -(atanf(tanf((t+0.5f)*PI))/PI_DIV_2);
 		}
@@ -48,15 +48,15 @@ public:
 		arg[3]	= 1;
 	}
 
-	IC	bool	Similar	(const WaveForm& W) const
+	IC	BOOL	Similar	(const WaveForm& W) const
 	{
-		if (!fsimilar(arg[0],W.arg[0],EPS_L))	return false;
-		if (!fsimilar(arg[1],W.arg[1],EPS_L))	return false;
-		if (fis_zero(arg[1],EPS_L))				return true;
-		if (F	!=	W.F)						return false;
-		if (!fsimilar(arg[2],W.arg[2],EPS_L))	return false;
-		if (!fsimilar(arg[3],W.arg[3],EPS_L))	return false;
-		return true;
+		if (!fsimilar(arg[0],W.arg[0],EPS_L))	return FALSE;
+		if (!fsimilar(arg[1],W.arg[1],EPS_L))	return FALSE;
+		if (fis_zero(arg[1],EPS_L))				return TRUE;
+		if (F	!=	W.F)						return FALSE;
+		if (!fsimilar(arg[2],W.arg[2],EPS_L))	return FALSE;
+		if (!fsimilar(arg[3],W.arg[3],EPS_L))	return FALSE;
+		return TRUE;
 	}
 };
 

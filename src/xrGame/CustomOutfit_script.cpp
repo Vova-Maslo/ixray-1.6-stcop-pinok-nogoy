@@ -5,26 +5,6 @@
 
 using namespace luabind;
 
-float GetDefHitTypeProtection_CurrentOutfit(CCustomOutfit* outfit, int hit_type)
-{
-	return outfit->GetDefHitTypeProtection(ALife::EHitType(hit_type));
-}
-
-float GetHitTypeProtection_CurrentOutfit(CCustomOutfit* outfit, int hit_type, u16 element)
-{
-	return outfit->GetHitTypeProtection(ALife::EHitType(hit_type), element);
-}
-
-float GetDefHitTypeProtection_CurrentHelmet(CHelmet* helm, int hit_type)
-{
-	return helm->GetDefHitTypeProtection(ALife::EHitType(hit_type));
-}
-
-float GetHitTypeProtection_CurrentHelmet(CHelmet* helm, int hit_type, u16 element)
-{
-	return helm->GetHitTypeProtection(ALife::EHitType(hit_type), element);
-}
-
 #pragma optimize("s",on)
 void CCustomOutfit::script_register(lua_State *L)
 {
@@ -32,34 +12,20 @@ void CCustomOutfit::script_register(lua_State *L)
 		[
 			class_<CCustomOutfit, CGameObject>("CCustomOutfit")
 			.def(constructor<>())
-			.def_readwrite("m_fPowerLoss", static_cast<float CCustomOutfit::*>(&CCustomOutfit::m_fPowerLoss))
+			.def_readwrite("m_fPowerLoss", &CCustomOutfit::m_fPowerLoss)
 			.def_readwrite("m_additional_weight", &CCustomOutfit::m_additional_weight)
 			.def_readwrite("m_additional_weight2", &CCustomOutfit::m_additional_weight2)
-			.def_readwrite("m_fHealthRestoreSpeed", static_cast<float CCustomOutfit::*>(&CCustomOutfit::m_fHealthRestoreSpeed))
-			.def_readwrite("m_fRadiationRestoreSpeed", static_cast<float CCustomOutfit::*>(&CCustomOutfit::m_fRadiationRestoreSpeed))
-			.def_readwrite("m_fSatietyRestoreSpeed", static_cast<float CCustomOutfit::*>(&CCustomOutfit::m_fSatietyRestoreSpeed))
-			.def_readwrite("m_fThirstRestoreSpeed", static_cast<float CCustomOutfit::*>(&CCustomOutfit::m_fThirstRestoreSpeed))
-			.def_readwrite("m_fPowerRestoreSpeed", static_cast<float CCustomOutfit::*>(&CCustomOutfit::m_fPowerRestoreSpeed))
-			.def_readwrite("m_fBleedingRestoreSpeed", static_cast<float CCustomOutfit::*>(&CCustomOutfit::m_fBleedingRestoreSpeed))
+			.def_readwrite("m_fHealthRestoreSpeed", &CCustomOutfit::m_fHealthRestoreSpeed)
+			.def_readwrite("m_fRadiationRestoreSpeed", &CCustomOutfit::m_fRadiationRestoreSpeed)
+			.def_readwrite("m_fSatietyRestoreSpeed", &CCustomOutfit::m_fSatietyRestoreSpeed)
+			.def_readwrite("m_fThirstRestoreSpeed", &CCustomOutfit::m_fThirstRestoreSpeed)
+			.def_readwrite("m_fPowerRestoreSpeed", &CCustomOutfit::m_fPowerRestoreSpeed)
+			.def_readwrite("m_fBleedingRestoreSpeed", &CCustomOutfit::m_fBleedingRestoreSpeed)
 			.def_readonly("bIsHelmetAvaliable", &CCustomOutfit::bIsHelmetAvaliable)
 			.def("BonePassBullet", &CCustomOutfit::BonePassBullet)
-			//.def("get_HitFracActor", &CCustomOutfit::get_HitFracActor)
-			.def("get_artefact_count", &CCustomOutfit::get_artefact_count)
-			.def("GetDefHitTypeProtection", &GetDefHitTypeProtection_CurrentOutfit)
-			.def("GetHitTypeProtection", &GetHitTypeProtection_CurrentOutfit)
-			.def("GetBoneArmor", &CCustomOutfit::GetBoneArmor),
+			.def("get_artefact_count", &CCustomOutfit::get_artefact_count),
 
 			class_<CHelmet, CGameObject>("CHelmet")
 			.def(constructor<>())
-			.def_readwrite("m_fPowerLoss", &CHelmet::m_fPowerLoss)
-			.def_readwrite("m_fHealthRestoreSpeed", &CHelmet::m_fHealthRestoreSpeed)
-			.def_readwrite("m_fRadiationRestoreSpeed", &CHelmet::m_fRadiationRestoreSpeed)
-			.def_readwrite("m_fSatietyRestoreSpeed", &CHelmet::m_fSatietyRestoreSpeed)
-			.def_readwrite("m_fPowerRestoreSpeed", &CHelmet::m_fPowerRestoreSpeed)
-			.def_readwrite("m_fBleedingRestoreSpeed", &CHelmet::m_fBleedingRestoreSpeed)
-			//.def("get_HitFracActor", &CHelmet::get_HitFracActor)
-			.def("GetDefHitTypeProtection", &GetDefHitTypeProtection_CurrentHelmet)
-			.def("GetHitTypeProtection", &GetHitTypeProtection_CurrentHelmet)
-			.def("GetBoneArmor", &CHelmet::GetBoneArmor)
 		];
 }

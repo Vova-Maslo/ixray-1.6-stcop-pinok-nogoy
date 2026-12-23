@@ -12,7 +12,7 @@ class CUIMessageBox;
 class CInventoryBox;
 class CInventoryOwner;
 
-class CUIGameSP final : public CUIGameCustom
+class CUIGameSP : public CUIGameCustom
 {
 private:
 	game_cl_Single*		m_game;
@@ -23,10 +23,8 @@ public:
 
 	virtual void		SetClGame				(game_cl_GameState* g);
 	virtual bool		IR_UIOnKeyboardPress	(int dik);
-	virtual bool		IR_UIOnGamepadKeyPress	(int dik);
 	virtual void _BCL	OnFrame					();
 
-	void				OnAction				(CActor* actor, EGameActions action);
  
  #ifdef DEBUG
 	virtual void		Render					();

@@ -11,13 +11,12 @@ enum
 class  ECORE_API _VertexStream
 {
 private :
-	IRHIBuffer*		pVB;
-	u32							rsDVB_Size;
+	ID3DVertexBuffer*		pVB;
 	u32							mSize;			// size in bytes
 	u32							mPosition;		// position in bytes
 	u32							mDiscardID;		// ID of discard - usually for caching
 public:
-	IRHIBuffer*		old_pVB;
+	ID3DVertexBuffer*		old_pVB;
 #ifdef DEBUG
 	u32							dbg_lock;
 #endif
@@ -29,7 +28,7 @@ public:
 	void						reset_begin		();
 	void						reset_end		();
 
-	IC IRHIBuffer*	Buffer()		{ return pVB;			}
+	IC ID3DVertexBuffer*	Buffer()		{ return pVB;			}
 	IC u32						DiscardID()		{ return mDiscardID;	}
 	IC void						Flush()			{ mPosition=mSize;		}
 
@@ -44,17 +43,16 @@ public:
 class  ECORE_API _IndexStream
 {
 private :
-	IRHIBuffer*		pIB;
-	u32							rsDIB_Size;
+	ID3DIndexBuffer*		pIB;
 	u32							mSize;		// real size (usually mCount, aligned on 512b boundary)
 	u32							mPosition;
 	u32							mDiscardID;
 public:
-	IRHIBuffer*		old_pIB;
+	ID3DIndexBuffer*		old_pIB;
 private:
 	void						_clear	()
 	{
-		pIB			= nullptr;
+		pIB			= NULL;
 		mSize		= 0;
 		mPosition	= 0;
 		mDiscardID	= 0;
@@ -65,7 +63,7 @@ public:
 	void						reset_begin		();
 	void						reset_end		();
 
-	IC IRHIBuffer*	Buffer()		{ return pIB;			}
+	IC ID3DIndexBuffer*	Buffer()		{ return pIB;			}
 	IC u32						DiscardID()		{ return mDiscardID;	}
 	void						Flush()			{ mPosition=mSize;		}
 

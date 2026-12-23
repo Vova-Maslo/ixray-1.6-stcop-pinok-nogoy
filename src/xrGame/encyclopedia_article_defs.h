@@ -6,7 +6,7 @@
 
 struct ARTICLE_DATA : public IPureSerializeObject<IReader,IWriter>
 {
-	enum EArticleType {eEncyclopediaArticle, eJournalArticle, eTaskArticle, eInfoArticle, eKnowledgeArticle};
+	enum EArticleType {eEncyclopediaArticle, eJournalArticle, eTaskArticle, eInfoArticle};
 
 	ARTICLE_DATA			()
 		:	article_id		(NULL),

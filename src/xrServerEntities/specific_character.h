@@ -6,6 +6,7 @@
 #pragma		once
 
 
+#include "character_info_defs.h"
 #include "shared_data.h"
 #include "xml_str_id_loader.h"
 
@@ -68,22 +69,22 @@ struct SSpecificCharacterData : CSharedResource
 #endif
 	
 	//ранг
-	s32 m_Rank;
+	CHARACTER_RANK_VALUE m_Rank;
 	struct SRankDef {
-		s32 minRank = -type_max(s32);
-		s32 maxRank = -type_max(s32);
+		CHARACTER_RANK_VALUE minRank = NO_RANK;
+		CHARACTER_RANK_VALUE maxRank = NO_RANK;
 	};
 	SRankDef rankDef;
 	//репутация
-	s32	m_Reputation;
+	CHARACTER_REPUTATION_VALUE	m_Reputation;
 	struct SReputationDef {
-		s32 minReputation = -type_max(s32);
-		s32 maxReputation = -type_max(s32);
+		CHARACTER_REPUTATION_VALUE minReputation = NO_REPUTATION;
+		CHARACTER_REPUTATION_VALUE maxReputation = NO_REPUTATION;
 	};
 	SReputationDef reputationDef;
 	//классы персонажа (военные-ветераны, ученые и т.д.)
 	//к которым он принадлежит
-	xr_vector<shared_str>	m_Classes;
+	xr_vector<CHARACTER_CLASS>	m_Classes;
 
 
 	//указание на то что персонаж не предназначен для случайного выбора
@@ -129,14 +130,14 @@ protected:
 	SSpecificCharacterData*		  data					()			{ VERIFY(inherited_shared::get_sd()); return inherited_shared::get_sd();}
 
 	//загрузка из XML файла
-	virtual void				load_shared				(const char*);
+	virtual void				load_shared				(LPCSTR);
 	static void					InitXmlIdToIndex		();
 
 	shared_str		m_OwnId;
 public:
 
 #ifdef  XRGAME_EXPORTS
-	const char*						Name					() const ;
+	LPCSTR						Name					() const ;
 	shared_str					Bio						() const ;
 	const CHARACTER_COMMUNITY&	Community				() const ;
 	SSpecificCharacterData::SReputationDef& ReputationDef() 	{return data()->reputationDef;}
@@ -145,19 +146,19 @@ public:
 	void						updateMechanic			(bool cond) const { data()->m_upgrade_mechanic = cond; };
 #endif
 
-	s32		Rank					() const ;
-	s32	Reputation				() const ;
-	const char*						Visual					() const ;
+	CHARACTER_RANK_VALUE		Rank					() const ;
+	CHARACTER_REPUTATION_VALUE	Reputation				() const ;
+	LPCSTR						Visual					() const ;
 
 #ifdef  XRGAME_EXPORTS
-	const char*						SupplySpawn				() const ;
-	const char*						NpcConfigSect			() const ;
-	const char*						sound_voice_prefix		() const ;
+	LPCSTR						SupplySpawn				() const ;
+	LPCSTR						NpcConfigSect			() const ;
+	LPCSTR						sound_voice_prefix		() const ;
 	float						panic_threshold			() const ;
 	float						hit_probability_factor	() const ;
 	int							crouch_type				() const ;
 	bool						upgrade_mechanic		() const ;
-	const char*						critical_wound_weights	() const ;
+	LPCSTR						critical_wound_weights	() const ;
 
 	const shared_str&			IconName				() const	{return data()->m_icon_name;};
 #endif

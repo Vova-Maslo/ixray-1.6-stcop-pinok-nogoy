@@ -15,13 +15,18 @@
 #define CAbstractObjectManager CObjectManager<T>
 
 TEMPLATE_SPECIALIZATION
-CAbstractObjectManager::CObjectManager				() = default;
+CAbstractObjectManager::CObjectManager				()
+{
+//	m_objects.reserve		(100);
+}
 
 TEMPLATE_SPECIALIZATION
-CAbstractObjectManager::~CObjectManager				() = default;
+CAbstractObjectManager::~CObjectManager				()
+{
+}
 
 TEMPLATE_SPECIALIZATION
-void CAbstractObjectManager::Load					(const char* section)
+void CAbstractObjectManager::Load					(LPCSTR section)
 {
 }
 
@@ -33,7 +38,7 @@ void CAbstractObjectManager::reinit					()
 }
 
 TEMPLATE_SPECIALIZATION
-void CAbstractObjectManager::reload					(const char* section)
+void CAbstractObjectManager::reload					(LPCSTR section)
 {
 }
 
@@ -66,7 +71,7 @@ bool CAbstractObjectManager::is_useful				(T *object) const
 	if (!self)
 		return				(false);
 
-	if ((object->SpatialComponent->type & ESPATIAL_TYPE::VISIBLEFORAI) == ESPATIAL_TYPE::NONE)
+	if ((object->SpatialComponent->spatial.type & STYPE_VISIBLEFORAI) != STYPE_VISIBLEFORAI)
 		return				(false);
 
 	return					(true);

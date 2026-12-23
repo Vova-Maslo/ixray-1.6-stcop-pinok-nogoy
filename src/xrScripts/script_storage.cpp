@@ -16,39 +16,7 @@
 #include "lua_ext.h"
 #include "script_process.h"
 
-#if defined(XR_SCRIPTS_EXPORTS) && defined(LUABIND_NO_EXCEPTIONS)
-#include <exception>
-#include <typeinfo>
-extern "C"
-{
-	#include <luajit.h>
-}
-
-// LuaJIT would otherwise discard the native message and unwind the Lua frames.
-static int CallWithExceptionDetails(lua_State* State, lua_CFunction Function)
-{
-	try
-	{
-		return Function(State);
-	}
-	catch (const std::exception& Error)
-	{
-		lua_pushfstring(State, "C++ exception (%s): %s", typeid(Error).name(), Error.what());
-	}
-	catch (const char* Error)
-	{
-		lua_pushfstring(State, "C++ exception: %s", Error ? Error : "<null>");
-	}
-
-	// Leave the catch block before Lua transfers control to the protected call.
-	luaL_where(State, 1);
-	lua_insert(State, -2);
-	lua_concat(State, 2);
-	return lua_error(State);
-}
-#endif
-
-const char*	file_header = "\
+LPCSTR	file_header = "\
 local function script_name() \
 return \"%s\" \
 end \
@@ -91,18 +59,6 @@ void CScriptStorage::reinit	()
 		return;
 	}
 
-#if defined(XR_SCRIPTS_EXPORTS) && defined(LUABIND_NO_EXCEPTIONS)
-	if (Core.ParamsData.test(ECoreParams::autotest) || Core.ParamsData.test(ECoreParams::use_callstack))
-	{
-		lua_pushlightuserdata(lua(), reinterpret_cast<void*>(&CallWithExceptionDetails));
-		if (!luaJIT_setmode(lua(), -1, LUAJIT_MODE_WRAPCFUNC | LUAJIT_MODE_ON))
-		{
-			Msg("! [LUA] Could not enable C++ exception diagnostics");
-		}
-		lua_pop(lua(), 1);
-	}
-#endif
-
 	// Lua 5.1 namespaces 
 	luajit::open_lib(lua(),	"",					luaopen_base);
 	luajit::open_lib(lua(),	LUA_LOADLIBNAME,	luaopen_package);
@@ -119,71 +75,74 @@ void CScriptStorage::reinit	()
 	luajit::open_lib(lua(), LUA_FFILIBNAME, luaopen_ffi);
 
 	// Lua Plugins
+#ifdef XRGAME_EXPORTS
 	lua_init_ext(lua());
+#endif
 }
 
-int CScriptStorage::vscript_log(ScriptStorage::ELuaMessageType tLuaMessageType, const char* caFormat, va_list marker)
+int CScriptStorage::vscript_log		(ScriptStorage::ELuaMessageType tLuaMessageType, LPCSTR caFormat, va_list marker)
 {
-	const char* S = "", * SS = "";
-	char* S1;
+
+	LPCSTR		S = "", SS = "";
+	LPSTR		S1;
 	string4096	S2;
 	switch (tLuaMessageType) {
-	case ScriptStorage::eLuaMessageTypeInfo: {
-		S = "* [LUA] ";
-		SS = "[INFO]        ";
-		break;
+		case ScriptStorage::eLuaMessageTypeInfo : {
+			S	= "* [LUA] ";
+			SS	= "[INFO]        ";
+			break;
+		}
+		case ScriptStorage::eLuaMessageTypeError : {
+			S	= "! [LUA] ";
+			SS	= "[ERROR]       ";
+			break;
+		}
+		case ScriptStorage::eLuaMessageTypeMessage : {
+			S	= "[LUA] ";
+			SS	= "[MESSAGE]     ";
+			break;
+		}
+		case ScriptStorage::eLuaMessageTypeHookCall : {
+			S	= "[LUA][HOOK_CALL] ";
+			SS	= "[CALL]        ";
+			break;
+		}
+		case ScriptStorage::eLuaMessageTypeHookReturn : {
+			S	= "[LUA][HOOK_RETURN] ";
+			SS	= "[RETURN]      ";
+			break;
+		}
+		case ScriptStorage::eLuaMessageTypeHookLine : {
+			S	= "[LUA][HOOK_LINE] ";
+			SS	= "[LINE]        ";
+			break;
+		}
+		case ScriptStorage::eLuaMessageTypeHookCount : {
+			S	= "[LUA][HOOK_COUNT] ";
+			SS	= "[COUNT]       ";
+			break;
+		}
+		case ScriptStorage::eLuaMessageTypeHookTailReturn : {
+			S	= "[LUA][HOOK_TAIL_RETURN] ";
+			SS	= "[TAIL_RETURN] ";
+			break;
+		}
+		default : NODEFAULT;
 	}
-	case ScriptStorage::eLuaMessageTypeError: {
-		S = "! [LUA] ";
-		SS = "[ERROR]       ";
-		break;
-	}
-	case ScriptStorage::eLuaMessageTypeMessage: {
-		S = "[LUA] ";
-		SS = "[MESSAGE]     ";
-		break;
-	}
-	case ScriptStorage::eLuaMessageTypeHookCall: {
-		S = "[LUA][HOOK_CALL] ";
-		SS = "[CALL]        ";
-		break;
-	}
-	case ScriptStorage::eLuaMessageTypeHookReturn: {
-		S = "[LUA][HOOK_RETURN] ";
-		SS = "[RETURN]      ";
-		break;
-	}
-	case ScriptStorage::eLuaMessageTypeHookLine: {
-		S = "[LUA][HOOK_LINE] ";
-		SS = "[LINE]        ";
-		break;
-	}
-	case ScriptStorage::eLuaMessageTypeHookCount: {
-		S = "[LUA][HOOK_COUNT] ";
-		SS = "[COUNT]       ";
-		break;
-	}
-	case ScriptStorage::eLuaMessageTypeHookTailReturn: {
-		S = "[LUA][HOOK_TAIL_RETURN] ";
-		SS = "[TAIL_RETURN] ";
-		break;
-	}
-	default: NODEFAULT;
-	}
-
-	xr_strcpy(S2, S);
-	S1 = S2 + xr_strlen(S);
-	int		l_iResult = vsprintf(S1, caFormat, marker);
-	Msg("%s", S2);
-
-	xr_strcpy(S2, SS);
-	S1 = S2 + xr_strlen(SS);
-	vsprintf(S1, caFormat, marker);
-	xr_strcat(S2, "\r\n");
+	
+	xr_strcpy	(S2,S);
+	S1		= S2 + xr_strlen(S);
+	int		l_iResult = vsprintf(S1,caFormat,marker);
+	Msg		("%s",S2);
+	
+	xr_strcpy	(S2,SS);
+	S1		= S2 + xr_strlen(SS);
+	vsprintf(S1,caFormat,marker);
+	xr_strcat	(S2,"\r\n");
 
 #ifdef DEBUG
 #	ifndef ENGINE_BUILD
-	g_pScriptEngine->m_output.w(S2, xr_strlen(S2) * sizeof(char));
+	g_pScriptEngine->m_output.w(S2,xr_strlen(S2)*sizeof(char));
 #	endif // #ifdef ENGINE_BUILD
 #endif // #ifdef DEBUG
 
@@ -200,17 +159,17 @@ void LogLuaVariable(lua_State* L, const char* Name, int Level, bool bOpenTable, 
 
 	char TabBuffer[32];
 	ZeroMemory(TabBuffer, sizeof(TabBuffer));
-	std::memset(TabBuffer, '\t', std::min(size_t(std::max(Level, 0)), sizeof(TabBuffer) - 1));
+	std::memset(TabBuffer, '\t', Level);
 
 	auto LuaLogTable = [](lua_State* l, const char* S, int level, int index /*= -1*/) {
 		if (lua_istable(l, index)) {
 			lua_pushnil(l);  /* first key */
 			while (lua_next(l, index - 1) != 0) {
-				lua_pushvalue(l, index - 1);
-				const char* key = lua_tostring(l, -1);
-				xr_string fullName = xr_string(S) + "." + (key ? key : lua_typename(l, lua_type(l, -1)));
-				lua_pop(l, 1);
-				LogLuaVariable(l, fullName.c_str(), level + 1, false, index);
+				char sname[256];
+				char sFullName[256];
+				sprintf(sname, "%s", lua_tostring(l, index - 1));
+				sprintf(sFullName, "%s.%s", S, sname);
+				LogLuaVariable(l, sFullName, level + 1, false, index);
 
 				lua_pop(l, 1);  /* removes `value'; keeps `key' for next iteration */
 			}
@@ -223,7 +182,7 @@ void LogLuaVariable(lua_State* L, const char* Name, int Level, bool bOpenTable, 
 			break;
 		}
 		case LUA_TBOOLEAN: {
-			Msg("%s %s %s : %s", TabBuffer, TypeName, Name, lua_toboolean(L, Index) ? "true" : "false");
+			Msg("%s %s %s : %.02f", TabBuffer, TypeName, Name, lua_toboolean(L, Index) == 1 ? TEXT("true") : TEXT("false"));
 			break;
 		}
 		case LUA_TSTRING: {
@@ -266,16 +225,9 @@ void LogLuaVariable(lua_State* L, const char* Name, int Level, bool bOpenTable, 
 void CScriptStorage::print_stack() {
 	lua_State* L = lua();
 
-	if (lua_gettop(L) > 0 && lua_isstring(L, -1))
-	{
-		// The logger drops messages that exceed its 4 KiB buffer.
-		size_t Length = 0;
-		const char* Message = lua_tolstring(L, -1, &Length);
-		constexpr size_t ChunkSize = 4000;
-		for (size_t Offset = 0; Offset < Length; Offset += ChunkSize)
-		{
-			Msg("[LUA] %s%.*s", Offset == 0 ? "Error: " : "", int(ChunkSize), Message + Offset);
-		}
+	if (lua_isstring(L, -1)) {
+		Msg("[LUA] Error: %s\n", lua_tostring(L, -1));
+		//lua_pop(L, 1);
 	}
 
 	if (!Core.ParamsData.test(ECoreParams::use_callstack))
@@ -308,7 +260,7 @@ void CScriptStorage::print_stack() {
 	}
 }
 
-int __cdecl CScriptStorage::script_log	(ScriptStorage::ELuaMessageType tLuaMessageType, const char* caFormat, ...)
+int __cdecl CScriptStorage::script_log	(ScriptStorage::ELuaMessageType tLuaMessageType, LPCSTR caFormat, ...)
 {
 	va_list			marker;
 	va_start		(marker,caFormat);
@@ -328,7 +280,7 @@ int __cdecl CScriptStorage::script_log	(ScriptStorage::ELuaMessageType tLuaMessa
 	return			(result);
 }
 
-bool CScriptStorage::parse_namespace(const char* caNamespaceName, LPSTR b, u32 const b_size, LPSTR c, u32 const c_size)
+bool CScriptStorage::parse_namespace(LPCSTR caNamespaceName, LPSTR b, u32 const b_size, LPSTR c, u32 const c_size)
 {
 	*b				= 0;
 	*c				= 0;
@@ -359,13 +311,13 @@ bool CScriptStorage::parse_namespace(const char* caNamespaceName, LPSTR b, u32 c
 	return			(true);
 }
 
-bool CScriptStorage::load_buffer(lua_State* L, const char* caBuffer, size_t tSize, const char* caScriptName, const char* caNameSpaceName)
+bool CScriptStorage::load_buffer(lua_State* L, LPCSTR caBuffer, size_t tSize, LPCSTR caScriptName, LPCSTR caNameSpaceName)
 {
 	int					l_iErrorCode;
 	if (caNameSpaceName && xr_strcmp("_G", caNameSpaceName)) 
 	{
 		string512 insert, a, b;
-		const char* header = file_header;
+		LPCSTR header = file_header;
 
 		if (!parse_namespace(caNameSpaceName, a, sizeof(a), b, sizeof(b)))
 			return		(false);
@@ -376,17 +328,14 @@ bool CScriptStorage::load_buffer(lua_State* L, const char* caBuffer, size_t tSiz
 		LPSTR			script = 0;
 		bool dynamic_allocation = false;
 
-#ifdef IXR_WINDOWS
 		__try 
 		{
-#endif
 			if (total_size < 768 * 1024)
 				script = (LPSTR)_alloca(total_size);
 			else {
 				script = (LPSTR)Memory.mem_alloc(total_size);
 				dynamic_allocation = true;
 			}
-#ifdef IXR_WINDOWS
 		}
 		__except (GetExceptionCode() == STATUS_STACK_OVERFLOW)
 		{
@@ -395,13 +344,9 @@ bool CScriptStorage::load_buffer(lua_State* L, const char* caBuffer, size_t tSiz
 			script = (LPSTR)Memory.mem_alloc(total_size);
 			dynamic_allocation = true;
 		};
-#endif
 
-		CopyMemory(script, insert, str_len);
-		if (tSize != 0)
-		{
-			CopyMemory(script + str_len, caBuffer, tSize);
-		}
+		xr_strcpy(script, total_size, insert);
+		CopyMemory(script + str_len, caBuffer, u32(tSize));
 
 		l_iErrorCode = luaL_loadbuffer(L, script, tSize + str_len, caScriptName);
 
@@ -422,7 +367,7 @@ bool CScriptStorage::load_buffer(lua_State* L, const char* caBuffer, size_t tSiz
 	return (true);
 }
 
-bool CScriptStorage::do_file(const char* caScriptName, const char* caNameSpaceName)
+bool CScriptStorage::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
 {
 	int				start = lua_gettop(lua());
 	IReader* l_tpFileReader = FS.r_open(caScriptName);
@@ -432,7 +377,7 @@ bool CScriptStorage::do_file(const char* caScriptName, const char* caNameSpaceNa
 		return		(false);
 	}
 
-	if (!load_buffer(lua(), static_cast<const char*>(l_tpFileReader->pointer()), (size_t)l_tpFileReader->length(), caNameSpaceName, caNameSpaceName))
+	if (!load_buffer(lua(), static_cast<LPCSTR>(l_tpFileReader->pointer()), (size_t)l_tpFileReader->length(), caNameSpaceName, caNameSpaceName))
 	{
 		lua_settop(lua(), start);
 		FS.r_close(l_tpFileReader);
@@ -456,7 +401,7 @@ bool CScriptStorage::do_file(const char* caScriptName, const char* caNameSpaceNa
 	return (true);
 }
 
-bool CScriptStorage::load_file_into_namespace(const char* caScriptName, const char* caNamespaceName)
+bool CScriptStorage::load_file_into_namespace(LPCSTR caScriptName, LPCSTR caNamespaceName)
 {
 	int				start = lua_gettop(lua());
 	if (!do_file(caScriptName,caNamespaceName)) {
@@ -467,7 +412,7 @@ bool CScriptStorage::load_file_into_namespace(const char* caScriptName, const ch
 	return			(true);
 }
 
-bool CScriptStorage::namespace_loaded(const char* N, bool remove_from_stack)
+bool CScriptStorage::namespace_loaded(LPCSTR N, bool remove_from_stack)
 {
 	int						start = lua_gettop(lua());
 	lua_pushstring 			(lua(),"_G"); 
@@ -520,7 +465,7 @@ bool CScriptStorage::namespace_loaded(const char* N, bool remove_from_stack)
 	return					(true); 
 }
 
-bool CScriptStorage::object	(const char* identifier, int type)
+bool CScriptStorage::object	(LPCSTR identifier, int type)
 {
 	int						start = lua_gettop(lua());
 	lua_pushnil				(lua()); 
@@ -540,7 +485,7 @@ bool CScriptStorage::object	(const char* identifier, int type)
 	return					(false); 
 }
 
-bool CScriptStorage::object	(const char* namespace_name, const char* identifier, int type)
+bool CScriptStorage::object	(LPCSTR namespace_name, LPCSTR identifier, int type)
 {
 	int						start = lua_gettop(lua());
 	if (xr_strlen(namespace_name) && !namespace_loaded(namespace_name,false)) {
@@ -552,7 +497,7 @@ bool CScriptStorage::object	(const char* namespace_name, const char* identifier,
 	return					(result); 
 }
 
-luabind::object CScriptStorage::name_space(const char* namespace_name)
+luabind::object CScriptStorage::name_space(LPCSTR namespace_name)
 {
 	string256			S1;
 	xr_strcpy				(S1,namespace_name);
@@ -570,22 +515,39 @@ luabind::object CScriptStorage::name_space(const char* namespace_name)
 	}
 }
 
-bool CScriptStorage::print_output(lua_State* L, const char* ScriptFileName, int ErrorCode)
+struct raii_guard 
 {
-	if (ErrorCode)
+	int m_error_code;
+	LPCSTR const& m_error_description;
+	raii_guard(const raii_guard& other) = delete;
+	raii_guard& operator=(const raii_guard& other) = delete;
+	raii_guard	(int error_code, LPCSTR const& m_description) : m_error_code(error_code), m_error_description(m_description) {}
+	~raii_guard()
 	{
-		// The protected call already captured the traceback. Keep its error on top.
-		if (ScriptFileName && *ScriptFileName)
-		{
-			Msg("[LUA] Script: %s", ScriptFileName);
-		}
-		if (auto& LogContext = CScriptEngine::ErrorContext(); LogContext && ErrorCode != LUA_ERRMEM)
-		{
-			LogContext(L);
-		}
-		print_error(L, ErrorCode);
-		R_ASSERT2(!ErrorCode, "see call_stack for details!");
+		if (!m_error_code)
+			return;
+
+		R_ASSERT2(!m_error_code, m_error_description);
 	}
+}; // struct raii_guard
+
+bool CScriptStorage::print_output(lua_State *L, LPCSTR caScriptFileName, int iErorCode)
+{	
+	if (iErorCode)
+		print_error		(L,iErorCode);
+
+#if 1
+	lua_getglobal(L, "debug"); // stack: err debug
+	lua_getfield(L, -1, "traceback"); // stack: err debug debug.traceback
+
+	if (lua_pcall(L, 0, 1, 0)) {
+		const char* err = lua_tostring(L, -1);
+		Msg("[LUA] Error in debug.traceback() call: %s\n", err);
+	}
+#endif
+
+	LPCSTR err = "see call_stack for details!";
+	raii_guard guard(iErorCode, err);
 
 	return true;
 }
@@ -631,12 +593,12 @@ void CScriptStorage::flush_log()
 }
 #endif // DEBUG
 
-int CScriptStorage::error_log	(const char*	format, ...)
+int CScriptStorage::error_log	(LPCSTR	format, ...)
 {
 	va_list			marker;
 	va_start		(marker,format);
 
-	const char*			S = "! [LUA][ERROR] ";
+	LPCSTR			S = "! [LUA][ERROR] ";
 	LPSTR			S1;
 	string4096		S2;
 	xr_strcpy		(S2,S);

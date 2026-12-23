@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "PHMoveStorage.h"
 #pragma warning(disable:4995)
 #pragma warning(disable:4267)

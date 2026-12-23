@@ -3,19 +3,17 @@
 #include "MMSound.h"
 #include "../../xrUI/xrUIXmlParser.h"
 
-CMMSound::CMMSound() = default;
+CMMSound::CMMSound()
+{}
 
 CMMSound::~CMMSound()
 {
 	all_Stop();
 }
 
-void CMMSound::Init(CUIXml& xml_doc, const char* path){
-	string256 _path;
-	music_Stop();
-	m_play_list.clear();
-	NextTrack = 0;
-	m_bRandom = xml_doc.ReadAttribInt(path, 0, "random") != 0;
+void CMMSound::Init(CUIXml& xml_doc, LPCSTR path){
+	string256 _path;	
+	m_bRandom = xml_doc.ReadAttribInt(path, 0, "random")? true : false;
 
 	int nodes_num	= xml_doc.GetNodesNum(path, 0, "menu_music");
 
@@ -35,27 +33,31 @@ void CMMSound::Init(CUIXml& xml_doc, const char* path){
 
 }
 
-bool CMMSound::check_file(const char* fname){
+bool CMMSound::check_file(LPCSTR fname){
 	string_path		_path;
 	xr_strconcat(_path, fname, ".ogg");
-	return FS.exist(_game_sounds_, _path) ? true : false;		
+	return FS.exist("$game_sounds$", _path) ? true : false;		
 }
 
 void CMMSound::whell_Play()
 {
-	if (m_whell.handle())
+
+	if (m_whell._handle() && !m_whell._feedback())
 		m_whell.play(nullptr, sm_Looped | sm_Intro);
+
 }
 
 void CMMSound::whell_Stop(){
-	if (m_whell.is_playing())
+	if (m_whell._feedback())
 		m_whell.stop();
 }
 
 void CMMSound::whell_Click()
 {
-   	if (m_whell_click.handle())
+
+   	if (m_whell_click._handle())
 		m_whell_click.play(nullptr, sm_Intro);
+
 }
 
 void CMMSound::whell_UpdateMoving(float frequency){
@@ -67,55 +69,27 @@ void CMMSound::music_Play()
 	if (m_play_list.empty())
 		return;
 
-	music_Stop();
-	const u32 TrackCount = static_cast<u32>(m_play_list.size());
-	const u32 i = m_bRandom ? Random.randI(TrackCount) : NextTrack;
-	NextTrack = (i + 1) % TrackCount;
+	int i = Random.randI(m_play_list.size());
 
 	string_path		_path;
 	xr_strconcat(_path, m_play_list[i].c_str(), ".ogg");
-	if (FS.exist(_game_sounds_, _path))
-	{
-		m_music_stereo.create(_path,st_Music,sg_SourceType);
-   		m_music_stereo.play(nullptr, sm_Intro | sm_Looped);
-	}
-	else
-	{
-		string_path		_path_l;
-		string_path		_path_r;
-		xr_strconcat(_path_l, m_play_list[i].c_str(), "_l.ogg");
-		xr_strconcat(_path_r, m_play_list[i].c_str(), "_r.ogg");
-		VERIFY(FS.exist(_game_sounds_, _path_l));
-		VERIFY(FS.exist(_game_sounds_, _path_r));
+	VERIFY			(FS.exist("$game_sounds$", _path ));	
 
-		m_music_l.create(_path_l, st_Music, sg_SourceType);
-		m_music_r.create(_path_r, st_Music, sg_SourceType);
-
-#ifdef IXR_HYPESOUND
-		m_music_l.play(nullptr, sm_Intro | sm_Looped);
-		m_music_l.set_panning(1.0f, 0.f);
-		m_music_r.play(nullptr, sm_Intro | sm_Looped);
-		m_music_r.set_panning(0.f, 1.0f);
-#else
-		m_music_l.play_at_pos(nullptr, Fvector().set(-0.5f, 0.f, 0.3f), sm_Intro | sm_Looped);
-		m_music_r.play_at_pos(nullptr, Fvector().set(+0.5f, 0.f, 0.3f), sm_Intro | sm_Looped);
-#endif
-	}
+	m_music_stereo.create(_path,st_Music,sg_SourceType);
+    m_music_stereo.play(nullptr, sm_Intro|sm_Looped);
 }
 
 void CMMSound::music_Update()
 {
-	if (Device.Paused() || !Device.b_is_Active) return;
+	if (Device.Paused()) return;
 
-	if ( (m_music_stereo.handle() && !m_music_stereo.is_playing()) || (m_music_l.handle() && !m_music_l.is_playing()) || (m_music_r.handle() && !m_music_r.is_playing()) )
+	if ( 0==m_music_stereo._feedback() )
 		music_Play();
 }
 
 void CMMSound::music_Stop()
 {
-	m_music_l.destroy();
-	m_music_r.destroy();
-	m_music_stereo.destroy();
+	m_music_stereo.stop();
 }
 
 void CMMSound::all_Stop(){

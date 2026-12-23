@@ -2,12 +2,9 @@
 
 #include "../xrEngine/CustomHUD.h"
 #include "HitMarker.h"
-#include "LevelInspector.h"
 
-class CUIStatic;
 class CHUDTarget;
 class CUIGameCustom;
-struct SPickParam;
 
 class CHUDManager :
 	public CCustomHUD
@@ -18,14 +15,8 @@ private:
 	CUIGameCustom*			pUIGame;
 	CHitMarker				HitMarker;
 	CHUDTarget*				m_pHUDTarget;
-	CUIStatic*				m_pPauseStatic = nullptr;
 	bool					b_online;
 public:
-	LevelInspector			world_prims = LevelInspector(false);
-	IC void					draw_prims()
-	{
-		world_prims.OnRender();
-	};
 							CHUDManager			();
 	virtual					~CHUDManager		();
 	virtual		void		OnEvent				(EVENT E, u64 P1, u64 P2);
@@ -45,11 +36,9 @@ public:
 				bool		AddGrenade_ForMark	( CGrenade* grn );
 				void		Update_GrenadeView	( Fvector& pos_actor );
 				void		net_Relcase			( CObject* obj );
-				void		InitializePauseStatic();
 
 	//текущий предмет на который смотрит HUD
 	collide::rq_result&		GetCurrentRayQuery	();
-	const SPickParam& GetCurrentRayPick() const;
 
 
 	//устанвка внешнего вида прицела в зависимости от текущей дисперсии
@@ -59,8 +48,8 @@ public:
 #endif
 	void					ShowCrosshair		(bool show);
 
-	void					SetHitmarkType		( const char* tex_name );
-	void					SetGrenadeMarkType	( const char* tex_name );
+	void					SetHitmarkType		( LPCSTR tex_name );
+	void					SetGrenadeMarkType	( LPCSTR tex_name );
 
 	virtual void			OnScreenResolutionChanged();
 	virtual	void			Load				();

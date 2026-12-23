@@ -3,7 +3,7 @@
 
 // refs
 class ENGINE_API	IRender_Visual;
-class XRCORE_API	CInifile;
+class ENGINE_API	CInifile;
 class ENGINE_API 	CEnvironment;
 
 // refs - effects
@@ -60,7 +60,7 @@ public:
 		float			wind_blast_strength;
 		Fvector			wind_blast_direction;
 
-			~SEffect				() = default;
+			~SEffect				()	{}
 	};
 
 	using EffectVec = xr_vector<SEffect*>;
@@ -74,12 +74,12 @@ public:
 
 		typedef xr_vector<ref_sound>	sounds_type;
 
-		void					load					(CInifile& config, const char* sect, const char* sectionToReadFrom = nullptr);
+		void					load					(CInifile& config, LPCSTR sect);
 		ref_sound&				get_rnd_sound			()	{return sounds()[Random.randI((u32)sounds().size())];}
 		u32						get_rnd_sound_time		()	{return (m_sound_period.z < m_sound_period.w) ? Random.randI(m_sound_period.z,m_sound_period.w) : 0;}
 		u32						get_rnd_sound_first_time()	{return (m_sound_period.x < m_sound_period.y) ? Random.randI(m_sound_period.x,m_sound_period.y) : 0;}
 		float					get_rnd_sound_dist		()	{return (m_sound_dist.x < m_sound_dist.y) ? Random.randF(m_sound_dist.x, m_sound_dist.y) : 0;}
-			~SSndChannel			() = default;
+			~SSndChannel			()	{}
 		inline  sounds_type& sounds()  {return m_sounds;}
 
 	protected:
@@ -111,8 +111,8 @@ public:
 	IC SEffect*				get_rnd_effect		()	{return effects().empty()?0:effects()[Random.randI((u32)effects().size())];}
 	IC u32					get_rnd_effect_time ()	{return Random.randI(m_effect_period.x, m_effect_period.y);}
 
-		SEffect*		create_effect			(CInifile& config, const char* id);
-		SSndChannel*	create_sound_channel	(CInifile& config, const char* id, const char* sectionToReadFrom = nullptr);
+		SEffect*		create_effect			(CInifile& config, LPCSTR id);
+		SSndChannel*	create_sound_channel	(CInifile& config, LPCSTR id);
 						~CEnvAmbient			();
 							void			destroy					();
 	inline  EffectVec&			effects			() { return m_effects; }
@@ -122,8 +122,6 @@ public:
 class ENGINE_API	CEnvDescriptor
 {
 public:
-	bool				old_style;
-
 	float				exec_time;
 	float				exec_time_loaded;
 
@@ -187,7 +185,7 @@ public:
 
 						CEnvDescriptor	(shared_str const& identifier);
 
-	void				load			(CEnvironment& environment, CInifile& config, const char* section = nullptr);
+	void				load			(CEnvironment& environment, CInifile& config);
 	void				copy			(const CEnvDescriptor& src)
 	{
 		float tm0		= exec_time;
@@ -252,9 +250,7 @@ private:
 
 	void					calculate_dynamic_sun_dir();
 public:
-	void SetEnvDesc(const char* weather_section, CEnvDescriptor*& e);
-	bool RestoreWeatherCycle(shared_str Cycle, shared_str PastCycle, shared_str PastSection,
-		shared_str NextCycle, shared_str NextSection);
+	void SetEnvDesc(LPCSTR weather_section, CEnvDescriptor*& e);
 
 	static bool sort_env_pred	(const CEnvDescriptor* x, const CEnvDescriptor* y)
 	{	return x->exec_time < y->exec_time;	}
@@ -266,7 +262,7 @@ protected:
 	float					fGameTime;
 public:
 	FactoryPtr<IEnvironmentRender>	m_pRender;
-	bool					bNeed_re_create_env;
+	BOOL					bNeed_re_create_env;
 
 	float					wind_strength_factor;	
 	float					wind_gust_factor;
@@ -306,7 +302,7 @@ public:
     void					SelectEnvs			(float gt);
 
 	void					UpdateAmbient		();
-	CEnvAmbient*			AppendEnvAmb		(const shared_str& sect, CInifile * pIni = nullptr);
+	 CEnvAmbient* AppendEnvAmb	(const shared_str& sect);
 
 	void					Invalidate			();
 public:
@@ -371,12 +367,8 @@ public:
 	CInifile*				m_thunderbolt_collections_config;
 	CInifile*				m_thunderbolts_config;
 
-	xr_vector<shared_str>	m_ambients_sections;
-	xr_vector<shared_str>	m_flares_sections;
-	xr_vector<shared_str>	m_thunderbolts_sections;
-
 protected:
-		CEnvDescriptor* create_descriptor	(shared_str const& identifier, CInifile* config, const char* section = nullptr);
+		CEnvDescriptor* create_descriptor	(shared_str const& identifier, CInifile* config);
 		void load_weathers					();
 		void load_weather_effects			();
 		void create_mixer					();
@@ -386,12 +378,12 @@ protected:
 
 public:
 		SThunderboltDesc* thunderbolt_description		(CInifile& config, shared_str const& section);
-		SThunderboltCollection* thunderbolt_collection	(CInifile* pIni, CInifile* thunderbolts, const char* section);
+		SThunderboltCollection* thunderbolt_collection	(CInifile* pIni, CInifile* thunderbolts, LPCSTR section);
 		SThunderboltCollection* thunderbolt_collection	(xr_vector<SThunderboltCollection*>& collection,  shared_str const& id);
-		CLensFlareDescriptor*	add_flare				(xr_vector<CLensFlareDescriptor*>& collection, shared_str const& id, CInifile * pIni);
+		CLensFlareDescriptor*	add_flare				(xr_vector<CLensFlareDescriptor*>& collection, shared_str const& id);
 
 public:
-	Fvector2					p_var_alt;
+	float						p_var_alt;
 	float						p_var_long;
 	float						p_min_dist;
 	float						p_tilt;
@@ -416,15 +408,6 @@ public:
 	float						source_rain_radius_render;
 	float						add_const_dist_coefficient;
 	float						add_const_dist_coefficient_render;
-
-	int							multiplier_clouds_color;
-
-private:
-	bool StartWeatherEffect(shared_str Name, float Remaining);
-	void UpdateSunDirection();
-	CEnvDescriptor* WeatherEffectSun[2] = {};
-	float WeatherEffectStartAngle = 0.f;
-	float WeatherEffectAngleDuration = 0.f;
 };
 
 ENGINE_API extern Flags32	psEnvFlags;

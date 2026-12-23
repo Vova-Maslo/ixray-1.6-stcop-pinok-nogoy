@@ -24,16 +24,16 @@ void EDetail::EVertexIn::remapUV(const fvfVertexIn& src, const Fvector2& offs, c
 
 EDetail::EDetail(bool lib)
 {
-	shader				= nullptr;
+	shader				= 0;
 	m_Flags.zero		();
-	m_pRefs				= nullptr;
+	m_pRefs				= 0;
 	m_fMinScale			= 0.5f;
 	m_fMaxScale   		= 2.f;
 	m_fDensityFactor	= 1.f;
 	m_sRefs				= "";
-	vertices			= nullptr;
+	vertices			= 0;
 	number_vertices		= 0;
-	indices				= nullptr;       
+	indices				= 0;       
 	number_indices		= 0;
 	m_bLoadFromLibrary = lib;
 }
@@ -50,12 +50,12 @@ void EDetail::Unload()
 	OnDeviceDestroy		();
 }
 
-const char* EDetail::GetName	()
+LPCSTR EDetail::GetName	()
 {
 	return m_pRefs?m_pRefs->GetName():m_sRefs.c_str();
 }
 
-const char* EDetail::GetTextureName()
+LPCSTR EDetail::GetTextureName()
 {
 	VERIFY(m_pRefs);
 	CSurface* surf		= *m_pRefs->FirstSurface(); VERIFY(surf);
@@ -92,11 +92,11 @@ u16 EDetail::_AddVert(const Fvector& p, float u, float v)
 	return u16(number_vertices-1);
 }
 
-IC bool isDegenerated(u16 v[3])
+IC BOOL isDegenerated(u16 v[3])
 {
 	return (v[0]==v[1] || v[0]==v[2] || v[1]==v[2]);
 };
-IC bool isEqual(U16Vec& ind, u16 v[3])
+IC BOOL isEqual(U16Vec& ind, u16 v[3])
 {
 	for (U16It it=ind.begin(); it!=ind.end(); it+=3){
 		// Test for 6 variations
@@ -110,7 +110,7 @@ IC bool isEqual(U16Vec& ind, u16 v[3])
 	return false;
 }
 
-bool EDetail::Update(const char* name)
+bool EDetail::Update(LPCSTR name)
 {
 	m_sRefs = name;
 	// update link    
@@ -251,7 +251,7 @@ void EDetail::Save(IWriter& F)
 	F.close_chunk		();
 }
 
-bool EDetail::LoadLTX(CInifile& ini, const char* sect_name)
+bool EDetail::LoadLTX(CInifile& ini, LPCSTR sect_name)
 {
 	// check version
 	u32 version = ini.r_u32(sect_name, "version");
@@ -278,7 +278,7 @@ bool EDetail::LoadLTX(CInifile& ini, const char* sect_name)
 	return Update(ini.r_string(sect_name, "reference"));
 }
 
-void EDetail::SaveLTX(CInifile& ini, const char* sect_name)
+void EDetail::SaveLTX(CInifile& ini, LPCSTR sect_name)
 {
 	// version
 	ini.w_u32(sect_name, "version", DETOBJ_VERSION);
@@ -297,7 +297,7 @@ void EDetail::SaveLTX(CInifile& ini, const char* sect_name)
 	ini.w_u32(sect_name, "flags", m_Flags.get());
 }
 
-void EDetail::Export(IWriter& F, const char* tex_name, const Fvector2& offs, const Fvector2& scale, bool rot)
+void EDetail::Export(IWriter& F, LPCSTR tex_name, const Fvector2& offs, const Fvector2& scale, bool rot)
 {
 	R_ASSERT			(m_pRefs);
 	CSurface* surf		= *m_pRefs->FirstSurface();
@@ -323,7 +323,7 @@ void EDetail::Export(IWriter& F, const char* tex_name, const Fvector2& offs, con
 	xr_free				(rm_vertices);
 }
 
-void EDetail::Export(const char* name)
+void EDetail::Export(LPCSTR name)
 {
 	CSurface* surf		= *m_pRefs->FirstSurface();
 	R_ASSERT			(surf);

@@ -1,9 +1,6 @@
 #include "common.hlsli"
 #include "mblur.hlsli"
 #include "dof.hlsli"
-#if defined(USE_CGIM_BLOOM_TWEAK) || defined(USE_CGIM_COLOR_TWEAK)
-#include "d3d11\cgim.h"
-#endif
 
 struct v2p
 {
@@ -37,28 +34,15 @@ float4 main(v2p I) : COLOR
 #endif
 
     float3 img = dof(center);
-#ifndef NO_BLOOM
     float4 bloom = tex2D(s_bloom, center);
-#ifdef USE_CGIM_BLOOM_TWEAK
-    bloom = BrokeBloom(bloom);
-#endif
-#endif
 
     img = mblur(center, tex2D(s_position, I.tc0), img.rgb);
     img = tonemap(img, tex2Dlod(s_tonemap, float4(0.5f, 0.5f, 0.5f, 0.5f)).x);
 
-#ifdef NO_BLOOM
-    float4 Result = float4(img, 1.0f);
-#else
 #ifdef USE_DISTORT
     float3 blurred = bloom * def_hdr;
     img = lerp(img, blurred, distort.z);
 #endif
 
-    float4 Result = combine_bloom(img, bloom);
-#endif
-#ifdef USE_CGIM_COLOR_TWEAK
-    Result.rgb = CGIMTonemap(Result.rgb);
-#endif
-    return Result;
+    return combine_bloom(img, bloom);
 }

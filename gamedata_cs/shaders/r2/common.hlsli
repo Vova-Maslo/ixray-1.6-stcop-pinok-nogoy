@@ -261,26 +261,12 @@ uniform sampler2D s_tonemap; // actually MidleGray / exp(Lw + eps)
 #define def_hdr_clip float(0.75f)
 #define LUMINANCE_VECTOR float3(0.3f, 0.38f, 0.22f)
 
-#ifdef USE_CGIM_WHITE_TWEAK
-static const float WhiteIntensity = 1.55f;
-#else
-static const float WhiteIntensity = 1.7f;
-#endif
-
-#ifdef USE_LEGACY_SKY_TONEMAP
-// Undo the final R2 tone curve for sky textures authored in display space.
-float3 InverseSkyTonemap(float3 Color)
-{
-    const float WhiteSqr = WhiteIntensity * WhiteIntensity;
-    float3 Delta = Color - 1.0f;
-    return 0.5f * WhiteSqr * (Delta + sqrt(Delta * Delta + 4.0f * Color / WhiteSqr));
-}
-#endif
-
 float3 tonemap(float3 rgb, float scale)
 {
     rgb = rgb * scale;
-    const float fWhiteIntensitySQR = WhiteIntensity * WhiteIntensity;
+
+    const float fWhiteIntensity = 1.7f;
+    const float fWhiteIntensitySQR = fWhiteIntensity * fWhiteIntensity;
 
     return rgb * (1.0f + rgb / fWhiteIntensitySQR) / (rgb + 1.0f);
 }
@@ -308,31 +294,20 @@ float3 v_sun_wrap(float3 n, float w)
 }
 float3 p_hemi(float2 tc)
 {
+    //        float3        	t_lmh         = tex2D             	(s_hemi, tc);
+    //        return  dot     (t_lmh,1.h/4.h);
     float4 t_lmh = tex2D(s_hemi, tc);
-#ifdef USE_SOC_LIGHTING
-	float r_lmh = (1.0/3.0);
-	return dot(t_lmh.xyz, float3(r_lmh, r_lmh, r_lmh));
-#else
     return t_lmh.a;
-#endif
 }
 
 float get_hemi(float4 lmh)
 {
-#ifdef USE_SOC_LIGHTING
-    return  dot(lmh.rgb, 1.h/3.h);
-#else
     return lmh.a;
-#endif
 }
 
 float get_sun(float4 lmh)
 {
-#ifdef USE_SOC_LIGHTING
-    return lmh.a;
-#else
     return lmh.g;
-#endif
 }
 
 //	contrast function
@@ -353,11 +328,6 @@ f_deffer pack_gbuffer(float4 Normal, float4 Point, float4 Color)
     Output.P = Point;
     Output.C = Color;
     return Output;
-}
-
-float get_noise(float2 co)
-{
-    return (frac(sin(dot(co.xy ,float2(12.9898f,78.233f))) * 43758.5453f))*0.5f;
 }
 
 #define FXPS \

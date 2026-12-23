@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "monster_home.h"
 #include "basemonster/base_monster.h"
 #include "../../ai_space.h"
@@ -42,7 +42,7 @@ void check_path	(const CBaseMonster *monster, const CPatrolPath *path)
 #	define check_path(a,b)
 #endif // DEBUG
 
-void CMonsterHome::load(const char* line)
+void CMonsterHome::load(LPCSTR line)
 {
 	m_path				= 0;
 	m_level_vertex_id	= u32(-1);
@@ -88,7 +88,7 @@ void CMonsterHome::load(const char* line)
 	m_aggressive = false;
 }
 
-void CMonsterHome::setup(const char* path_name, float min_radius, float max_radius, bool aggressive, float middle_radius)
+void CMonsterHome::setup(LPCSTR path_name, float min_radius, float max_radius, bool aggressive, float middle_radius)
 {
 	m_path			= ai().patrol_paths().path(path_name);
 	check_path		(m_object,m_path);
@@ -362,22 +362,8 @@ u32	CMonsterHome::get_place()
 		VERIFY	(m_path);		
 
 		//get_random_point
-		s32 vertex_id = Random.randI(m_path->vertex_count());
-
-		// check vertex is valid
-		if (vertex_id >= m_path->vertex_count())
-		{
-			return m_object->ai_location().level_vertex_id();
-		}
-
-		const CPatrolPath::CVertex* vertex = m_path->vertex(vertex_id);
-
-		// check level vertex is valid
-		if (!ai().level_graph().valid_vertex_id(vertex->data().level_vertex_id()))
-		{
-			return m_object->ai_location().level_vertex_id();
-		}
-
+		const CPatrolPath::CVertex *vertex = m_path->vertex(Random.randI(m_path->vertex_count()));
+		
 		//get_random node
 		m_object->control().path_builder().get_node_in_radius(vertex->data().level_vertex_id(), m_radius_min, m_radius_min + (m_radius_max - m_radius_min)/2, 5, result);
 		if (result == u32(-1)) {

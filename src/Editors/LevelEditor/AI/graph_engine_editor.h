@@ -7,5 +7,6 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
+
 #include "path_manager_params.h"
-#include "../xrEngine/AI/graph_engine_space.h"
+#include "graph_engine_editor_space.h"

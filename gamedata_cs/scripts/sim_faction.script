@@ -8,7 +8,6 @@ function se_sim_faction:__init (section) super (section)
 	--callstack()
 
 	--' Свойства группировки.
-	self.squad_population = 0
 	self.squad_population_max = 0 --'Максимальное количество отрядов, которая группировка может иметь.
 	self.resource_level = 0		--' Уровень обеспеченности группировки. Влияет на качество сталкеров.
 	self.glory_level = 0		--' Уровень известности группировки. Влияет на приток молодых бойцов.
@@ -70,19 +69,8 @@ function se_sim_faction:on_register()
 		-- Нужно зарегить отряд в sim_board
 		sim_board.get_sim_board().squads[squad.squad_id] = squad
 	end
-	self:rebuild_attack_quantity()
 
 	self:fill_start_position()
-end
--- Пересчет счетчика атакующих по реальным действиям отрядов. Лечит сейвы с утекшим счетчиком.
-function se_sim_faction:rebuild_attack_quantity()
-	self.current_attack_quantity = {}
-	for k,squad in pairs(self.squads) do
-		local action = squad.current_action
-		if action ~= nil and action.name == "attack_point" then
-			self.current_attack_quantity[action.dest_smrt_id] = (self.current_attack_quantity[action.dest_smrt_id] or 0) + 1
-		end
-	end
 end
 -- Вычитка парамтеров из кастом даты
 function se_sim_faction:read_params()
@@ -92,10 +80,9 @@ function se_sim_faction:read_params()
 
 	self.player_name = utils.cfg_get_string(ini, "faction", "name", self, true, "")
 
+
 	--' Вычитываем основные свойства группировки
 	self.setting_ini = ini_file(utils.cfg_get_string(ini, "faction", "settings", self, true, ""))
-	sim_board.faction_cluster[self.player_name] = utils.cfg_get_number(self.setting_ini, "settings", "war_cluster", self, false)
-	sim_board.sim_fight[self.player_name] = utils.cfg_get_string(self.setting_ini, "settings", "war_enemy", self, false, "")
 	--' Заполняем спон секции в зависимости от техуровня группировки.
 	local i = 0
 	while self.setting_ini:line_exist("spawn_by_resource", tostring(i)) do
@@ -214,14 +201,6 @@ function se_sim_faction:update()
 
 	self:calculate_absolute_power()
 
-	--' После загрузки цели считаются до того, как отряды зарегистрированы и точки получили хозяев, и не
-	--' меняются, пока у группировки не случится вход или выход из точки. Один раз пересчитываем цели,
-	--' задания игроку и распределение отрядов, когда все уже загружено.
-	if self.squad_tasks_initialized ~= true and db.actor ~= nil then
-		self.squad_tasks_initialized = true
-		self.brain:calculate_current_expansion()
-	end
-
 	-- Пытаемся доспаунить персонажей
 	-- Проверяем не пришли ли время спауна
 	-- Проверяем, находимся ли мы в разрешенном промежутке.
@@ -245,16 +224,12 @@ function se_sim_faction:update()
 		 (last_spawn_time == nil or
 			current_game_time:diffSec(last_spawn_time) >= current_expansion_level.respawn_idle_time)
 	then
-		local squad_population = self.squad_population
+		local squad_population = #self.squads
 		local squad_population_max = self.squad_population_max
 		local is_spawned = false
 		--printf("TRY TO SPAWN %s, curr %s max %s", self.player_name, squad_population, squad_population_max)
 		if squad_population < squad_population_max then
-			for i = squad_population + 1, squad_population_max do
-				-- Spawning a squad may change the expansion stage and its population limit.
-				if i > self.squad_population_max then
-					break
-				end
+			for i=squad_population,squad_population_max do
 				--' Ищем место для спауна.
 				local spawn_smart = self.board:get_spawn_smart(self)
 				if spawn_smart ~= nil then
@@ -322,7 +297,7 @@ function se_sim_faction:get_spawn_section(spawn_smart, custom_resource)
 
 
 	-- Теперь выбираем, кого мы можем спаунить в зависимости от левела
-	local level_name = alife():level_name(gg_vertex_level_id(spawn_smart.m_game_vertex_id))
+	local level_name = alife():level_name(game_graph():vertex(spawn_smart.m_game_vertex_id):level_id())
 
 	local level_spawn_data = self.spawn_by_level[level_name]
 
@@ -396,10 +371,6 @@ function se_sim_faction:calculate_total_squads()
 end
 --' Просчет мозгов группировки.
 function se_sim_faction:faction_brain_update(after_load)
-	if not after_load and self.board.pending_war_updates then
-		self.board.pending_war_updates[self.player_name] = self
-		return
-	end
 	if after_load ~= true then
 		self.brain:calculate_current_expansion()
 	else
@@ -452,17 +423,6 @@ function se_sim_faction:calculate_squad_tasks()
 				self.target_smart_value[script_target].num = self.target_smart_value[script_target].num + 1
 			end
 
-		--' Отряд ждет сдачи квеста игроком и не может уйти. Цель отдаем другому отряду,
-		--' а точку, где он стоит, считаем занятой им.
-		elseif squad:has_active_item_task() then
-			local busy_smart_id = squad.smart_id
-			if squad.current_action ~= nil and squad.current_action.name == "attack_point" then
-				busy_smart_id = squad.current_action.dest_smrt_id
-			end
-			if self.target_smart_value[busy_smart_id] ~= nil then
-				self.target_smart_value[busy_smart_id].num = self.target_smart_value[busy_smart_id].num + 1
-			end
-
 		--' Если у отряда уже есть цели и она до сих пор валидна.
 --		elseif is_valid == true and
 --			   (self.board.smarts[squad.assigned_target_smart_id].smrt.player_name ~= self.player_name or
@@ -481,55 +441,6 @@ function se_sim_faction:calculate_squad_tasks()
 	--for k,v in pairs(squad_need_task) do
 		--printf("    %s", v.squad_id)
 	--end
-
-	--' Длина маршрута по точкам от каждого смарта до цели (Дейкстра от цели). Через закрытые для симуляции
-	--' точки (вес пути 2000 и выше никогда не пробивается порогом атаки) путь не продолжается, поэтому
-	--' отряд, застрявший за такой точкой, цель не получит и не займет ее слот.
-	--' Ребро внутри уровня - расстояние между смартами, переход между уровнями - фиксированная цена:
-	--' координаты разных уровней не сравнимы.
-	local CROSS_LEVEL_EDGE = 100
-	local route_cache = {}
-	local function routes_to(target)
-		if route_cache[target.id] ~= nil then
-			return route_cache[target.id]
-		end
-		local cluster = sim_board.sim_level_cluster[target.smart_level]
-		local dist = {[target.id] = 0}
-		local done = {}
-		local open = {[target.id] = target}
-		while true do
-			local point, point_dist = nil, nil
-			for id, smart in pairs(open) do
-				if point_dist == nil or dist[id] < point_dist then
-					point, point_dist = smart, dist[id]
-				end
-			end
-			if point == nil then
-				break
-			end
-			open[point.id] = nil
-			done[point.id] = true
-			--' Отряд может стоять в закрытой точке, но путь через нее дальше не идет.
-			if point.id == target.id or
-				 (sim_board.is_point_avail(point, self.player_name) and point.forbidden_point ~= self.player_name)
-			then
-				for id, near in pairs(self.board:get_nearest_smarts(point)) do
-					if done[id] == nil and sim_board.sim_level_cluster[near.smart_level] == cluster then
-						local edge = CROSS_LEVEL_EDGE
-						if near.smart_level == point.smart_level then
-							edge = near.position:distance_to(point.position)
-						end
-						if dist[id] == nil or point_dist + edge < dist[id] then
-							dist[id] = point_dist + edge
-							open[id] = near
-						end
-					end
-				end
-			end
-		end
-		route_cache[target.id] = dist
-		return dist
-	end
 
 	-- строим кросс таблицу
 	for k,smart_value in pairs(self.target_smart_value) do
@@ -555,13 +466,11 @@ function se_sim_faction:calculate_squad_tasks()
 			--printf("      squad %s smart %s", squad.squad_id, smart:name())
 			--printf("      smart %s", smart_value.smart:name())
 
-			local route_dist = nil
 			if sim_board.sim_level_cluster[smart.smart_level] == sim_board.sim_level_cluster[smart_value.smart.smart_level] then
-				route_dist = routes_to(smart_value.smart)[smart.id]
-			end
-			if route_dist ~= nil then
-				--' Ближайший отряд - по длине маршрута через точки, а не по прямой между вершинами графа.
-				local gr_dist = route_dist
+				local vid1 = smart.m_game_vertex_id
+				local vid2 = smart_value.smart.m_game_vertex_id
+
+				local gr_dist = utils.graph_distance(vid1, vid2)
 				if is_stay == false then
 					gr_dist = gr_dist + 1
 				end
@@ -595,10 +504,7 @@ function se_sim_faction:calculate_squad_tasks()
 					break
 				end
 			end
-			-- table.remove(t, nil) удаляет последний элемент, поэтому отряд из другого кластера выбивал чужого кандидата.
-			if del_id ~= nil then
-				table.remove(distance_table[k].targets, del_id)
-			end
+			table.remove(distance_table[k].targets, del_id)
 
 			if #distance_table[k].targets < 1 then
 				table.insert(remove_table, k)
@@ -688,27 +594,29 @@ function se_sim_faction:unregister_squad(squad)
 --		printf("  %s: %s", k, v.squad_id)
 --	end
 end
--- Factions without a configured war cluster use the entire simulation.
-function se_sim_faction:in_war_cluster(smart)
-	local cluster = sim_board.faction_cluster[self.player_name]
-	return cluster == nil or (smart ~= nil and sim_board.sim_level_cluster[smart.smart_level] == cluster)
-end
-
 --' Считает абсолютную силу группировки.
 function se_sim_faction:calculate_absolute_power()
-	self.squad_population = 0
+	--' Сила группировки состоит из трех слагаемых:
+
 	self.npc_count = 0
 	self.npc_power = 0
 	self.absolute_power = 0
 
-	for _, squad in pairs(self.squads) do
-		local point = self.board.smarts[squad.smart_id]
-		if self:in_war_cluster(point and point.smrt) then
-			self.squad_population = self.squad_population + 1
-			self.npc_count = self.npc_count + squad.npc_count
-			self.absolute_power = self.absolute_power + squad.squad_power
-		end
+	for k,v in pairs(self.squads) do
+		--' Количество НПС(территориальные точки)
+		self.npc_count = self.npc_count + v.npc_count
+		--' Качество НПС(денежные точки)
+		--self.npc_power = self.npc_power + v.squad_power
+		self.absolute_power = self.absolute_power + v.squad_power
 	end
+
+--	if self.npc_count ~= 0 then
+--		self.npc_power = self.npc_power/self.npc_count
+--	end
+
+	--' Количество ресерчей.
+
+	--self.absolute_power = self.npc_count * self.npc_power
 end
 
 
@@ -720,7 +628,11 @@ end
 --' Возвращает относительную силу группировки.
 function se_sim_faction:get_relative_power()
 	self:calculate_absolute_power()
-	local rel_enemy = self.board.players[sim_board.sim_fight[self.player_name]]
+	local rel_enemy = sim_board.sim_fight[self.player_name]
+	if rel_enemy == nil then
+		return self.absolute_power * 0.0001
+	end
+	rel_enemy = self.board.players[rel_enemy]
 	if rel_enemy == nil then
 		return self.absolute_power * 0.0001
 	end
@@ -816,7 +728,7 @@ function se_sim_faction:get_player_props()
 									"power = " .. tostring(self:get_absolute_power()) .. "\\n" ..
 									"   npc = " .. tostring(self.npc_count) .. "\\n" ..
 					"expansion = " .. tostring(self.current_expansion_level) .. "\\n" ..
-									"max_pop = " .. tostring(self.squad_population_max) .. "("..tostring(self.squad_population)..")\\n" ..
+									"max_pop = " .. tostring(self.squad_population_max) .. "("..tostring(#self.squads)..")\\n" ..
 									"resource = " .. tostring(self.resource_level) .. "\\n" ..
 									"glory = " .. tostring(self.glory_level) .. "\\n"
 
@@ -875,7 +787,7 @@ function se_sim_faction:STATE_Write(packet)
 	packet:w_u8(n)
 	for k,v in pairs(self.squad_target_cache) do
 		packet:w_stringZ(k)
-		packet:w_object_id(tonumber(v))
+		packet:w_u16(tonumber(v))
 	end
 
 	-- Случайные задания
@@ -885,8 +797,8 @@ function se_sim_faction:STATE_Write(packet)
 	end
 	packet:w_u8(n)
 	for k,v in pairs(self.random_tasks) do
-		packet:w_object_id(k)
-		packet:w_object_id(v)
+		packet:w_u16(k)
+		packet:w_u16(v)
 	end
 
 	-- Сколько отрядов что атакуют
@@ -896,7 +808,7 @@ function se_sim_faction:STATE_Write(packet)
 	end
 	packet:w_u8(n)
 	for k,v in pairs(self.current_attack_quantity) do
-		packet:w_object_id(k)
+		packet:w_u16(k)
 		packet:w_u8(v)
 	end
 
@@ -949,7 +861,7 @@ function se_sim_faction:STATE_Read(packet, size)
 	self.squad_target_cache = {}
 	for i = 1,n do
 		local id = packet:r_stringZ()
-		local value = packet:r_object_id()
+		local value = packet:r_u16()
 		self.squad_target_cache[id] = value
 	end
 
@@ -957,8 +869,8 @@ function se_sim_faction:STATE_Read(packet, size)
 	n = packet:r_u8()
 	self.random_tasks = {}
 	for i = 1,n do
-		local k = packet:r_object_id()
-		local v = packet:r_object_id()
+		local k = packet:r_u16()
+		local v = packet:r_u16()
 		self.random_tasks[k] = v
 	end
 
@@ -966,7 +878,7 @@ function se_sim_faction:STATE_Read(packet, size)
 	n = packet:r_u8()
 	self.current_attack_quantity = {}
 	for i = 1,n do
-		local k = packet:r_object_id()
+		local k = packet:r_u16()
 		local v = packet:r_u8()
 		self.current_attack_quantity[k] = v
 	end

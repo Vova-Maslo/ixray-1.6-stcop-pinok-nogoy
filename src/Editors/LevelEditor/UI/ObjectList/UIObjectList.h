@@ -1,8 +1,6 @@
 #pragma once
-#include "UIListNavigation.h"
 class CCustomObject;
-class UIObjectList:
-	public IEditorWnd
+class UIObjectList:public IEditorWnd
 {
 	friend class UIObjectListItem;
 public:
@@ -30,8 +28,7 @@ private:
 	EMode m_Mode;
 	string_path m_Filter;
 	UIObjectListItem m_Root;
-	UIObjectListItem* m_LastSelected = nullptr;
-	UIListNavigation::Rows<UIObjectListItem*> Navigation;
+	UIObjectListItem* m_LastSelected;
 	xrCriticalSection LoaderCS;
 
 	static UIObjectList* Form;

@@ -105,16 +105,11 @@ bool CStateBloodsuckerVampireAbstract::check_start_conditions()
 	
 	// является ли враг актером
 	const CEntityAlive *enemy = this->object->EnemyMan.get_enemy();
-	CEntityAlive* cast_enemy = const_cast<CEntityAlive*>(enemy);
-
-	if (cast_enemy->cast_actor() == nullptr)
-	{
-		return false;
-	}
+	if (!smart_cast<CActor const*>(enemy))			return false;
 	if (!this->object->EnemyMan.see_enemy_now())			return false;
 	if (this->object->CControlledActor::is_controlling())	return false;
 
-	const CActor *actor = cast_enemy->cast_actor();
+	const CActor *actor = smart_cast<const CActor *>(enemy);
 	VERIFY(actor);
 	if (actor->input_external_handler_installed()) return false;
 

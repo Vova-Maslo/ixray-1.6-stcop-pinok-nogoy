@@ -20,9 +20,8 @@ class CPortal: public CCustomObject
     Fvector 		m_Normal;
     CSector*		m_SectorFront;
     CSector*		m_SectorBack;
-	bool PreserveOutline = false;
 public:
-					CPortal		(LPVOID data, const char* name);
+					CPortal		(LPVOID data, LPCSTR name);
 	void 			Construct	(LPVOID data);
 	virtual 		~CPortal	();
     virtual bool	CanAttach	() {return false;}
@@ -33,9 +32,9 @@ public:
     virtual bool 	FrustumPick	(const CFrustum& frustum);
 	virtual void 	Move		( Fvector& amount ); // need for Shift Level
   	virtual bool 		LoadStream			(IReader&);
-  	virtual bool 		LoadLTX				(CInifile& ini, const char* sect_name);
+  	virtual bool 		LoadLTX				(CInifile& ini, LPCSTR sect_name);
 	virtual void 		SaveStream			(IWriter&);
-  	virtual void 		SaveLTX				(CInifile& ini, const char* sect_name);
+  	virtual void 		SaveLTX				(CInifile& ini, LPCSTR sect_name);
 
 	virtual bool 	GetBox		(Fbox& box) ;
     void			Simplify	();
@@ -47,3 +46,4 @@ public:
 
     virtual bool 	GetSummaryInfo(SSceneSummary* inf);
 };
+

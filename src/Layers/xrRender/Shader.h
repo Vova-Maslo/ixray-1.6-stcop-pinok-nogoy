@@ -2,6 +2,8 @@
 //
 //////////////////////////////////////////////////////////////////////
 
+#if !defined(SHADER__INCLUDED_)
+#define SHADER__INCLUDED_
 #pragma once
 
 #include "r_constants.h"
@@ -29,14 +31,14 @@ struct ECORE_API STextureList :
 	typedef xr_vector<std::pair<u32,ref_texture> > inherited_vec;
 						~STextureList	();
 
-						IC bool		equal (const STextureList& base) const
+						IC BOOL		equal (const STextureList& base) const
 						{
-							if (size()!=base.size())			return false;
+							if (size()!=base.size())			return FALSE;
 							for (u32 cmp=0; cmp<size(); cmp++)	{
-								if ((*this)[cmp].first	!=base[cmp].first)	return false;
-								if ((*this)[cmp].second	!=base[cmp].second)	return false;
+								if ((*this)[cmp].first	!=base[cmp].first)	return FALSE;
+								if ((*this)[cmp].second	!=base[cmp].second)	return FALSE;
 							}
-							return true;
+							return TRUE;
 						}
 	virtual		void	clear();
 	virtual		void	clear_not_free();
@@ -52,7 +54,7 @@ struct ECORE_API STextureList :
 };
 typedef	resptr_core<STextureList,resptr_base<STextureList> >								ref_texture_list;
 //////////////////////////////////////////////////////////////////////////
-struct ECORE_API SMatrixList : public xr_resource_flagged, public FixedVector<ref_matrix, 4>
+struct ECORE_API SMatrixList : public xr_resource_flagged, public svector<ref_matrix, 4>
 {
 	SMatrixList();
 	SMatrixList& operator=(const SMatrixList& Other) = delete;
@@ -63,7 +65,7 @@ struct ECORE_API SMatrixList : public xr_resource_flagged, public FixedVector<re
 
 typedef	resptr_core<SMatrixList,resptr_base<SMatrixList> >									ref_matrix_list;
 //////////////////////////////////////////////////////////////////////////
-struct  ECORE_API SConstantList : public xr_resource_flagged, public FixedVector<ref_constant_obsolette, 4>
+struct  ECORE_API SConstantList : public xr_resource_flagged, public svector<ref_constant_obsolette, 4>
 {
 	~SConstantList();
 	SConstantList();
@@ -75,24 +77,20 @@ struct  ECORE_API SConstantList : public xr_resource_flagged, public FixedVector
 typedef	resptr_core<SConstantList,resptr_base<SConstantList> >								ref_constant_list;
 
 //////////////////////////////////////////////////////////////////////////
-struct ECORE_API SGeometry
-	: public xr_resource_flagged
-{
+struct	 ECORE_API		SGeometry		: public xr_resource_flagged									{
 	ref_declaration		dcl;
-	IRHIBuffer*	vb;
-	IRHIBuffer*	ib;
+	ID3DVertexBuffer*	vb;
+	ID3DIndexBuffer*	ib;
 	u32					vb_stride;
 						~SGeometry		();
 						SGeometry& operator=(const SGeometry& Other) = delete;
 };
 
-struct ECORE_API resptrcode_geom:
-	public resptr_base<SGeometry>
+struct 	ECORE_API	resptrcode_geom	: public resptr_base<SGeometry>
 {
-	void 				create			(RHIInputElementDesc* DescList, size_t DeclSize, IRHIBuffer* vb, IRHIBuffer* ib);
-	void 				create			(D3DVERTEXELEMENT9* decl, IRHIBuffer* vb, IRHIBuffer* ib);
-	void				create			(u32 FVF				, IRHIBuffer* vb, IRHIBuffer* ib);
-	void				destroy			()			{ _set(nullptr);		}
+	void 				create			(D3DVERTEXELEMENT9* decl, ID3DVertexBuffer* vb, ID3DIndexBuffer* ib);
+	void				create			(u32 FVF				, ID3DVertexBuffer* vb, ID3DIndexBuffer* ib);
+	void				destroy			()			{ _set(NULL);		}
 	u32					stride			()	const	{ return _get()->vb_stride;	}
 };
 
@@ -113,15 +111,13 @@ struct	  ECORE_API		SPass			: public xr_resource_flagged									{
 
 	ref_texture_list					T;
 	ref_constant_list					C;
-	u8 iPriority = u8(-1);
-
 #ifdef _EDITOR
 	ref_matrix_list						M;
 #endif
 
 						~SPass			();
 
-	bool equal(const SPass& other);
+	BOOL equal(const SPass& other);
 };
 typedef	resptr_core<SPass,resptr_base<SPass> >												ref_pass;
 
@@ -137,19 +133,18 @@ public:
 		u32	bWmark		:	1;
 		u32 bLandscape	:	1;
 		u32 bScopeMask	:	1;
-		u32 ScopePostprocess : 1;
 	};
 public:
 	Sflags								flags;
-	FixedVector<ref_pass,SHADER_PASSES_MAX>	passes;
+	svector<ref_pass,SHADER_PASSES_MAX>	passes;
 
 						ShaderElement	();
 						~ShaderElement	();
 
 						ShaderElement& operator=(const ShaderElement& Other) = delete;
 
-	bool				equal			(ShaderElement& S);
-	bool				equal			(ShaderElement* S);
+	BOOL				equal			(ShaderElement& S);
+	BOOL				equal			(ShaderElement* S);
 	void _copy(const ShaderElement& Other);
 };
 typedef	resptr_core<ShaderElement,resptr_base<ShaderElement> >								ref_selement;
@@ -160,22 +155,20 @@ public:
 	ref_selement		E		[SHADER_ELEMENTS_MAX];	// R1 - 0=norm_lod0(det),	1=norm_lod1(normal),	2=L_point,		3=L_spot,	4=L_for_models,	
 										// R2 - 0=deffer,			1=norm_lod1(normal),	2=psm,			3=ssm,		4=dsm
 
-	ref_selement UIElement;
-
 	Shader();
 	Shader& operator=(const Shader& Other) = delete;
 
 						~Shader			();
-	bool				equal			(Shader& S);
-	bool				equal			(Shader* S);
+	BOOL				equal			(Shader& S);
+	BOOL				equal			(Shader* S);
 
 	void _copy(Shader& Other);
 };
 struct 	 ECORE_API	resptrcode_shader	: public resptr_base<Shader>
 {
-	void				create			(const char* s_shader=nullptr, const char* s_textures=nullptr, const char* s_constants=nullptr, const char* s_matrices=nullptr);
-	void				create			(IBlender*	B,	const char* s_shader=nullptr, const char* s_textures=nullptr, const char* s_constants=nullptr, const char* s_matrices=nullptr);
-	void				destroy			()	{ _set(nullptr);		}
+	void				create			(LPCSTR s_shader=0, LPCSTR s_textures=0, LPCSTR s_constants=0, LPCSTR s_matrices=0);
+	void				create			(IBlender*	B,	LPCSTR s_shader=0, LPCSTR s_textures=0, LPCSTR s_constants=0, LPCSTR s_matrices=0);
+	void				destroy			()	{ _set(NULL);		}
 };
 typedef	resptr_core<Shader,resptrcode_shader>												ref_shader;
 
@@ -185,7 +178,6 @@ enum	SE_R1				{
 	SE_R1_LPOINT			= 2,	// add: point light
 	SE_R1_LSPOT				= 3,	// add:	spot light
 	SE_R1_LMODELS			= 4,	// lighting info for models or shadowing from models
-	SE_R1_UI				= 5,	// 
 };
 
 //#define		SE_R2_NORMAL_HQ		0	// high quality/detail
@@ -198,3 +190,4 @@ enum	SE_R1				{
 
 #pragma pack(pop)
 
+#endif // !defined(AFX_SHADER_H__9CBD70DD_E147_446B_B4EE_5DA321EB726F__INCLUDED_)

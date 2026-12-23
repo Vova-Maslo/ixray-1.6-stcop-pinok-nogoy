@@ -1,4 +1,4 @@
-#include "stdafx.h"
+#include "StdAfx.h"
 
 #include "UITrackBar.h"
 #include "UI3tButton.h"
@@ -8,7 +8,6 @@
 #include "../string_table.h"
 #include <sstream> // for std::ostringstream
 #include <iomanip> // for std::setprecision
-#include "../UICursor.h"
 
 #define DEF_CONTROL_HEIGHT		16.0f
 
@@ -41,19 +40,8 @@ bool CUITrackBar::OnMouseAction(float x, float y, EUIMessages mouse_action)
 		{
 			if(m_bCursorOverWindow && m_b_mouse_capturer)
 			{
-				if (pInput->LeftMouseButtonPressed())
-				{
+				if (pInput->iGetAsyncBtnState(0))
 					UpdatePosRelativeToMouse();
-				}
-			}
-
-			if (m_pSlider->GetBtnStatic() && m_pSlider->CursorOverWindow())
-			{
-				GetUICursor().m_static_text->SetText(m_pSlider->GetBtnStatic()->GetText());
-			}
-			else
-			{
-				GetUICursor().m_static_text->SetText("");
 			}
 		}break;
 	case WINDOW_LBUTTON_DOWN:
@@ -70,66 +58,57 @@ bool CUITrackBar::OnMouseAction(float x, float y, EUIMessages mouse_action)
 		break;
 	case WINDOW_MOUSE_WHEEL_UP:
 		{
-			StepLeft();
+			if (IsFltMode())
+			{
+				m_f_val -= GetInvert() ? -m_f_step : m_f_step;
+				clamp(m_f_val, m_f_min, m_f_max);
+			}
+			else
+			{
+				if (IsIntMode())
+					m_i_val -= GetInvert() ? -m_i_step : m_i_step;
+				else
+					m_i_val -= GetInvert() ? -1 : 1; // for bool and token it will be 1 always
+				clamp(m_i_val, m_i_min, m_i_max);
+			}
+			GetMessageTarget()->SendMessage(this, BUTTON_CLICKED, nullptr);
+			UpdatePos			();
+			OnChangedOptValue	();
 		}
 		break;
 	case WINDOW_MOUSE_WHEEL_DOWN:
 		{
-			StepRight();
+			if (IsFltMode())
+			{
+				m_f_val += GetInvert() ? -m_f_step : m_f_step;
+				clamp(m_f_val, m_f_min, m_f_max);
+			}
+			else
+			{
+				if (IsIntMode())
+					m_i_val += GetInvert() ? -m_i_step : m_i_step;
+				else
+					m_i_val += GetInvert() ? -1 : 1;  // for bool and token it will be 1 always
+				clamp(m_i_val, m_i_min, m_i_max);
+			}
+			GetMessageTarget()->SendMessage(this, BUTTON_CLICKED, nullptr);
+			UpdatePos();
+			OnChangedOptValue	();
 		}
 		break;
 	};
 	return true;
 }
 
-void CUITrackBar::StepLeft()
-{
-	if (IsFltMode())
-	{
-		m_f_val -= GetInvert() ? -m_f_step : m_f_step;
-		clamp(m_f_val, m_f_min, m_f_max);
-	}
-	else
-	{
-		if (IsIntMode())
-			m_i_val -= GetInvert() ? -m_i_step : m_i_step;
-		else
-			m_i_val -= GetInvert() ? -1 : 1; // for bool and token it will be 1 always
-		clamp(m_i_val, m_i_min, m_i_max);
-	}
-	GetMessageTarget()->SendMessage(this, BUTTON_CLICKED, nullptr);
-	UpdatePos();
-	OnChangedOptValue();
-}
-
-void CUITrackBar::StepRight()
-{
-	if (IsFltMode())
-	{
-		m_f_val += GetInvert() ? -m_f_step : m_f_step;
-		clamp(m_f_val, m_f_min, m_f_max);
-	}
-	else
-	{
-		if (IsIntMode())
-			m_i_val += GetInvert() ? -m_i_step : m_i_step;
-		else
-			m_i_val += GetInvert() ? -1 : 1;  // for bool and token it will be 1 always
-		clamp(m_i_val, m_i_min, m_i_max);
-	}
-	GetMessageTarget()->SendMessage(this, BUTTON_CLICKED, nullptr);
-	UpdatePos();
-	OnChangedOptValue();
-
-}
-
 void CUITrackBar::InitTrackBar(Fvector2 pos, Fvector2 size)
 {
+	const float EditBoxSize = 20.f * UI().get_current_kx();
+
 	CUIXml xml_doc;
 	xml_doc.Load			(CONFIG_PATH, UI_PATH, "backend\\trackbar.xml");
 
-	const char* nodevalue_button = xml_doc.Read("button_texture_name", 0, "ui_inGame2_opt_slider_box");
-	const char* nodevalue_track	= xml_doc.Read("track_texture_name", 0, "ui_inGame2_opt_slider_bar");
+	LPCSTR nodevalue_button = xml_doc.Read("button_texture_name", 0, "ui_inGame2_opt_slider_box");
+	LPCSTR nodevalue_track	= xml_doc.Read("track_texture_name", 0, "ui_inGame2_opt_slider_bar");
 	float size_custom		= xml_doc.ReadFlt("size", 0, 1.0f);
 
 	float					item_height;
@@ -153,7 +132,7 @@ void CUITrackBar::InitTrackBar(Fvector2 pos, Fvector2 size)
 
 	m_pSlider->InitButton	(Fvector2().set(0.0f, 0.0f), Fvector2().set(item_width, item_height));			//size
 	m_pSlider->InitTexture	(nodevalue_button);
-	m_pSlider->m_background->SetStretchTexture(xml_doc.ReadInt("stretch", 0, true));
+	m_pSlider->m_background->SetStretchTexture(xml_doc.ReadInt("stretch", 0, TRUE));
 
 	if (m_b_draw_value)
 	{
@@ -178,22 +157,22 @@ void CUITrackBar::Draw()
 	m_pSlider->Draw();
 }
 
-// Р¤РѕСЂРјР°С‚РёСЂРѕРІР°РЅРёРµ С‚РµРєСѓС‰РµРіРѕ Р·РЅР°С‡РµРЅРёСЏ
+// Форматирование текущего значения
 static std::string FormatFloatWithStep(float value, int num_of_signs)
 {
-	// Р’С‹С‡РёСЃР»СЏРµРј РјРЅРѕР¶РёС‚РµР»СЊ РЅР° РѕСЃРЅРѕРІРµ РєРѕР»РёС‡РµСЃС‚РІР° Р·РЅР°РєРѕРІ РїРѕСЃР»Рµ Р·Р°РїСЏС‚РѕР№
+	// Вычисляем множитель на основе количества знаков после запятой
 	float multiplier = std::pow(10.0f, num_of_signs);
 
-	// РћРєСЂСѓРіР»СЏРµРј Р·РЅР°С‡РµРЅРёРµ СЃ СѓС‡РµС‚РѕРј Р·Р°РґР°РЅРЅРѕР№ С‚РѕС‡РЅРѕСЃС‚Рё
+	// Округляем значение с учетом заданной точности
 	float rounded_value = std::round(value * multiplier) / multiplier;
 
-	// РџСЂРѕРІРµСЂСЏРµРј, СЏРІР»СЏРµС‚СЃСЏ Р»Рё РѕРєСЂСѓРіР»С‘РЅРЅРѕРµ Р·РЅР°С‡РµРЅРёРµ С†РµР»С‹Рј
-	if (num_of_signs <= 1 && std::fabs(std::floor(rounded_value) - rounded_value) < 0.00001f)
+	// Проверяем, является ли округлённое значение целым
+	if (std::fabs(std::floor(rounded_value) - rounded_value) < 0.00001f)
 	{
-		return std::to_string(static_cast<int>(rounded_value)); // РїСЂРµРѕР±СЂР°Р·СѓРµРј РІ СЃС‚СЂРѕРєСѓ РєР°Рє С†РµР»РѕРµ С‡РёСЃР»Рѕ
+		return std::to_string(static_cast<int>(rounded_value)); // Преобразуем в строку как целое число
 	}
 
-	// Р•СЃР»Рё РґСЂРѕР±РЅР°СЏ С‡Р°СЃС‚СЊ РµСЃС‚СЊ, С„РѕСЂРјР°С‚РёСЂСѓРµРј СЃ СѓРєР°Р·Р°РЅРЅРѕР№ С‚РѕС‡РЅРѕСЃС‚СЊСЋ
+	// Если дробная часть есть, форматируем с указанной точностью
 	std::ostringstream oss;
 	oss << std::fixed << std::setprecision(num_of_signs) << rounded_value;
 	return oss.str();
@@ -205,10 +184,8 @@ void CUITrackBar::Update()
 
 	if (m_b_mouse_capturer)
 	{
-		if (!pInput->LeftMouseButtonPressed())
-		{
+		if (!pInput->iGetAsyncBtnState(0))
 			m_b_mouse_capturer = false;
-		}
 	}
 }
 
@@ -216,7 +193,7 @@ void CUITrackBar::UpdateText()
 {
 	CUIStatic* pUIStatic = m_pSlider->GetBtnStatic();
 	std::string out_str = "";
-	if (m_b_draw_value)
+	if (pUIStatic && m_b_draw_value)
 	{
 		switch (m_mode)
 		{
@@ -231,20 +208,16 @@ void CUITrackBar::UpdateText()
 			case eTrackBarModeToken:
 			{
 				xr_token* tok = GetOptToken();
-				const char* cur_val = get_token_name(tok, m_i_val - 1);
-				out_str = g_pStringTable->translate(cur_val).c_str();
-			}
-			break;
+				LPCSTR cur_val = get_token_name(tok, m_i_val - 1);
+				out_str = *CStringTable().translate(cur_val);
+			}break;
 			case eTrackBarModeBool:
 			{
-				out_str = m_i_val == m_i_min ? g_pStringTable->translate("st_track_opt_off").c_str() : g_pStringTable->translate("st_track_opt_on").c_str();
-			}
-			break;
+				out_str = m_i_val == m_i_min ? *CStringTable().translate("st_track_opt_off") : *CStringTable().translate("st_track_opt_on");
+			}break;
 		}
-	}
-
-	if (pUIStatic)
 		pUIStatic->SetText(out_str.c_str());
+	}
 }
 
 void CUITrackBar::SetCurrentOptValue()
@@ -252,7 +225,7 @@ void CUITrackBar::SetCurrentOptValue()
 	CUIOptionsItem::SetCurrentOptValue();
 	if (IsTokenMode())
 	{
-		const char* val = GetOptStringValue();
+		LPCSTR val = GetOptStringValue();
 		for (xr_token* tok = GetOptToken(); tok->name; ++tok)
 		{
 			if (stricmp(tok->name, val) == 0)
@@ -303,7 +276,7 @@ void CUITrackBar::SaveOptValue()
 		if (strcmp("not_an_option", GetEntry()))
 		{
 			xr_token* tok = GetOptToken();
-			const char* cur_val = get_token_name(tok, m_i_val - 1);
+			LPCSTR cur_val = get_token_name(tok, m_i_val - 1);
 			SaveOptStringValue(cur_val);
 		}
 	}
@@ -467,7 +440,7 @@ void CUITrackBar::SetTokenValues(xr_token* tokens)
 		m_i_max = count;
 	}
 
-	const char* current_value = GetOptStringValue();
+	LPCSTR current_value = GetOptStringValue();
 	m_i_val = m_i_min;
 
 	if (!GetInvert())
@@ -526,7 +499,7 @@ void CUITrackBar::UpdatePos()
 	UpdateText();
 }
 
-void CUITrackBar::OnMessage(const char* message)
+void CUITrackBar::OnMessage(LPCSTR message)
 {
 	if (0 == xr_strcmp(message, "set_default_value"))
 	{
@@ -573,15 +546,4 @@ void CUITrackBar::SetOptFBounds(float fmin, float fmax)
 		OnChangedOptValue	();
 		GetMessageTarget()->SendMessage(this, TRACK_VALUE_CHANGED, &m_f_val);
 	}
-}
-
-void CUITrackBar::OnFocusLost()
-{
-	CUIWindow::OnFocusLost();
-	GetUICursor().m_static_text->SetText("");
-}
-
-void CUITrackBar::SetHighlighted(bool value)
-{
-	m_pSlider->SetHighlighted(value);
 }

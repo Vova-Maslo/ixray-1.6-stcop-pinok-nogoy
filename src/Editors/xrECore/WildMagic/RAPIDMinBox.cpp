@@ -213,7 +213,7 @@ void reaccum_moments(accum &A, int n, moment* RAPID_moment)
 		accum_moment(A, RAPID_moment[i]);
 }
 
-bool RAPIDMinBox(Fobb& B, Fvector* vertices, u32 v_count)
+BOOL RAPIDMinBox(Fobb& B, Fvector* vertices, u32 v_count)
 {
 	u32 num_tris 		= v_count/3;
 
@@ -265,7 +265,7 @@ bool RAPIDMinBox(Fobb& B, Fvector* vertices, u32 v_count)
     // need for our use (RAPID has OpenGL column<->line)
     B.m_rotate.transpose();
     
-	return true;
+	return TRUE;
 }
 //------------------------------------------------------------------------------
 

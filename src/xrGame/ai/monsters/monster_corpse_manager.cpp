@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "monster_corpse_manager.h"
 #include "basemonster/base_monster.h"
 #include "../../ai_object_location.h"
@@ -10,7 +10,10 @@ CMonsterCorpseManager::CMonsterCorpseManager()
 	forced		= false;
 }
 
-CMonsterCorpseManager::~CMonsterCorpseManager() = default;
+CMonsterCorpseManager::~CMonsterCorpseManager()
+{
+
+}
 void CMonsterCorpseManager::init_external(CBaseMonster *M)
 {
 	monster = M;

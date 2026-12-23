@@ -25,15 +25,16 @@ class CObjectHandler : public CInventoryOwner {
 protected:
 	typedef CInventoryOwner									inherited;
 	typedef GraphEngineSpace::_solver_value_type			_value_type;
+	typedef GraphEngineSpace::_solver_condition_type		_condition_type;
 
 private:
-	u16								m_r_hand = BI_NONE;
-	u16								m_l_finger1 = BI_NONE;
-	u16								m_r_finger2 = BI_NONE;
+	int								m_r_hand;
+	int								m_l_finger1;
+	int								m_r_finger2;
 
 private:
-	mutable u16						m_strap_bone0;
-	mutable u16						m_strap_bone1;
+	mutable int						m_strap_bone0;
+	mutable int						m_strap_bone1;
 	mutable ALife::_OBJECT_ID		m_strap_object_id;
 
 protected:
@@ -54,10 +55,10 @@ protected:
 public:
 									CObjectHandler			();
 	virtual							~CObjectHandler			();
-	virtual	void					Load					(const char* section);
+	virtual	void					Load					(LPCSTR section);
 	virtual	void					reinit					(CAI_Stalker *object);
-	virtual	void					reload					(const char* section);
-	virtual bool					net_Spawn				(CSE_Abstract* DC);
+	virtual	void					reload					(LPCSTR section);
+	virtual BOOL					net_Spawn				(CSE_Abstract* DC);
 	virtual	void					update					();
 	virtual void					OnItemTake				(CInventoryItem *inventory_item);
 	virtual void					OnItemDrop				(CInventoryItem *inventory_item, bool just_before_destroy);
@@ -70,7 +71,7 @@ public:
 	IC		bool					hammer_is_clutched		() const;
 	IC		bool const&				infinite_ammo			() const;
 	IC		CObjectHandlerPlanner	&planner				() const;
-			void					weapon_bones			(u16 &b0, u16 &b1, u16 &b2) const;
+			void					weapon_bones			(int &b0, int &b1, int &b2) const;
 			bool					weapon_strapped			() const;
 			bool					weapon_strapped			(CWeapon *weapon) const;
 			bool					weapon_unstrapped		() const;

@@ -1,301 +1,230 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "telekinesis.h"
-#include "Shell.h"
 #include "../../entity_alive.h"
 #include "../../../xrPhysics/PhysicsShell.h"
 
-struct SFindPred
-{
-	CPhysicsShellHolder* obj;
-
-	SFindPred(CPhysicsShellHolder* aobj)
-	{
-		obj = aobj;
-	}
-
-	bool operator()(STelekineticObject* tele_object) const
-	{
-		return tele_object->get_object() == obj;
-	}
-};
-
-static bool RemovePred(STelekineticObject* tele_object)
-{
-	if (auto ptr = tele_object->cast_telekinetic_weapon_object())
-	{
-		if (ptr->params.object->H_Parent())
-		{
-			ptr->stop_object_particles();
-			ptr->restore_global_weapon_things();
-		}
-	}
-
-	return !tele_object->get_object() ||
-		   tele_object->get_object()->getDestroy() ||
-		   !tele_object->get_object()->PPhysicsShell() ||
-		   !tele_object->get_object()->PPhysicsShell()->isActive();
-}
-
 CTelekinesis::CTelekinesis()
 {
-	active = false;
+	active=false;
 }
-
 CTelekinesis::~CTelekinesis()
 {
-	for (STelekineticObject* object : telekinetic_objects)
-	{
-		object->release();
-		xr_delete(object);
+	for (TELE_OBJECTS_IT it = objects.begin(); it != objects.end(); ++it) {
+		(*it)->release();
+		xr_delete(*it);
 	}
 }
 
-void CTelekinesis::append_tobject(STelekineticObject* tele_object)
+CTelekineticObject*	CTelekinesis::activate			(CPhysicsShellHolder *obj, float strength, float height, u32 max_time_keep, bool rot)
 {
 	active = true;
 
-	if (tele_object->params.object->m_pPhysicsShell)
-	{
-		tele_object->params.object->m_pPhysicsShell->set_ApplyByGravity(FALSE);
+	CTelekineticObject* tele_object=alloc_tele_object();		
+	if (!tele_object->init(this,obj,strength, height,max_time_keep,rot)) {
+		xr_delete(tele_object);
+		return 0;
 	}
 
-	telekinetic_objects.push_back(tele_object);
+	// добавить объект
+	objects.push_back(tele_object);
 
-	if (!telekinetic_objects.empty())
-	{
-		Activate();
-	}
+	if (!objects.empty()) CPHUpdateObject::Activate();
+	return tele_object;
 }
 
 void CTelekinesis::clear()
 {
-	telekinetic_objects.clear();
+		objects.clear	();
 }
-
 void CTelekinesis::deactivate()
 {
-	active = false;
+	active			= false;
 
-	for (STelekineticObject* object : telekinetic_objects)
-	{
-		object->release();
-		xr_delete(object);
+	// отпустить все объекты
+	// 
+	for (TELE_OBJECTS_IT it = objects.begin(); it != objects.end(); ++it) {
+		(*it)->release();
+		xr_delete(*it);
 	}
 
 	clear();
-	Deactivate();
+	CPHUpdateObject::Deactivate();
 }
 
 void CTelekinesis::clear_deactivate()
 {
-	active = false;
+	active			= false;
 
-	for (STelekineticObject* object : telekinetic_objects)
+	// отпустить все объекты
+	// 
+	for (u32 i = 0; i < objects.size(); i++) 
 	{
-		object->switch_state(ETelekineticState::TS_NONE);
-		xr_delete(object);
+		objects[i]->switch_state(TS_None);
+		xr_delete(objects[i]);
 	}
-
 	clear();
-	Deactivate();
+	CPHUpdateObject::Deactivate();
 }
 
-void CTelekinesis::deactivate(CPhysicsShellHolder* obj)
+struct SFindPred
 {
-	TELE_OBJECTS_IT it = std::find_if(telekinetic_objects.begin(), telekinetic_objects.end(), SFindPred(obj));
-
-	if (it == telekinetic_objects.end())
+	CPhysicsShellHolder *obj;
+	SFindPred(CPhysicsShellHolder *aobj){obj=aobj;}
+	bool operator	() (CTelekineticObject * tele_obj)
 	{
-		return;
+		return tele_obj->get_object()==obj;
 	}
+};
+void CTelekinesis::deactivate(CPhysicsShellHolder *obj)
+{
+	// найти объект
+	
+	TELE_OBJECTS_IT it = std::find_if(objects.begin(), objects.end(), SFindPred(obj));
+	if (it == objects.end()) return;
 
+	// отпустить объект
 	(*it)->release();
 
+	//remove from list, delete...
 	remove_object(it);
 }
 
-void CTelekinesis::remove_object(CPhysicsShellHolder* obj)
+void CTelekinesis::remove_object		(CPhysicsShellHolder *obj)
 {
-	TELE_OBJECTS_IT it = std::find_if(telekinetic_objects.begin(), telekinetic_objects.end(), SFindPred(obj));
-
-	if (it == telekinetic_objects.end())
-	{
-		return;
-	}
-
+	// найти объект
+	TELE_OBJECTS_IT it = std::find_if(objects.begin(), objects.end(), SFindPred(obj));
+	if (it == objects.end()) return;
+	//remove from list, delete...
 	remove_object(it);
 }
 
-void CTelekinesis::remove_object(TELE_OBJECTS_IT it)
+void CTelekinesis::remove_object		(TELE_OBJECTS_IT it)
 {
+	// release memory
 	xr_delete(*it);
-	telekinetic_objects.erase(it);
 
-	if (telekinetic_objects.empty())
-	{
+	// удалить
+	objects.erase(it);
+
+	// проверить на полную деактивацию
+	if (objects.empty()) {
 		clear();
-		Deactivate();
+		CPHUpdateObject::Deactivate();
 		active = false;
 	}
 }
-
-void CTelekinesis::throw_all_objects(const Fvector& target)
+void CTelekinesis::fire_all(const Fvector &target)
 {
-	if (!active)
-	{
-		return;
-	}
+	if (!active) return;
 
-	for (STelekineticObject* object : telekinetic_objects)
-	{
-		object->throw_object(target, 1.f);
-	}
+	for (u32 i = 0; i < objects.size(); i++) objects[i]->fire(target,1.f);
 
 	deactivate();
 }
 
-void CTelekinesis::fire(CPhysicsShellHolder* obj, const Fvector& target, float power)
+// бросить объект 'obj' в позицию 'target' с учетом коэф силы 
+void CTelekinesis::fire(CPhysicsShellHolder *obj, const Fvector &target, float power)
 {
-	TELE_OBJECTS_IT it = std::find_if(telekinetic_objects.begin(), telekinetic_objects.end(), SFindPred(obj));
+	// найти объект
 
-	if (it == telekinetic_objects.end())
-	{
-		return;
-	}
+	TELE_OBJECTS_IT it = std::find_if(objects.begin(), objects.end(),SFindPred(obj));
+	if (it == objects.end()) return;
 
-	(*it)->throw_object(target, power);
+	// бросить объект
+	(*it)->fire(target,power);
 }
 
-void CTelekinesis::throw_object_time(CPhysicsShellHolder* obj, const Fvector& target, float time)
+void CTelekinesis::fire_t(CPhysicsShellHolder *obj, const Fvector &target, float time)
 {
-	TELE_OBJECTS_IT it = std::find_if(telekinetic_objects.begin(), telekinetic_objects.end(), SFindPred(obj));
+	TELE_OBJECTS_IT it = std::find_if(objects.begin(), objects.end(),SFindPred(obj));
+	if (it == objects.end()) return;
 
-	if (it == telekinetic_objects.end())
-	{
-		return;
-	}
-
-	(*it)->throw_object_time(target, time);
+	// бросить объект
+	(*it)->fire_t(target,time);
 }
 
-bool CTelekinesis::is_active_object(CPhysicsShellHolder* obj)
+bool CTelekinesis::is_active_object(CPhysicsShellHolder *obj)
 {
-	TELE_OBJECTS_IT it = std::find_if(telekinetic_objects.begin(), telekinetic_objects.end(), SFindPred(obj));
-
-	if (it == telekinetic_objects.end())
-	{
-		return false;
-	}
+	// найти объект
+	TELE_OBJECTS_IT it = std::find_if(objects.begin(), objects.end(), SFindPred(obj));
+	if (it == objects.end()) return false;
 
 	return true;
 }
 
 void CTelekinesis::schedule_update()
 {
-	if (!active)
-	{
-		return;
-	}
+	if (!active) return;
 
-	for (u32 i = 0; i < telekinetic_objects.size(); i++)
-	{
-		STelekineticObject* cur_obj = telekinetic_objects[i];
+	// обновить состояние объектов
+	for (u32 i = 0; i < objects.size(); i++) {
+
+		CTelekineticObject *cur_obj = objects[i];
 		cur_obj->update_state();
-
-		if (cur_obj->is_released())
-		{
-			remove_object(telekinetic_objects.begin() + i);
-		}
+		if(cur_obj->is_released())	remove_object(objects.begin()+i);
 	}
 }
 
 void CTelekinesis::PhDataUpdate(float step)
 {
-	if (!active)
-	{
-		return;
-	}
+	if (!active) return;
 
-	for (STelekineticObject* object : telekinetic_objects)
-	{
-		switch (object->get_state())
-		{
-			case ETelekineticState::TS_RAISE:
-				object->raise(step);
-				break;
-
-			case ETelekineticState::TS_KEEP:
-				object->perform_keep_object(step);
-				break;
-
-			case ETelekineticState::TS_NONE:
-				break;
+	for (u32 i = 0; i < objects.size(); i++) {
+		switch (objects[i]->get_state()) {
+		case TS_Raise:	objects[i]->raise(step); break;
+		case TS_Keep:	objects[i]->keep(); break;
+		case TS_None:	break;
 		}
 	}
 }
 
-void CTelekinesis::clear_notrelevant()
+static bool RemovePred(CTelekineticObject *tele_object)
 {
-	telekinetic_objects.erase(
+	return (!tele_object->get_object() || 
+		tele_object->get_object()->getDestroy() ||
+		!tele_object->get_object()->PPhysicsShell() ||
+		!tele_object->get_object()->PPhysicsShell()->isActive());
+}
+
+void  CTelekinesis::clear_notrelevant()
+{
+	//убрать все объеты со старыми параметрами
+	objects.erase	(
 		std::remove_if(
-			telekinetic_objects.begin(),
-			telekinetic_objects.end(),
+			objects.begin(),
+			objects.end(),
 			&RemovePred
 		),
-		telekinetic_objects.end()
+		objects.end()
 	);
 }
 
-void CTelekinesis::PhTune(float step)
+void  CTelekinesis::PhTune(float step)
 {
-	if (!active)
-	{
-		return;
-	}
-
+	if (!active) return;
 	clear_notrelevant();
-
-	for (STelekineticObject* telekinetic_object : telekinetic_objects)
-	{
-		switch (telekinetic_object->get_state())
-		{
-			case ETelekineticState::TS_RAISE:
-			case ETelekineticState::TS_KEEP:
-				telekinetic_object->enable();
-
-			case ETelekineticState::TS_NONE:
-				break;
+	for (u32 i = 0; i < objects.size(); i++) {
+		switch (objects[i]->get_state()) {
+		case TS_Raise:	
+		case TS_Keep:	objects[i]->enable();
+		case TS_None:	break;
 		}
 	}
 }
 
-u32 CTelekinesis::get_controlled_objects_count() const
+u32 CTelekinesis::get_objects_count() 
 {
 	u32 count = 0;
-
-	for (STelekineticObject* object : telekinetic_objects)
-	{
-		ETelekineticState state = object->get_state();
-
-		if (state == ETelekineticState::TS_KEEP)
-		{
-			count++;
-		}
+	for (u32 i=0;i<objects.size(); i++) {
+		ETelekineticState state = objects[i]->get_state();
+		if ((state == TS_Raise) || (state == TS_Keep)) count++;
 	}
+
 	return count;
 }
 
-bool CTelekinesis::has_held_shell() const
+// объект был удален - удалить все связи на объект
+void CTelekinesis::remove_links(CObject *O)
 {
-	return std::ranges::any_of(telekinetic_objects, [](const STelekineticObject* object)
-	{
-		const auto state = object->get_state();
-		return (state == ETelekineticState::TS_RAISE || state == ETelekineticState::TS_KEEP) && smart_cast<CShell*>(object->get_object());
-	});
-}
-
-
-void CTelekinesis::remove_links(CObject* O)
-{
-	remove_object(O->cast_physics_shell_holder());
+	remove_object(smart_cast<CPhysicsShellHolder *>(O));
 }

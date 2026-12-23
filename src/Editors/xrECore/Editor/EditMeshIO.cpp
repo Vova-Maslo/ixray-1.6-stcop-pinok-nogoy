@@ -151,7 +151,7 @@ bool CEditableMesh::LoadMesh(IReader& F){
 		VERIFY(m_FaceCount * 3 * sizeof(Fvector) == normal_chunk_size);
 		m_Normals = xr_alloc<Fvector>(m_FaceCount * 3);
 		F.r(m_Normals, m_FaceCount * 3 * sizeof(Fvector));
-
+		
 		for (size_t i = 0; i < m_FaceCount * 3; i++)
 		{
 			m_Normals[i].x = -m_Normals[i].x;
@@ -240,15 +240,15 @@ bool CEditableMesh::LoadMesh(IReader& F){
     {
         GenerateFNormals	();
         GenerateAdjacency	();
-	    GenerateVNormals	(nullptr);
+	    GenerateVNormals	(0);
 		GenerateRenderBuffers();
         UnloadFNormals		();
         UnloadAdjacency		();
 	    UnloadVNormals		();
     }
     
-    GenerateCFModel();     
-
+    if (!EPrefs->object_flags.is(epoDeffLoadCF)) 
+    	GenerateCFModel();       
 #endif
 	OptimizeMesh	(false);
     RebuildVMaps	();

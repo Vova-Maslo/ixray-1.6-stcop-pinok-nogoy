@@ -3,9 +3,9 @@
 
 #ifdef IXR_WINDOWS
 #define SystemOpenURL(url) std::system((xr_string("start ") + url).c_str())
-#elif defined(IXR_APPLE_SERIES)
+#elif IXR_APPLE_SERIES
 #define SystemOpenURL(url) std::system((xr_string("open ") + url).c_str())
-#elif defined(IXR_LINUX)
+#elif IXR_LINUX
 #define SystemOpenURL(url) std::system((xr_string("xdg-open ") + url).c_str())
 #else
 #error "Unknown compiler"

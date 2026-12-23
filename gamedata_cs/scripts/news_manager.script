@@ -1,5 +1,26 @@
-subtitles_enabled = true
-
+--news = {}
+--[[
+tips_icons = {
+	default  = { 0, 658},      -- ui_iconsTotal_grouping
+	trader	 = { 332, 893},    -- ui_iconsNpc_trader
+	dolg     = { 0, 658},
+	freedom  = { 0, 658},
+	ecolog   = { 498, 0},      -- ui_iconsNpc_ecolog
+	army     = { 332, 141},    -- ui_iconsNpc_stalker_neytral_balon_6
+	stalker  = { 0, 658},
+	csky  	 = { 0, 658},
+	krot     = { 332, 47},     -- ui_iconsNpc_stalker_neytral_rukzak_4
+	barman   = { 332, 235},    -- ui_iconsNpc_barman
+	wolf	 = { 332, 940},    -- ui_iconsNpc_stalker_neytral_balon_1
+	o_soznanie = { 498, 893},
+	monolith = { 0, 658},
+    saharov  = { 332, 470},    -- ui_iconsNpc_ucheniy_2
+    prizrak  = { 0, 658},
+    killer   = { 0, 658},
+    bandit   = { 0, 658},
+    renegade = { 0, 658}
+}
+]]
 tips_icons = {
 	bandit 		= "ui_npc_small_bandit_1",
 	csky     	= "ui_npc_small_nebo_1",
@@ -84,10 +105,8 @@ function send_tip(actor, news_id, timeout, sender, showtime, sender_id)
             texture = sender:character_icon()
 		end
 	end
-	-- MTB_Jakub_Jurek [JUD-139]
-	local news_caption = "st_tip" 
-	local news_text = news_id
-	-- end MTB_Jakub_Jurek [JUD-139]
+	local news_caption = game.translate_string("st_tip")
+	local news_text = game.translate_string(news_id)
 --	actor:give_game_news(news_caption, news_text, texture, timeout*1000, showtime)
 	actor:give_game_news(news_caption, news_text, texture, timeout*1000, showtime, 1)
 
@@ -95,13 +114,8 @@ function send_tip(actor, news_id, timeout, sender, showtime, sender_id)
 end
 
 
-function send_sound(npc, faction, point, str, str2, delay_sound)
-	if not subtitles_enabled then
-		return
-	end
-	if delay_sound == nil then
-		delay_sound = 0
-	end
+function send_sound(npc, faction, point, str, str2)
+	--callstack()
 	if faction ~= nil then
 		--printf("---------------------")
 		--printf(tostring(faction))
@@ -111,17 +125,7 @@ function send_sound(npc, faction, point, str, str2, delay_sound)
 			if smart then
 		        point_name = smart_names.get_smart_terrain_name(smart.smrt)
 			else
-				--MTB_Jakub_Jurek JUD-894
-				-- try finding terain name by id, if filed returns id back
-				local name = smart_names.get_smart_terrain_name_by_id(point)
-				if (name ~= point) then
-					point_name = name
-			     else
-					if game.translate_string(point) ~= point then
-						point_name = point
-					end
-				end
-				--MTB_Jakub_Jurek JUD-894 end
+				point_name = game.translate_string(point)
 			end
 		end
 		--printf(point_name)
@@ -134,12 +138,10 @@ function send_sound(npc, faction, point, str, str2, delay_sound)
 		end
 		--printf("--->"..tostring(txt))
 
-		-- MTB_Jakub_Jurek [JUD-139]
-		local news_text = txt
-		if game.translate_string(txt) == txt then
+		local news_text = game.translate_string(txt)
+		if news_text == txt then
 			return
 		end
-		-- MTB_Jakub_Jurek [JUD-139]
 
 
 --		callstack()
@@ -158,16 +160,16 @@ function send_sound(npc, faction, point, str, str2, delay_sound)
 	        end
 		end
 --		printf("--->texture="..tostring(texture))
-		local news_caption = "#st_tip#".." #"..faction.."#" -- MTB_Jakub_Jurek [JUD-139]
+		local news_caption = game.translate_string("st_tip").." "..game.translate_string(faction)
 		if point_name ~= "" then
-			news_caption = news_caption..". #"..point_name.."#:"
+			news_caption = news_caption..". "..point_name..":"
 		else
 			news_caption = news_caption..":"
 		end
 
 
 --		db.actor:give_game_news(news_caption, news_text, texture, 1000, 5000)
-		db.actor:give_game_news(news_caption, news_text, texture, delay_sound+1000, 5000, 1)
+		db.actor:give_game_news(news_caption, news_text, texture, 1000, 5000, 1)
 
 		return true
 
@@ -196,8 +198,8 @@ function send_task(actor, type, task)
 		return false
 	end
     xr_sound.set_sound_play(db.actor:id(), "pda_task")
-	local news_caption = action_descr_by_type[type] -- MTB_Jakub_Jurek [JUD-139]
-	local news_text = task:get_title()	-- MTB_Jakub_Jurek [JUD-139]
+	local news_caption = game.translate_string(action_descr_by_type[type])
+	local news_text = game.translate_string(task:get_title())
 	local task_type = task_manager.get_task_manager():get_task_by_entity_id(tonumber(task:get_id())).type
     db.actor:give_game_news(news_caption, news_text, "ui_iconsTotal_"..task_type, 0, 15000)
 --[[
@@ -210,8 +212,8 @@ function send_task(actor, type, task)
 end
 
 function send_treasure(name)
-	local news_caption = "st_found_new_treasure" -- MTB_Jakub_Jurek [JUD-139]
-	local news_text = name -- MTB_Jakub_Jurek [JUD-139]
+	local news_caption = game.translate_string("st_found_new_treasure")
+	local news_text = game.translate_string(name)
 
 	db.actor:give_game_news(news_caption, news_text, "ui_iconsTotal_found_thing", 0, 3000)
 end
@@ -230,11 +232,11 @@ function relocate_item(actor, type, item, amount)
 	local news_text = ""
 	if type == "in" then
 		if amount == 1 then
-			news_caption = "general_in_item" -- MTB_Jakub_Jurek [JUD-139]
-			news_text = get_inv_name(item) -- MTB_Jakub_Jurek [JUD-139]
+			news_caption = game.translate_string("general_in_item")
+			news_text = game.translate_string(get_inv_name(item))
 		else
-			news_caption = "general_in_item" -- MTB_Jakub_Jurek [JUD-139]
-			news_text = "#"..get_inv_name(item).."# x"..amount -- MTB_Jakub_Jurek [JUD-139]
+			news_caption = game.translate_string("general_in_item")
+			news_text = game.translate_string(get_inv_name(item)).." x"..amount
 		end
 		if db.actor:is_talking() then
 	        db.actor:give_talk_message2(news_caption, news_text, "ui_iconsTotal_found_thing", "iconed_answer_item")
@@ -243,11 +245,11 @@ function relocate_item(actor, type, item, amount)
 		end
 	elseif type == "out" then
 		if amount == 1 then
-			news_caption = "general_out_item" -- MTB_Jakub_Jurek [JUD-139]
-			news_text = get_inv_name(item) -- MTB_Jakub_Jurek [JUD-139]
+			news_caption = game.translate_string("general_out_item")
+			news_text = game.translate_string(get_inv_name(item))
 		else
-			news_caption = "general_out_item" -- MTB_Jakub_Jurek [JUD-139]
-			news_text = "#"..get_inv_name(item).."# x"..amount -- MTB_Jakub_Jurek [JUD-139]
+			news_caption = game.translate_string("general_out_item")
+			news_text = game.translate_string(get_inv_name(item)).." x"..amount
 		end
 		if db.actor:is_talking() then
 	        db.actor:give_talk_message2(news_caption, news_text, "ui_iconsTotal_lost_thing", "iconed_answer_item")
@@ -261,8 +263,8 @@ function relocate_money(actor, type, amount)
 	if db.actor == nil then return false end
 	--' Играем дефолтный звук
 	if type == "in" then
-		local news_caption = "general_in_money" -- MTB_Jakub_Jurek [JUD-139]
-		local news_text = tostring(amount) -- MTB_Jakub_Jurek [JUD-139]
+		local news_caption = game.translate_string("general_in_money")
+		local news_text = game.translate_string(tostring(amount))
 
 		if db.actor:is_talking() then
 	        db.actor:give_talk_message2(news_caption, news_text, "ui_iconsTotal_found_money", "iconed_answer_item")
@@ -270,8 +272,8 @@ function relocate_money(actor, type, amount)
 			db.actor:give_game_news(news_caption, news_text, "ui_iconsTotal_found_money", 0, 3000)
 		end
 	elseif type == "out" then
-		local news_caption = "general_out_money" -- MTB_Jakub_Jurek [JUD-139]
-		local news_text = tostring(amount) -- MTB_Jakub_Jurek [JUD-139]
+		local news_caption = game.translate_string("general_out_money")
+		local news_text = game.translate_string(tostring(amount))
 
 		if db.actor:is_talking() then
 	        db.actor:give_talk_message2(news_caption, news_text, "ui_iconsTotal_lost_money", "iconed_answer_item")

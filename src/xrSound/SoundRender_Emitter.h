@@ -51,11 +51,11 @@ public:
 	CSound_params				p_source;
 
 	int							iPaused;
-	bool						bMoved;
-	bool						b2D;
+	BOOL						bMoved;
+	BOOL						b2D;
 	bool						bIntro;
-	bool						bStopping;
-	bool						bRewind;
+	BOOL						bStopping;
+	BOOL						bRewind;
 	float						fTimeStarted;			// time of "Start"
 	float						fTimeToStop;			// time to "Stop"
 	float						fTimeToPropagade;
@@ -70,9 +70,9 @@ public:
 public:
 	void						Event_Propagade			();
 	void						Event_ReleaseOwner		();
-	bool						isPlaying				(void)					{ return m_current_state!=stStopped; }
+	BOOL						isPlaying				(void)					{ return m_current_state!=stStopped; }
 
-	virtual bool				is_2D					()						{ return b2D; }
+	virtual BOOL				is_2D					()						{ return b2D; }
 	virtual void				switch_to_2D			();
 	virtual void				switch_to_Intro			() override;
 	virtual void				switch_to_3D			();
@@ -80,23 +80,21 @@ public:
 	virtual void				set_frequency			(float scale)			{ VERIFY(_valid(scale));			p_source.freq=scale;}
 	virtual void				set_range				(float min, float max)	{ VERIFY(_valid(min)&&_valid(max));	p_source.min_distance=min; p_source.max_distance=max;}
 	virtual void				set_volume				(float vol)				{ if(!_valid(vol)) vol=0.0f;		p_source.volume=vol;}
-	virtual void				set_base_volume			(float vol)				{ if(!_valid(vol)) vol=0.0f;		p_source.base_volume=vol;}
-	void SetBaseVolumeScale(float Scale) override;
 	virtual void				set_priority			(float p)				{ priority_scale = p;									}
-	virtual	CSound_params		get_params				()						{ return p_source;										}
+	virtual	const CSound_params* get_params				()						{ return &p_source;										}
 
 	void						fill_block				(void*	ptr, u32 size);
 	void						fill_data				(u8*	ptr, u32 offset, u32 size);
 
 	float						priority				();
-	void						start					(ref_sound* _owner, bool _loop, float delay);
+	void						start					(ref_sound* _owner, BOOL _loop, float delay);
 	void						cancel					();						// manager forces out of rendering
 	void						update					(float dt);
-	bool						update_culling			(float dt);
+	BOOL						update_culling			(float dt);
 	void						update_environment		(float dt);
 	void						rewind					();
-	virtual void				stop					(bool bDeffered);
-	void						pause					(bool bVal, int id);
+	virtual void				stop					(BOOL bDeffered);
+	void						pause					(BOOL bVal, int id);
 
 	virtual u32					play_time				();
 

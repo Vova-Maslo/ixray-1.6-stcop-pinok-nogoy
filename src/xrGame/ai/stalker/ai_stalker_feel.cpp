@@ -6,7 +6,7 @@
 //	Description : Feelings for monster "Stalker"
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ai_stalker.h"
 #include "../../inventory_item.h"
 #include "../../memory_manager.h"
@@ -17,17 +17,17 @@
 
 #ifdef DEBUG
 #	include "../../ai_debug.h"
-	extern Flags64 psAI_Flags;
+	extern Flags32 psAI_Flags;
 #endif // DEBUG
 
-bool CAI_Stalker::feel_vision_isRelevant(CObject* O)
+BOOL CAI_Stalker::feel_vision_isRelevant(CObject* O)
 {
 	if (!g_Alive())
-		return false;
+		return FALSE;
 
-	if (!O->cast_entity_alive() && !O->cast_inventory_item()) return (false);
-//	if (E && (E->g_Team() == g_Team()))			return false;
-	return(true);
+	if (!O->cast_entity_alive() && !O->cast_inventory_item()) return (FALSE);
+//	if (E && (E->g_Team() == g_Team()))			return FALSE;
+	return(TRUE);
 }
 
 void CAI_Stalker::renderable_Render	()
@@ -45,15 +45,6 @@ void CAI_Stalker::renderable_Render	()
 #endif // DEBUG
 }
 
-void CAI_Stalker::CollectShadowVisuals(const ShadowVisualSink& Submit)
-{
-	inherited::CollectShadowVisuals(Submit);
-	if (!already_dead())
-	{
-		CollectInventoryShadowVisuals(Submit, false);
-	}
-}
-
 void CAI_Stalker::Exec_Look			(float dt)
 {
 	sight().Exec_Look				(dt);
@@ -64,30 +55,30 @@ bool CAI_Stalker::bfCheckForNodeVisibility(u32 dwNodeID, bool bIfRayPick)
 	return							(memory().visual().visible(dwNodeID,movement().m_head.current.yaw,ffGetFov()));
 }
 
-bool CAI_Stalker::feel_touch_contact	(CObject *O)
+BOOL CAI_Stalker::feel_touch_contact	(CObject *O)
 {
 	if ( !m_take_items_enabled && O->cast_inventory_item())
-		return						(false);
+		return						(FALSE);
 
 	if (O == this)
-		return						(false);
+		return						(FALSE);
 
 	if (!inherited::feel_touch_contact(O))
-		return						(false);
+		return						(FALSE);
 
 	CGameObject						*game_object = O->cast_game_object();
 	if (!game_object)
-		return						(false);
+		return						(FALSE);
 
 	return							(game_object->feel_touch_on_contact(this));
 }
 
-bool CAI_Stalker::feel_touch_on_contact	(CObject *O)
+BOOL CAI_Stalker::feel_touch_on_contact	(CObject *O)
 {
 	VERIFY							(O != this);
 
-	if ((O->SpatialComponent->type & ESPATIAL_TYPE::VISIBLEFORAI) == ESPATIAL_TYPE::NONE)
-		return	(false);
+	if ((O->SpatialComponent->spatial.type | STYPE_VISIBLEFORAI) != O->SpatialComponent->spatial.type)
+		return	(FALSE);
 
 	return		(inherited::feel_touch_on_contact(O));
 }

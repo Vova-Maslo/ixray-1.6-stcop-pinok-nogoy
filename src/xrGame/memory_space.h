@@ -9,7 +9,7 @@
 #pragma once
 
 #include "../xrSound/ai_sounds.h"
-#include "xrServer_Space.h"
+#include "xrserver_space.h"
 #include "alife_space.h"
 #include "../xrScripts/script_export_space.h"
 
@@ -92,13 +92,13 @@ namespace MemorySpace
 
 		IC void visible(const u64& mask, bool value)
 		{
-			m_visible.set(mask, value ? true : false);
+			m_visible.set(mask, value ? TRUE : FALSE);
 		}
 
 		IC void fill(const CGameObject* game_object, const CGameObject* self, const u64& mask, const u64& visibility_mask)
 		{
 			inherited::fill(game_object, self, mask);
-			m_visible.set(visibility_mask, true);
+			m_visible.set(visibility_mask, TRUE);
 		}
 	};
 

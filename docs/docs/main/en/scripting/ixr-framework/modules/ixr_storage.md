@@ -45,7 +45,7 @@ args:
 retval: (void)
 ```
 
-### Examples (private storage, script namespace isolated):
+Examples (private storage, script namespace isolated):
 ```lua
 --// Check if a variable exists in private storage
 if HasStorageVar(var_name) then
@@ -97,7 +97,7 @@ args:
 retval: (bool) - success.
 ```
 
-### Examples (private chunk storage, script namespace and object ID isolated):
+Examples (private chunk storage, script namespace and object ID isolated):
 ```lua
 --// Check if an object variable exists in chunk storage
 if HasStorageObjectVar(self.object:id(), "game_difficulty") then
@@ -113,18 +113,3 @@ SetStorageObjectVar(self.object:id(), "game_difficulty", level.get_game_difficul
 --// Remove an object variable from chunk storage
 UnsetStorageObjectVar(self.object:id(), "game_difficulty")
 ```
-
-### Shared values
-
-`GetStorageSharedVar(name, default_value)` reads a key from `shared_chunk`.
-If the module is unavailable or the key is missing, the call returns the supplied
-default. Reading a missing key does not create it. A stored `false` takes
-precedence over a default of `true`.
-
-```lua
-SetStorageSharedVar("demo.hints", false)
-local hints = GetStorageSharedVar("demo.hints", true) -- false
-```
-
-Prefix shared keys with your add-on name to avoid collisions.
-Use `GetStorageVar` and `SetStorageVar` for script-local data.

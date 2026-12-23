@@ -82,7 +82,6 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.property("bleeding",				&CScriptGameObject::GetBleeding,		&CScriptGameObject::SetBleeding)
 		.property("thirst",					&CScriptGameObject::GetThirst,			&CScriptGameObject::SetThirst)
 		.property("sleepiness",				&CScriptGameObject::GetSleepiness,		&CScriptGameObject::SetSleepiness)
-		.property("intoxication",			&CScriptGameObject::GetIntoxication,	&CScriptGameObject::SetIntoxication)
 
 //		.def("get_bleeding",				&CScriptGameObject::GetBleeding)
 		.def("center",						&CScriptGameObject::Center)
@@ -111,8 +110,8 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("kill",						&CScriptGameObject::Kill)
 		.def("kill",						&CScriptGameObject::KillNotBypassActorCheck)
 		.def("hit",							&CScriptGameObject::Hit)
-		.def("play_cycle",					(void (CScriptGameObject::*)(const char*))(&CScriptGameObject::play_cycle))
-		.def("play_cycle",					(void (CScriptGameObject::*)(const char*,bool))(&CScriptGameObject::play_cycle))
+		.def("play_cycle",					(void (CScriptGameObject::*)(LPCSTR))(&CScriptGameObject::play_cycle))
+		.def("play_cycle",					(void (CScriptGameObject::*)(LPCSTR,bool))(&CScriptGameObject::play_cycle))
 		.def("fov",							&CScriptGameObject::GetFOV)
 		.def("range",						&CScriptGameObject::GetRange)
 		.def("relation",					&CScriptGameObject::GetRelationType)
@@ -130,7 +129,7 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("command",						&CScriptGameObject::AddAction)
 		.def("action",						&CScriptGameObject::GetCurrentAction, adopt<0>())
 		.def("object_count",				&CScriptGameObject::GetInventoryObjectCount)
-		.def("object",						(CScriptGameObject *(CScriptGameObject::*)(const char*))(&CScriptGameObject::GetObjectByName))
+		.def("object",						(CScriptGameObject *(CScriptGameObject::*)(LPCSTR))(&CScriptGameObject::GetObjectByName))
 		.def("object",						(CScriptGameObject *(CScriptGameObject::*)(int))(&CScriptGameObject::GetObjectByIndex))
 		.def("active_item",					&CScriptGameObject::GetActiveItem)
 		
@@ -149,21 +148,6 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("patrol",						&CScriptGameObject::GetPatrolPathName)
 
 		//FFx0001++
-		.def("get_item_prepend_name", &CScriptGameObject::GetItemPrependName)
-		.def("set_item_prepend_name", &CScriptGameObject::SetItemPrependName)
-		.def("unset_item_prepend_name", &CScriptGameObject::UnsetItemPrependName)
-		.def("is_item_used_prepend_name", &CScriptGameObject::IsItemUsedPrependName)
-
-		.def("get_item_additional_name", &CScriptGameObject::GetItemAdditionalName)
-		.def("set_item_additional_name", &CScriptGameObject::SetItemAdditionalName)
-		.def("unset_item_additional_name", &CScriptGameObject::UnsetItemAdditionalName)
-		.def("is_item_used_additional_name", &CScriptGameObject::IsItemUsedAdditionalName)
-
-		.def("get_item_prepend_description", &CScriptGameObject::GetItemPrependDescription)
-		.def("set_item_prepend_description", &CScriptGameObject::SetItemPrependDescription)
-		.def("unset_item_prepend_description", &CScriptGameObject::UnsetItemPrependDescription)
-		.def("is_item_used_prepend_description", &CScriptGameObject::IsItemUsedPrependDescription)
-
 		.def("get_item_additional_description", &CScriptGameObject::GetItemAdditionalDescription)
 		.def("set_item_additional_description", &CScriptGameObject::SetItemAdditionalDescription)
 		.def("unset_item_additional_description", &CScriptGameObject::UnsetItemAdditionalDescription)
@@ -193,7 +177,6 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("has_ammo_type",				&CScriptGameObject::HasAmmoType)
 		.def("get_weapon_substate",			&CScriptGameObject::GetWeaponSubstate)
 		.def("set_weight",					&CScriptGameObject::SetWeight)
-		.def("set_cost",					&CScriptGameObject::SetCost)
 		//-Alundaio			
 		.def("set_queue_size",				&CScriptGameObject::SetQueueSize)
 //		.def("best_hit",					&CScriptGameObject::GetBestHit)
@@ -204,7 +187,7 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("action_count",				&CScriptGameObject::GetActionCount)
 		.def("action_by_index",				&CScriptGameObject::GetActionByIndex)
 		
-		//.def("set_hear_callback",			(void (CScriptGameObject::*)(const luabind::object &, const char*))(&CScriptGameObject::SetSoundCallback))
+		//.def("set_hear_callback",			(void (CScriptGameObject::*)(const luabind::object &, LPCSTR))(&CScriptGameObject::SetSoundCallback))
 		//.def("set_hear_callback",			(void (CScriptGameObject::*)(const luabind::functor<void> &))(&CScriptGameObject::SetSoundCallback))
 		//.def("clear_hear_callback",		&CScriptGameObject::ClearSoundCallback)
 		
@@ -232,7 +215,6 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("burer_get_force_gravi_attack",&CScriptGameObject::burer_get_force_gravi_attack)
 
 		// poltergeist
-		.def("controller_start_suicide_attack", &CScriptGameObject::ControllerStartSuicideAttack)
 		.def("poltergeist_set_actor_ignore",&CScriptGameObject::poltergeist_set_actor_ignore)
 		.def("poltergeist_get_actor_ignore",&CScriptGameObject::poltergeist_get_actor_ignore)
 
@@ -255,13 +237,8 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 
 		// base monster
 		.def("skip_transfer_enemy",			&CScriptGameObject::skip_transfer_enemy)
-		.def("set_home",					(void (CScriptGameObject::*)(const char*,float,float,bool,float))(&CScriptGameObject::set_home))
+		.def("set_home",					(void (CScriptGameObject::*)(LPCSTR,float,float,bool,float))(&CScriptGameObject::set_home))
 		.def("set_home",					(void (CScriptGameObject::*)(u32,float,float,bool,float))(&CScriptGameObject::set_home))
-		.def("set_home", +[](CScriptGameObject* self, const char* name, float r_min, float r_max, bool aggressive)
-			{
-				const float r_middle = (r_min + r_max) / 2;
-				self->set_home(name, r_min, r_max, aggressive, r_middle);
-			})
 		.def("remove_home",					&CScriptGameObject::remove_home)
 		.def("berserk",						&CScriptGameObject::berserk)
 		.def("can_script_capture",			&CScriptGameObject::can_script_capture)
@@ -314,8 +291,8 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("set_movement_selection_type",	&CScriptGameObject::set_movement_selection_type)
 		.def("level_vertex_id",				&CScriptGameObject::level_vertex_id)
 		.def("game_vertex_id",				&CScriptGameObject::game_vertex_id)
-		.def("add_animation",				(void (CScriptGameObject::*)(const char*, bool, bool))(&CScriptGameObject::add_animation))
-		.def("add_animation",				(void (CScriptGameObject::*)(const char*, bool, Fvector, Fvector, bool))(&CScriptGameObject::add_animation))
+		.def("add_animation",				(void (CScriptGameObject::*)(LPCSTR, bool, bool))(&CScriptGameObject::add_animation))
+		.def("add_animation",				(void (CScriptGameObject::*)(LPCSTR, bool, Fvector, Fvector, bool))(&CScriptGameObject::add_animation))
 		.def("clear_animations",			&CScriptGameObject::clear_animations)
 		.def("animation_count",				&CScriptGameObject::animation_count)
 		.def("animation_slot",				&CScriptGameObject::animation_slot)
@@ -347,7 +324,6 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("get_movement_speed",			&CScriptGameObject::GetMovementSpeed)
 
 		.def("set_npc_position",			&CScriptGameObject::SetNpcPosition)
-		.def("set_npc_position_facing", &CScriptGameObject::SetNpcPositionFacing)
 
 		.def("vertex_in_direction",			&CScriptGameObject::vertex_in_direction)
 
@@ -382,12 +358,12 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 
 		.def("in_smart_cover",				&CScriptGameObject::in_smart_cover)
 
-		.def("set_dest_smart_cover",		(void (CScriptGameObject::*)	(const char*))&CScriptGameObject::set_dest_smart_cover)
+		.def("set_dest_smart_cover",		(void (CScriptGameObject::*)	(LPCSTR))&CScriptGameObject::set_dest_smart_cover)
 		.def("set_dest_smart_cover",		(void (CScriptGameObject::*)	())&CScriptGameObject::set_dest_smart_cover)
 		.def("get_dest_smart_cover",		(CCoverPoint const* (CScriptGameObject::*) ())&CScriptGameObject::get_dest_smart_cover)
 		.def("get_dest_smart_cover_name",	&CScriptGameObject::get_dest_smart_cover_name)
 
-		.def("set_dest_loophole",			(void (CScriptGameObject::*)	(const char*))&CScriptGameObject::set_dest_loophole)
+		.def("set_dest_loophole",			(void (CScriptGameObject::*)	(LPCSTR))&CScriptGameObject::set_dest_loophole)
 		.def("set_dest_loophole",			(void (CScriptGameObject::*)	())&CScriptGameObject::set_dest_loophole)
 
 		.def("set_smart_cover_target",		(void (CScriptGameObject::*)	(Fvector))&CScriptGameObject::set_smart_cover_target)
@@ -449,15 +425,7 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("get_hud_animator_restored_slot", &CScriptGameObject::GetActorAnimatorRestoredSlot)
 		.def("get_hud_animator_force_hide_items", &CScriptGameObject::GetAnimatorForceHideItems)
 		.def("set_hud_animator_force_hide_items", &CScriptGameObject::SetAnimatorForceHideItems)
-		.def("show_state_animator", &CScriptGameObject::ShowStateAnimator)
-		.def("hide_state_animator", &CScriptGameObject::HideStateAnimator)
-
-		.def("IsSafemode", (bool (CScriptGameObject::*)() const)& CScriptGameObject::IsActorSafemode)
-		.def("SetSafemode", &CScriptGameObject::SetActorSafemode)
 			
-		.def("set_controller_suicide_allowed", &CScriptGameObject::SetControllerSuicideAllowed)
-		.def("is_psi_blocked", (bool(CScriptGameObject::*)() const) & CScriptGameObject::IsPsiBlocked)
-
 		.def("SetCharacterMaxWeight",			&CScriptGameObject::SetCharacterMaxWeight)
 
 		.property("mechanic",					&CScriptGameObject::getMechanic, &CScriptGameObject::setMechanic)

@@ -16,7 +16,7 @@ CElectricBall::~CElectricBall(void)
 {
 }
 
-void CElectricBall::Load(const char* section) 
+void CElectricBall::Load(LPCSTR section) 
 {
 	inherited::Load(section);
 }

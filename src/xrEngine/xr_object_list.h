@@ -20,7 +20,7 @@ private:
 	Objects						objects_active;
 	Objects						objects_sleeping;
 	Objects						m_crows[2];
-	std::thread::id				m_owner_thread_id;
+	u32							m_owner_thread_id;
 
 public:
 	typedef xr_delegate<void(CObject*)>	RELCASE_CALLBACK;
@@ -42,13 +42,13 @@ public:
 								~CObjectList		( );
 
 	CObject*					FindObjectByName	( shared_str	name	);
-	CObject*					FindObjectByName	( const char*		name	);
+	CObject*					FindObjectByName	( LPCSTR		name	);
 	CObject*					FindObjectByCLS_ID	( CLASS_ID		cls		);
 
 	void						Load				( );
 	void						Unload				( );
 
-	CObject*					Create				( const char*		name	);
+	CObject*					Create				( LPCSTR		name	);
 	void						Destroy				( CObject*		O		);
 
 	void						SingleUpdate		( CObject*		O		);
@@ -86,10 +86,16 @@ public:
 #endif // #ifdef DEBUG
 
 private:
-	Objects& get_crows();
+	IC		Objects&			get_crows			()
+	{
+		if (GetCurrentThreadId() == m_owner_thread_id)
+			return				(m_crows[0]);
+
+		return					(m_crows[1]);
+	}
 
 	static	void				clear_crow_vec		(Objects& o);
-	static	void				dump_list			(Objects& v, const char* reason);
+	static	void				dump_list			(Objects& v, LPCSTR reason);
 };
 
 #endif //__XR_OBJECT_LIST_H__

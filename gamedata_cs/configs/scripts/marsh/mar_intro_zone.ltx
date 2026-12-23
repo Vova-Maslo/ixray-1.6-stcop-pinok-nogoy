@@ -103,7 +103,7 @@ on_info = {+mar_tutorial_surge_warned} sr_idle@tutorial_final_wait ;2nd iteratio
 on_info = {+mar_tutorial_return_to_base_reversed} sr_idle@tutorial_final_time_1
 
 [sr_idle@tutorial_final_time_1]
-on_timer = 4500 | sr_idle@tutorial_final_time_2 %=update_weather(true) =teleport_actor(mar_intro_scene_2_actor_walk:mar_intro_scene_2_actor_look) =run_cam_effector_global(scenario_cam\Marsh\camera_mar_03_idle:3:true) +mar_tutorial_returned_to_base%
+on_timer = 4500 | sr_idle@tutorial_final_time_2 %=update_weather(true) =teleport_actor(mar_intro_scene_2_actor_walk:mar_intro_scene_2_actor_look) +mar_tutorial_returned_to_base%
 on_info = {+mar_tutorial_returned_to_base} sr_idle@tutorial_final_time_2 ;2nd iteration
 
 [sr_idle@tutorial_final_time_2]
@@ -139,16 +139,16 @@ on_info = {+mar_story_go_to_marsh_done} sr_idle@expansion_0_main
 ;-----------------------------------------------------------------------
 
 [sr_idle@expansion_0_main]
-on_info = {+mar_story_go_to_escape_done} sr_idle@level_changer_to_agroprom %=enable_level_changer(311) =enable_level_changer(312)%, {-mar_csky_expansion_changed =is_csky_at_expansion_0} %+mar_csky_expansion_changed =give_inited_task(storyline:mar_story_empower_csky:csky) =update_faction_brain(csky)%, {!is_csky_at_expansion_0} sr_idle@expansion_1_main %-mar_csky_expansion_changed +mar_story_empower_csky_done%
+on_info = {-mar_csky_expansion_changed =is_csky_at_expansion_0} %+mar_csky_expansion_changed =give_inited_task(storyline:mar_story_empower_csky:csky) =update_faction_brain(csky)%, {!is_csky_at_expansion_0} sr_idle@expansion_1_main %-mar_csky_expansion_changed +mar_story_empower_csky_done%
 
 [sr_idle@expansion_1_main]
-on_info = {+mar_story_go_to_escape_done} sr_idle@level_changer_to_agroprom %=enable_level_changer(311) =enable_level_changer(312)%, {-mar_csky_expansion_changed =is_csky_at_expansion_1} %+mar_csky_expansion_changed =update_faction_brain(csky)%, {=is_csky_at_expansion_0} sr_idle@expansion_0_main %-mar_csky_expansion_changed -mar_story_empower_csky_done%, {!is_csky_at_expansion_1} sr_idle@expansion_2_main %-mar_csky_expansion_changed%
+on_info = {-mar_csky_expansion_changed =is_csky_at_expansion_1} %+mar_csky_expansion_changed =update_faction_brain(csky)%, {=is_csky_at_expansion_0} sr_idle@expansion_0_main %-mar_csky_expansion_changed -mar_story_empower_csky_done%, {!is_csky_at_expansion_1} sr_idle@expansion_2_main %-mar_csky_expansion_changed%
 
 [sr_idle@expansion_2_main]
-on_info = {+mar_story_go_to_escape_done} sr_idle@level_changer_to_agroprom %=enable_level_changer(311) =enable_level_changer(312)%, {-mar_csky_expansion_changed =is_csky_at_expansion_2} %+mar_csky_expansion_changed =update_faction_brain(csky)%, {=is_csky_at_expansion_3_or_higher} sr_idle@expansion_3_main %-mar_csky_expansion_changed%, {!is_csky_at_expansion_2} sr_idle@expansion_1_main %-mar_csky_expansion_changed%
+on_info = {-mar_csky_expansion_changed =is_csky_at_expansion_2} %+mar_csky_expansion_changed =update_faction_brain(csky)%, {=is_csky_at_expansion_3_or_higher} sr_idle@expansion_3_main %-mar_csky_expansion_changed%, {!is_csky_at_expansion_2} sr_idle@expansion_1_main %-mar_csky_expansion_changed%
 
 [sr_idle@expansion_3_main]
-on_info = {+mar_story_go_to_escape_done} sr_idle@level_changer_to_agroprom %=enable_level_changer(311) =enable_level_changer(312)%, {-mar_csky_expansion_changed =is_csky_at_expansion_3_or_higher} %+mar_csky_expansion_changed =give_inited_task(storyline:mar_story_go_to_escape:csky) =update_faction_brain(csky)%, {!is_csky_at_expansion_3_or_higher} sr_idle@expansion_2_main %-mar_csky_expansion_changed%
+on_info = {-mar_csky_expansion_changed =is_csky_at_expansion_3_or_higher} %+mar_csky_expansion_changed =give_inited_task(storyline:mar_story_go_to_escape:csky) =update_faction_brain(csky)%, {!is_csky_at_expansion_3_or_higher} sr_idle@expansion_2_main %-mar_csky_expansion_changed%, {+mar_story_go_to_escape_done} sr_idle@level_changer_to_agroprom %=enable_level_changer(311) =enable_level_changer(312)%
 
 ;-----------------------------------------------------------------------
 

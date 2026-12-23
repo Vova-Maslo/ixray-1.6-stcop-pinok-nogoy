@@ -1,11 +1,12 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: line_editor.h
 //	Created 	: 22.02.2008
-//	Modified 	: 21.07.2026
 //	Author		: Evgeniy Sokolov
 //	Description : line editor class, controller of line_edit_control
 ////////////////////////////////////////////////////////////////////////////
-#pragma once
+
+#ifndef LINE_EDITOR_H_INCLUDED
+#define LINE_EDITOR_H_INCLUDED
 
 #include "IInputReceiver.h"
 #include "line_edit_control.h"
@@ -34,3 +35,5 @@ private:
 }; // class line_editor
 
 } // namespace text_editor
+
+#endif // LINE_EDITOR_H_INCLUDED

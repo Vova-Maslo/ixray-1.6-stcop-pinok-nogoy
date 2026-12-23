@@ -6,7 +6,7 @@
 //	Description : Server objects script export
 ////////////////////////////////////////////////////////////////////////////
 
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "pch_script.h"
 #include "xrServer_Objects.h"
 #include "PHNetState.h"
@@ -15,19 +15,19 @@
 
 using namespace luabind;
 
-const char* get_section_name(const CSE_Abstract *abstract)
+LPCSTR get_section_name(const CSE_Abstract *abstract)
 {
 	return	(abstract->name());
 }
 
 CScriptIniFile *get_spawn_ini(CSE_Abstract *abstract)
 {
-	return static_cast<CScriptIniFile*>(&abstract->spawn_ini());
+	return	((CScriptIniFile*)&abstract->spawn_ini());
 }
 
 namespace xrServerObjectsScript
 {
-	const char* get_name(const CSE_Abstract* abstract)
+	LPCSTR get_name(const CSE_Abstract* abstract)
 	{
 		return	(abstract->name_replace());
 	}
@@ -39,7 +39,7 @@ namespace xrServerObjectsScript
 		typedef T inherited;
 		typedef CWrapperBase<T>	self_type;
 
-		IC			CWrapperBase(const char* section) : T(section)
+		IC			CWrapperBase(LPCSTR section) : T(section)
 		{
 		}
 
@@ -121,7 +121,7 @@ void CSE_Abstract::script_register(lua_State *L)
 			.def			("STATE_Write",		&BaseType::STATE_Write, &WrapType::STATE_Write_static)
 			.def			("UPDATE_Read",		&BaseType::UPDATE_Read, &WrapType::UPDATE_Read_static)
 			.def			("UPDATE_Write",	&BaseType::UPDATE_Write, &WrapType::UPDATE_Write_static)
-//			.def(		constructor<const char*>())
+//			.def(		constructor<LPCSTR>())
 	];
 }
 
@@ -140,7 +140,7 @@ void CSE_Visual::script_register(lua_State *L)
 		class_<CSE_Visual>
 			("cse_visual")
 //			.def(		constructor<>())
-//			.def(		constructor<const char*>())
+//			.def(		constructor<LPCSTR>())
 	];
 }
 
@@ -150,7 +150,7 @@ void CSE_Motion::script_register(lua_State *L)
 		class_<CSE_Motion>
 			("cse_motion")
 //			.def(		constructor<>())
-//			.def(		constructor<const char*>())
+//			.def(		constructor<LPCSTR>())
 	];
 }
 

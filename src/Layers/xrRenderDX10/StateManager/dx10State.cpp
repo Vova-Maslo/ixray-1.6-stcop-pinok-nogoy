@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "dx10State.h"
-#include "../dx10StateUtils.h"
+
+//#include "dx10RSManager.h"
+#include "dx10StateCache.h"
 
 dx10State::dx10State() : 
 	m_pRasterizerState(0),
@@ -20,26 +22,13 @@ dx10State::~dx10State()
 
 dx10State* dx10State::Create(SimulatorStates& state_code)
 {
-	dx10State *pState = new dx10State();
+	dx10State	*pState = new dx10State();
+
 	state_code.UpdateState(*pState);
 
-	D3D_RASTERIZER_DESC DescRS = {};
-	D3D_DEPTH_STENCIL_DESC DescDS = {};
-	D3D_BLEND_DESC DescBS = {};
-
-	dx10StateUtils::ResetDescription(DescRS);
-	dx10StateUtils::ResetDescription(DescDS);
-	dx10StateUtils::ResetDescription(DescBS);
-
-	state_code.UpdateDesc(DescRS);
-	state_code.UpdateDesc(DescDS);
-	state_code.UpdateDesc(DescBS);
-	dx10StateUtils::ValidateState(DescDS);
-	dx10StateUtils::ValidateState(DescBS);
-
-	pState->m_pRasterizerState = (ID3DRasterizerState*)GRHI->StateManager->GetCache(ERHI_STATE_CACHE_TYPE::RS, &DescRS);
-	pState->m_pDepthStencilState = (ID3DDepthStencilState*)GRHI->StateManager->GetCache(ERHI_STATE_CACHE_TYPE::DS, &DescDS);
-	pState->m_pBlendState = (ID3DBlendState*)GRHI->StateManager->GetCache(ERHI_STATE_CACHE_TYPE::BS, &DescBS);;
+	pState->m_pRasterizerState = RSManager.GetState(state_code);
+	pState->m_pDepthStencilState = DSSManager.GetState(state_code);
+	pState->m_pBlendState = BSManager.GetState(state_code);
 	//ID3DxxDevice::CreateSamplerState
 
 	//	Create samplers here
@@ -59,14 +48,14 @@ dx10State* dx10State::Create(SimulatorStates& state_code)
 HRESULT dx10State::Apply()
 {
 	VERIFY(m_pRasterizerState);
-	GRHI->StateManager->SetRasterizerState(m_pRasterizerState);
+	StateManager.SetRasterizerState(m_pRasterizerState);
 	VERIFY(m_pDepthStencilState);
-	GRHI->StateManager->SetDepthStencilState(m_pDepthStencilState);
+	StateManager.SetDepthStencilState(m_pDepthStencilState);
 	if( m_uiStencilRef != -1 )
-		GRHI->StateManager->SetStencilRef(m_uiStencilRef);
+		StateManager.SetStencilRef(m_uiStencilRef);
 	VERIFY(m_pBlendState);
-	GRHI->StateManager->SetBlendState(m_pBlendState);
-	GRHI->StateManager->SetAlphaRef(m_uiAlphaRef);
+	StateManager.SetBlendState(m_pBlendState);
+	StateManager.SetAlphaRef(m_uiAlphaRef);
 
 	SSManager.GSApplySamplers(m_GSSamplers);
 	SSManager.VSApplySamplers(m_VSSamplers);
@@ -75,54 +64,17 @@ HRESULT dx10State::Apply()
 	SSManager.DSApplySamplers(m_DSSamplers);
 	SSManager.CSApplySamplers(m_CSSamplers);
 
+//	static const FLOAT BlendFactor[4] = {0.000f, 0.000f, 0.000f, 0.000f};
+//	static const UINT SampleMask = 0xffffffff;
+
+//	VERIFY(m_pRasterizerState);
+//	RDevice->RSSetState(m_pRasterizerState);
+//	VERIFY(m_pDepthStencilState);
+//	RDevice->OMSetDepthStencilState(m_pDepthStencilState, m_uiStencilRef);
+//	VERIFY(m_pBlendState);
+//	RDevice->OMSetBlendState(m_pBlendState, BlendFactor, SampleMask);
+
 	return S_OK;
-}
-
-dx10State::DepthOnlyState dx10State::GetDepthOnlyStates(ID3DRasterizerState*& Rasterizer, ID3DDepthStencilState*& Depth, ID3DBlendState*& Blend) const
-{
-	if (!m_pRasterizerState || !m_pDepthStencilState || !m_pBlendState)
-	{
-		return DepthOnlyState::Missing;
-	}
-
-	D3D_RASTERIZER_DESC RasterizerDesc{};
-	m_pRasterizerState->GetDesc(&RasterizerDesc);
-	if (RasterizerDesc.ScissorEnable)
-	{
-		return DepthOnlyState::Scissor;
-	}
-
-	// Legacy shadow materials can enable stencil with ALWAYS and KEEP on both faces.
-	// That state has the same result for every stencil reference.
-	const auto IsStencilNoOp = [](const D3D11_DEPTH_STENCILOP_DESC& Face)
-	{
-		return Face.StencilFunc == D3D11_COMPARISON_ALWAYS &&
-			Face.StencilFailOp == D3D11_STENCIL_OP_KEEP &&
-			Face.StencilDepthFailOp == D3D11_STENCIL_OP_KEEP &&
-			Face.StencilPassOp == D3D11_STENCIL_OP_KEEP;
-	};
-	D3D_DEPTH_STENCIL_DESC DepthDesc{};
-	m_pDepthStencilState->GetDesc(&DepthDesc);
-	if (DepthDesc.StencilEnable && (!IsStencilNoOp(DepthDesc.FrontFace) || !IsStencilNoOp(DepthDesc.BackFace)))
-	{
-		return DepthOnlyState::Stencil;
-	}
-
-	D3D_BLEND_DESC BlendDesc{};
-	m_pBlendState->GetDesc(&BlendDesc);
-	if (BlendDesc.AlphaToCoverageEnable || BlendDesc.RenderTarget[0].RenderTargetWriteMask != 0)
-	{
-		return DepthOnlyState::Blend;
-	}
-	Rasterizer = m_pRasterizerState;
-	Depth = m_pDepthStencilState;
-	Blend = m_pBlendState;
-	return DepthOnlyState::Compatible;
-}
-
-ID3DSamplerState* dx10State::GetPixelSampler(u32 Slot) const
-{
-	return Slot < m_PSSamplers.size() ? SSManager.GetNativeSampler(m_PSSamplers[Slot]) : nullptr;
 }
 
 void dx10State::Release()
@@ -131,12 +83,12 @@ void dx10State::Release()
 	xr_delete<dx10State> (pState);
 }
 
-void dx10State::InitSamplers(tSamplerHArray& SamplerArray, SimulatorStates& state_code, int iBaseSamplerIndex)
+void dx10State::InitSamplers( tSamplerHArray& SamplerArray, SimulatorStates& state_code, int iBaseSamplerIndex)
 {
-	RHISampleDesc descArray[RHI_COMMONSHADER_SAMPLER_SLOT_COUNT];
-	bool SamplerUsed[RHI_COMMONSHADER_SAMPLER_SLOT_COUNT];
+	D3D_SAMPLER_DESC descArray[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
+	bool SamplerUsed[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
 
-	for (int i = 0; i < RHI_COMMONSHADER_SAMPLER_SLOT_COUNT; ++i)
+	for (int i=0; i<D3D_COMMONSHADER_SAMPLER_SLOT_COUNT; ++i)
 	{
 		SamplerUsed[i] = false;
 		dx10StateUtils::ResetDescription(descArray[i]);
@@ -144,17 +96,17 @@ void dx10State::InitSamplers(tSamplerHArray& SamplerArray, SimulatorStates& stat
 
 	state_code.UpdateDesc(descArray, SamplerUsed, iBaseSamplerIndex);
 
-	int iMaxSampler = RHI_COMMONSHADER_SAMPLER_SLOT_COUNT - 1;
-	for (; iMaxSampler > -1; --iMaxSampler)
+	int iMaxSampler = D3D_COMMONSHADER_SAMPLER_SLOT_COUNT - 1;
+	for ( ;iMaxSampler>-1; --iMaxSampler)
 	{
 		if (SamplerUsed[iMaxSampler])
 			break;
 	}
 
-	if (iMaxSampler > -1)
+	if (iMaxSampler>-1)
 	{
-		SamplerArray.reserve(iMaxSampler + 1);
-		for (int i = 0; i <= iMaxSampler; ++i)
+		SamplerArray.reserve(iMaxSampler+1);
+		for ( int i=0; i<=iMaxSampler; ++i )
 		{
 			if (SamplerUsed[i])
 				SamplerArray.push_back(SSManager.GetState(descArray[i]));

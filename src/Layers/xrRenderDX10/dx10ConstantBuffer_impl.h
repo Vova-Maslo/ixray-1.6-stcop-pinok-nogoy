@@ -2,116 +2,196 @@
 #define	dx10ConstantBuffer_impl_included
 #pragma once
 
-#include <cstring>
-
-IC void dx10ConstantBuffer::Write(u32 Offset, const void* Data, u32 Size)
+IC Fvector4* dx10ConstantBuffer::Access(u16 offset)
 {
-	VERIFY(Offset + Size <= m_uiBufferSize);
-	auto* Destination = static_cast<u8*>(m_pBufferData) + Offset;
-	if (!m_bChanged && std::memcmp(Destination, Data, Size) == 0)
-	{
-		return;
-	}
-
-	std::memcpy(Destination, Data, Size);
+	//	TODO: DX10: Implement code which will check if set actually changes code.
 	m_bChanged = true;
+
+	//	Check buffer size in client code: don't know if actual data will cross
+	//	buffer boundaries.
+	VERIFY(offset<(int)m_uiBufferSize);
+	BYTE*	res = ((BYTE*)m_pBufferData) + offset;	
+	return (Fvector4*) res;
 }
 
-IC void dx10ConstantBuffer::WriteMatrix(RHIShaderConstant* Constant, const RHIShaderConstant::Loader& Layout, u32 Element, const Fmatrix& Matrix)
+IC void dx10ConstantBuffer::set(R_constant* C, R_constant_load& L, const Fmatrix& A)
 {
-	VERIFY(Constant->type == RC_float);
-	u32 Rows;
-	switch (Layout.cls)
+	VERIFY		(RC_float == C->type);
+	//	TEST
+	//return;
+
+	//Fvector4*	it	= c_f.access	(L.index);
+	Fvector4*	it	= Access(L.index);
+	switch		(L.cls)
 	{
 	case RC_2x4:
-		Rows = 2;
+		//c_f.dirty			(L.index,L.index+2);
+		VERIFY( u32((u32)L.index+2*lineSize) <= m_uiBufferSize );
+		it[0].set			(A._11, A._21, A._31, A._41);
+		it[1].set			(A._12, A._22, A._32, A._42);
 		break;
 	case RC_3x4:
-		Rows = 3;
+		//c_f.dirty			(L.index,L.index+3);
+		VERIFY( u32((u32)L.index+3*lineSize) <= m_uiBufferSize );
+		it[0].set			(A._11, A._21, A._31, A._41);
+		it[1].set			(A._12, A._22, A._32, A._42);
+		it[2].set			(A._13, A._23, A._33, A._43);
 		break;
 	case RC_4x4:
-		Rows = 4;
+		//c_f.dirty			(L.index,L.index+4);
+		VERIFY( u32((u32)L.index+4*lineSize) <= m_uiBufferSize );
+		it[0].set			(A._11, A._21, A._31, A._41);
+		it[1].set			(A._12, A._22, A._32, A._42);
+		it[2].set			(A._13, A._23, A._33, A._43);
+		it[3].set			(A._14, A._24, A._34, A._44);
 		break;
 	default:
 #ifdef DEBUG
-		Debug.fatal(DEBUG_INFO, "Invalid constant run-time-type for '%s'", *Constant->name);
+		Debug.fatal		(DEBUG_INFO,"Invalid constant run-time-type for '%s'",*C->name);
 #else
 		NODEFAULT;
 #endif
-		return;
 	}
-
-	Fvector4 Packed[4];
-	Packed[0].set(Matrix._11, Matrix._21, Matrix._31, Matrix._41);
-	Packed[1].set(Matrix._12, Matrix._22, Matrix._32, Matrix._42);
-	if (Rows >= 3)
-	{
-		Packed[2].set(Matrix._13, Matrix._23, Matrix._33, Matrix._43);
-	}
-	if (Rows == 4)
-	{
-		Packed[3].set(Matrix._14, Matrix._24, Matrix._34, Matrix._44);
-	}
-
-	const u32 Size = Rows * lineSize;
-	Write(Layout.index + Element * Size, Packed, Size);
 }
 
-IC void dx10ConstantBuffer::set(RHIShaderConstant* Constant, RHIShaderConstant::Loader& Layout, const Fmatrix& Matrix)
+IC void dx10ConstantBuffer::set(R_constant* C, R_constant_load& L, const Fvector4& A)
 {
-	WriteMatrix(Constant, Layout, 0, Matrix);
+	VERIFY		(RC_float	== C->type);
+	VERIFY		(RC_1x4		== L.cls || RC_1x3 == L.cls || RC_1x2 == L.cls);
+	//Fvector4*	it	= Access(L.index);
+	//it->set	(A);
+
+	VERIFY( u32((u32)L.index+lineSize) <= m_uiBufferSize );
+	float*		it		= (float*)Access(L.index);
+
+	size_t		count	= 4;
+	switch(L.cls)
+	{
+		case RC_1x2:
+			count = 2;
+			break;
+		case RC_1x3:
+			count = 3;
+			break;
+		case RC_1x4:
+			count = 4;
+			break;
+		default:
+			break;
+	}
+
+	CopyMemory(it, &A[0], count*sizeof(float));
+
+	//c_f.access	(L.index)->set	(A);
+	//c_f.dirty	(L.index,L.index+1);
 }
 
-IC void dx10ConstantBuffer::set(RHIShaderConstant* Constant, RHIShaderConstant::Loader& Layout, const Fvector4& Vector)
+IC void dx10ConstantBuffer::set(R_constant* C, R_constant_load& L, float A)
 {
-	VERIFY(Constant->type == RC_float);
-	VERIFY(Layout.cls == RC_1x4 || Layout.cls == RC_1x3 || Layout.cls == RC_1x2);
-	u32 Components = 4;
-	switch (Layout.cls)
+	VERIFY		(RC_float	== C->type);
+	VERIFY		(RC_1x1		== L.cls);
+	float*		it	= (float*)Access(L.index);
+	VERIFY( u32((u32)L.index+sizeof(float)) <= m_uiBufferSize );
+	*it			= A;
+
+	//c_f.access	(L.index)->set	(A);
+	//c_f.dirty	(L.index,L.index+1);
+}
+
+IC void dx10ConstantBuffer::set(R_constant* C, R_constant_load& L, int A)
+{
+	VERIFY		(RC_int		== C->type);
+	VERIFY		(RC_1x1		== L.cls);
+	int*		it	= (int*)Access(L.index);
+	VERIFY( u32((u32)L.index+sizeof(int)) <= m_uiBufferSize );
+	*it			= A;
+
+	//c_f.access	(L.index)->set	(A);
+	//c_f.dirty	(L.index,L.index+1);
+}
+
+IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const Fmatrix& A)
+{
+	//	TEST
+	//return;
+	VERIFY		(RC_float == C->type);
+	u32			base;
+	Fvector4*	it;
+	switch		(L.cls)
 	{
-	case RC_1x2:
-		Components = 2;
+	case RC_2x4:
+		//base				= L.index + 2*e;
+		//it					= c_f.access	(base);
+		//c_f.dirty			(base,base+2);
+		base				= (u32)L.index + 2*lineSize*e;
+		it		= Access((u16)base);
+		VERIFY( (base+2*lineSize) <= m_uiBufferSize );
+		it[0].set			(A._11, A._21, A._31, A._41);
+		it[1].set			(A._12, A._22, A._32, A._42);
 		break;
-	case RC_1x3:
-		Components = 3;
+	case RC_3x4:
+		//base				= L.index + 3*e;
+		//it					= c_f.access	(base);
+		//c_f.dirty			(base,base+3);
+		base				= (u32)L.index + 3*lineSize*e;
+		it		= Access((u16)base);
+		VERIFY( (base+3*lineSize) <= m_uiBufferSize );
+		it[0].set			(A._11, A._21, A._31, A._41);
+		it[1].set			(A._12, A._22, A._32, A._42);
+		it[2].set			(A._13, A._23, A._33, A._43);
 		break;
+	case RC_4x4:
+		//base				= L.index + 4*e;
+		//it					= c_f.access	(base);
+		//c_f.dirty			(base,base+4);
+		base				= (u32)L.index + 4*lineSize*e;
+		it		= Access((u16)base);
+		VERIFY( (base+4*lineSize) <= m_uiBufferSize );
+		it[0].set			(A._11, A._21, A._31, A._41);
+		it[1].set			(A._12, A._22, A._32, A._42);
+		it[2].set			(A._13, A._23, A._33, A._43);
+		it[3].set			(A._14, A._24, A._34, A._44);
+		break;
+	default:
+#ifdef DEBUG
+		Debug.fatal		(DEBUG_INFO,"Invalid constant run-time-type for '%s'",*C->name);
+#else
+		NODEFAULT;
+#endif
 	}
-	Write(Layout.index, &Vector[0], Components * sizeof(float));
 }
 
-IC void dx10ConstantBuffer::set(RHIShaderConstant* Constant, RHIShaderConstant::Loader& Layout, float Value)
+IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const Fvector4& A)
 {
-	VERIFY(Constant->type == RC_float && Layout.cls == RC_1x1);
-	Write(Layout.index, &Value, sizeof(Value));
+	//	TEST
+	//return;
+	VERIFY		(RC_float	== C->type);
+	VERIFY		(RC_1x4		== L.cls || RC_1x3 == L.cls || RC_1x2 == L.cls);
+
+	static const u16 lineSize_	= 4*sizeof(float);
+	u32			base			= (u32)L.index + lineSize_*e;
+	Fvector4*	it				= Access((u16)base);
+	VERIFY( (base+lineSize_) <= m_uiBufferSize );
+	it->set	(A);
+
+	//u32			base	= L.index + e;
+	//c_f.access	(base)->set	(A);
+	//c_f.dirty	(base,base+1);
 }
 
-IC void dx10ConstantBuffer::set(RHIShaderConstant* Constant, RHIShaderConstant::Loader& Layout, int Value)
+IC void* dx10ConstantBuffer::AccessDirect(R_constant_load& L, u32 DataSize)
 {
-	VERIFY(Constant->type == RC_int && Layout.cls == RC_1x1);
-	Write(Layout.index, &Value, sizeof(Value));
-}
+	//	Check buffer size in client code: don't know if actual data will cross
+	//	buffer boundaries.
+	VERIFY(L.index<(int)m_uiBufferSize);
+	BYTE* res = ((BYTE*)m_pBufferData) + L.index;
 
-IC void dx10ConstantBuffer::seta(RHIShaderConstant* Constant, RHIShaderConstant::Loader& Layout, u32 Element, const Fmatrix& Matrix)
-{
-	WriteMatrix(Constant, Layout, Element, Matrix);
-}
-
-IC void dx10ConstantBuffer::seta(RHIShaderConstant* Constant, RHIShaderConstant::Loader& Layout, u32 Element, const Fvector4& Vector)
-{
-	VERIFY(Constant->type == RC_float);
-	VERIFY(Layout.cls == RC_1x4 || Layout.cls == RC_1x3 || Layout.cls == RC_1x2);
-	Write(Layout.index + Element * lineSize, &Vector[0], lineSize);
-}
-
-IC void* dx10ConstantBuffer::AccessDirect(RHIShaderConstant::Loader& Layout, u32 DataSize)
-{
-	VERIFY(Layout.index < m_uiBufferSize);
-	if (Layout.index + DataSize <= m_uiBufferSize)
+	if ((u32)L.index+DataSize <= m_uiBufferSize)
 	{
 		m_bChanged = true;
-		return static_cast<u8*>(m_pBufferData) + Layout.index;
+		return res;
 	}
-	return nullptr;
+	else return 0;
 }
 
-#endif
+#endif	//	dx10ConstantBuffer_impl_included

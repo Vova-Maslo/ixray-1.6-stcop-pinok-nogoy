@@ -2,19 +2,16 @@
 
 
 #include "IGame_Persistent.h"
-#include "ScreenEffectParams.h"
 
 #include "Environment.h"
-#include "Rain.h"
 #include "x_ray.h"
 #include "IGame_Level.h"
-#include "IGame_UICustom.h"
 #include "XR_IOConsole.h"
 #include "Render.h"
+#include "PS_instance.h"
 #include "CustomHUD.h"
 
-ENGINE_API IGame_Persistent* g_pGamePersistent = nullptr;
-ENGINE_API ScreenEffectParams g_ScreenEffects;
+ENGINE_API	IGame_Persistent* g_pGamePersistent = nullptr;
 
 bool IsMainMenuActive() { return  g_pGamePersistent && g_pGamePersistent->m_pMainMenu && g_pGamePersistent->m_pMainMenu->IsActive(); }
 
@@ -57,7 +54,6 @@ void IGame_Persistent::OnAppStart()
 
 void IGame_Persistent::OnAppEnd()
 {
-	g_pGamePersistent->ixr_framework_onframe.reset();
 	Environment().unload();
 	OnGameEnd();
 
@@ -65,7 +61,7 @@ void IGame_Persistent::OnAppEnd()
 }
 
 
-void IGame_Persistent::PreStart(const char* op)
+void IGame_Persistent::PreStart(LPCSTR op)
 {
 	string256 prev_type;
 	params new_game_params;
@@ -79,7 +75,7 @@ void IGame_Persistent::PreStart(const char* op)
 	}
 }
 
-void IGame_Persistent::Start(const char* op)
+void IGame_Persistent::Start(LPCSTR op)
 {
 	string256						prev_type;
 	xr_strcpy(prev_type, m_game_params.m_game_type);
@@ -99,22 +95,8 @@ void IGame_Persistent::Start(const char* op)
 	}
 }
 
-bool IGame_Persistent::CanRenderVisorEffects() const
-{
-	return !ShaderParams.HideVisorForCamera && (!g_pGameCustom || g_pGameCustom->GameIndicatorsShown());
-}
-
 void IGame_Persistent::Disconnect()
 {
-	if (Environment().eff_Rain)
-	{
-		Environment().eff_Rain->Reset();
-	}
-	VisorRain.Reset();
-	ShaderParams = {};
-	ShaderParams.HelmetCondition = -1.f;
-	g_ScreenEffects = {};
-
 	// clear "need to play" particles
 	destroy_particles(true);
 
@@ -123,7 +105,7 @@ void IGame_Persistent::Disconnect()
 
 	// Kill object - save memory
 	ObjectPool.clear();
-	Render->models_Clear(true);
+	Render->models_Clear(TRUE);
 }
 
 void IGame_Persistent::OnGameStart()
@@ -152,12 +134,17 @@ void IGame_Persistent::Prefetch()
 		Log("Loading models...");
 		Render->models_Prefetch();
 	}
+	{
+		PROF_EVENT("Loading textures");
+		Log("Loading textures...");
+		Device.m_pRender->ResourcesDeferredUpload();
+	}
 }
 
 void IGame_Persistent::OnGameEnd()
 {
 	ObjectPool.clear();
-	Render->models_Clear(true);
+	Render->models_Clear(TRUE);
 }
 
 void IGame_Persistent::OnFrame()
@@ -166,12 +153,59 @@ void IGame_Persistent::OnFrame()
 		Environment().OnFrame();
 }
 
-void IGame_Persistent::OnFrameMT()
+void IGame_Persistent::UpdateParticles()
 {
-	if (ixr_framework_onframe.is_valid())
+	// Play req particle systems
+	while (!ps_needtoplay.empty())
 	{
-		ixr_framework_onframe();
+		xr_shared_ptr<CPS_Instance> pInstance = ps_needtoplay.back();
+		ps_needtoplay.pop_back();
+		pInstance->Play(false);
 	}
+
+	if (!ps_active_deffer.empty())
+	{
+		ps_active.reserve(ps_active.size() + ps_active_deffer.size());
+
+		for (xr_shared_ptr<CPS_Instance>& Part : ps_active_deffer)
+		{
+			ps_active.push_back(Part);
+		}
+		ps_active_deffer.clear();
+	}
+
+	ps_active.erase(std::remove_if
+	(
+		ps_active.begin(), ps_active.end(),
+		[](const xr_shared_ptr<CPS_Instance>& Obj)->bool
+		{
+			return Obj->m_NeedDestroy;
+		}
+	), ps_active.end());
+}
+
+void IGame_Persistent::destroy_particles(const bool& all_particles)
+{
+	ps_needtoplay.clear();
+
+	// delete active particles
+	if (all_particles)
+	{
+		ps_active.clear();
+	}
+	else
+	{
+		ps_active.erase(std::remove_if
+		(
+			ps_active.begin(), ps_active.end(),
+			[](const xr_shared_ptr<CPS_Instance>& Obj)->bool
+			{
+				return Obj->destroy_on_game_load();
+			}
+		), ps_active.end());
+	}
+
+	VERIFY(ps_needtoplay.empty() && (!all_particles || ps_active.empty()));
 }
 
 void IGame_Persistent::OnAssetsChanged()

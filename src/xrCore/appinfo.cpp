@@ -5,10 +5,10 @@ XRCORE_API CAppInfo g_AppInfo;
 
 bool CAppInfo::IsSecondaryThread() const noexcept
 {
-	return SecondaryThread == std::this_thread::get_id();
+	return SecondaryThread == Platform::GetCurrentThread();
 }
 
 bool CAppInfo::IsPrimaryThread() const noexcept
 {
-	return MainThread == std::this_thread::get_id();
+	return MainThread == Platform::GetCurrentThread();
 }

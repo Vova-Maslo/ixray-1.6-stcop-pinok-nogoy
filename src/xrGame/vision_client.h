@@ -52,7 +52,7 @@ public:
 	virtual	float					feel_vision_mtl_transp	(CObject *object, u32 element);
 
 public:
-	virtual	bool					feel_vision_isRelevant	(CObject *object) = 0;
+	virtual	BOOL					feel_vision_isRelevant	(CObject *object) = 0;
 	virtual	void					camera					(
 										Fvector &position,
 										Fvector &direction,
@@ -66,7 +66,7 @@ public:
 
 public:
 	virtual	void					reinit					();
-	virtual	void					reload					(const char* section);
+	virtual	void					reload					(LPCSTR section);
 			void					remove_links			(CObject *object);
 
 public:

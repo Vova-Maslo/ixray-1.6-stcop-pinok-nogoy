@@ -10,7 +10,7 @@ protected:
 
 public:
 					CStatePoltergeistAttackHidden	(_Object *obj);
-	virtual			~CStatePoltergeistAttackHidden	() = default;
+	virtual			~CStatePoltergeistAttackHidden	() {}
 
 
 	virtual void	initialize				();

@@ -20,7 +20,7 @@ namespace details
 	static constexpr SDL_MessageBoxButtonData btnSkip	= { 0, mrSkip, "Skip All" };
 };
 
-void  ELogCallback(const char* txt)
+void  ELogCallback(LPCSTR txt)
 {
 	if (0 == txt[0])
 		return;
@@ -46,16 +46,6 @@ void  ELogCallback(const char* txt)
 //----------------------------------------------------
 inline TMsgDlgButtons MessageDlg(const char*text, TMsgDlgType mt, int btn)
 {
-	if (ELog.BatchMode)
-	{
-		// Unattended exports must never approve an unexpected prompt.
-		if (btn != mbOK || mt == mtError)
-		{
-			ELog.BatchError = true;
-		}
-		return btn == mbOK ? mrOK : mrCancel;
-	}
-
 	int Flags = SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
 	const char* Title = "";
 	switch (mt)
@@ -129,7 +119,7 @@ inline TMsgDlgButtons MessageDlg(const char*text, TMsgDlgType mt, int btn)
 		nullptr,												/* .window */
 		Title,													/* .title */
 		text,													/* .message */
-		(int)ButtonsList.size(),	/* .numbuttons */
+		ButtonsList.size(),	/* .numbuttons */
 		ButtonsList.data(),										/* .buttons */
 		nullptr													/* .colorScheme */
 	};
@@ -139,7 +129,7 @@ inline TMsgDlgButtons MessageDlg(const char*text, TMsgDlgType mt, int btn)
 	return (TMsgDlgButtons)buttonid;
 }
 
-int CLog::DlgMsg (TMsgDlgType mt, int btn, const char* _Format, ...)
+int CLog::DlgMsg (TMsgDlgType mt, int btn, LPCSTR _Format, ...)
 {
     in_use = true;
 	char buf[4096];
@@ -174,7 +164,7 @@ void CLog::Close()
 }
 
 
-int CLog::DlgMsg (TMsgDlgType mt, const char* _Format, ...)
+int CLog::DlgMsg (TMsgDlgType mt, LPCSTR _Format, ...)
 {
     in_use = true;
 	char buf[4096];
@@ -205,23 +195,12 @@ int CLog::DlgMsg (TMsgDlgType mt, const char* _Format, ...)
     return res;
 }
 
-bool CLog::IsVisible() const
-{
-	extern bool bAllowLogCommands;
-	return bAllowLogCommands;
-}
-
-void CLog::Msg(TMsgDlgType mt, const char* _Format, ...)
+void CLog::Msg(TMsgDlgType mt, LPCSTR _Format, ...)
 {
 	char buf[4096];
 	va_list l;
 	va_start(l, _Format);
 	vsprintf(buf, _Format, l);
-
-	if (BatchMode && mt == mtError)
-	{
-		BatchError = true;
-	}
 
 	xr_string OutString = buf;
 

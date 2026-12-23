@@ -9,7 +9,7 @@
 #include "StdAfx.h"
 #include "pch_script.h"
 #include "danger_manager.h"
-#include "Creature.h"
+#include "CustomMonster.h"
 #include "memory_space.h"
 #include "memory_manager.h"
 #include "enemy_manager.h"
@@ -44,15 +44,6 @@ struct CFindPredicate {
 	}
 };
 
-namespace
-{
-	// A saved event can predate this session. Compare offsets on the wrapping u32 clock.
-	constexpr bool BeforeDangerTimeLine(u32 EventTime, u32 TimeLine)
-	{
-		return static_cast<s32>(EventTime - TimeLine) < 0;
-	}
-}
-
 struct CRemoveByTimePredicate {
 	u32						m_time_line;
 	CDangerManager			*m_manager;
@@ -66,8 +57,7 @@ struct CRemoveByTimePredicate {
 
 	IC	bool	operator()				(const CDangerObject &object) const
 	{
-		if (BeforeDangerTimeLine(object.time(), m_time_line))
-		{
+		if (object.time() < m_time_line) {
 			if (object.object() && (object.type() == CDangerObject::eDangerTypeFreshEntityCorpse))
 				m_manager->ignore	(object.object());
 
@@ -88,23 +78,23 @@ struct CRemoveByTimePredicate {
 	}
 };
 
-CDangerManager::~CDangerManager()
+CDangerManager::~CDangerManager		()
 {
 }
 
-void CDangerManager::Load(const char* section)
+void CDangerManager::Load			(LPCSTR section)
 {
 }
 
-void CDangerManager::reinit()
+void CDangerManager::reinit			()
 {
-	m_objects.clear();
-	m_ignored.clear();
-	m_time_line = 0;
-	m_selected_index = -1;
+	m_objects.clear			();
+	m_ignored.clear			();
+	m_time_line				= 0;
+	m_selected				= 0;
 }
 
-void CDangerManager::reload(const char* section)
+void CDangerManager::reload(LPCSTR section)
 {
 }
 
@@ -124,38 +114,33 @@ void CDangerManager::update()
 	);
 
 	float result = flt_max;
-	m_selected_index = -1;
-	for (size_t i = 0; i < m_objects.size(); ++i)
+	m_selected = 0;
+	OBJECTS::const_iterator	I = m_objects.begin();
+	OBJECTS::const_iterator	E = m_objects.end();
+	for ( ; I != E; ++I) 
 	{
-		float				value = do_evaluate(m_objects[i]);
+		float				value = do_evaluate(*I);
 		if (result > value) {
 			result			= value;
-			m_selected_index = (ptrdiff_t)i;
+			m_selected		= &*I;
 		}
 	}
 }
 
 void CDangerManager::remove(const CDangerObject& object)
 {
-	const CDangerObject* selected_obj = selected();
-	if (selected_obj && selected_obj == &object)
-	{
-		m_selected_index = -1;
-	}
-
+	if (m_selected && m_selected == &object)
+		m_selected = 0;
 	m_objects.erase(std::remove_if(m_objects.begin(), m_objects.end(), CFindPredicate(object)), m_objects.end());
 	update();
 }
 
-void CDangerManager::remove_links(const CObject* object)
+void CDangerManager::remove_links	(const CObject *object)
 {
-	const CDangerObject* selected_obj = selected();
-	if (selected_obj && (selected_obj->object() == object))
-	{
-		m_selected_index = -1;
-	}
+	if (m_selected && (m_selected->object() == object))
+		m_selected			= 0;
 
-	m_objects.erase(
+	m_objects.erase			(
 		std::remove_if(
 			m_objects.begin(),
 			m_objects.end(),
@@ -165,50 +150,36 @@ void CDangerManager::remove_links(const CObject* object)
 	);
 
 	{
-		OBJECTS::iterator I = m_objects.begin();
-		OBJECTS::iterator E = m_objects.end();
-		for (; I != E; ++I)
-		{
+		OBJECTS::iterator	I = m_objects.begin();
+		OBJECTS::iterator	E = m_objects.end();
+		for ( ; I != E; ++I) {
 			if (!(*I).dependent_object())
-			{
 				continue;
-			}
 
 			if ((*I).dependent_object() != object)
-			{
 				continue;
-			}
 
 			(*I).clear_dependent_object();
 		}
 	}
 
-	IGNORED::iterator I = std::find(m_ignored.begin(), m_ignored.end(), object->ID());
+	IGNORED::iterator		I = std::find(m_ignored.begin(),m_ignored.end(),object->ID());
 	if (I != m_ignored.end())
-	{
-		m_ignored.erase(I);
-	}
+		m_ignored.erase		(I);
 }
 
 bool CDangerManager::useful			(const CDangerObject &object) const
 {
-	if (object.type() == CDangerObject::eDangerTypeEnemySound && object.object() && !object.object()->g_Alive())
-	{
-		return false;
-	}
-
 	if (object.object() && !object.dependent_object()) {
-		if (object.type() == CDangerObject::eDangerTypeGrenade && !m_object->is_relation_enemy(object.object()))
-		{
-			return false;
-		}
-
 		IGNORED::const_iterator	I = std::find(m_ignored.begin(),m_ignored.end(),object.object()->ID());
 		if (I != m_ignored.end())
 			return				(false);
 	}
 
-	return !BeforeDangerTimeLine(object.time(), time_line());
+	if (object.time() >= time_line())
+		return				(true);
+
+	return					(false);
 }
 
 bool CDangerManager::is_useful		(const CDangerObject &object) const

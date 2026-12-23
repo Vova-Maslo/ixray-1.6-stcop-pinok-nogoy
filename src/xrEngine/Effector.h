@@ -24,11 +24,11 @@ public:
 			bool		GetHudAffect	()									{return bHudAffect;}
 
 	IC ECamEffectorType	GetType			()									{return eType;}
-	virtual	bool		Valid			()									{return fLifeTime>0.0f;}
+	virtual	BOOL		Valid			()									{return fLifeTime>0.0f;}
 
-	virtual bool		ProcessCam		(SCamEffectorInfo& info)			{fLifeTime-=Device.fTimeDelta; return Valid();};;
+	virtual BOOL		ProcessCam		(SCamEffectorInfo& info)			{fLifeTime-=Device.fTimeDelta; return Valid();};;
 		
 	virtual	void		ProcessIfInvalid(SCamEffectorInfo& info)			{};
-	virtual bool		AllowProcessingIfInvalid()							{return false;}
+	virtual BOOL		AllowProcessingIfInvalid()							{return FALSE;}
 	virtual bool		AbsolutePositioning()								{return false;}		
 };

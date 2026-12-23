@@ -3,12 +3,13 @@
 #include "Grenade.h"
 #include "../xrScripts/script_export_space.h"
 
-class CRGD5 final : public CGrenade
+class CRGD5 :
+	public CGrenade
 {
-	using inherited = CGrenade;
+	typedef CGrenade inherited;
 public:
-	CRGD5() = default;
-	virtual ~CRGD5() = default;
+	CRGD5(void);
+	virtual ~CRGD5(void);
 
 	DECLARE_SCRIPT_REGISTER_FUNCTION
 };

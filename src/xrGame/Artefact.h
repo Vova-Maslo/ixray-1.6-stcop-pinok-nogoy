@@ -5,21 +5,20 @@
 #include "../xrPhysics/PHUpdateObject.h"
 #include "../xrScripts/script_export_space.h"
 #include "patrol_path.h"
-#include "IRestoresOwner.h"
 
 class SArtefactActivation;
 struct SArtefactDetectorsSupport;
 
-class CArtefact : public CHudItemObject, 
-	public CPHUpdateObject, public IRestoresOwner
+class CArtefact :	public CHudItemObject, 
+					public CPHUpdateObject 
 {
-	using inherited = CHudItemObject;
+	typedef			CHudItemObject	inherited;
 public:
-	CArtefact();
-	virtual ~CArtefact() = default;
+									CArtefact						();
+	virtual							~CArtefact						();
 
-	virtual void					Load							(const char* section);
-	virtual bool					net_Spawn						(CSE_Abstract* DC);
+	virtual void					Load							(LPCSTR section);
+	virtual BOOL					net_Spawn						(CSE_Abstract* DC);
 	virtual void					net_Destroy						();
 
 	virtual void					OnH_A_Chield					();
@@ -34,8 +33,8 @@ public:
 	
 	virtual bool					CanTake							() const;
 
-	virtual bool					renderable_ShadowGenerate		()		{ return false;	}
-	virtual bool					renderable_ShadowReceive		()		{ return true;	}
+	virtual BOOL					renderable_ShadowGenerate		()		{ return FALSE;	}
+	virtual BOOL					renderable_ShadowReceive		()		{ return TRUE;	}
 	virtual void					create_physic_shell				();
 
 	virtual CArtefact*				cast_artefact					()		{return this;}
@@ -44,30 +43,20 @@ public:
 	float	GetRadiationPower() { return m_fRadiationRestoreSpeed; }
 	float	GetSatietyPower() { return m_fSatietyRestoreSpeed; }
 	float	GetThirstPower() { return m_fThirstRestoreSpeed; }
-	float	GetSleepinessPower() { return m_fSleepinessRestoreSpeed; }
 	float	GetPowerPower() { return m_fPowerRestoreSpeed; }
 	float	GetBleedingPower() { return m_fBleedingRestoreSpeed; }
-	float	GetEquipmentDurabilityModifier() const { return m_fEquipmentDurabilityModifier; }
-	float	GetInventoryWeightModifier() const { return m_fInventoryWeightModifier; }
-	float	GetJumpHeightModifier() const { return m_fJumpHeightModifier; }
-	float	GetMovementSpeedModifier() const { return m_fMovementSpeedModifier; }
 
 	void	SetHealthPower(float value) { m_fHealthRestoreSpeed = value; }
 	void	SetRadiationPower(float value) { m_fRadiationRestoreSpeed = value; }
 	void	SetSatietyPower(float value) { m_fSatietyRestoreSpeed = value; }
 	void	SetThirstPower(float value) { m_fThirstRestoreSpeed = value; }
-	void	SetSleepinessPower(float value) { m_fSleepinessRestoreSpeed = value; }
 	void	SetPowerPower(float value) { m_fPowerRestoreSpeed = value; }
 	void	SetBleedingPower(float value) { m_fBleedingRestoreSpeed = value; }
-	void	SetEquipmentDurabilityModifier(float value) { m_fEquipmentDurabilityModifier = value; }
-	void	SetInventoryWeightModifier(float value) { m_fInventoryWeightModifier = value; }
-	void	SetJumpHeightModifier(float value) { m_fJumpHeightModifier = value; }
-	void	SetMovementSpeedModifier(float value) { m_fMovementSpeedModifier = value; }
 
 	float m_fJumpSpeed;
 	float m_fWalkAccel;
 
-	const char* PS_bone													()		{return m_sParticlesBone.c_str(); };
+	LPCSTR PS_bone													()		{return m_sParticlesBone.c_str(); };
 	bool has_detector_visibling;
 protected:
 	virtual void					UpdateCLChild					()		{};
@@ -77,8 +66,6 @@ protected:
 	SArtefactDetectorsSupport*		m_detectorObj;
 
 	u16								m_CarringBoneID;
-	u16								m_ParticlesBoneID;
-	u16								m_LightBoneID;
 	shared_str						m_sParticlesName;
 	shared_str						m_sParticlesBone;
 	ref_light						m_pTrailLight;
@@ -94,7 +81,7 @@ public:
 	IC u8							GetAfRank						() const		{return m_af_rank;}
 	IC bool							CanBeActivated					()				{return m_bCanSpawnZone;};
 	void							ActivateArtefact				();
-	void							FollowByPath					(const char* path_name, int start_idx, Fvector magic_force);
+	void							FollowByPath					(LPCSTR path_name, int start_idx, Fvector magic_force);
 	bool							CanBeInvisible					();
 	void							SwitchVisibility				(bool);
 
@@ -107,16 +94,15 @@ public:
 
 	float							AdditionalInventoryWeight		() const {return m_additional_weight;}
 	bool							m_bCanSpawnZone;
-	
-	float							m_fEquipmentDurabilityModifier;
-	float							m_fInventoryWeightModifier;
-	float							m_fJumpHeightModifier;
-	float							m_fMovementSpeedModifier;
-	float							m_fSleepinessRestoreSpeed;
-	
+	float							m_fHealthRestoreSpeed;
+	float 							m_fRadiationRestoreSpeed;
+	float 							m_fSatietyRestoreSpeed;
+	float 							m_fThirstRestoreSpeed;
+	float							m_fPowerRestoreSpeed;
+	float							m_fBleedingRestoreSpeed;
 	CHitImmunity 					m_ArtefactHitImmunities;
 public:
-	enum EAFHudStates :u8 {
+	enum EAFHudStates {
 		eActivating = eLastBaseState+1,
 	};
 	virtual void					Interpolate			();
@@ -131,23 +117,23 @@ public:
 	virtual void					Show				();
 	virtual	void					UpdateXForm			();
 	virtual bool					Action				(u16 cmd, u32 flags);
-	virtual void					OnStateSwitch		(u8 S);
-	virtual void					OnAnimationEnd		(u8 state);
+	virtual void					OnStateSwitch		(u32 S);
+	virtual void					OnAnimationEnd		(u32 state);
 	virtual bool					IsHidden			()	const	{return GetState()==eHidden;}
 	virtual u32						Cost				() const;
 	float							DegradationRate		() {return m_fDegradationRate;}
 
 	// optimization FAST/SLOW mode
 	u32						o_render_frame				;
-	bool					o_fastmode					;
+	BOOL					o_fastmode					;
 	IC void					o_switch_2_fast				()	{
 		if (o_fastmode)		return	;
-		o_fastmode			= true	;
+		o_fastmode			= TRUE	;
 		//processing_activate		();
 	}
 	IC void					o_switch_2_slow				()	{
 		if (!o_fastmode)	return	;
-		o_fastmode			= false	;
+		o_fastmode			= FALSE	;
 		//processing_deactivate		();
 	}
 
@@ -165,17 +151,17 @@ struct SArtefactDetectorsSupport
 	const CPatrolPath::CVertex*		m_currPatrolVertex;
 	Fvector							m_destPoint;
 
-	const char*							det_show_particles;
-	const char*							det_hide_particles;
-	const char*							det_show_snd;
-	const char*							det_hide_snd;
-	const char*							particles_bone;
+	LPCSTR							det_show_particles;
+	LPCSTR							det_hide_particles;
+	LPCSTR							det_show_snd;
+	LPCSTR							det_hide_snd;
+	LPCSTR							particles_bone;
 
 			SArtefactDetectorsSupport		(CArtefact* A);
 			~SArtefactDetectorsSupport		();
 	void	SetVisible						(bool);
-	void	Load							(const char* section);
-	void	FollowByPath					(const char* path_name, int start_idx, Fvector force);
+	void	Load							(LPCSTR section);
+	void	FollowByPath					(LPCSTR path_name, int start_idx, Fvector force);
 	void	UpdateOnFrame					();
 	void	Blink							();
 };

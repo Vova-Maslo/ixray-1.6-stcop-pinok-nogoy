@@ -31,9 +31,9 @@ struct ENGINE_API SPPInfo {
 			return *this;
 		}
 	};
-	float		blur = 0, gray = 0;
+	float		blur, gray;
 	struct SDuality { 
-		float h = 0, v = 0; 
+		float h, v; 
 		SDuality() = default;
 		SDuality				(float _h, float _v):h(_h),v(_v){}
 		IC SDuality& set		(float _h, float _v)			{
@@ -52,9 +52,9 @@ struct ENGINE_API SPPInfo {
 		}
 	} noise;
 
-	SColor color_base = {};
-	SColor color_gray = {};
-	SColor color_add = {};
+	SColor				color_base;
+	SColor				color_gray;
+	SColor				color_add;
 	float				cm_influence;
 	float				cm_interpolate;
 	shared_str			cm_tex1;
@@ -65,7 +65,7 @@ struct ENGINE_API SPPInfo {
 	void normalize		();
 	SPPInfo				();
 	SPPInfo&	lerp	(const SPPInfo& def, const SPPInfo& to, float factor);
-	void		validate(const char* str);
+	void		validate(LPCSTR str);
 };
 
 using EffectorCamVec = xr_list<CEffectorCam*>;
@@ -89,6 +89,7 @@ protected:
 	bool					m_bAutoApply;
 	bool					m_bAbsolutePositioning;
 	SPPInfo					pp_affected;
+	void					UpdateDeffered();
 
 	virtual void			UpdateCamEffectors		();
 	virtual void			UpdatePPEffectors		();
@@ -104,7 +105,6 @@ public:
 	CEffectorCam*			AddCamEffector			(CEffectorCam*		ef);
 	CEffectorCam*			GetCamEffector			(ECamEffectorType	type);
 	void					RemoveCamEffector		(ECamEffectorType	type);
-	void					UpdateDeffered();
 
 	ECamEffectorType		RequestCamEffectorId	();
 	EEffectorPPType			RequestPPEffectorId		();
@@ -122,7 +122,6 @@ public:
 	IC void					camera_Matrix			(Fmatrix& M){M.set(m_cam_info.r,m_cam_info.n,m_cam_info.d,m_cam_info.p);}
 	void					Update					(const Fvector& P, const Fvector& D, const Fvector& N, float fFOV_Dest, float fASPECT_Dest, float fFAR_Dest, u32 flags);
 	void					UpdateFromCamera		(const CCameraBase* C);
-	static float ApplyFovInertia(float Current, float Target);
 	
 	void					ApplyDevice				(float _viewport_near);
 	static void				ResetPP					();
@@ -137,8 +136,5 @@ public:
 ENGINE_API extern SPPInfo					pp_identity;
 ENGINE_API extern SPPInfo					pp_zero;
 
-ENGINE_API extern float psCamInert;
-ENGINE_API extern float psCamFovInert;
-ENGINE_API extern float psCamFarInert;
-ENGINE_API extern float psCamAspectInert;
-
+ENGINE_API extern float						psCamInert;
+ENGINE_API extern float						psCamSlideInert;

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UIMpItemsStoreWnd.h"
 #include "../../xrUI/UIXmlInit.h"
 #include "../../xrUI/Widgets/UITabButtonMP.h"
@@ -65,7 +65,7 @@ void CStoreHierarchy::LoadLevel(CUIXml& xml, int index, item* _item, int depth_l
 	xml.SetLocalRoot				(stored_root);
 }
 
-void CStoreHierarchy::Init(CUIXml& xml, const char* path)
+void CStoreHierarchy::Init(CUIXml& xml, LPCSTR path)
 {
  	XML_NODE* p_stored_root = xml.GetLocalRoot();
 

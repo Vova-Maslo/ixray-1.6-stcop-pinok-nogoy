@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "physics_scripted.h"
 
 cphysics_scripted::	~cphysics_scripted()

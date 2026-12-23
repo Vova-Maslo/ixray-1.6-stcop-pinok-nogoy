@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 
 //#include "Actor.h"
 #include "ActorCameraCollision.h"
@@ -21,7 +21,7 @@
 #include "../xrCore/EngineExternal.h"
 CPhysicsShell*	actor_camera_shell = nullptr;
 #ifdef	DEBUG
-bool dbg_draw_camera_collision = false;
+BOOL dbg_draw_camera_collision = FALSE;
 #endif
 static bool cam_collided = false;
 static bool cam_step	= false;
@@ -169,7 +169,6 @@ CPhysicsShell* create_camera_shell( IPhysicsShellHolder *actor )
 	root_geom->set_local_form_bt( Fidentity );
 	shell->DisableCollision();
 	shell->Disable();
-	shell->SetIgnoreSmall();
 	return shell;
 }
 

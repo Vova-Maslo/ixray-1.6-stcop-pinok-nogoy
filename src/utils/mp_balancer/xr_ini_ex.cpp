@@ -4,9 +4,9 @@
 #include "xr_ini_ex.h"
 #include "../../xrCore/FS_internal.h"
 
-CInifileEx *pSettingsEx	= nullptr;
+CInifileEx *pSettingsEx	= NULL;
 
-CInifileEx* CInifileEx::Create(const char* szFileName, bool ReadOnly)
+CInifileEx* CInifileEx::Create(const char* szFileName, BOOL ReadOnly)
 {	return new CInifileEx(szFileName,ReadOnly); }
 
 void CInifileEx::Destroy(CInifileEx* ini)
@@ -26,9 +26,9 @@ bool item_pred(const CInifileEx::Item& x, LPCSTR val)
 //------------------------------------------------------------------------------
 //���� ������� Inifile
 //------------------------------------------------------------------------------
-bool _parse(LPSTR dest, LPCSTR src)
+ BOOL _parse(LPSTR dest, LPCSTR src)
 {
-	bool bInsideSTR = false;
+	BOOL bInsideSTR = false;
 	if (src) 
 	{
 		while (*src) 
@@ -56,11 +56,11 @@ bool _parse(LPSTR dest, LPCSTR src)
 	return bInsideSTR;
 }
 
-void _decorate(LPSTR dest, LPCSTR src)
+ void _decorate(LPSTR dest, LPCSTR src)
 {
 	if (src) 
 	{
-		bool bInsideSTR = false;
+		BOOL bInsideSTR = false;
 		while (*src) 
 		{
 			if (*src == ',') 
@@ -79,14 +79,14 @@ void _decorate(LPSTR dest, LPCSTR src)
 }
 //------------------------------------------------------------------------------
 
-bool CInifileEx::Sect::line_exist( LPCSTR L, LPCSTR* val )
+BOOL	CInifileEx::Sect::line_exist( LPCSTR L, LPCSTR* val )
 {
 	SectCIt A = std::lower_bound(Data.begin(),Data.end(),L,item_pred);
     if (A!=Data.end() && xr_strcmp(*A->first,L)==0){
     	if (val) *val = *A->second;
-    	return true;
+    	return TRUE;
     }
-	return false;
+	return FALSE;
 }
 //------------------------------------------------------------------------------
 
@@ -94,13 +94,13 @@ CInifileEx::CInifileEx(IReader* F ,LPCSTR path)
 {
 	m_file_name[0]	= 0;
 	m_flags.zero	();
-	m_flags.set		(eSaveAtEnd,		false);
-	m_flags.set		(eReadOnly,			true);
-	m_flags.set		(eOverrideNames,	false);
+	m_flags.set		(eSaveAtEnd,		FALSE);
+	m_flags.set		(eReadOnly,			TRUE);
+	m_flags.set		(eOverrideNames,	FALSE);
 	Load			(F,path);
 }
 
-CInifileEx::CInifileEx(LPCSTR szFileName, bool ReadOnly, bool bLoad, bool SaveAtEnd)
+CInifileEx::CInifileEx(LPCSTR szFileName, BOOL ReadOnly, BOOL bLoad, BOOL SaveAtEnd)
 {
 	m_file_name[0]	= 0;
 	m_flags.zero	();
@@ -113,7 +113,7 @@ CInifileEx::CInifileEx(LPCSTR szFileName, bool ReadOnly, bool bLoad, bool SaveAt
 	if (bLoad)
 	{	
     	string_path	path,folder; 
-		_splitpath	(m_file_name, path, folder, nullptr, nullptr );
+		_splitpath	(m_file_name, path, folder, 0, 0 );
         strcat		(path,folder);
 		IReader* R 	= FS.r_open(szFileName);
         if (R){
@@ -151,7 +151,7 @@ static void	insert_item(CInifileEx::Sect *tgt, const CInifileEx::Item& I)
 	}
 }
 
-IC bool	is_empty_line_now(IReader* F) 
+IC BOOL	is_empty_line_now(IReader* F) 
 { 
 	char* a0 = (char*)F->pointer()-4;
 	char* a1 = (char*)(F->pointer())-3;
@@ -164,11 +164,11 @@ IC bool	is_empty_line_now(IReader* F)
 void	CInifileEx::Load(IReader* F, LPCSTR path)
 {
 	R_ASSERT(F);
-	Sect		*Current = nullptr;
+	Sect		*Current = 0;
 	string4096	str;
 	string4096	str2;
 	
-	bool bInsideSTR = false;
+	BOOL bInsideSTR = FALSE;
 
 	while (!F->eof())
 	{
@@ -183,7 +183,7 @@ void	CInifileEx::Load(IReader* F, LPCSTR path)
 		}
 
 #ifdef DEBUG
-		LPSTR comment	= nullptr;
+		LPSTR comment	= 0;
 #endif
 		if (comm) 
 		{
@@ -217,7 +217,7 @@ void	CInifileEx::Load(IReader* F, LPCSTR path)
 			{
             	string_path	fn,inc_path,folder;
 				xr_strconcat(fn, path, inc_name);
-				_splitpath	(fn,inc_path,folder, nullptr, nullptr );
+				_splitpath	(fn,inc_path,folder, 0, 0 );
 				strcat		(inc_path,folder);
             	IReader* I 	= FS.r_open(fn); R_ASSERT3(I,"Can't find include file:", inc_name);
             	Load		(I,inc_path);
@@ -236,11 +236,11 @@ void	CInifileEx::Load(IReader* F, LPCSTR path)
 				DATA.insert		(I,Current);
 			}
 			Current				= new Sect();
-			Current->Name		= nullptr;
+			Current->Name		= 0;
 			// start new section
 			R_ASSERT3(strchr(str,']'),"Bad ini section found: ",str);
 			LPCSTR inherited_names = strstr(str,"]:");
-			if (nullptr!=inherited_names)
+			if (0!=inherited_names)
 			{
 				VERIFY2				(m_flags.test(eReadOnly),"Allow for readonly mode only.");
 				inherited_names		+= 2;
@@ -306,10 +306,10 @@ void	CInifileEx::Load(IReader* F, LPCSTR path)
 				}
 
 				Item		I;
-				I.first		= (name[0]?name: nullptr);
-				I.second	= (str2[0]?str2: nullptr);
+				I.first		= (name[0]?name:NULL);
+				I.second	= (str2[0]?str2:NULL);
 #ifdef DEBUG
-				I.comment	= m_flags.test(eReadOnly)? comment : nullptr;//:comment;
+				I.comment	= m_flags.test(eReadOnly)? comment : 0;//:comment;
 #endif
 
 				if (m_flags.test(eReadOnly)) 
@@ -406,15 +406,15 @@ bool CInifileEx::save_as	(LPCSTR new_fname)
     return				(true);
 }
 
-bool	CInifileEx::section_exist( LPCSTR S )
+BOOL	CInifileEx::section_exist( LPCSTR S )
 {
 	RootIt I = std::lower_bound(DATA.begin(),DATA.end(),S,sect_pred);
 	return (I!=DATA.end() && xr_strcmp(*(*I)->Name,S)==0);
 }
 
-bool	CInifileEx::line_exist( LPCSTR S, LPCSTR L )
+BOOL	CInifileEx::line_exist( LPCSTR S, LPCSTR L )
 {
-	if (!section_exist(S)) return false;
+	if (!section_exist(S)) return FALSE;
 	Sect&	I = r_section(S);
 	SectCIt A = std::lower_bound(I.Data.begin(),I.Data.end(),L,item_pred);
 	return (A!=I.Data.end() && xr_strcmp(*A->first,L)==0);
@@ -432,9 +432,9 @@ u32		CInifileEx::line_count(LPCSTR Sname)
 
 //--------------------------------------------------------------------------------------
 CInifileEx::Sect&	CInifileEx::r_section		( const shared_str& S	)					{ return	r_section(*S);		}
-bool			CInifileEx::line_exist	( const shared_str& S, const shared_str& L )	{ return	line_exist(*S,*L);	}
+BOOL			CInifileEx::line_exist	( const shared_str& S, const shared_str& L )	{ return	line_exist(*S,*L);	}
 u32				CInifileEx::line_count	( const shared_str& S	)					{ return	line_count(*S);		}
-bool			CInifileEx::section_exist	( const shared_str& S	)					{ return	section_exist(*S);	}
+BOOL			CInifileEx::section_exist	( const shared_str& S	)					{ return	section_exist(*S);	}
 
 //--------------------------------------------------------------------------------------
 // Read functions
@@ -455,13 +455,13 @@ LPCSTR	CInifileEx::r_string(LPCSTR S, LPCSTR L)
 	if (A!=I.Data.end() && xr_strcmp(*A->first,L)==0)	return *A->second;
 	else
 		Debug.fatal(DEBUG_INFO,"Can't find variable %s in [%s]",L,S);
-	return nullptr;
+	return 0;
 }
 
 shared_str		CInifileEx::r_string_wb(LPCSTR S, LPCSTR L)	{
 	LPCSTR		_base		= r_string(S,L);
 	
-	if	(nullptr==_base)					return	shared_str(nullptr);
+	if	(0==_base)					return	shared_str(0);
 
 	string4096						_original;
 	strcpy_s						(_original,_base);
@@ -490,7 +490,7 @@ u32 CInifileEx::r_u32(LPCSTR S, LPCSTR L)
 u64 CInifileEx::r_u64(LPCSTR S, LPCSTR L)
 {
 	LPCSTR		C = r_string(S,L);
-	return		_strtoui64(C, nullptr,10);
+	return		_strtoui64(C,NULL,10);
 }
 
 s64 CInifileEx::r_s64(LPCSTR S, LPCSTR L)
@@ -575,7 +575,7 @@ Fvector4 CInifileEx::r_fvector4( LPCSTR S, LPCSTR L )
 	sscanf		(C,"%f,%f,%f,%f",&V.x,&V.y,&V.z,&V.w);
 	return V;
 }
-bool	CInifileEx::r_bool( LPCSTR S, LPCSTR L )
+BOOL	CInifileEx::r_bool( LPCSTR S, LPCSTR L )
 {
 	LPCSTR		C = r_string(S,L);
 	VERIFY2		(
@@ -606,19 +606,19 @@ int		CInifileEx::r_token	( LPCSTR S, LPCSTR L, const xr_token *token_list)
 			return token_list[i].id;
 	return 0;
 }
-bool	CInifileEx::r_line( LPCSTR S, int L, const char** N, const char** V )
+BOOL	CInifileEx::r_line( LPCSTR S, int L, const char** N, const char** V )
 {
 	Sect&	SS = r_section(S);
-	if (L>=(int)SS.Data.size() || L<0 ) return false;
+	if (L>=(int)SS.Data.size() || L<0 ) return FALSE;
 	for (SectCIt I=SS.Data.begin(); I!=SS.Data.end(); I++)
 		if (!(L--)){
 			*N = *I->first;
 			*V = *I->second;
-			return true;
+			return TRUE;
 		}
-	return false;
+	return FALSE;
 }
-bool	CInifileEx::r_line( const shared_str& S, int L, const char** N, const char** V )
+BOOL	CInifileEx::r_line( const shared_str& S, int L, const char** N, const char** V )
 {
 	return r_line(*S,L,N,V);
 }
@@ -653,11 +653,11 @@ void CInifileEx::w_string( LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
 	// duplicate & insert
 	Item	I;
 	Sect&	data	= r_section	(sect);
-	I.first			= (line[0]?line:nullptr);
-	I.second		= (value[0]?value:nullptr);
+	I.first			= (line[0]?line:0);
+	I.second		= (value[0]?value:0);
 
 #ifdef DEBUG
-	I.comment		= (comment?comment:nullptr);
+	I.comment		= (comment?comment:0);
 #endif
 	SectIt_	it		= std::lower_bound(data.Data.begin(),data.Data.end(),*I.first,item_pred);
 
@@ -666,7 +666,7 @@ void CInifileEx::w_string( LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
 	    // Check for "first" matching
     	if (0==xr_strcmp(*it->first, *I.first)) 
 		{
-			bool b = m_flags.test(eOverrideNames);
+			BOOL b = m_flags.test(eOverrideNames);
 			R_ASSERT2(b,make_string<const char*>("name[%s] already exist in section[%s]",line,sect));
             *it  = I;
 		} else 
@@ -774,7 +774,7 @@ void	CInifileEx::w_fvector4	( LPCSTR S, LPCSTR L, const Fvector4&	V, LPCSTR comm
 	w_string	(S,L,temp,comment);
 }
 
-void	CInifileEx::w_bool		( LPCSTR S, LPCSTR L, bool				V, LPCSTR comment )
+void	CInifileEx::w_bool		( LPCSTR S, LPCSTR L, BOOL				V, LPCSTR comment )
 {
 	w_string	(S,L,V?"on":"off",comment);
 }

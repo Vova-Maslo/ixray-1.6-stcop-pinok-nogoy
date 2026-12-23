@@ -1,9 +1,8 @@
 #pragma once
 #include "EventAPI.h"
 
-class XRCORE_API CEventManager
-{
-	friend class CEngineApp;
+class XRCORE_API CEventManager {
+	friend class CApplication;
 
 public:
 	CEventAPI Event;

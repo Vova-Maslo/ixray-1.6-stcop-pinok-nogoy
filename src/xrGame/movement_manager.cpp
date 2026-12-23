@@ -18,10 +18,11 @@
 #include "patrol_path_manager.h"
 #include "xrMessages.h"
 #include "ai_object_location.h"
-#include "Creature.h"
+#include "CustomMonster.h"
 #include "location_manager.h"
 #include "level_path_builder.h"
 #include "detail_path_builder.h"
+#include "mt_config.h"
 
 // Lain: added 
 #include "steering_behaviour.h"
@@ -31,12 +32,10 @@ using namespace MovementManager;
 
 const float verify_distance = 15.f;
 
-CMovementManager::CMovementManager	(CCreature *object)
+CMovementManager::CMovementManager	(CCustomMonster *object)
 {
 	VERIFY						(object);
 	m_object					= object;
-
-	m_nearest_objects.reserve(128);
 }
 
 CMovementManager::~CMovementManager	()
@@ -57,12 +56,12 @@ CMovementManager::~CMovementManager	()
 	xr_delete					(m_detail_path_builder		);
 }
 
-void CMovementManager::Load(const char* section)
+void CMovementManager::Load(LPCSTR section)
 {
 	m_restricted_object = create_restricted_object();
 	m_location_manager = new CLocationManager(m_object);
 
-	m_base_game_selector = new SGameVertex(locations().vertex_types());
+	m_base_game_selector = new CGameVertexParams(locations().vertex_types());
 	m_base_level_selector = new CBaseParameters();
 
 	m_game_location_selector = new CGameLocationSelector(m_restricted_object, m_location_manager);
@@ -83,7 +82,6 @@ void CMovementManager::Load(const char* section)
 
 void CMovementManager::reinit		()
 {
-	level_path_builder().remove();
 	m_speed							= 0.f;
 	m_path_type						= ePathTypeNoPath;
 	m_path_state					= ePathStateDummy;
@@ -102,12 +100,12 @@ void CMovementManager::reinit		()
 	game_selector().set_dest_path	(game_path().m_path);
 }
 
-void CMovementManager::reload		(const char* section)
+void CMovementManager::reload		(LPCSTR section)
 {
 	locations().reload				(section);
 }
 
-bool CMovementManager::net_Spawn	(CSE_Abstract* data)
+BOOL CMovementManager::net_Spawn	(CSE_Abstract* data)
 {
 	return							(restrictions().net_Spawn(data));
 }
@@ -160,10 +158,8 @@ void CMovementManager::update_path				()
 {
 	PROF_EVENT("Build Path::update")
 
-	if (level_path_builder().PollSearch() || object().getDestroy() || !enabled() || wait_for_distributed_computation())
-	{
+	if (!enabled() || wait_for_distributed_computation())
 		return;
-	}
 
 	if (!game_path().evaluator())
 		game_path().set_evaluator	(base_game_params());
@@ -174,10 +170,6 @@ void CMovementManager::update_path				()
 #pragma todo("Optimize this in case of slowdown or not intended behaviour")
 	if (!restrictions().actual()) {
 		m_path_actuality	= false;
-		if (g_AsyncLevelPaths)
-		{
-			detail().make_inactual();
-		}
 	}
 
 	restrictions().actual	(true);
@@ -313,16 +305,12 @@ void CMovementManager::teleport					(u32 game_vertex_id)
 	net_packet.w			(&_game_vertex_id,sizeof(_game_vertex_id));
 	net_packet.w			(&_level_vertex_id,sizeof(_level_vertex_id));
 	net_packet.w_vec3		(position);
-	Level().Send			(net_packet,net_flags(true,true));
+	Level().Send			(net_packet,net_flags(TRUE,TRUE));
 }
 
 void CMovementManager::clear_path				()
 {
 	m_detail_path_manager->m_path.clear	();
-	if (level_path_builder().HasAsyncSearch())
-	{
-		level_path_builder().remove();
-	}
 	detail_path_builder().remove		();
 }
 
@@ -369,15 +357,16 @@ void CMovementManager::verify_detail_path		()
 
 void CMovementManager::on_restrictions_change	()
 {
+//	Msg								("[%6d][%s][on_restrictions_change]",Device.dwTimeGlobal,*object().cName());
 	m_path_actuality				= false;
 	level_path_builder().remove		();
 	detail_path_builder().remove	();
 	level_path().on_restrictions_change	();
 }
 
-bool CMovementManager::can_use_distributed_computations() const
+bool CMovementManager::can_use_distributed_computations(u32 option) const
 {
-	return !m_build_at_once && !object().getDestroy();
+	return							(!m_build_at_once && g_mt_config.test(option) && !object().getDestroy());
 }
 
 void CMovementManager::on_frame					(CPHMovementControl *movement_control, Fvector &dest_position)
@@ -508,4 +497,3 @@ Fvector CMovementManager::target_position			() const
 
 	return					(detail().path()[detail().last_patrol_point()].position);
 }
-

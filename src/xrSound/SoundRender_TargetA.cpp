@@ -6,33 +6,26 @@
 #include "SoundRender_Source.h"
 
 xr_vector<u8> g_target_temp_data;
+xr_vector<u8> g_target_temp_data_16;
 
 CSoundRender_TargetA::CSoundRender_TargetA():CSoundRender_Target()
 {
     cache_gain			= 0.f;
     cache_pitch			= 1.f;
     pSource				= 0;
+    Slot = u32(-1);
 }
 
 CSoundRender_TargetA::~CSoundRender_TargetA()
 {
 }
 
-void CSoundRender_TargetA::SetEffectSlot(ALuint NewSlot)
+void CSoundRender_TargetA::SetSlot(ALuint NewSlot)
 {
-	if (NewSlot != AL_EFFECTSLOT_NULL && (!m_pEmitter || m_pEmitter->bIntro))
-	{
-		NewSlot = AL_EFFECTSLOT_NULL;
-	}
-
-	if (EffectSlot != NewSlot)
-	{
-		A_CHK(alSource3i(pSource, AL_AUXILIARY_SEND_FILTER, NewSlot, 0, AL_FILTER_NULL));
-		EffectSlot = NewSlot;
-	}
+    Slot = NewSlot;
 }
 
-bool	CSoundRender_TargetA::_initialize		()
+BOOL	CSoundRender_TargetA::_initialize		()
 {
 	inherited::_initialize();
     // initialize buffer
@@ -41,16 +34,15 @@ bool	CSoundRender_TargetA::_initialize		()
    
     ALenum error_		= alGetError();
     if (AL_NO_ERROR==error_){
-        EffectSlot = AL_EFFECTSLOT_NULL;
         A_CHK(alSourcei	(pSource, AL_LOOPING, AL_FALSE));
         A_CHK(alSourcef	(pSource, AL_MIN_GAIN, 0.f));
         A_CHK(alSourcef	(pSource, AL_MAX_GAIN, 1.f));
         A_CHK(alSourcef	(pSource, AL_GAIN, 	cache_gain));
         A_CHK(alSourcef	(pSource, AL_PITCH,	cache_pitch));
-        return			true;
+        return			TRUE;
     }else{
-    	Msg				("! sound: OpenAL: Can't create source. Error: %s.",(const char*)alGetString(error_));
-        return 			false;
+    	Msg				("! sound: OpenAL: Can't create source. Error: %s.",(LPCSTR)alGetString(error_));
+        return 			FALSE;
     }
 }
 
@@ -74,10 +66,8 @@ void CSoundRender_TargetA::start			(CSoundRender_Emitter* E)
 
 	// Calc storage
 	buf_block		= sdef_target_block * E->source()->m_wformat.nAvgBytesPerSec / 1000;
-    if (g_target_temp_data.size() < buf_block)
-    {
-        g_target_temp_data.resize(buf_block);
-    }
+    g_target_temp_data.resize(buf_block);
+    g_target_temp_data_16.resize(buf_block * 2);
 }
 
 void	CSoundRender_TargetA::render()
@@ -86,7 +76,12 @@ void	CSoundRender_TargetA::render()
         fill_block(pBuffers[buf_idx]);
 
     A_CHK(alSourceQueueBuffers(pSource, sdef_target_count, pBuffers));
-
+    
+    if (Slot != u32(-1) && !m_pEmitter->bIntro)
+    {
+        A_CHK(alSource3i(pSource, AL_AUXILIARY_SEND_FILTER, Slot, 0, AL_FILTER_NULL));
+    }
+    
     A_CHK(alSourcePlay(pSource));
 
     inherited::render();
@@ -97,8 +92,8 @@ void	CSoundRender_TargetA::stop			()
 	if (rendering)
 	{
 		A_CHK		(alSourceStop(pSource));
-		A_CHK		(alSourcei	(pSource, AL_BUFFER,   false));
-		A_CHK		(alSourcei	(pSource, AL_SOURCE_RELATIVE,	true));
+		A_CHK		(alSourcei	(pSource, AL_BUFFER,   FALSE));
+		A_CHK		(alSourcei	(pSource, AL_SOURCE_RELATIVE,	TRUE));
 	}
     inherited::stop	();
 }
@@ -108,7 +103,7 @@ void	CSoundRender_TargetA::rewind			()
 	inherited::rewind();
 
 	A_CHK			(alSourceStop(pSource));
-	A_CHK			(alSourcei	(pSource, AL_BUFFER,   false));
+	A_CHK			(alSourcei	(pSource, AL_BUFFER,   FALSE));
 	for (u32 buf_idx=0; buf_idx<sdef_target_count; buf_idx++)
 		fill_block	(pBuffers[buf_idx]);
 	A_CHK			(alSourceQueueBuffers	(pSource, sdef_target_count, pBuffers));	
@@ -184,8 +179,7 @@ void	CSoundRender_TargetA::fill_parameters()
 
 	VERIFY2(m_pEmitter,SE->source()->file_name());
     float	_gain	= m_pEmitter->smooth_volume;			clamp	(_gain,EPS_S,1.f);
-
-    if (!fsimilar(_gain, cache_gain, std::max(_gain, cache_gain) * 0.01f))
+    if (!fsimilar(_gain,cache_gain, 0.01f))
 	{
         cache_gain	= _gain;
         A_CHK(alSourcef	(pSource, AL_GAIN,				_gain));
@@ -203,17 +197,18 @@ void	CSoundRender_TargetA::fill_parameters()
 void	CSoundRender_TargetA::fill_block(ALuint BufferID)
 {
     R_ASSERT(m_pEmitter);
-    const WAVEFORMATEX& Format = m_pEmitter->source()->m_wformat;
-    ALuint format = (Format.nChannels == 1) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
+    ALuint format = (m_pEmitter->source()->m_wformat.nChannels == 1) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
 
-    u32 BlockSize = buf_block - (buf_block % Format.nBlockAlign);
-    if (g_target_temp_data.size() < BlockSize)
+    if (format == AL_FORMAT_MONO16)
     {
-        g_target_temp_data.resize(BlockSize);
+        m_pEmitter->fill_block(&g_target_temp_data.front(), (u32)g_target_temp_data.size());
+        A_CHK(alBufferData(BufferID, format, &g_target_temp_data.front(), (int)g_target_temp_data.size(), m_pEmitter->source()->m_wformat.nSamplesPerSec));
     }
-
-    m_pEmitter->fill_block(g_target_temp_data.data(), BlockSize);
-    A_CHK(alBufferData(BufferID, format, g_target_temp_data.data(), (int)BlockSize, Format.nSamplesPerSec));
+    else
+    {
+        m_pEmitter->fill_block(&g_target_temp_data_16.front(), (u32)g_target_temp_data.size());
+        A_CHK(alBufferData(BufferID, format, &g_target_temp_data_16.front(), (int)g_target_temp_data.size(), m_pEmitter->source()->m_wformat.nSamplesPerSec));
+    }
 }
 
 void CSoundRender_TargetA::source_changed()

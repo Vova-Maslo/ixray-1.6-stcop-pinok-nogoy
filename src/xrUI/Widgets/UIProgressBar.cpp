@@ -57,29 +57,20 @@ void CUIProgressBar::UpdateProgressBar()
 
 	if(m_bUseColor)
 	{
-		m_UIProgressItem.SetTextureColor(GetFillColor());
+		if (m_bUseGradient)
+		{
+			Fcolor curr;
+			if (m_bUseMidColor)
+				curr.lerp(m_minColor, m_middleColor, m_maxColor, fCurrentLength);
+			else
+				curr.lerp(m_minColor, m_maxColor, fCurrentLength);
+			m_UIProgressItem.SetTextureColor	(curr.get());
+		}
+		else
+		{
+			m_UIProgressItem.SetTextureColor(m_maxColor.get());
+		}
 	}
-}
-
-u32 CUIProgressBar::GetFillColor() const
-{
-	if (!m_bUseGradient)
-	{
-		return m_maxColor.get();
-	}
-
-	const float FillLength = m_ProgressPos.x / (m_MaxPos - m_MinPos);
-	const float ColorPosition = GradientPosition >= 0.0f ? GradientPosition : FillLength;
-	Fcolor Current;
-	if (m_bUseMidColor)
-	{
-		Current.lerp(m_minColor, m_middleColor, m_maxColor, ColorPosition);
-	}
-	else
-	{
-		Current.lerp(m_minColor, m_maxColor, ColorPosition);
-	}
-	return Current.get();
 }
 
 void CUIProgressBar::SetProgressPos(float _Pos)				
@@ -90,16 +81,6 @@ void CUIProgressBar::SetProgressPos(float _Pos)
 	m_ProgressPos.y		= _Pos; 
 	clamp(m_ProgressPos.y,m_MinPos,m_MaxPos);
 	UpdateProgressBar	();
-}
-
-void CUIProgressBar::SetGradientPosition(float Position)
-{
-	Position = std::min(Position, 1.0f);
-	if (GradientPosition != Position)
-	{
-		GradientPosition = Position;
-		UpdateProgressBar();
-	}
 }
 
 float _sign(const float& v)
@@ -121,15 +102,7 @@ void CUIProgressBar::Update()
 		}
 		else
 		{
-			using Type = ExpressionVarVariadic::EVariadicType;
-			switch (Result.VarType)
-			{
-			case Type::eFloat: SetProgressPos(Result.Flt); break;
-			case Type::eInt: SetProgressPos(static_cast<float>(Result.Int)); break;
-			case Type::eUint: SetProgressPos(static_cast<float>(Result.UInt)); break;
-			case Type::eBool: SetProgressPos(Result.Boolean ? 1.f : 0.f); break;
-			default: break;
-			}
+			SetProgressPos(Result.Flt);
 		}
 	}
 
@@ -141,7 +114,7 @@ void CUIProgressBar::Update()
 		float _length			= (m_MaxPos-m_MinPos);
 		float _val				= _length*(1.0f-m_inertion)*Device.fTimeDelta;
 
-		_val					= std::min(std::abs(_val), std::abs(_diff) );
+		_val					= _min(_abs(_val), _abs(_diff) );
 		_val					*= _sign(_diff);
 		m_ProgressPos.x			+= _val;
 		UpdateProgressBar		();

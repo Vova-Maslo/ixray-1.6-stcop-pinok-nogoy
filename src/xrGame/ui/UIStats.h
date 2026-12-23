@@ -6,13 +6,13 @@
 class CUIXml;
 class CUIFrameWindow;
 
-class CUIStats final :
+class CUIStats : 
 	public CUIScrollView
 {
 public:
 				CUIStats		();
 	virtual		~CUIStats		();
-	CUIWindow* InitStats		(CUIXml& xml_doc, const char* path,int team);
+	CUIWindow* InitStats		(CUIXml& xml_doc, LPCSTR path,int team);
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 	virtual CUIScrollView* ui_cast_scroll_view() { return this; }

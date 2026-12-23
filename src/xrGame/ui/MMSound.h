@@ -2,12 +2,12 @@
 
 class CUIXml;
 
-class CMMSound final
+class CMMSound
 {
 public:
 					CMMSound	();
 					~CMMSound	();
-	void 			Init		(CUIXml& xml_doc, const char* path);
+	void 			Init		(CUIXml& xml_doc, LPCSTR path);
 	void 			whell_Play	();
 	void 			whell_Stop	();
 	void 			whell_Click	();
@@ -20,15 +20,12 @@ public:
 	void 			all_Stop	();
 protected:
 
-	IC	bool		check_file			(const char* fname);
+	IC	bool		check_file			(LPCSTR fname);
 
-	ref_sound		m_music_l;
-	ref_sound		m_music_r;
 	ref_sound		m_music_stereo;
 
 	ref_sound		m_whell;
 	ref_sound		m_whell_click;
-	bool			m_bRandom = false;
-	u32 NextTrack = 0;
+	bool			m_bRandom;
 	xr_vector<xr_string>m_play_list;
 };

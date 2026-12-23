@@ -79,7 +79,6 @@ void EDetailManager::FindClosestIndex(const Fcolor& C, SIndexDistVec& best)
 
 bool EDetailManager::Initialize()
 {
-	Device.details_task.wait();
 	if (m_SnapObjects.empty()){
     	ELog.DlgMsg(mtError,"Snap list empty!");
     	return false;
@@ -105,7 +104,6 @@ bool EDetailManager::Initialize()
 
 bool EDetailManager::Reinitialize()
 {
-	Device.details_task.wait();
 	if (m_SnapObjects.empty()){
     	ELog.DlgMsg(mtError,"Snap list empty!");
     	return false;
@@ -159,8 +157,7 @@ void EDetailManager::UpdateSlotBBox(int sx, int sz, DetailSlot& slot)
     bbox.max.set		(rect.x2, m_BBox.max.y, rect.y2);
 
     SBoxPickInfoVec pinf;
-    extern ECORE_API CDB::COLLIDER XRC;
-    XRC.box_options(0);
+    ETOOLS::box_options(0);
     if (Scene->BoxPickObjects(bbox,pinf,&m_SnapObjects)){
 		bbox.grow		(EPS_L_VAR);
     	Fplane			frustum_planes[4];
@@ -401,7 +398,6 @@ bool EDetailManager::UpdateSlotObjects(int x, int z){
 
 bool EDetailManager::UpdateObjects(bool bUpdateTex, bool bUpdateSelectedOnly)
 {
-	Device.details_task.wait();
 	m_Base.ReloadImage();
 	if (!m_Base.Valid()){ 
     	ELog.DlgMsg(mtError,"Invalid base texture!");
@@ -426,22 +422,21 @@ bool EDetailManager::UpdateObjects(bool bUpdateTex, bool bUpdateSelectedOnly)
     return true;
 }
 
-CDetailManager::DetailIt EDetailManager::FindDOByNameIt(const char* name)
+CDetailManager::DetailIt EDetailManager::FindDOByNameIt(LPCSTR name)
 {
 	for (DetailIt it=objects.begin(); it!=objects.end(); it++)
     	if (stricmp(((EDetail*)(*it))->GetName(),name)==0) return it;
     return objects.end();
 }
 
-EDetail* EDetailManager::FindDOByName(const char* name)
+EDetail* EDetailManager::FindDOByName(LPCSTR name)
 {
 	DetailIt it = FindDOByNameIt(name);
 	return (it!=objects.end())?(EDetail*)*it:0;
 }
 
-bool EDetailManager::RemoveDO(const char* name)
+bool EDetailManager::RemoveDO(LPCSTR name)
 {
-	Device.details_task.wait();
     DetailIt it = FindDOByNameIt(name);
     if (it!=objects.end()){
         xr_delete		(*it);
@@ -451,9 +446,8 @@ bool EDetailManager::RemoveDO(const char* name)
     }else return false;
 }
 
-EDetail* EDetailManager::AppendDO(const char* name, bool bTestUnique)
+EDetail* EDetailManager::AppendDO(LPCSTR name, bool bTestUnique)
 {
-	Device.details_task.wait();
     EDetail* D=0;
 	if (bTestUnique&&(0!=(D=FindDOByName(name)))) return D;
 
@@ -469,7 +463,6 @@ EDetail* EDetailManager::AppendDO(const char* name, bool bTestUnique)
 
 void EDetailManager::InvalidateSlots()
 {
-	Device.details_task.wait();
 	int slot_cnt = dtH.size_x*dtH.size_z;
 	for (int k=0; k<slot_cnt; k++){
     	DetailSlot* it = &dtSlots[k];
@@ -483,7 +476,6 @@ void EDetailManager::InvalidateSlots()
 
 int EDetailManager::RemoveDOs()
 {
-	Device.details_task.wait();
 	int cnt=0;
     for (DetailIt it=objects.begin(); it!=objects.end(); it++)
         xr_delete(*it);
@@ -496,7 +488,7 @@ void EDetailManager::RemoveColorIndices(){
 	m_ColorIndices.clear();
 }
 
-EDetail* EDetailManager::FindObjectInColorIndices(u32 index, const char* name)
+EDetail* EDetailManager::FindObjectInColorIndices(u32 index, LPCSTR name)
 {
 	ColorIndexPairIt CI=m_ColorIndices.find(index);
 	if (CI!=m_ColorIndices.end()){
@@ -507,23 +499,17 @@ EDetail* EDetailManager::FindObjectInColorIndices(u32 index, const char* name)
     return 0;
 }
 
-void EDetailManager::AppendIndexObject(u32 color, const char* name, bool bTestUnique)
+void EDetailManager::AppendIndexObject(u32 color,LPCSTR name, bool bTestUnique)
 {
-	if (bTestUnique)
-	{
-		if (EDetail* DO = FindObjectInColorIndices(color, name))
-		{
+	if (bTestUnique){
+		EDetail* DO = FindObjectInColorIndices(color,name);
+        if (DO)
 			m_ColorIndices[color].push_back(DO);
-		}
-		return;
-	}
-	else if (EDetail* DO = FindDOByName(name))
-	{
+    }else{
+		EDetail* DO = FindDOByName(name);
+	    R_ASSERT(DO);
 		m_ColorIndices[color].push_back(DO);
-		return;
-	}
-	
-    Msg("! Not found detail object: %s", name);
+    }
 }
 
 

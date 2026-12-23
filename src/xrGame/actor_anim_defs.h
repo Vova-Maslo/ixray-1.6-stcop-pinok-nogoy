@@ -1,7 +1,5 @@
 #pragma once
 
-#include "WorldTorso.h"
-
 #include "../Include/xrRender/KinematicsAnimated.h"
 
 struct SAnimState
@@ -10,13 +8,12 @@ struct SAnimState
 	MotionID	legs_back;
 	MotionID	legs_ls;
 	MotionID	legs_rs;
-	void		Create								(IKinematicsAnimated* K, const char* base0, const char* base1);
+	void		Create								(IKinematicsAnimated* K, LPCSTR base0, LPCSTR base1);
 };
 
 struct STorsoWpn{
 	enum eMovingState{eIdle, eWalk, eRun, eSprint, eTotal};
 	MotionID	moving[eTotal];
-	MotionID	moving_safemode[eTotal];
 
 	MotionID	zoom;
 	MotionID	holster;
@@ -34,7 +31,7 @@ struct STorsoWpn{
 	MotionID	all_attack_0;
 	MotionID	all_attack_1;
 	MotionID	all_attack_2;
-	void		Create								(IKinematicsAnimated* K, const char* base0, const char* base1);
+	void		Create								(IKinematicsAnimated* K, LPCSTR base0, LPCSTR base1);
 };
 
 #define _total_anim_slots_ 14
@@ -55,7 +52,7 @@ struct SActorState
 	MotionID		m_head_idle;
 
 	MotionID		m_damage[DAMAGE_FX_COUNT];
-	void			Create							(IKinematicsAnimated* K, const char* base);
+	void			Create							(IKinematicsAnimated* K, LPCSTR base);
 	void			CreateClimb						(IKinematicsAnimated* K);
 };
 
@@ -73,32 +70,8 @@ struct SActorSprintState
 	void Create		(IKinematicsAnimated* K);
 };
 
-class CActor;
-class IRenderVisual;
-
-class WorldHandProp
-{
-	IRenderVisual* Model = nullptr;
-	shared_str Profile;
-	shared_str Bone;
-	Fmatrix Offset;
-	Fvector2 Window;
-	bool Visible = false;
-
-public:
-	WorldHandProp() = default;
-	WorldHandProp(const WorldHandProp&) = delete;
-	WorldHandProp& operator=(const WorldHandProp&) = delete;
-	~WorldHandProp();
-	void Update(const char* Section, float Phase);
-	IRenderVisual* Visual(CActor& Owner, Fmatrix& Transform) const;
-};
-
 struct SActorMotions
 {
-	WorldHandProp HandProp;
-	WorldTorso World;
-	bool FlashlightGrip = false;
 	MotionID			m_dead_stop;
 	SActorState			m_normal;
 	SActorState			m_crouch;
@@ -125,3 +98,5 @@ struct SActorVehicleAnims
 						SActorVehicleAnims				();
 	void				Create							(IKinematicsAnimated* K);
 };
+
+

@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "../../../../../xrEngine/AI/LevelPlane.h"
 
 // chunks
 #define AIMAP_VERSION  				0x0002
@@ -55,7 +54,7 @@ void SAINode::PointBL(Fvector& D, float patch_size)
 	Plane.intersectRayPoint(v,d,D);
 }
 
-void SAINode::LoadLTX(CInifile& ini, const char* sect_name, ESceneAIMapTool* tools)
+void SAINode::LoadLTX(CInifile& ini, LPCSTR sect_name, ESceneAIMapTool* tools)
 {
     u32 id;
     u16 pl;
@@ -86,7 +85,7 @@ void SAINode::LoadLTX(CInifile& ini, const char* sect_name, ESceneAIMapTool* too
     flags.assign(ini.r_u8(sect_name, "flags"));
 }
 
-void SAINode::SaveLTX(CInifile& ini, const char* sect_name, ESceneAIMapTool* tools)
+void SAINode::SaveLTX(CInifile& ini, LPCSTR sect_name, ESceneAIMapTool* tools)
 {
 	u32 id;
     u16 pl;
@@ -104,7 +103,7 @@ void SAINode::SaveLTX(CInifile& ini, const char* sect_name, ESceneAIMapTool* too
     id = n4?(u32)n4->idx:InvalidNode;
     ini.w_u32(sect_name,"n4", id);
 
-    pl = LevelPlane::Pack(Plane.n);
+    pl = pvCompress (Plane.n);
     ini.w_u16(sect_name, "plane", pl);
 
 	tools->PackPosition(np,Pos,tools->m_AIBBox,tools->m_Params);
@@ -158,7 +157,7 @@ void SAINode::SaveStream(IWriter& F, ESceneAIMapTool* tools)
     id = n3?(u32)n3->idx:InvalidNode; F.w_u32(id);
     id = n4?(u32)n4->idx:InvalidNode; F.w_u32(id);
 
-    pl = LevelPlane::Pack(Plane.n);
+    pl = pvCompress (Plane.n);
     F.w_u16(pl);
 
 	tools->PackPosition(np,Pos,tools->m_AIBBox,tools->m_Params);
@@ -181,27 +180,29 @@ ESceneAIMapTool::ESceneAIMapTool():ESceneToolBase(OBJCLASS_AIMAP)
     m_CFModel	= 0;
 }
 
+
 ESceneAIMapTool::~ESceneAIMapTool()
 {
 }
 
+
+
 void ESceneAIMapTool::Clear(bool bOnlyNodes)
 {
-    inherited::Clear();
-    hash_Clear();
-    for (SAINode* node : m_Nodes)
-    {
-        xr_delete(node);
-    }
-
-    m_Nodes.clear();
-
-    if (!bOnlyNodes)
-    {
-        m_AIBBox.invalidate();
+	inherited::Clear	();
+	hash_Clear			();
+	for (SAINode*node:m_Nodes)
+    	xr_delete		(node);
+	m_Nodes.clear();
+	if (!bOnlyNodes){
+	    //m_SnapObjects.clear	();
+        m_AIBBox.invalidate	();
+        ExecCommand		(COMMAND_REFRESH_SNAP_OBJECTS);
+		//g_ainode_pool.clear	();
         RealUpdateSnapList();
     }
 }
+
 
 void ESceneAIMapTool::CalculateNodesBBox(Fbox& bb)
 {
@@ -213,11 +214,11 @@ void ESceneAIMapTool::CalculateNodesBBox(Fbox& bb)
     }
 }
 
-extern bool ai_map_shown;
+extern BOOL ai_map_shown;
 void ESceneAIMapTool::OnActivate()
 {
 	inherited::OnActivate		();
-    ai_map_shown				= true;
+    ai_map_shown				= TRUE;
 }
 
 void ESceneAIMapTool::OnFrame()
@@ -226,14 +227,14 @@ void ESceneAIMapTool::OnFrame()
         return;
 
 	if (m_Flags.is(flUpdateHL)){
-    	m_Flags.set(flUpdateHL,false);
+    	m_Flags.set(flUpdateHL,FALSE);
         for (AINodeIt it=m_Nodes.begin(); it!=m_Nodes.end(); it++)
-			(*it)->flags.set(SAINode::flHLSelected,false);
+			(*it)->flags.set(SAINode::flHLSelected,FALSE);
         for (AINodeIt it=m_Nodes.begin(); it!=m_Nodes.end(); it++){
             SAINode& N = **it;
             if (N.flags.is(SAINode::flSelected))
                 for (int k=0; k<4; k++)
-                    if (N.n[k]) N.n[k]->flags.set(SAINode::flHLSelected,true);
+                    if (N.n[k]) N.n[k]->flags.set(SAINode::flHLSelected,TRUE);
         }
     }
 	if (m_Flags.is(flUpdateSnapList)) RealUpdateSnapList();
@@ -328,7 +329,7 @@ bool ESceneAIMapTool::LoadLTX(CInifile& ini)
     {
         string128 sect_name;
         sprintf(sect_name, "snap_object_%d", i);
-        const char* s = ini.r_string(sect_name,"name");
+        LPCSTR s = ini.r_string(sect_name,"name");
         CCustomObject* O = Scene->FindObjectByName(s, OBJCLASS_SCENEOBJECT);
         if (!O) ELog.Msg(mtError, "AI-Map: Can't find snap object '%s'.", s);
         else m_SnapObjects.push_back(O);
@@ -620,7 +621,7 @@ int ESceneAIMapTool::AddNode(const Fvector& pos, bool bIgnoreConstraints, bool b
         IsLoaded = true;
         if (N) 
         {
-            N->flags.set(SAINode::flSelected, true);
+            N->flags.set(SAINode::flSelected, TRUE);
             if (bAutoLink) 	UpdateLinks(N, bIgnoreConstraints);
             return 1;
         }
@@ -648,15 +649,12 @@ void ESceneAIMapTool::SelectNodesByLink(int link)
     for (AINodeIt it=m_Nodes.begin(); it!=m_Nodes.end(); it++)
         if ((*it)->Links()==link)
 //			if (!(*it)->flags.is(SAINode::flHide))
-	            (*it)->flags.set(SAINode::flSelected,true);
+	            (*it)->flags.set(SAINode::flSelected,TRUE);
     UI->RedrawScene		();
 }
 
 void ESceneAIMapTool::SelectObjects(bool flag)
 {
-    if (!IsLoaded)
-        return;
-
     switch (LTools->GetSubTarget()){
     case estAIMapNode:{
         for (AINodeIt it=m_Nodes.begin(); it!=m_Nodes.end(); it++)
@@ -733,7 +731,7 @@ int ESceneAIMapTool::SelectionCount(bool testflag)
     return count;
 }
 
-void ESceneAIMapTool::FillProp(const char* pref, PropItemVec& items)
+void ESceneAIMapTool::FillProp(LPCSTR pref, PropItemVec& items)
 {
     PHelper().CreateFlag32	(items, PrepareKey(pref,"Common\\Draw Nodes"),			&m_Flags, 		flHideNodes, 0,0, FlagValueCustom::flInvertedDraw);
     PHelper().CreateFlag32	(items, PrepareKey(pref,"Common\\Slow Calculate Mode"),	&m_Flags, 		flSlowCalculate);
@@ -761,3 +759,4 @@ void ESceneAIMapTool::GetBBox(Fbox& bb, bool bSelOnly)
     }break;
     }
 }
+

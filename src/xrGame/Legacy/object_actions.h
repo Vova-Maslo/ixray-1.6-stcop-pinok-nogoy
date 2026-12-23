@@ -23,16 +23,18 @@ template <typename _item_type>
 class CObjectActionBase : public CActionBase<CAI_Stalker> {
 protected:
 	typedef CActionBase<CAI_Stalker>					inherited;
+	typedef GraphEngineSpace::_solver_condition_type	_condition_type;
 	typedef GraphEngineSpace::_solver_value_type		_value_type;
 
 protected:
 	_item_type			*m_item;
 
 public:
-	IC					CObjectActionBase	(_item_type *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+	IC					CObjectActionBase	(_item_type *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual void		initialize			();
-	IC		void		set_property		(u32 condition_id, _value_type value);
+	IC		void		set_property		(_condition_type condition_id, _value_type value);
 	IC		CAI_Stalker &object				() const;
+			void		prevent_weapon_state_switch_ugly	( );
 			void		stop_hiding_operation_if_any		( ) const;
 };
 
@@ -45,19 +47,18 @@ typedef CObjectActionBase<CGameObject> CSObjectActionBase;
 //////////////////////////////////////////////////////////////////////////
 
 template <typename _item_type>
-class CObjectActionMember :
-	public CObjectActionBase<_item_type>
-{
+class CObjectActionMember : public CObjectActionBase<_item_type> {
 protected:
-	typedef CObjectActionBase<_item_type> inherited;
+	typedef CObjectActionBase<_item_type>			inherited;
 
+	using _condition_type	= inherited::_condition_type;
 	using _value_type		= inherited::_value_type;
 protected:
-	u32 m_condition_id;
+	_condition_type		m_condition_id;
 	_value_type			m_value;
 
 public:
-	IC					CObjectActionMember	(_item_type *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 condition_id, _value_type value, const char* action_name = "");
+	IC					CObjectActionMember	(_item_type *item, CAI_Stalker *owner, CPropertyStorage *storage, _condition_type condition_id, _value_type value, LPCSTR action_name = "");
 	virtual void		execute				();
 };
 
@@ -73,7 +74,7 @@ protected:
 	u32					m_command;
 
 public:
-						CObjectActionCommand(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 command, const char* action_name = "");
+						CObjectActionCommand(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 command, LPCSTR action_name = "");
 	virtual void		initialize			();
 };
 
@@ -89,7 +90,7 @@ private:
 	CWeapon				*m_weapon;
 
 public:
-						CObjectActionShow	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionShow	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual void		initialize			();
 	virtual void		execute				();
 };
@@ -103,7 +104,7 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 public:
-						CObjectActionHide	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionHide	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual void		execute				();
 	virtual void		finalize			();
 };
@@ -117,10 +118,10 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 protected:
-	u32		m_type;
+	_condition_type		m_type;
 
 public:
-						CObjectActionReload	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 type, const char* action_name = "");
+						CObjectActionReload	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, _condition_type type, LPCSTR action_name = "");
 	virtual void		initialize			();
 	virtual void		execute				();
 };
@@ -134,10 +135,10 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 protected:
-	u32		m_type;
+	_condition_type		m_type;
 
 public:
-						CObjectActionFire	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 type, const char* action_name = "");
+						CObjectActionFire	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, _condition_type type, LPCSTR action_name = "");
 	virtual void		initialize			();
 	virtual void		execute				();
 	virtual void		finalize			();
@@ -152,11 +153,11 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 protected:
-	u32		m_type;
+	_condition_type		m_type;
 	bool				m_fired;
 
 public:
-						CObjectActionFireNoReload	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 type, const char* action_name = "");
+						CObjectActionFireNoReload	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, _condition_type type, LPCSTR action_name = "");
 	virtual void		initialize					();
 	virtual void		execute						();
 	virtual void		finalize					();
@@ -177,7 +178,7 @@ private:
 		void 	on_animation_end		();
 
 public:
-						CObjectActionStrapping	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionStrapping	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual				~CObjectActionStrapping	();
 	virtual void		initialize				();
 	virtual void		execute					();
@@ -199,7 +200,7 @@ private:
 		void 	on_animation_end		();
 
 public:
-						CObjectActionStrappingToIdle	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionStrappingToIdle	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual				~CObjectActionStrappingToIdle	();
 	virtual void		initialize						();
 	virtual void		execute							();
@@ -221,7 +222,7 @@ private:
 		void 	on_animation_end			();
 
 public:
-						CObjectActionUnstrapping	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionUnstrapping	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual				~CObjectActionUnstrapping	();
 	virtual void		initialize					();
 	virtual void		execute						();
@@ -243,7 +244,7 @@ private:
 		void 	on_animation_end		();
 
 public:
-						CObjectActionUnstrappingToIdle	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionUnstrappingToIdle	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual				~CObjectActionUnstrappingToIdle	();
 	virtual void		initialize						();
 	virtual void		execute							();
@@ -259,11 +260,11 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 protected:
-	u32		m_type;
+	_condition_type		m_type;
 	CWeaponMagazined	*m_magazined;
 
 public:
-						CObjectActionQueueWait	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 type, const char* action_name = "");
+						CObjectActionQueueWait	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, _condition_type type, LPCSTR action_name = "");
 	virtual void		initialize				();
 	virtual void		execute					();
 	virtual void		finalize				();
@@ -278,10 +279,10 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 protected:
-	u32		m_type;
+	_condition_type		m_type;
 
 public:
-						CObjectActionSwitch	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 type, const char* action_name = "");
+						CObjectActionSwitch	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, _condition_type type, LPCSTR action_name = "");
 	virtual void		initialize			();
 	virtual void		execute				();
 	virtual void		finalize			();
@@ -296,7 +297,7 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 public:
-						CObjectActionDrop	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionDrop	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual void		initialize			();
 };
 
@@ -312,7 +313,7 @@ private:
 	CWeaponMagazined	*m_weapon;
 
 public:
-						CObjectActionAim		(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, u32 condition_id, _value_type value, const char* action_name = "");
+						CObjectActionAim		(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, _condition_type condition_id, _value_type value, LPCSTR action_name = "");
 	virtual void		initialize				();
 	virtual void		execute					();
 	virtual void		finalize			();
@@ -327,7 +328,7 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 public:
-						CObjectActionIdle		(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionIdle		(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual void		initialize				();
 };
 
@@ -340,7 +341,7 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 public:
-						CObjectActionIdleMissile(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionIdleMissile(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual void		initialize				();
 };
 
@@ -353,7 +354,7 @@ protected:
 	typedef CObjectActionBase<CInventoryItem> inherited;
 
 public:
-						CObjectActionThrowMissile	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, const char* action_name = "");
+						CObjectActionThrowMissile	(CInventoryItem *item, CAI_Stalker *owner, CPropertyStorage *storage, LPCSTR action_name = "");
 	virtual void		initialize				();
 	virtual void		execute					();
 };

@@ -38,7 +38,7 @@ SceneBuilder::~SceneBuilder()
 #define VERIFY_COMPILE(x,c1,c2) CHECK_BREAK \
 							if (!x){error_text = std::format("ERROR: {} {}", c1, c2).c_str(); break;}
 
-bool SceneBuilder::Compile(bool b_selected_only, bool show_message )
+BOOL SceneBuilder::Compile(bool b_selected_only, bool show_message )
 {
 	if(m_save_as_object)
 	{
@@ -46,7 +46,7 @@ bool SceneBuilder::Compile(bool b_selected_only, bool show_message )
         GetBounding		();
         CompileStatic	(b_selected_only);
         EvictResource	();
-		return true;
+		return TRUE;
 	}
 
     xr_string error_text = {};
@@ -76,7 +76,6 @@ bool SceneBuilder::Compile(bool b_selected_only, bool show_message )
             VERIFY_COMPILE		(RenumerateSectors(), 		"Failed to renumerate sectors","");
             VERIFY_COMPILE		(CompileStatic(false),	  		"Failed static remote build","");
             VERIFY_COMPILE		(EvictResource(),	  		"Failed to evict resource","");
-			VERIFY_COMPILE(BuildAIMap(Scene->IsAIMapDefaultLegacy),				"Failed to build AI-Map.","");
             VERIFY_COMPILE		(BuildLTX(),		  		"Failed to build level description","");
             VERIFY_COMPILE		(BuildGame(),		  		"Failed to build game","");
             VERIFY_COMPILE		(BuildSceneStat(),			"Failed to build scene statistic","");
@@ -93,15 +92,10 @@ bool SceneBuilder::Compile(bool b_selected_only, bool show_message )
                     {
                         VERIFY_COMPILE(_I->second->Export(m_LevelPath),_I->second->ClassDesc(),"export failed.");
                         ELog.Msg(mtInformation,"Process %s - done.",_I->second->ClassDesc());
-					}
-					else if (_I->first == OBJCLASS_DO || _I->first == OBJCLASS_WM)
-					{
-						ELog.Msg(mtInformation, "Skipping empty %s.", _I->second->ClassDesc());
-					}
-					else
-					{
-						ELog.Msg(mtError, "Process %s - failed.", _I->second->ClassDesc());
-					}
+                    }else
+                    {
+                        ELog.Msg(mtError,"Process %s - failed.",_I->second->ClassDesc());
+                    }
                 }
             }
 		    Clear			();
@@ -125,7 +119,7 @@ bool SceneBuilder::Compile(bool b_selected_only, bool show_message )
 }
 
 
-bool SceneBuilder::MakeGame( )
+BOOL SceneBuilder::MakeGame( )
 {
 	xr_string error_text="";
 	UI->ResetBreak();
@@ -159,27 +153,63 @@ bool SceneBuilder::MakeGame( )
 	return error_text.empty();
 }
 
-bool SceneBuilder::MakePuddles()
+BOOL SceneBuilder::MakePuddles()
 {
-	ELog.Msg(mtInformation, "Making started...");
+    ELog.Msg(mtInformation, "Making started...");
 
-	ESceneCustomOTool* Puddles = Scene->GetOTool(OBJCLASS_PUDDLES);
-	if (Puddles->GetObjects().empty())
-	{
-		ELog.Msg(mtError, "Empty puddles...");
-		return false;
-	}
+    ESceneCustomOTool* ToolPtr = (ESceneCustomOTool*)Scene->GetTool(OBJCLASS_PUDDLES);
+    auto& ObjectList = ToolPtr->GetObjects();
 
-	if (!PreparePath() || !Puddles->Export(m_LevelPath))
-	{
-		ELog.Msg(mtError, "Failed to export level.puddles.");
-		return false;
-	}
+    if (ObjectList.empty())
+    {
+        ELog.Msg(mtError, "Empty puddles...");
+        return false;
+    }
 
-	return true;
+    PreparePath();
+
+    xr_string ltx_filename = MakeLevelPath("level.puddles");
+
+    if (FS.exist(ltx_filename.c_str()))
+        EFS.MarkFile(ltx_filename.c_str(), true);
+
+    // -- defaults --           
+    IWriter* F = FS.w_open(ltx_filename.c_str());
+
+    for (CCustomObject* Object : ObjectList)
+    {
+        string128 buff;
+        sprintf(buff, "[%s]", Object->FName.c_str());
+        F->w_string(buff);
+
+        RtlZeroMemory(buff, sizeof(buff));
+
+        sprintf(buff, "position = %0.3f, %0.3f, %0.3f", Object->FPosition.x, Object->FPosition.y, Object->FPosition.z);
+        F->w_string(buff);
+        RtlZeroMemory(buff, sizeof(buff));
+
+        float newRotation = Object->FRotation.y;
+        newRotation *= -1;
+
+        sprintf(buff, "rotation = %0.3f", newRotation);
+        F->w_string(buff);
+        RtlZeroMemory(buff, sizeof(buff));
+
+        sprintf(buff, "max_height = %0.3f", Object->FScale.y / 2);
+        F->w_string(buff);
+        RtlZeroMemory(buff, sizeof(buff));
+
+        sprintf(buff, "size_xz = %0.3f, %0.3f", Object->FScale.x / 2, Object->FScale.z / 2);
+        F->w_string(buff);
+    }
+
+    FS.w_close(F);
+
+    return true;
 }
 
-bool SceneBuilder::MakeAIMap(bool Legacy)
+
+BOOL SceneBuilder::MakeAIMap(bool Legacy)
 {
 	xr_string error_text;
     do{
@@ -194,7 +224,7 @@ bool SceneBuilder::MakeAIMap(bool Legacy)
 }
 
 
-bool SceneBuilder::MakeDetails()
+BOOL SceneBuilder::MakeDetails()
 {
     UI->BeginEState(esBuildLevel);
 
@@ -214,7 +244,7 @@ bool SceneBuilder::MakeDetails()
 }
 
 
-bool SceneBuilder::MakeHOM( )
+BOOL SceneBuilder::MakeHOM( )
 {
 	xr_string error_text="";
 	UI->ResetBreak();
@@ -241,7 +271,7 @@ bool SceneBuilder::MakeHOM( )
 }
 
 
-bool SceneBuilder::MakeSOM( )
+BOOL SceneBuilder::MakeSOM( )
 {
 	xr_string error_text="";
 	UI->ResetBreak();

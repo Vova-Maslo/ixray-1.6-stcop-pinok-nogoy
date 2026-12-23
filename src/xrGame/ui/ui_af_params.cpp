@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "ui_af_params.h"
 #include "../../xrUI/Widgets/UIStatic.h"
 
@@ -11,6 +11,9 @@
 #include "../../xrUI/UIXmlInit.h"
 #include "../../xrUI/UIHelper.h"
 #include "../../xrEngine/string_table.h"
+
+u32 const red_clr   = color_argb(255,210,50,50);
+u32 const green_clr = color_argb(255,170,170,170);
 
 CUIArtefactParams::CUIArtefactParams(const CParamType& type)
 {
@@ -26,101 +29,82 @@ CUIArtefactParams::CUIArtefactParams(const CParamType& type)
 	m_disp_condition = nullptr;
 	m_additional_weight = nullptr;
 	m_af_slots = nullptr;
-	m_jump_height_modifier = nullptr;
-	m_movement_speed_modifier = nullptr;
-	m_sleepiness_restore_speed = nullptr;
-	m_equipment_durability_modifier = nullptr;
-	m_inventory_weight_modifier = nullptr;
 
 	object_type = type;
 	m_Prop_line = nullptr;
 }
 
-namespace
-{
-template<typename T>
-void DeleteUiChild(T*& item)
-{
-	if (!item)
-	{
-		return;
-	}
-
-	if (CUIWindow* parent = item->GetParent())
-	{
-		parent->DetachChild(item);
-	}
-
-	xr_delete(item);
-}
-} // namespace
-
 CUIArtefactParams::~CUIArtefactParams()
 {
-	DetachAll();
-
-	delete_data(m_immunity_item);
-	delete_data(m_restore_item);
-
-	DeleteUiChild(m_disp_condition);
-	DeleteUiChild(m_additional_weight);
-	DeleteUiChild(m_af_slots);
-	DeleteUiChild(m_jump_height_modifier);
-	DeleteUiChild(m_movement_speed_modifier);
-	DeleteUiChild(m_sleepiness_restore_speed);
-	DeleteUiChild(m_equipment_durability_modifier);
-	DeleteUiChild(m_inventory_weight_modifier);
-	DeleteUiChild(m_Prop_line);
+	delete_data	( m_immunity_item );
+	delete_data	( m_restore_item );
+	xr_delete(m_disp_condition);
+	xr_delete	( m_additional_weight );
+	xr_delete	(m_af_slots);
+	xr_delete	( m_Prop_line );
 }
 
-constexpr std::tuple<ALife::EHitType, const char*, const char*, float, bool, const char*> af_immunity[] =
+LPCSTR af_immunity_section_names[] = // ALife::EInfluenceType
 {
-    //{ ALife::eHitType,			"section",                  "caption",                                  magnitude, sign_inverse, "unit" }
-    { ALife::eHitTypeBurn,			"burn_immunity",            "ui_inv_outfit_burn_protection",            100.0f,      false,        "%" },
-    { ALife::eHitTypeShock,			"shock_immunity",           "ui_inv_outfit_shock_protection",           100.0f,      false,        "%" },
-    { ALife::eHitTypeChemicalBurn,	"chemical_burn_immunity",   "ui_inv_outfit_chemical_burn_protection",   100.0f,      false,        "%" },
-    { ALife::eHitTypeRadiation,		"radiation_immunity",       "ui_inv_outfit_radiation_protection",       -100.0f,     true,        "%" },
-    { ALife::eHitTypeTelepatic,		"telepatic_immunity",       "ui_inv_outfit_telepatic_protection",       100.0f,      false,        "%" },
-    { ALife::eHitTypeWound,			"wound_immunity",           "ui_inv_outfit_wound_protection",           100.0f,      false,        "%" },
-    { ALife::eHitTypeFireWound,		"fire_wound_immunity",      "ui_inv_outfit_fire_wound_protection",      100.0f,      false,        "%" },
-    { ALife::eHitTypeStrike,		"strike_immunity",          "ui_inv_outfit_strike_protection",          100.0f,      false,        "%" },
-    { ALife::eHitTypeExplosion,		"explosion_immunity",       "ui_inv_outfit_explosion_protection",       100.0f,      false,        "%" },
+	"radiation_immunity",		// infl_rad=0
+	"burn_immunity",			// infl_fire=1
+	"chemical_burn_immunity",	// infl_acid=2
+	"telepatic_immunity",		// infl_psi=3
+	"shock_immunity",			// infl_electra=4
+
+	//Alundaio: Uncommented
+	"wound_immunity",		
+	"fire_wound_immunity",
+	"explosion_immunity",
+	"strike_immunity",
 };
 
-constexpr std::tuple<ALife::EConditionRestoreType, const char*, const char*, float, bool, const char*> af_restore[] =
+LPCSTR af_restore_section_names[] = // ALife::EConditionRestoreType
 {
-	//{ ALife::EConditionRestoreType,   "section",                  "caption",          magnitude, sign_inverse, "unit" }
-	{ ALife::eHealthRestoreSpeed,       "health_restore_speed",     "ui_inv_health",    100.0f,    false,        "%" },
-	{ ALife::eSatietyRestoreSpeed,      "satiety_restore_speed",    "ui_inv_satiety",   100.0f,    false,        "%" },
-	{ ALife::eThirstRestoreSpeed,       "thirst_restore_speed",     "ui_inv_thirst",     1.0f,     false,        nullptr },
-	{ ALife::ePowerRestoreSpeed,        "power_restore_speed",      "ui_inv_power",     1.0f,      false,        nullptr },
-	{ ALife::eBleedingRestoreSpeed,     "bleeding_restore_speed",   "ui_inv_bleeding",  100.0f,    false,        "%" },
-	{ ALife::eRadiationRestoreSpeed,    "radiation_restore_speed",  "ui_inv_radiation", 1.0f,	    true,        nullptr },
+	"health_restore_speed",			// eHealthRestoreSpeed=0
+	"satiety_restore_speed",		// eSatietyRestoreSpeed=1
+	"thirst_restore_speed",		// eThirstRestoreSpeed=2
+	"power_restore_speed",			// ePowerRestoreSpeed=3
+	"bleeding_restore_speed",		// eBleedingRestoreSpeed=4
+	"radiation_restore_speed",		// eRadiationRestoreSpeed=5
 };
 
-const char* af_actor_param_names[] = 
+LPCSTR af_immunity_caption[] =  // ALife::EInfluenceType
 {
-	"satiety_health_v",
-	"satiety_v",
-	"thirst_power_v",
-	"satiety_power_v",
-	"wound_incarnation_v",
-	"radiation_v",
+	"ui_inv_outfit_radiation_protection",		// "(radiation_imm)",
+	"ui_inv_outfit_burn_protection",			// "(burn_imm)",
+	"ui_inv_outfit_chemical_burn_protection",	// "(chemical_burn_imm)",
+	"ui_inv_outfit_telepatic_protection",		// "(telepatic_imm)",
+	"ui_inv_outfit_shock_protection",			// "(shock_imm)",
+
+	//Alundaio: Uncommented
+	"ui_inv_outfit_wound_protection",			// "(wound_imm)",
+	"ui_inv_outfit_explosion_protection",		// "(explosion_imm)",
+	"ui_inv_outfit_fire_wound_protection",		// "(fire_wound_imm)",
+	"ui_inv_outfit_strike_protection",			// "(strike_imm)",
 };
 
-static_assert(std::size(af_restore) == ALife::eRestoreTypeMax,
-    "All restore types should be listed in the tuple above.");
+LPCSTR af_restore_caption[] =  // ALife::EConditionRestoreType
+{
+	"ui_inv_health",
+	"ui_inv_satiety",
+	"ui_inv_thirst",
+	"ui_inv_power",
+	"ui_inv_bleeding",
+	"ui_inv_radiation",
+};
 
-const char* af_params = "af_params";
 void CUIArtefactParams::InitFromXml( CUIXml& xml )
 {
+	LPCSTR base	= "af_params";
+
 	XML_NODE* stored_root = xml.GetLocalRoot();
-	XML_NODE* base_node   = xml.NavigateToNode( af_params, 0 );
+	XML_NODE* base_node   = xml.NavigateToNode( base, 0 );
 	if ( !base_node )
 	{
 		return;
 	}
-	CUIXmlInit::InitWindow( xml, af_params, 0, this );
+	CUIXmlInit::InitWindow( xml, base, 0, this );
 	xml.SetLocalRoot( base_node );
 	
 	if (xml.NavigateToNode("prop_line"))
@@ -129,70 +113,81 @@ void CUIArtefactParams::InitFromXml( CUIXml& xml )
 		m_Prop_line->SetAutoDelete(false);
 	}
 
-	const char* name;
+	LPCSTR name;
 	if (xml.NavigateToNode("condition"))
 	{
-		m_disp_condition = CreateItem(xml, "condition", "st_condition");
+		m_disp_condition = new UIArtefactParamItem();
+		m_disp_condition->Init(xml, "condition");
+		m_disp_condition->SetAutoDelete(false);
+		name = g_pStringTable->translate("st_condition").c_str();
+		m_disp_condition->SetCaption(name);
+		xml.SetLocalRoot(base_node);
 	}
-   	for (auto [id, section, caption, magnitude, sign_inverse, unit] : af_immunity)
-    {
-        m_immunity_item[id] = CreateItem(xml, section, magnitude, sign_inverse, unit, caption);
-    }
-    for (auto [id, section, caption, magnitude, sign_inverse, unit] : af_restore)
-    {
-        m_restore_item[id] = CreateItem(xml, section, magnitude, sign_inverse, unit, caption);
-    }
+	for ( u32 i = 0; i < ALife::eHitTypeWound_2; ++i )
+	{
+		m_immunity_item[i] = new UIArtefactParamItem();
+		if (m_immunity_item[i]->Init(xml, af_immunity_section_names[i]))
+		{
+			m_immunity_item[i]->SetAutoDelete(false);
+
+			name = g_pStringTable->translate(af_immunity_caption[i]).c_str();
+			m_immunity_item[i]->SetCaption(name);
+
+			xml.SetLocalRoot(base_node);
+		}
+		else
+		{
+			xr_delete(m_immunity_item[i]);
+		}
+	}
+
+	for ( u32 i = 0; i < ALife::eRestoreTypeMax; ++i )
+	{
+		if (!xml.NavigateToNode(af_restore_section_names[i]))
+		{
+			continue;
+		}
+
+		m_restore_item[i] = new UIArtefactParamItem();
+		m_restore_item[i]->Init( xml, af_restore_section_names[i] );
+		m_restore_item[i]->SetAutoDelete(false);
+
+		name = g_pStringTable->translate(af_restore_caption[i]).c_str();
+		m_restore_item[i]->SetCaption( name );
+
+		xml.SetLocalRoot( base_node );
+	}
 	
 	if (xml.NavigateToNode("af_slots"))
 	{
-		m_af_slots = CreateItem(xml, "af_slots", "st_prop_artefact");
+		m_af_slots = new UIArtefactParamItem();
+		m_af_slots->Init(xml, "af_slots");
+		m_af_slots->SetAutoDelete(false);
+
+		name = g_pStringTable->translate("st_prop_artefact").c_str();
+		m_af_slots->SetCaption(name);
+		xml.SetLocalRoot(base_node);
 	}
-	m_additional_weight = CreateItem(xml, "additional_weight", "ui_inv_weight", "ui_inv_outfit_additional_weight");
-	m_jump_height_modifier = CreateItem(xml, "jump_height_modifier", 100.0f, false, "%", "jump_height_modifier");
-	m_movement_speed_modifier = CreateItem(xml, "movement_speed_modifier", 100.0f, false, "%", "movement_speed_modifier");
-	m_sleepiness_restore_speed = CreateItem(xml, "sleepiness_restore_speed", 10000.0f, false, nullptr, "sleepiness_restore_speed");
-	m_equipment_durability_modifier = CreateItem(xml, "equipment_durability_modifier", 100.0f, false, "%", "equipment_durability_modifier");
-	m_inventory_weight_modifier = CreateItem(xml, "inventory_weight_modifier", 100.0f, false, "%", "inventory_weight_modifier");
+
+	{
+		m_additional_weight = new UIArtefactParamItem();
+		m_additional_weight->Init( xml, "additional_weight" );
+		m_additional_weight->SetAutoDelete(false);
+
+		// use either ui_inv_weight or ui_inv_outfit_additional_weight
+		// but set ui_inv_weight if both unavailable
+		name = g_pStringTable->translate("ui_inv_weight").c_str();
+		LPCSTR add_name = g_pStringTable->translate("ui_inv_outfit_additional_weight").c_str();
+		if (0 == xr_strcmp(name, "ui_inv_weight") &&
+			0 != xr_strcmp(add_name, "ui_inv_outfit_additional_weight"))
+		{
+			m_additional_weight->SetCaption(add_name);
+		}
+		else		
+			m_additional_weight->SetCaption( name );
+	}
 
 	xml.SetLocalRoot( stored_root );
-}
-
-UIArtefactParamItem* CUIArtefactParams::CreateItem(CUIXml& uiXml, const char* section,
-    float magnitude, bool isSignInverse, const shared_str& unit,
-    shared_str translationId, shared_str translationId2 /*= nullptr*/)
-{
-	UIArtefactParamItem* item = new UIArtefactParamItem();
-
-	const UIArtefactParamItem::InitResult result = item->Init(uiXml, section);
-	switch (result)
-	{
-	case UIArtefactParamItem::InitResult::Failed:
-		xr_delete(item);
-		return nullptr;
-
-	case UIArtefactParamItem::InitResult::Plain:
-		item->SetDefaultValuesPlain(magnitude, isSignInverse, unit);
-		break;
-	}
-
-	// use either translationId or translationId2
-	// but set translationId if both unavailable
-	shared_str name = g_pStringTable->translate(translationId);
-	shared_str name2 = translationId2 != nullptr ? g_pStringTable->translate(translationId2) : nullptr;
-
-	if (name != translationId && name2 != translationId2)
-		item->SetCaption(name2.c_str());
-	else
-		item->SetCaption(name.c_str());
-
-	item->SetAutoDelete(false);
-	return item;
-}
-
-UIArtefactParamItem* CUIArtefactParams::CreateItem(CUIXml& uiXml, const char* section,
-	shared_str translationId, shared_str translationId2 /*= nullptr*/)
-{
-	return CreateItem(uiXml, section, 1.0f, false, nullptr, translationId, translationId2);
 }
 
 bool CUIArtefactParams::Check(const shared_str& af_section)
@@ -203,11 +198,8 @@ bool CUIArtefactParams::Check(const shared_str& af_section)
 void CUIArtefactParams::SetInfo(CInventoryItem& pInvItem)
 {
 	DetachAll();
-	const bool HasSeparator = m_Prop_line && is_artefact();
-	if (HasSeparator)
-	{
-		AttachChild(m_Prop_line);
-	}
+	if (m_Prop_line)
+		AttachChild( m_Prop_line );
 
 	CActor* actor = Level().CurrentViewEntity()->cast_actor();
 	if (!actor)
@@ -217,117 +209,63 @@ void CUIArtefactParams::SetInfo(CInventoryItem& pInvItem)
 
 	float val = 0.0f, max_val = 1.0f, h = 0.0f;
 	Fvector2 pos {0,0};
-	if (HasSeparator)
-	{
+	if (m_Prop_line)
 		h = m_Prop_line->GetWndPos().y + m_Prop_line->GetWndSize().y;
-	}
-
-	const auto setValue = [&](UIArtefactParamItem* item, float value)
-    {
-        item->SetValue(value);
-
-        Fvector2 pos = item->GetWndPos();
-        pos.y = h;
-        item->SetWndPos(pos);
-
-        h += item->GetWndSize().y;
-        AttachChild(item);
-    };
 
 	if (m_disp_condition && is_artefact() && static_cast<CArtefact*>(&pInvItem)->DegradationRate())
 	{
-		setValue(m_disp_condition, pInvItem.GetCondition());
+		m_disp_condition->SetValue(pInvItem.GetCondition());
+		pos.set(m_disp_condition->GetWndPos());
+		pos.y = h;
+		m_disp_condition->SetWndPos(pos);
+		h += m_disp_condition->GetWndSize().y;
+		AttachChild(m_disp_condition);
 	}
 
 	const shared_str& af_section = pInvItem.m_section_id.c_str();
 
 	if (is_artefact())
 	{
-		for (auto [id, immunity_section, immunity_caption, magnitude, sign_inverse, unit] : af_immunity)
+		for (u32 i = 0; i < ALife::eHitTypeWound_2; ++i)
 		{
-			if (!m_immunity_item[id])
+			shared_str const& sect = pSettings->r_string(af_section, "hit_absorbation_sect");
+			val = pSettings->r_float(sect, af_immunity_section_names[i]);
+			if (fis_zero(val) || !m_immunity_item[i])
+			{
 				continue;
+			}
+			max_val = actor->conditions().GetZoneMaxPower((ALife::EInfluenceType)i);
+			val /= max_val;
+			m_immunity_item[i]->SetValue(val * pInvItem.GetCondition());
 
-			shared_str const& hit_absorbation_sect = pSettings->r_string(af_section, "hit_absorbation_sect");
-			val = pSettings->r_float(hit_absorbation_sect, immunity_section);
-			if ((!m_immunity_item[id]->GetLegacyMode() && fis_zero(val)) 
-				|| (m_immunity_item[id]->GetLegacyMode() && fsimilar(val, 1.0f)))
-			{
-				continue;
-			}
-			if (!m_immunity_item[id]->GetLegacyMode())
-			{
-				max_val = actor->conditions().GetZoneMaxPower(id);
-				val /= max_val;
-			}
-			else
-			{
-				val = (1.0f - val);
-			}
-			setValue(m_immunity_item[id], val * pInvItem.GetCondition());
+			pos.set(m_immunity_item[i]->GetWndPos());
+			pos.y = h;
+			m_immunity_item[i]->SetWndPos(pos);
+
+			h += m_immunity_item[i]->GetWndSize().y;
+			AttachChild(m_immunity_item[i]);
 		}
 
-		for (auto [id, restore_section, restore_caption, magnitude, sign_inverse, unit] : af_restore)
+		for (u32 i = 0; i < ALife::eRestoreTypeMax; ++i)
 		{
-			if (!m_restore_item[id])
+			if (m_restore_item[i] == nullptr)
+			{
 				continue;
+			}
 
-			float actor_val = READ_IF_EXISTS(pSettings, r_float, "actor_condition", af_actor_param_names[id], 1.0f);
-			val = READ_IF_EXISTS(pSettings, r_float, af_section, restore_section, 0.0f);
+			val = pSettings->r_float(af_section, af_restore_section_names[i]);
 			if (fis_zero(val))
 			{
 				continue;
 			}
-			if (m_restore_item[id]->GetLegacyMode())
-			{
-				val /= actor_val;
-			}
-			setValue(m_restore_item[id], val * pInvItem.GetCondition());
-		}
+			m_restore_item[i]->SetValue(val * pInvItem.GetCondition());
 
-		if (m_jump_height_modifier)
-		{
-			val = READ_IF_EXISTS(pSettings, r_float, af_section, "jump_height_modifier", 0.0f);
-			if (!fis_zero(val))
-			{
-				setValue(m_jump_height_modifier, val * pInvItem.GetCondition());
-			}
-		}
+			pos.set(m_restore_item[i]->GetWndPos());
+			pos.y = h;
+			m_restore_item[i]->SetWndPos(pos);
 
-		if (m_movement_speed_modifier)
-		{
-			val = READ_IF_EXISTS(pSettings, r_float, af_section, "movement_speed_modifier", 0.0f);
-			if (!fis_zero(val))
-			{
-				setValue(m_movement_speed_modifier, val * pInvItem.GetCondition());
-			}
-		}
-
-		if (m_sleepiness_restore_speed)
-		{
-			val = READ_IF_EXISTS(pSettings, r_float, af_section, "sleepiness_restore_speed", 0.0f);
-			if (!fis_zero(val))
-			{
-				setValue(m_sleepiness_restore_speed, val * pInvItem.GetCondition());
-			}
-		}
-
-		if (m_equipment_durability_modifier)
-		{
-			val = READ_IF_EXISTS(pSettings, r_float, af_section, "equipment_durability_modifier", 1.0f);
-			if (!fsimilar(val, 1.0f))
-			{
-				setValue(m_equipment_durability_modifier, (1.0f - val) * pInvItem.GetCondition());
-			}
-		}
-
-		if (m_inventory_weight_modifier)
-		{
-			val = READ_IF_EXISTS(pSettings, r_float, af_section, "inventory_weight_modifier", 1.0f);
-			if (!fsimilar(val, 1.0f))
-			{
-				setValue(m_inventory_weight_modifier, (1.0f - val) * pInvItem.GetCondition());
-			}
+			h += m_restore_item[i]->GetWndSize().y;
+			AttachChild(m_restore_item[i]);
 		}
 	}
 	else if (!is_backpack())
@@ -335,18 +273,117 @@ void CUIArtefactParams::SetInfo(CInventoryItem& pInvItem)
 		u32 count = READ_IF_EXISTS(pSettings, r_u32, af_section, "artefact_count", 0);
 		if (count > 0 && m_af_slots)
 		{
-			setValue(m_af_slots, count);
+			m_af_slots->SetValue(count);
+
+			pos.set(m_af_slots->GetWndPos());
+			pos.y = h;
+			m_af_slots->SetWndPos(pos);
+
+			h += m_af_slots->GetWndSize().y;
+			AttachChild(m_af_slots);
 		}
 	}
 
-	if (m_additional_weight)
 	{
 		val	= READ_IF_EXISTS(pSettings, r_float, af_section, "additional_inventory_weight", 0.0f);
 		if ( !fis_zero(val) )
 		{
-			setValue(m_additional_weight, val * (is_artefact() ? pInvItem.GetCondition() : 1));
+			m_additional_weight->SetValue(val * (is_artefact() ? pInvItem.GetCondition() : 1));
+
+			pos.set( m_additional_weight->GetWndPos() );
+			pos.y = h;
+			m_additional_weight->SetWndPos( pos );
+
+			h += m_additional_weight->GetWndSize().y;
+			AttachChild( m_additional_weight );
 		}
 	}
 
 	SetHeight( h );
+}
+
+/// ----------------------------------------------------------------
+
+UIArtefactParamItem::UIArtefactParamItem()
+{
+	m_caption   = nullptr;
+	m_value     = nullptr;
+	m_magnitude = 1.0f;
+	m_sign_inverse = false;
+	
+	m_unit_str._set( "" );
+	m_texture_minus._set( "" );
+	m_texture_plus._set( "" );
+}
+
+UIArtefactParamItem::~UIArtefactParamItem()
+{
+}
+
+bool UIArtefactParamItem::Init( CUIXml& xml, LPCSTR section )
+{
+	if (!CUIXmlInit::InitWindow(xml, section, 0, this, false))
+		return false;
+
+	xml.SetLocalRoot( xml.NavigateToNode( section ) );
+
+	m_caption   = UIHelper::CreateStatic( xml, "caption", this );
+	m_value     = UIHelper::CreateTextWnd( xml, "value",   this );
+	m_magnitude = xml.ReadAttribFlt( "value", 0, "magnitude", 1.0f );
+	m_sign_inverse = (xml.ReadAttribInt( "value", 0, "sign_inverse", 0 ) == 1);
+	
+	LPCSTR unit_str = xml.ReadAttrib( "value", 0, "unit_str", "" );
+	m_unit_str._set( g_pStringTable->translate( unit_str ) );
+	
+	LPCSTR texture_minus = xml.Read( "texture_minus", 0, "" );
+	if ( texture_minus && xr_strlen(texture_minus) )
+	{
+		m_texture_minus._set( texture_minus );
+		
+		LPCSTR texture_plus = xml.Read( "caption:texture", 0, "" );
+		m_texture_plus._set( texture_plus );
+		VERIFY( m_texture_plus.size() );
+	}
+	return true;
+}
+
+void UIArtefactParamItem::SetCaption( LPCSTR name )
+{
+	m_caption->TextItemControl()->SetText( name );
+}
+
+void UIArtefactParamItem::SetValue( float value )
+{
+	value *= m_magnitude;
+	string32	buf;
+	xr_sprintf( buf, "%+.0f", value );
+	
+	string256 str;
+	if ( m_unit_str.size() )
+	{
+		xr_strconcat( str, buf, " ", m_unit_str.c_str() );
+	}
+	else
+	{
+		xr_strconcat( str, buf );
+	}
+	m_value->SetText( str );
+
+	bool positive = (value >= 0.0f);
+	positive      = (m_sign_inverse)? !positive : positive;
+	u32 color     = (positive      )? green_clr : red_clr;
+	m_value->SetTextColor( color );
+
+	if ( m_texture_minus.size() )
+	{
+		if ( positive )
+		{
+			m_caption->InitTexture( m_texture_plus.c_str() );
+		}
+		else
+		{
+			m_caption->InitTexture( m_texture_minus.c_str() );
+		}
+	}
+
 }

@@ -41,7 +41,6 @@ list(FILTER ELE_SRC_FILES EXCLUDE REGEX "cl_raypick.cpp$")
 # LevelEditor project
 add_executable(LevelEditor WIN32 ${ELE_SRC_FILES})
 target_include_directories(LevelEditor PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(LevelEditor PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../xrCore/")
 target_precompile_headers(LevelEditor PRIVATE "stdafx.h")
 
 # Project defines
@@ -56,11 +55,11 @@ target_link_libraries(LevelEditor PUBLIC xrEUI)
 target_link_libraries(LevelEditor PUBLIC xrEProps)
 target_link_libraries(LevelEditor PUBLIC xrECore)
 target_link_libraries(LevelEditor PUBLIC xrSound)
-target_link_libraries(LevelEditor PUBLIC xrEngineCore)
+target_link_libraries(LevelEditor PUBLIC xrAbstractions)
 target_link_libraries(LevelEditor PUBLIC xrScripts)
-target_link_libraries(LevelEditor PUBLIC xrSE_Factory)
 target_link_libraries(LevelEditor PUBLIC "Shell32.lib")
 add_dependencies(LevelEditor xrGame)
+add_dependencies(LevelEditor xrSE_Factory)
 
 # Move precompiled header
 target_validate_pch(LevelEditor ${CMAKE_CURRENT_SOURCE_DIR})

@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include	"stdafx.h"
 #include "ExtendedGeom.h"
 #include "dcylinder/dCylinder.h"
 bool	IsCyliderContact(const dContact& c)

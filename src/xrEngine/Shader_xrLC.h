@@ -34,12 +34,12 @@ public:
 	Shader_xrLC()	{
 		xr_strcpy					(Name,"unknown");
 		m_Flags.assign			(0);
-		flags.bCollision		= true;
-		flags.bRendering		= true;
-		flags.bOptimizeUV		= true;
-		flags.bLIGHT_Vertex		= false;
-		flags.bLIGHT_CastShadow = true;
-		flags.bLIGHT_Sharp		= true;
+		flags.bCollision		= TRUE;
+		flags.bRendering		= TRUE;
+		flags.bOptimizeUV		= TRUE;
+		flags.bLIGHT_Vertex		= FALSE;
+		flags.bLIGHT_CastShadow = TRUE;
+		flags.bLIGHT_Sharp		= TRUE;
 		vert_translucency		= .5f;
 		vert_ambient			= .0f;
 		lm_density				= 1.f;
@@ -53,7 +53,7 @@ class Shader_xrLC_LIB
 {
 	Shader_xrLCVec			library;
 public:
-	void					Load	(const char* name)
+	void					Load	(LPCSTR name)
 	{
 		IReader* fs			= FS.r_open(name);
 		if(NULL==fs){
@@ -72,7 +72,7 @@ public:
 		fs->r				(&*library.begin(),fs->length());
         FS.r_close			(fs);
 	}
-	bool					Save	(const char* name)
+	bool					Save	(LPCSTR name)
 	{
 		IWriter* F			= FS.w_open(name);
         if (F){
@@ -87,13 +87,13 @@ public:
 	{
 		library.clear		();
 	}
-	u32						GetID	(const char* name)
+	u32						GetID	(LPCSTR name)
 	{
 		for (Shader_xrLCIt it=library.begin(); it!=library.end(); it++)
 			if (0==_stricmp(name,it->Name)) return u32(it-library.begin());
 		return u32(-1);
 	}
-	Shader_xrLC*			Get		(const char* name)
+	Shader_xrLC*			Get		(LPCSTR name)
 	{
 		for (Shader_xrLCIt it=library.begin(); it!=library.end(); it++)
 			if (0==_stricmp(name,it->Name)) return &(*it);
@@ -108,7 +108,7 @@ public:
 		library.push_back(parent?Shader_xrLC(*parent):Shader_xrLC());
 		return &library.back();
 	}
-	void					Remove	(const char* name)
+	void					Remove	(LPCSTR name)
 	{
 		for (Shader_xrLCIt it=library.begin(); it!=library.end(); it++)
 			if (0==_stricmp(name,it->Name)){

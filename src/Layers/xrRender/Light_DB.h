@@ -24,7 +24,6 @@ public:
 
 	light*					Create				();
 	void					Update				();
-	static void GetSunPoses(Fvector& OriginalDirection, Fvector& OriginalPosition, Fvector& AdaptedDirection, Fvector& AdaptedPosition);
 
 	CLight_DB				();
 	~CLight_DB				();

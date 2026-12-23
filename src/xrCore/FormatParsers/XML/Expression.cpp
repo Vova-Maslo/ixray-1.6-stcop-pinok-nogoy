@@ -1,80 +1,5 @@
 #include "stdafx.h"
 #include "Expression.h"
-#include <limits>
-#include <charconv>
-#include <cmath>
-
-namespace
-{
-template <typename T>
-bool ParseExpressionNumber(const xr_string& Text, T& Value)
-{
-	const char* First = Text.data();
-	const char* Last = First + Text.size();
-
-	while (First != Last && std::isspace(static_cast<unsigned char>(*First)))
-	{
-		++First;
-	}
-
-	while (First != Last && std::isspace(static_cast<unsigned char>(Last[-1])))
-	{
-		--Last;
-	}
-
-	if (First != Last && *First == '+')
-	{
-		++First;
-	}
-
-	if (First == Last)
-	{
-		return false;
-	}
-
-	if constexpr (std::is_integral_v<T>)
-	{
-		const auto Result = std::from_chars(First, Last, Value);
-
-		return Result.ec == std::errc{} &&
-			   Result.ptr == Last;
-	}
-	else if constexpr (std::is_floating_point_v<T>)
-	{
-		xr_string Buffer(First, static_cast<u32>(Last - First));
-
-		char* End = nullptr;
-		errno = 0;
-
-		T ParsedValue{};
-
-		if constexpr (std::is_same_v<T, float>)
-		{
-			ParsedValue = std::strtof(Buffer.c_str(), &End);
-		}
-		else if constexpr (std::is_same_v<T, double>)
-		{
-			ParsedValue = std::strtod(Buffer.c_str(), &End);
-		}
-		else
-		{
-			ParsedValue = std::strtold(Buffer.c_str(), &End);
-		}
-
-		if (errno == ERANGE ||
-			End != Buffer.c_str() + Buffer.size() ||
-			!std::isfinite(ParsedValue))
-		{
-			return false;
-		}
-
-		Value = ParsedValue;
-		return true;
-	}
-
-	return false;
-}
-}
 
 XRCORE_API CExpressionManager* g_uiExpressionMgr = nullptr;
 
@@ -135,7 +60,7 @@ ExpressionVarVariadic CExpressionManager::GetVariableById(int Id)
 {
     auto FoundedDelegate = m_delegates.find(Id);
 
-    if (FoundedDelegate != m_delegates.end() && FoundedDelegate->second.Func)
+    if (FoundedDelegate != m_delegates.end())
     {
         eVariableType Type = FoundedDelegate->second.Type;
         switch (Type)
@@ -173,8 +98,8 @@ ExpressionVarVariadic CExpressionManager::GetVariableById(int Id)
         }
     }
 
-    Msg("* XML EXPRESSION: Cannot get variable id %d", Id);
-    return ExpressionVarVariadic(0);
+    FATAL("XML EXPRESSION: Can't Get variable id '%d'"/*, Id*/);
+    return ExpressionVarVariadic(42);
 }
 
 SXmlExpressionDelegate* CExpressionManager::GetVariableDescById(int Id)
@@ -200,23 +125,19 @@ CExpression::CExpression()
 CExpression::CExpression(CExpression&& Other)
 {
     m_originalExpression = std::move(Other.m_originalExpression);
-    m_expressionStrings = std::move(Other.m_expressionStrings);
     m_expression = Other.m_expression;
     Other.m_expression = nullptr;
     m_dbgCompileError = Other.m_dbgCompileError;
     Other.m_dbgCompileError = nullptr;
     m_expressionDataSize = Other.m_expressionDataSize;
-    Other.m_expressionDataSize = 0;
 }
 
 CExpression::CExpression(const CExpression& Other)
 {
     m_originalExpression = Other.m_originalExpression;
-    m_expressionStrings = Other.m_expressionStrings;
+    m_expression = new ExpressionData[Other.m_expressionDataSize];
     m_expressionDataSize = Other.m_expressionDataSize;
-    m_expression = m_expressionDataSize ? new ExpressionData[m_expressionDataSize] : nullptr;
-    if (m_expressionDataSize)
-        memcpy(m_expression, Other.m_expression, m_expressionDataSize * sizeof(ExpressionData));
+    memcpy(m_expression, Other.m_expression, m_expressionDataSize * sizeof(ExpressionData));
     if (Other.m_dbgCompileError != nullptr)
     {
         m_dbgCompileError = xr_strdup(Other.m_dbgCompileError);
@@ -225,49 +146,39 @@ CExpression::CExpression(const CExpression& Other)
 
 CExpression& CExpression::operator=(const CExpression& Other)
 {
-    if (this != &Other)
-    {
-        CExpression copy(Other);
-        *this = std::move(copy);
-    }
+	m_originalExpression = Other.m_originalExpression;
+	m_expression = new ExpressionData(Other.m_expressionDataSize);
+	m_expressionDataSize = Other.m_expressionDataSize;
+	memcpy(m_expression, Other.m_expression, m_expressionDataSize * sizeof(ExpressionData));
+	m_dbgCompileError = xr_strdup(Other.m_dbgCompileError);
+
     return *this;
 }
 
 CExpression& CExpression::operator=(CExpression&& Other)
 {
-    if (this != &Other)
-    {
-        delete[] m_expression;
-        xr_free(m_dbgCompileError);
-        m_originalExpression = std::move(Other.m_originalExpression);
-        m_expressionStrings = std::move(Other.m_expressionStrings);
-        m_expression = Other.m_expression;
-        Other.m_expression = nullptr;
-        m_dbgCompileError = Other.m_dbgCompileError;
-        Other.m_dbgCompileError = nullptr;
-        m_expressionDataSize = Other.m_expressionDataSize;
-        Other.m_expressionDataSize = 0;
-    }
+	m_originalExpression = std::move(Other.m_originalExpression);
+	m_expression = Other.m_expression;
+	Other.m_expression = nullptr;
+	m_dbgCompileError = Other.m_dbgCompileError;
+	Other.m_dbgCompileError = nullptr;
+    m_expressionDataSize = Other.m_expressionDataSize;
+
     return *this;
 }
 
 CExpression::~CExpression()
 {
-    xr_free(m_dbgCompileError);
+    delete[] m_dbgCompileError;
     delete[] m_expression;
 }
 
 void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowVariables /*= false*/)
 {
-    FlushCompileError();
-    delete[] m_expression;
-    m_expression = nullptr;
-    m_expressionDataSize = 0;
-    m_expressionStrings.clear();
     m_originalExpression = ExpressionStr;
     xr_string ClearedExpression = ExpressionStr;
    
-    std::erase_if(ClearedExpression, [](unsigned char Ch) { return isspace(Ch) != 0; });
+    std::erase_if(ClearedExpression, isspace);
 
     enum WordPurpose
     {
@@ -300,8 +211,8 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
     };
 
     //first pass - validate instructions, variables, remember order, construct function stack levels
-    // Function pointers must remain valid when more lexemes are appended.
-    xr_deque<Lexema> ExpressionBody;
+    xr_vector<Lexema> ExpressionBody;
+    ExpressionBody.reserve(150);
 
     xr_string WordAccumulator;
     u32       FunctionStackDepth = 0;
@@ -314,16 +225,14 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
         if (WordAccumulator.empty()) return;
 
         Lexema* pLexem = nullptr;
-        const u32 ParamIndex = g_uiExpressionMgr
-            ? g_uiExpressionMgr->GetVariableIdByName(WordAccumulator.c_str())
-            : CExpressionManager::INVALID_VARIABLE_INDEX;
+        u32 ParamIndex = g_uiExpressionMgr->GetVariableIdByName(WordAccumulator.c_str());
         if (ParamIndex == CExpressionManager::INVALID_VARIABLE_INDEX)
         {
             string128 str = { 0 };
             //Check for string constant first
             if (WordAccumulator[0] == '\"')
             {
-                if (WordAccumulator.size() < 2 || WordAccumulator[WordAccumulator.size() - 1] != '\"')
+                if (WordAccumulator[WordAccumulator.size() - 1] != '\"')
                 {
 					xr_sprintf(str, "'%s' is not a valid string constant declaration", WordAccumulator.c_str());
                     FailCompileWithReason(str);
@@ -339,12 +248,7 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
             //Check for float
             if (IsValidFloatConstantDeclaration(WordAccumulator))
             {
-                float value = 0;
-                if (!ParseExpressionNumber(WordAccumulator, value))
-                {
-                    SetCompileError("Invalid or out-of-range floating constant");
-                    return;
-                }
+                float value = float(atof(WordAccumulator.c_str()));
                 pLexem = new Lexema(WordAccumulator, CONSTANT, UI_CONSTANT_FLOAT, FunctionStackDepth, FunctionStack.top());
                 pLexem->fltConstant = value;
                 goto FlushLexem;
@@ -352,12 +256,7 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
 
             if (IsValidIntConstantDeclaration(WordAccumulator))
             {
-                int value = 0;
-                if (!ParseExpressionNumber(WordAccumulator, value))
-                {
-                    SetCompileError("Invalid or out-of-range integer constant");
-                    return;
-                }
+                int value = atoi(WordAccumulator.c_str());
                 pLexem = new Lexema(WordAccumulator, CONSTANT, UI_CONSTANT_INT, FunctionStackDepth, FunctionStack.top());
                 pLexem->intConstant = value;
                 goto FlushLexem;
@@ -482,7 +381,7 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
             ExpressionBody.emplace_back(Lexema("-", OPERATOR, UI_SUBTRACT, FunctionStackDepth, FunctionStack.top()));
             break;
         case '=':
-            if (strIter + 1 != ClearedExpression.end() && *(strIter + 1) == '=')
+            if (*(strIter + 1) == '=')
             {
 				DeclareVariableOrConstantIfNeccesseryFunc();
 				if (m_dbgCompileError != nullptr)
@@ -491,12 +390,6 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
 					return;
 				}
                 ExpressionBody.emplace_back(Lexema("==", OPERATOR, UI_COMPAREEQUAL, FunctionStackDepth, FunctionStack.top()));
-                ++strIter;
-            }
-            else
-            {
-                FailCompileWithReason("Expected == comparison operator");
-                return;
             }
             break;
         case '/':
@@ -538,11 +431,6 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
     if (m_dbgCompileError != nullptr)
     {
         FailCompileWithReason();
-        return;
-    }
-    if (FunctionStackDepth != 0)
-    {
-        FailCompileWithReason("Missing closing parenthesis");
         return;
     }
     /// **** SECOND PASS ****
@@ -601,7 +489,7 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
         return Result;
     };
 
-    auto EmitCodeVariable = [this, &ResultBytecode, bAllowUnknowVariables](Lexema& Lex, eVariableType& OutVariableDelegateType)
+    auto EmitCodeVariable = [&ResultBytecode, bAllowUnknowVariables](Lexema& Lex, eVariableType& OutVariableDelegateType)
     {
         R_ASSERT(Lex.Purpose == VARIABLE);
 
@@ -622,8 +510,7 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
         ExpressionVarVariadic Parameter;
         if (Lex.ByteCode == UI_VARIABLE_NAMED)
         {
-            Parameter.LongInt = m_expressionStrings.size();
-            m_expressionStrings.emplace_back(Lex.Name.c_str());
+            Parameter.Str = Lex.Name.c_str();
         }
         else
         {
@@ -632,7 +519,7 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
         ResultBytecode.push_back(Parameter.GetData());
     };
 
-    auto EmitCodeConstant = [this, &ResultBytecode](Lexema& Lex, eVariableType& OutVariableDelegateType)
+    auto EmitCodeConstant = [&ResultBytecode](Lexema& Lex, eVariableType& OutVariableDelegateType)
     {
         ExpressionOpcode Opcode;
         Opcode.OpcodeNum = Lex.ByteCode;
@@ -655,8 +542,7 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
         else if (Lex.ByteCode == UI_CONSTANT_STRING)
         {
             ExpressionVarVariadic Parameter;
-            Parameter.LongInt = m_expressionStrings.size();
-            m_expressionStrings.emplace_back(Lex.Name.c_str());
+            Parameter.Str = Lex.Name.c_str();
             OutVariableDelegateType = eVariableType::eDT_STRING;
             ResultBytecode.push_back(Parameter.GetData());
         }
@@ -759,9 +645,6 @@ void CExpression::CompileExpression(xr_string& ExpressionStr, bool bAllowUnknowV
     xr_vector<Lexema> TopLexems = FindAllLexemsInFunctionStackFunc(0, nullptr);
     EmitAllLexemToBytecode(TopLexems);
 
-    if (m_dbgCompileError != nullptr)
-        return;
-
     //Emit zero bytecode to mark end
     ExpressionOpcode TrailOpcode;
     ResultBytecode.push_back(TrailOpcode.GetData());
@@ -780,152 +663,112 @@ ExpressionVarVariadic CExpression::ExecuteExpression()
 
 ExpressionVarVariadic CExpression::ExecuteExpression(const xr_string_map<xr_string, xr_string>& Variables)
 {
-    auto Fail = [this](const char* Reason)
-    {
-        Msg("* XML EXPRESSION \"%s\" FAILED TO EXECUTE: %s", m_originalExpression.c_str(), Reason);
-        return ExpressionVarVariadic(0);
-    };
-    if (!m_expression || !m_expressionDataSize)
-        return Fail("Expression is not compiled");
+    bool bWithoutVariables = Variables.empty();
+	ExpressionVarVariadic stack[32];
 
-    xr_vector<ExpressionVarVariadic> Stack;
-    Stack.reserve(32);
     xr_string_map<xr_string, ExpressionVarVariadic> ParsedVariables;
-    ParseVariablesForExecution(Variables, ParsedVariables);
-
-    using Type = ExpressionVarVariadic::EVariadicType;
-    auto Number = [](const ExpressionVarVariadic& Value, double& Out)
+    if (!bWithoutVariables)
     {
-        switch (Value.VarType)
-        {
-        case Type::eInt: Out = Value.Int; return true;
-        case Type::eUint: Out = Value.UInt; return true;
-        case Type::eFloat: Out = Value.Flt; return true;
-        case Type::eBool: Out = Value.Boolean ? 1 : 0; return true;
-        default: return false;
-        }
-    };
-
-    size_t Cursor = 0;
-    while (Cursor < m_expressionDataSize)
-    {
-        const ExpressionData Instruction = m_expression[Cursor++];
-        const u32 Opcode = static_cast<u32>(Instruction);
-        if (Opcode == UI_NONE)
-        {
-            if (Stack.size() != 1)
-                return Fail("Expected one result on the stack");
-            return Stack.back();
-        }
-
-        if (Opcode >= UI_CONSTANT_INT && Opcode <= UI_VARIABLE_NAMED)
-        {
-            if (Cursor >= m_expressionDataSize)
-                return Fail("Missing instruction parameter");
-            const ExpressionData Parameter = m_expression[Cursor++];
-            switch (Opcode)
-            {
-            case UI_CONSTANT_INT:
-            {
-                int Value;
-                memcpy(&Value, &Parameter, sizeof(Value));
-                Stack.emplace_back(Value);
-                break;
-            }
-            case UI_CONSTANT_FLOAT:
-            {
-                float Value;
-                memcpy(&Value, &Parameter, sizeof(Value));
-                Stack.emplace_back(Value);
-                break;
-            }
-            case UI_CONSTANT_STRING:
-            case UI_VARIABLE_NAMED:
-            {
-                if (Parameter >= m_expressionStrings.size())
-                    return Fail("Invalid string index");
-                const char* Text = m_expressionStrings[static_cast<size_t>(Parameter)].c_str();
-                if (Opcode == UI_CONSTANT_STRING)
-                    Stack.emplace_back(Text);
-                else
-                {
-                    auto Found = ParsedVariables.find(xr_string(Text));
-                    if (Found == ParsedVariables.end())
-                        return Fail("Named variable is not defined");
-                    Stack.push_back(Found->second);
-                }
-                break;
-            }
-            case UI_VARIABLE:
-                if (Parameter > static_cast<u64>(std::numeric_limits<int>::max()) ||
-                    !g_uiExpressionMgr || !g_uiExpressionMgr->GetVariableDescById(static_cast<int>(Parameter)))
-                    return Fail("Variable delegate is not defined");
-                Stack.push_back(g_uiExpressionMgr->GetVariableById(static_cast<int>(Parameter)));
-                break;
-            }
-            continue;
-        }
-
-        if (Opcode == UI_FLOOR || Opcode == UI_CEIL)
-        {
-            double Value;
-            if (Stack.empty() || !Number(Stack.back(), Value))
-                return Fail("Function requires a numeric operand");
-            Stack.back() = ExpressionVarVariadic(static_cast<float>(Opcode == UI_FLOOR ? floor(Value) : ceil(Value)));
-            continue;
-        }
-
-        if (Opcode != UI_ADD && Opcode != UI_SUBTRACT && Opcode != UI_MULTIPLE &&
-            Opcode != UI_DIVIDE && Opcode != UI_COMPAREEQUAL)
-            return Fail("Unknown instruction");
-        if (Stack.size() < 2)
-            return Fail("Operator requires two operands");
-
-        const auto& Left = Stack[Stack.size() - 2];
-        const auto& Right = Stack.back();
-        ExpressionVarVariadic Result;
-        if (Opcode == UI_COMPAREEQUAL && Left.VarType == Type::eStr && Right.VarType == Type::eStr)
-        {
-            Result = ExpressionVarVariadic(xr_strcmp(Left.Str.c_str() ? Left.Str.c_str() : "",
-                Right.Str.c_str() ? Right.Str.c_str() : "") == 0);
-        }
-        else
-        {
-            double A, B;
-            if (!Number(Left, A) || !Number(Right, B))
-                return Fail("Operator requires compatible numeric operands");
-            if (Opcode == UI_COMPAREEQUAL)
-                Result = ExpressionVarVariadic(A == B);
-            else
-            {
-                const bool Floating = Left.VarType == Type::eFloat || Right.VarType == Type::eFloat;
-                double Value = 0;
-                switch (Opcode)
-                {
-                case UI_ADD: Value = A + B; break;
-                case UI_SUBTRACT: Value = A - B; break;
-                case UI_MULTIPLE: Value = A * B; break;
-                case UI_DIVIDE:
-                    if (B == 0)
-                        return Fail("Division by zero");
-                    Value = Floating ? A / B : static_cast<int64_t>(A) / static_cast<int64_t>(B);
-                    break;
-                }
-                if (Floating)
-                    Result = ExpressionVarVariadic(static_cast<float>(Value));
-                else if (Value >= std::numeric_limits<int>::min() && Value <= std::numeric_limits<int>::max())
-                    Result = ExpressionVarVariadic(static_cast<int>(Value));
-                else if ((Left.VarType == Type::eUint || Right.VarType == Type::eUint) &&
-                    Value >= 0 && Value <= std::numeric_limits<u32>::max())
-                    Result = ExpressionVarVariadic(static_cast<u32>(Value));
-                else
-                    return Fail("Integer arithmetic overflow");
-            }
-        }
-        Stack.pop_back();
-        Stack.back() = Result;
+        ParseVariablesForExecution(Variables, ParsedVariables);
     }
-    return Fail("Missing end instruction");
+
+	int StackCursor = 0;
+	u64* CodeCursor = m_expression;
+	ExpressionVarVariadic* CodeParam = nullptr;
+
+	//while (ExpressionOpcode bytecode = (ExpressionOpcode)*CodeCursor)
+	while (true)
+	{
+		ExpressionOpcode bytecode = *(ExpressionOpcode*)CodeCursor;
+		if (bytecode.OpcodeNum == 0) break;
+		++CodeCursor; //set position to a variable or next command
+		switch (bytecode.OpcodeNum)
+		{
+		case UI_CONSTANT_STRING:
+		case UI_CONSTANT_INT:
+		case UI_CONSTANT_FLOAT:
+			CodeParam = (ExpressionVarVariadic*)CodeCursor;
+			stack[StackCursor++] = *CodeParam;
+			++CodeCursor; //we use a parameter, set cursor to next command
+			break;
+		case UI_VARIABLE:
+			CodeParam = (ExpressionVarVariadic*)CodeCursor;
+			stack[StackCursor++] = g_uiExpressionMgr->GetVariableById(CodeParam->Int);
+			++CodeCursor; //we use a parameter, set cursor to next command
+			break;
+        case UI_VARIABLE_NAMED:
+            CodeParam = (ExpressionVarVariadic*)CodeCursor;
+            stack[StackCursor++] = ParsedVariables[CodeParam->Str.c_str()];
+            ++CodeCursor; //we use a parameter, set cursor to next command
+            break;
+		case UI_ADD:
+			if (bytecode.Options == EO_VARS_AS_INT)
+			{
+				stack[StackCursor - 2].Int = stack[StackCursor - 2].Int + stack[StackCursor - 1].Int;
+				--StackCursor;
+			}
+			else if (bytecode.Options == EO_VARS_AS_FLOAT)
+			{
+				stack[StackCursor - 2].Flt = stack[StackCursor - 2].Flt + stack[StackCursor - 1].Flt;
+				--StackCursor;
+			}
+			break;
+		case UI_SUBTRACT:
+			if (bytecode.Options == EO_VARS_AS_INT)
+			{
+				stack[StackCursor - 2].Int = stack[StackCursor - 2].Int - stack[StackCursor - 1].Int;
+				--StackCursor;
+			}
+			else if (bytecode.Options == EO_VARS_AS_FLOAT)
+			{
+				stack[StackCursor - 2].Flt = stack[StackCursor - 2].Flt - stack[StackCursor - 1].Flt;
+				--StackCursor;
+			}
+			break;
+		case UI_MULTIPLE:
+			if (bytecode.Options == EO_VARS_AS_INT)
+			{
+				stack[StackCursor - 2].Int = stack[StackCursor - 2].Int * stack[StackCursor - 1].Int;
+				--StackCursor;
+			}
+			else if (bytecode.Options == EO_VARS_AS_FLOAT)
+			{
+				stack[StackCursor - 2].Flt = stack[StackCursor - 2].Flt * stack[StackCursor - 1].Flt;
+				--StackCursor;
+			}
+			break;
+		case UI_DIVIDE:
+			if (bytecode.Options == EO_VARS_AS_INT)
+			{
+				stack[StackCursor - 2].Int = stack[StackCursor - 2].Int / stack[StackCursor - 1].Int;
+				--StackCursor;
+			}
+			else if (bytecode.Options == EO_VARS_AS_FLOAT)
+			{
+				stack[StackCursor - 2].Flt = stack[StackCursor - 2].Flt / stack[StackCursor - 1].Flt;
+				--StackCursor;
+			}
+			break;
+        case UI_COMPAREEQUAL:
+            stack[StackCursor - 2].Boolean = stack[StackCursor - 2].Int / stack[StackCursor - 1].Int;
+            --StackCursor;
+            break;
+		case UI_FLOOR:
+			stack[StackCursor - 1].Flt = floor(stack[StackCursor - 1].Flt);
+			break;
+		case UI_CEIL:
+			stack[StackCursor - 1].Flt = ceil(stack[StackCursor - 1].Flt);
+			break;
+		case UI_NONE:
+			break;
+		default:
+			FATAL("Unknown expression opcode, stack can be corrupted!");
+			break;
+		}
+	}
+
+	R_ASSERT(StackCursor == 1);
+	return stack[0];
 }
 
 bool CExpression::IsCompiled() const
@@ -938,39 +781,30 @@ void CExpression::ParseVariablesForExecution(const xr_string_map<xr_string, xr_s
     for (const auto& [Name, Value] : Variables)
     {
         auto VariableDecl = Name.Split(' ');
-        if (VariableDecl.size() != 2)
-            continue;
         auto Type = VariableDecl[0];
         ExpressionVarVariadic Variable;
-        if (Type == "int")
+        if (Type.starts_with("int"))
         {
-            int Number = 0;
-            if (!ParseExpressionNumber(Value, Number))
-                continue;
-            Variable = ExpressionVarVariadic(Number);
+            Variable.Int = atoi(Value.c_str());
         }
-        else if (Type == "u32" || Type == "u16")
+        else if (Type.starts_with("u32"))
         {
-            u32 Number = 0;
-            if (!ParseExpressionNumber(Value, Number) || (Type == "u16" && Number > 65535))
-                continue;
-            Variable = ExpressionVarVariadic(Number);
+            sscanf(Value.c_str(), "%u", &Variable.UInt);
         }
-        else if (Type == "float")
-        {
-            float Number = 0;
-            if (!ParseExpressionNumber(Value, Number))
-                continue;
-            Variable = ExpressionVarVariadic(Number);
-        }
-        else if (Type == "xr_string")
-        {
-            Variable = ExpressionVarVariadic(Value.c_str());
-        }
-        else
-            continue;
+		else if (Type.starts_with("float"))
+		{
+			sscanf(Value.c_str(), "%f", &Variable.Flt);
+		}
+		else if (Type.starts_with("u16"))
+		{
+			sscanf(Value.c_str(), "%u", &Variable.UInt);
+		}
+		else if (Type.starts_with("xr_string"))
+		{
+            Variable.Str = Value.c_str();
+		}
 
-        OutVariables.emplace(std::make_pair(VariableDecl[1], Variable));
+        OutVariables.emplace(std::make_pair(Name, Variable));
     }
 }
 
@@ -1056,12 +890,11 @@ bool CExpression::IsValidIntConstantDeclaration(xr_string& LexemStr) const
 
 void CExpression::SetCompileError(const char* reason) const
 {
-    xr_free(m_dbgCompileError);
     m_dbgCompileError = xr_strdup(reason);
 }
 
 void CExpression::FlushCompileError()
 {
-    xr_free(m_dbgCompileError);
+    delete m_dbgCompileError;
     m_dbgCompileError = nullptr;
 }

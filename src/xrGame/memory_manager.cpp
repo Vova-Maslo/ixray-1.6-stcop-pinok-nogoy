@@ -28,7 +28,7 @@
 CMemoryManager::CMemoryManager		(CEntityAlive *entity_alive, CSound_UserDataVisitor *visitor)
 {
 	VERIFY				(entity_alive);
-	m_object			= entity_alive ? entity_alive->cast_creature() : NULL;
+	m_object			= entity_alive ? entity_alive->cast_custom_monster() : NULL;
 	m_stalker			= m_object ? m_object->cast_stalker() : NULL;
 
 	if (m_stalker)
@@ -53,7 +53,7 @@ CMemoryManager::~CMemoryManager		()
 	xr_delete			(m_danger);
 }
 
-void CMemoryManager::Load			(const char* section)
+void CMemoryManager::Load			(LPCSTR section)
 {
 	sound().Load		(section);
 	hit().Load			(section);
@@ -72,7 +72,7 @@ void CMemoryManager::reinit			()
 	danger().reinit		();
 }
 
-void CMemoryManager::reload			(const char* section)
+void CMemoryManager::reload			(LPCSTR section)
 {
 	visual().reload		(section);
 	sound().reload		(section);
@@ -124,11 +124,6 @@ void CMemoryManager::update_enemies	(const bool &registered_in_combat)
 void CMemoryManager::update			(float time_delta)
 {
 	PROF_EVENT("CMemoryManager::update");
-
-	if (!visual().objectsPtr())
-	{
-		return;
-	}
 
 	visual().update		(time_delta);
 	sound().update		();
@@ -184,15 +179,11 @@ void CMemoryManager::update			(const xr_vector<T> &objects, bool add_enemies)
 		
 		if (CEntityAlive* entity_alive = const_cast<CGameObject*>(member.m_object)->cast_entity_alive())
 		{
-			bool AddEnemy = add_enemies;
-			if constexpr (std::is_same_v<T, CHitObject>)
+			if (add_enemies)
 			{
-				AddEnemy |= m_stalker && member.m_amount > 0.f && entity_alive->ID() == hit().last_hit_object_id();
-			}
-			if (AddEnemy && enemy().add(entity_alive))
-			{
-				continue;
-			}
+				if (enemy().add(entity_alive))
+			continue;
+		}
 
 			const CAI_Stalker* stalker = entity_alive->cast_stalker();
 		if (m_stalker && stalker)
@@ -317,7 +308,7 @@ Fvector CMemoryManager::memory_position	(const CObject *object) const
 
 void CMemoryManager::remove_links	(CObject *object)
 {
-	if (m_object->g_Alive() && visual().objectsPtr()) {
+	if (m_object->g_Alive()) {
 		visual().remove_links	(object);
 		sound().remove_links	(object);
 		hit().remove_links		(object);

@@ -1,7 +1,7 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UITalkWnd.h"
+
 #include "UITalkDialogWnd.h"
-#include "UIActorMenuBase.h"
 
 #include "../Actor.h"
 #include "../trade.h"
@@ -18,11 +18,12 @@
 #include "../../xrEngine/CameraBase.h"
 #include "../../xrUI/UIXmlInit.h"
 #include "../../xrUI/Widgets/UI3tButton.h"
-#include "../../xrUI/Widgets/UIDialogHolder.h"
 
+#include "EffectorDOF.h"
+#include "ActorEffector.h"
 #include "GamePersistent.h"
 
-bool EnableTalkDof = true;
+BOOL EnableTalkDof = true;
 
 CUITalkWnd::CUITalkWnd()
 {
@@ -30,6 +31,7 @@ CUITalkWnd::CUITalkWnd()
 
 	m_pOurInvOwner			= nullptr;
 	m_pOthersInvOwner		= nullptr;
+
 	m_pOurDialogManager		= nullptr;
 	m_pOthersDialogManager	= nullptr;
 
@@ -45,16 +47,10 @@ CUITalkWnd::CUITalkWnd()
 	InitTalkWnd				();
 	m_bNeedToUpdateQuestions = false;
 	b_disable_break			= false;
-	
-	ActionRepeaters()->Register(this, kUI_UP);
-	ActionRepeaters()->Register(this, kUI_DOWN);
-	ActionRepeaters()->Register(this, kUI_SECONDARY_UP, 1, 50);
-	ActionRepeaters()->Register(this, kUI_SECONDARY_DOWN, 1, 50);
 }
 
 CUITalkWnd::~CUITalkWnd()
 {
-	RestoreTalkEffects();
 }
 
 void CUITalkWnd::InitTalkWnd()
@@ -71,61 +67,28 @@ void CUITalkWnd::InitTalkWnd()
 void CUITalkWnd::InitTalkDialog()
 {
 	m_pActor = Actor();
-	if (m_pActor == nullptr || !m_pActor->IsTalking())
+	if (m_pActor != nullptr && !m_pActor->IsTalking())
 	{
-		HideDialog();
 		return;
 	}
 
 	m_pOurInvOwner = m_pActor->cast_inventory_owner();
 	m_pOthersInvOwner = m_pActor->GetTalkPartner();
-	if (!m_pOthersInvOwner)
-	{
-		HideDialog();
-		return;
-	}
 
 	m_pOurDialogManager = m_pOurInvOwner->cast_phrase_dialog_manager();
 	m_pOthersDialogManager = m_pOthersInvOwner->cast_phrase_dialog_manager();
 
 	//имена собеседников
-	if (UITalkDialogWnd->UIDialogFrameTop)
-		UITalkDialogWnd->UIDialogFrameTop->SetTextIfNodeExist(m_pOthersInvOwner->Name());
-	else if (UITalkDialogWnd->UIDialogFrame)
-		UITalkDialogWnd->UIDialogFrame->UITitleText.SetTextIfNodeExist(m_pOthersInvOwner->Name());
+	UITalkDialogWnd->UICharacterInfoLeft.InitCharacter(m_pOurInvOwner);
+	UITalkDialogWnd->UICharacterInfoRight.InitCharacter(m_pOthersInvOwner);
 
-	if (UITalkDialogWnd->UIDialogFrameBottom)
-		UITalkDialogWnd->UIDialogFrameBottom->SetTextIfNodeExist(m_pOurInvOwner->Name());
-	else if (UITalkDialogWnd->UIOurPhrasesFrame)
-		UITalkDialogWnd->UIOurPhrasesFrame->UITitleText.SetTextIfNodeExist(m_pOurInvOwner->Name());
-
-	UITalkDialogWnd->swapCharacterNames = !CurrentGameUI()->ActorMenu();
-	if (UITalkDialogWnd->swapCharacterNames)
-	{
-		UITalkDialogWnd->UICharacterInfoRight.InitCharacter(m_pOurInvOwner);
-		UITalkDialogWnd->UICharacterInfoLeft.InitCharacter(m_pOthersInvOwner);
-	}
-	else
-	{
-		UITalkDialogWnd->UICharacterInfoLeft.InitCharacter(m_pOurInvOwner);
-		UITalkDialogWnd->UICharacterInfoRight.InitCharacter(m_pOthersInvOwner);
-	}
 
 	//очистить лог сообщений
 	UITalkDialogWnd->ClearAll();
-	UITalkDialogWnd->ResetQuestionSelection();
 
 	InitOthersStartDialog();
-	if (!IsShown() || !m_pActor)
-	{
-		return;
-	}
 	NeedUpdateQuestions();
 	Update();
-	if (!IsShown() || !m_pActor)
-	{
-		return;
-	}
 
 	UITalkDialogWnd->mechanic_mode = m_pOthersInvOwner->SpecificCharacter().upgrade_mechanic();
 	UITalkDialogWnd->SetOsoznanieMode(m_pOthersInvOwner->NeedOsoznanieMode());
@@ -142,7 +105,7 @@ void CUITalkWnd::InitOthersStartDialog()
 		m_pOthersDialogManager->InitDialog(m_pOurDialogManager, m_pCurrentDialog);
 		
 		//сказать фразу
-		AddAnswer(m_pCurrentDialog->GetPhraseText("0"), m_pOthersInvOwner->NameReal());
+		AddAnswer(m_pCurrentDialog->GetPhraseText("0"), m_pOthersInvOwner->Name());
 		m_pOthersDialogManager->SayPhrase(m_pCurrentDialog, "0");
 
 		//если диалог завершился, перейти в режим выбора темы
@@ -174,7 +137,7 @@ void CUITalkWnd::UpdateQuestions()
 				phInfo.bUseIconLtx = (phrase_dialog->GetPhrase("0"))->GetIconUsingLTX();
 				phInfo.bFinalizer = (phrase_dialog->GetPhrase("0"))->IsFinalizer();
 
-				AddQuestion(phrase_dialog->DialogCaption(), phrase_dialog->GetDialogID(), phInfo);
+				AddQuestion(phrase_dialog->DialogCaption(), phrase_dialog->GetDialogID(), i, phInfo);
 			}
 		}
 	}
@@ -192,16 +155,17 @@ void CUITalkWnd::UpdateQuestions()
 			//выбор доступных фраз из активного диалога
 			if( m_pCurrentDialog && !m_pCurrentDialog->allIsDummy() )
 			{			
+				int number = 0;
 				for(PHRASE_VECTOR::const_iterator   it = m_pCurrentDialog->PhraseList().begin();
 					it != m_pCurrentDialog->PhraseList().end();
-					++it)
+					++it, ++number)
 				{
 					SPhraseInfo phInfo;
 					CPhrase* phrase = *it;
 					phInfo.bFinalizer = phrase->IsFinalizer();
 					phInfo.sIconName = phrase->GetIconName();
 					phInfo.bUseIconLtx = phrase->GetIconUsingLTX();
-					AddQuestion(m_pCurrentDialog->GetPhraseText(phrase->GetID() ), phrase->GetID(), phInfo);
+					AddQuestion(m_pCurrentDialog->GetPhraseText(phrase->GetID() ), phrase->GetID(), number, phInfo);
 				}
 			}
 			else
@@ -265,7 +229,6 @@ void CUITalkWnd::Update()
 	if (g_actor && m_pActor && !m_pActor->IsTalking())
 	{
 		StopTalk();
-		return;
 	}
 	else
 	{
@@ -275,38 +238,16 @@ void CUITalkWnd::Update()
 		if (nullptr == pOurGO || nullptr == pOtherGO)
 		{
 			HideDialog();
-			return;
-		}
-	}
-
-	if (!UITalkDialogWnd->IsShown() && GetHolder() && GetHolder()->TopInputReceiver() == this)
-	{
-		// Trade and upgrade windows hide the contents while the talk dialog stays in the input stack.
-		UITalkDialogWnd->Show();
-		if (!IsShown() || !m_pActor)
-		{
-			return;
 		}
 	}
 
 	if (m_bNeedToUpdateQuestions)
 	{
 		UpdateQuestions();
-		if (!IsShown() || !m_pActor)
-		{
-			return;
-		}
-
-		if (!UITalkDialogWnd->m_ClickedQuestionID.size() || !UITalkDialogWnd->HasQuestionWithID(UITalkDialogWnd->m_ClickedQuestionID))
-			UITalkDialogWnd->SetFirstQuestionSelected();
-
-		UITalkDialogWnd->ScrollSelectionIntoView();
 	}
-	UITalkDialogWnd->UpdateQuestionSelection();
 
 	inherited::Update();
 	UpdateCameraDirection(m_pOthersInvOwner->cast_game_object(), m_pOthersInvOwner->GetFocusingOnNpc());
-	UpdateTalkDof();
 	UITalkDialogWnd->UpdateButtonsLayout(b_disable_break, m_pOthersInvOwner->IsTradeEnabled());
 
 	if (playing_sound())
@@ -325,52 +266,43 @@ void CUITalkWnd::Draw()
 
 void CUITalkWnd::Show(bool status)
 {
-	if (status && m_pActor && IsShown())
+	inherited::Show					(status);
+	if(status)
 	{
-		return;
-	}
-
-	inherited::Show(status);
-	if (status)
-	{
-		ActionRepeaters()->ResetAll(nullptr);
-		InitTalkDialog();
-		if (!IsShown() || !m_pActor)
-		{
-			return;
-		}
-		m_pActor->ResetCameraFocus();
+		InitTalkDialog				();
 
 		if (m_pOthersInvOwner->GetFocusingOnNpc())
 		{
 			if (EnableTalkDof && !fsimilar(m_TalkDof.w, -1.0f))
 			{
-				HasTalkDof = true;
-				UpdateTalkDof();
+				m_pActor->Cameras().AddCamEffector(new CEffectorDOF(m_TalkDof, 0.0f));
 			}
 
-			SavedFov = g_fov;
-			HasTalkFov = true;
-			g_fov = SavedFov * m_talkFovScale;
-			Device.SetHudFovScale(m_talkFovScale);
+			g_fov = g_fov * m_talkFovScale;
 		}
 	}
 	else
 	{
-		RestoreTalkEffects();
-		StopSnd();
-		UITalkDialogWnd->Hide();
+		StopSnd						();
+		UITalkDialogWnd->Hide		();
 
-		ToTopicMode();
-		if (m_pActor && m_pActor->IsTalking())
+		if(m_pActor)
 		{
-			m_pActor->StopTalk();
+			if (m_pOthersInvOwner->GetFocusingOnNpc())
+			{
+				g_fov = g_fov / m_talkFovScale;
+
+				GamePersistent().RestoreEffectorDOF();
+				m_pActor->Cameras().RemoveCamEffector(eCEDOF);
+			}
+
+			ToTopicMode					();
+
+			if (m_pActor->IsTalking()) 
+				m_pActor->StopTalk();
+
+			m_pActor = nullptr;
 		}
-		m_pActor = nullptr;
-		m_pOurInvOwner = nullptr;
-		m_pOthersInvOwner = nullptr;
-		m_pOurDialogManager = nullptr;
-		m_pOthersDialogManager = nullptr;
 	}
 }
 
@@ -382,39 +314,6 @@ bool  CUITalkWnd::TopicMode			()
 void  CUITalkWnd::ToTopicMode		() 
 {
 	m_pCurrentDialog.reset();// = DIALOG_SHARED_PTR((CPhraseDialog*)nullptr);
-}
-
-void CUITalkWnd::UpdateTalkDof()
-{
-	if (!HasTalkDof || !m_pOthersInvOwner)
-	{
-		return;
-	}
-
-	Fvector TargetPosition;
-	m_pOthersInvOwner->cast_game_object()->Center(TargetPosition);
-	Fvector TargetDirection;
-	TargetDirection.sub(TargetPosition, Device.vCameraPosition);
-	const float FocusDistance = std::max(TargetDirection.dotproduct(Device.vCameraDirection), EPS_L);
-	// Keep the configured blur distances relative to the conversation partner.
-	Fvector Dof;
-	Dof.set(FocusDistance + m_TalkDof.x - m_TalkDof.y, FocusDistance, FocusDistance + m_TalkDof.z - m_TalkDof.y);
-	GamePersistent().SetEffectorDOF(Dof);
-}
-
-void CUITalkWnd::RestoreTalkEffects()
-{
-	if (HasTalkFov)
-	{
-		g_fov = SavedFov;
-		Device.SetHudFovScale(1.f);
-		HasTalkFov = false;
-	}
-	if (HasTalkDof)
-	{
-		GamePersistent().RestoreEffectorDOF();
-		HasTalkDof = false;
-	}
 }
 
 void CUITalkWnd::AskQuestion()
@@ -431,7 +330,7 @@ void CUITalkWnd::AskQuestion()
 
 			string128	s;
 			xr_sprintf		(s,"ID = [%s] of selected question is out of range of available dialogs ",UITalkDialogWnd->m_ClickedQuestionID.c_str());
-			VERIFY2(false, s);
+			VERIFY2(FALSE, s);
 		}
 
 		m_pCurrentDialog = m_pOurDialogManager->GetDialogByID( UITalkDialogWnd->m_ClickedQuestionID);
@@ -450,21 +349,22 @@ void CUITalkWnd::AskQuestion()
 
 void CUITalkWnd::SayPhrase(const shared_str& phrase_id)
 {
-	AddAnswer(m_pCurrentDialog->GetPhraseText(phrase_id), m_pOurInvOwner->NameReal());
+
+	AddAnswer(m_pCurrentDialog->GetPhraseText(phrase_id), m_pOurInvOwner->Name());
 	m_pOurDialogManager->SayPhrase(m_pCurrentDialog, phrase_id);
 	//если диалог завершился, перейти в режим выбора темы
 	if(m_pCurrentDialog->IsFinished()) ToTopicMode();
 }
 
-void CUITalkWnd::AddQuestion(const shared_str& text, const shared_str& value, SPhraseInfo phInfo)
+void CUITalkWnd::AddQuestion(const shared_str& text, const shared_str& value, int number, SPhraseInfo phInfo)
 {
 	if(text.size() == 0)
 		return;
 
-	UITalkDialogWnd->AddQuestion(text.c_str(), value.c_str(), phInfo);
+	UITalkDialogWnd->AddQuestion(g_pStringTable->translate(text).c_str(), value.c_str(), number, phInfo);
 }
 
-void CUITalkWnd::AddAnswer(const shared_str& text, const char* SpeakerName)
+void CUITalkWnd::AddAnswer(const shared_str& text, LPCSTR SpeakerName)
 {
 	//для пустой фразы вообще ничего не выводим
 	if(text.size() == 0)
@@ -473,8 +373,8 @@ void CUITalkWnd::AddAnswer(const shared_str& text, const char* SpeakerName)
 	}
 	PlaySnd			(text.c_str());
 
-	bool i_am = (0 == xr_strcmp(SpeakerName, m_pOurInvOwner->NameReal()));
-	UITalkDialogWnd->AddAnswer(SpeakerName, text.c_str(), i_am);
+	bool i_am = (0 == xr_strcmp(SpeakerName, m_pOurInvOwner->Name()));
+	UITalkDialogWnd->AddAnswer(SpeakerName,*g_pStringTable->translate(text),i_am);
 }
 
 void CUITalkWnd::SwitchToTrade()
@@ -482,7 +382,10 @@ void CUITalkWnd::SwitchToTrade()
 	if ( m_pOurInvOwner->IsTradeEnabled() && m_pOthersInvOwner->IsTradeEnabled() )
 	{
 		UITalkDialogWnd->Hide();
-		CurrentGameUI()->StartTrade	(m_pOurInvOwner, m_pOthersInvOwner);
+		if (CurrentGameUI())
+		{
+			CurrentGameUI()->StartTrade	(m_pOurInvOwner, m_pOthersInvOwner);
+		}
 		StopSnd();
 	}
 }
@@ -525,111 +428,7 @@ bool CUITalkWnd::OnKeyboardAction(int dik, EUIMessages keyboard_action)
 	return inherited::OnKeyboardAction(dik,keyboard_action);
 }
 
-bool CUITalkWnd::OnGamepadKeyAction(int id, EUIMessages gamepad_action)
-{
-	if (gamepad_action==WINDOW_KEY_PRESSED)
-	{
-		switch (get_binded_action(id, agUIGeneral))
-		{
-			case kUI_BACK:
-			{
-				if (!b_disable_break)
-				{
-					HideDialog();
-					return true;
-				}
-				else
-				{
-					// Exiting without picking a question is disabled
-					// So we need to pick a question with finalizer mark (if there is one) and select it
-					// In kbd mode this question(btn) has an accelerator key (ESC) tied to it
-					return UITalkDialogWnd->TryClickFinalizerQuestion();
-				}
-			}
-			case kUI_ACTION_2:
-			{
-				if (UITalkDialogWnd->mechanic_mode)
-					SwitchToUpgrade();
-				else
-					SwitchToTrade();
-				return true;
-			}
-			case kUI_UP:
-			{
-				if (!any_binded_key_for_action_pressed_c(kUI_DOWN))
-					UITalkDialogWnd->OffsetQuestionSelection(false, true);
-				ActionRepeaters()->SetActionStarted(this, kUI_UP);
-				return true;
-			}
-			case kUI_DOWN:
-			{
-				if (!any_binded_key_for_action_pressed_c(kUI_UP))
-					UITalkDialogWnd->OffsetQuestionSelection(true, true);
-				ActionRepeaters()->SetActionStarted(this, kUI_DOWN);
-				return true;
-			}
-			case kUI_SECONDARY_DOWN:
-			{
-				ActionRepeaters()->SetActionStarted(this, kUI_SECONDARY_DOWN);
-				return true;
-			}
-			case kUI_SECONDARY_UP:
-			{
-				ActionRepeaters()->SetActionStarted(this, kUI_SECONDARY_UP);
-				return true;
-			}
-			case kUI_ACCEPT:
-			{
-				VERIFY(UITalkDialogWnd->m_ClickedQuestionID != "");
-				if (UITalkDialogWnd->m_ClickedQuestionID != "")
-				{
-					SendMessage(UITalkDialogWnd, TALK_DIALOG_QUESTION_CLICKED);
-				}
-				return true;
-			}
-		}
-	}
-
-	return inherited::OnGamepadKeyAction(id,gamepad_action);
-}
-
-bool CUITalkWnd::OnGamepadKeyHold(int id)
-{
-	if (!IR_process()) 
-		return false;
-
-	switch (get_binded_action(id, agUIGeneral))
-	{
-		case kUI_SECONDARY_UP: 
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kUI_SECONDARY_UP) && !any_binded_key_for_action_pressed_c(kUI_SECONDARY_DOWN))
-				UITalkDialogWnd->ScrollLogUp();
-			return true;
-		}
-		case kUI_SECONDARY_DOWN:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kUI_SECONDARY_DOWN) && !any_binded_key_for_action_pressed_c(kUI_SECONDARY_UP))
-				UITalkDialogWnd->ScrollLogDown();
-			return true;
-		}
-		case kUI_UP:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kUI_UP) && !any_binded_key_for_action_pressed_c(kUI_DOWN))
-				UITalkDialogWnd->OffsetQuestionSelection(false, false);
-			return true;
-		}
-		case kUI_DOWN:
-		{
-			if (ActionRepeaters()->CanRepeatActionNow(this, kUI_DOWN) && !any_binded_key_for_action_pressed_c(kUI_UP))
-				UITalkDialogWnd->OffsetQuestionSelection(true, false);
-			return true;
-		}
-	}
-
-	return inherited::OnGamepadKeyHold(id);
-}
-
-void CUITalkWnd::PlaySnd(const char* text)
+void CUITalkWnd::PlaySnd(LPCSTR text)
 {
 	u32 text_len = xr_strlen(text);
 	
@@ -642,8 +441,8 @@ void CUITalkWnd::PlaySnd(const char* text)
 	
 	string_path	fn;
 	
-	const char* path = "characters_voice\\dialogs\\";
-	const char* ext  = ".ogg";
+	LPCSTR path = "characters_voice\\dialogs\\";
+	LPCSTR ext  = ".ogg";
 	u32 tsize   = sizeof(fn) - xr_strlen(path) - xr_strlen(ext) - 1;
 	if ( text_len > tsize )
 	{
@@ -651,13 +450,13 @@ void CUITalkWnd::PlaySnd(const char* text)
 	}
 
 	strncpy_s( fn, sizeof(fn), path, xr_strlen(path) );
-	strncat(fn, text, text_len);
-	strncat(fn, ext, xr_strlen(ext));
+	strncat_s( fn, sizeof(fn), text, text_len );
+	strncat_s( fn, sizeof(fn), ext,  xr_strlen(ext) );
 
 	//	strconcat( sizeof(fn), fn, "characters_voice\\dialogs\\", text2, ".ogg" );
 
 	StopSnd();
-	if (FS.exist(_game_sounds_, fn))
+	if (FS.exist("$game_sounds$", fn))
 	{
 		VERIFY(m_pActor);
 		if (!m_pActor->OnDialogSoundHandlerStart(m_pOthersInvOwner, fn))
@@ -673,44 +472,20 @@ void CUITalkWnd::PlaySnd(const char* text)
 
 void CUITalkWnd::StopSnd()
 {
-	if (m_pActor && m_pOthersInvOwner && m_pActor->OnDialogSoundHandlerStop(m_pOthersInvOwner)) return;
+	if (m_pActor && m_pActor->OnDialogSoundHandlerStop(m_pOthersInvOwner)) return;
 
-	if(m_sound.is_playing()) 
+	if(m_sound._feedback()) 
 		m_sound.stop	();
 }
 
-void CUITalkWnd::AddIconedMessage(const char* caption, const char* text, const char* texture_name, const char* templ_name)
+void CUITalkWnd::AddIconedMessage(LPCSTR caption, LPCSTR text, LPCSTR texture_name, LPCSTR templ_name)
 {
 	UITalkDialogWnd->AddIconedAnswer(caption, text, texture_name, templ_name);
-}
-
-void CUITalkWnd::AddIconedMessage(const char* text, const char* texture_name, Frect texture_rect, const char* templ_name)
-{
-	UITalkDialogWnd->AddIconedAnswer(text, texture_name, texture_rect, templ_name);
 }
 
 void CUITalkWnd::StopTalk()
 {
 	HideDialog();
-}
-
-void CUITalkWnd::ReleaseParticipant(const CInventoryOwner& Participant)
-{
-	if (&Participant != m_pOurInvOwner && &Participant != m_pOthersInvOwner)
-	{
-		return;
-	}
-
-	if (CUIActorMenuBase* Menu = CurrentGameUI()->GetActiveInventoryWindow(); Menu && m_pOthersInvOwner && Menu->GetPartner() == m_pOthersInvOwner)
-	{
-		Menu->HideDialog();
-	}
-	HideDialog();
-}
-
-bool CUITalkWnd::IsActiveTalkUi()
-{
-	return IsShown();
 }
 
 void CUITalkWnd::Stop()

@@ -13,10 +13,9 @@ class CMotionDef;
 class CBlend;
 class IKinematicsAnimated;
 
-class CAI_Crow final : public CEntity
+class CAI_Crow : public CEntity
 {
-	using inherited = CEntity;
-
+	typedef	CEntity inherited;
 	enum ECrowStates 	{
 		eUndef		= -1,
 		eDeathFall	= 0,
@@ -32,18 +31,18 @@ class CAI_Crow final : public CEntity
 	// animations
 	struct SAnim
 	{
-		using MotionSVec = FixedVector<MotionID,MAX_ANIM_COUNT>;
+		typedef			svector<MotionID,MAX_ANIM_COUNT> MotionSVec;
 		MotionSVec		m_Animations;
 		const MotionID	&GetRandom	(){return m_Animations[Random.randI(0,m_Animations.size())];}
-		void			Load		(IKinematicsAnimated* visual, const char* prefix, const char* prefix2);
+		void			Load		(IKinematicsAnimated* visual, LPCSTR prefix);
 	};
 
 	struct SSound
 	{
-		using SoundSVec = FixedVector<ref_sound,MAX_SND_COUNT>;
+		typedef			svector<ref_sound,MAX_SND_COUNT>		SoundSVec;
 		SoundSVec		m_Sounds;
 		ref_sound&		GetRandom		()	{return m_Sounds[Random.randI(0,m_Sounds.size())];}
-		void			Load			(const char* prefix);
+		void			Load			(LPCSTR prefix);
 		void			SetPosition		(const Fvector& pos);
 		void			Unload			();
 	};
@@ -101,23 +100,18 @@ protected:
 	
 	void			UpdateWorkload				(float DT);
 
-	xr_vector<ISpatialShared> nearbyObjects;
-	// Fly to nearby corpses instead of circling the actor.
-	bool CorpseAttraction = true;
-	float CorpseAttractionRadius = 300.0f;
-
 public:						
 	u32				o_workload_frame	;
 	u32				o_workload_rframe	;
 public:
 					CAI_Crow();
 	virtual			~CAI_Crow();
-	virtual void	Load						( const char* section );
+	virtual void	Load						( LPCSTR section );
 			void	init						();
-	virtual bool	net_Spawn					( CSE_Abstract* DC );
+	virtual BOOL	net_Spawn					( CSE_Abstract* DC );
 	virtual void	net_Destroy					();
-	virtual bool	renderable_ShadowGenerate	()			{ return false;	}
-	virtual bool	renderable_ShadowReceive	()			{ return false;	}
+	virtual BOOL	renderable_ShadowGenerate	()			{ return FALSE;	}
+	virtual BOOL	renderable_ShadowReceive	()			{ return FALSE;	}
 	virtual void	renderable_Render			();
 	virtual void	shedule_Update				(u32 DT);
 	virtual void	UpdateCL					();
@@ -127,6 +121,9 @@ public:
 	virtual void	net_Export					(NET_Packet& P);
 	virtual void	net_Import					(NET_Packet& P);
 
+	virtual void	g_fireParams				(const CHudItem* /**pHudItem/**/, Fvector& /**P/**/, Fvector& /**D/**/)	{};
+	virtual void	g_WeaponBones				(int &/**L/**/, int &/**R1/**/, int &/**R2/**/)	{};
+
 	virtual void	HitSignal					(float	HitAmount,	Fvector& local_dir, CObject* who, s16 element);
 	virtual void	HitImpulse					(float	amount,		Fvector& vWorldDir, Fvector& vLocalDir);
 	virtual	void	Hit							(SHit* pHDS);
@@ -134,11 +131,10 @@ public:
 	virtual	float	ffGetFov					() const {return 150.f;	}
 	virtual	float	ffGetRange					() const {return 30.f;	}
 
+	virtual BOOL	IsVisibleForHUD	()			{ return FALSE;		}
 	virtual bool	IsVisibleForZones()			{ return false;		}
-	virtual bool	UsedAI_Locations()			;
+	virtual BOOL	UsedAI_Locations()			;
 	virtual void	create_physic_shell	()		;
-
-	virtual	void	net_Relcase(CObject* O);
 
 public:
 	DECLARE_SCRIPT_REGISTER_FUNCTION

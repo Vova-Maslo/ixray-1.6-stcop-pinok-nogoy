@@ -3,7 +3,7 @@
 
 #pragma warning(push)
 #pragma warning(disable:4995)
-#include <steam/steamnetworkingsockets.h>
+#include "GameNetworkingSockets/steam/steamnetworkingsockets.h"
 #pragma warning(pop)
 
 class XRNETSERVER_API SteamNetClient : public BaseClient

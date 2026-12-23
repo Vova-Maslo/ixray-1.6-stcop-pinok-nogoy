@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../../xrCore/Containers/FixedMap.h"
+#include "../../xrCore/FixedMap.h"
 
 //#define USE_DOUG_LEA_ALLOCATOR_FOR_RENDER
 
@@ -60,22 +60,17 @@
 	using render_allocator = xr_allocator;
 #endif // USE_DOUG_LEA_ALLOCATOR_FOR_RENDER
 
-#include "MuDraw.h"
-
 class dxRender_Visual;
+
+// #define	USE_RESOURCE_DEBUGGER
 
 namespace R_dsgraph
 {
 	// Elementary types
-	// geom==nullptr selects the virtual Render() path; MT_NORMAL visuals resolve their draw
-	// parameters at insert time so the render walk never dereferences the visual at all.
 	struct _NormalItem
 	{
 		float ssa;
-		float R;
 		dxRender_Visual* pVisual;
-		SGeometry* geom;
-		u32 vBase, vCount, iBase, pCount;
 	};
 
 	struct _MatrixItem
@@ -97,32 +92,31 @@ namespace R_dsgraph
 		dxRender_Visual* pVisual;
 	};
 
-#ifdef USE_DX11	//	DX10 needs shader signature to propperly bind deometry to shader
-	using vs_type = SVS*;
-	using gs_type = ID3DGeometryShader*;
-	using hs_type = ID3D11HullShader*;
-	using ds_type = ID3D11DomainShader*;
-#else //USE_DX11
-	using vs_type = ID3DVertexShader*;
+#ifdef USE_RESOURCE_DEBUGGER
+		using vs_type = ref_vs;
+		using ps_type = ref_ps;
+#ifdef USE_DX11
+		using gs_type = ref_gs;
+		using hs_type = ref_hs;
+		using ds_type = ref_ds;
+#endif //USE_DX11
+#else
+	#ifdef USE_DX11	//	DX10 needs shader signature to propperly bind deometry to shader
+		using vs_type = SVS*;
+		using gs_type = ID3DGeometryShader*;
+		using hs_type = ID3D11HullShader*;
+		using ds_type = ID3D11DomainShader*;
+	#else //USE_DX11
+		using vs_type = ID3DVertexShader*;
+	#endif
+		using ps_type = ID3DPixelShader*;
 #endif
-	using ps_type = ID3DPixelShader*;
+
+
 
 	// NORMAL
 	using mapNormalDirect = xr_vector<_NormalItem,render_allocator::helper<_NormalItem>::result>;
-#if RENDER == R_R1 || RENDER == R_R2
-	struct mapNormalItems : mapNormalDirect
-	{
-		xr_vector<MuItem> MuDraws;
-
-		void clear()
-		{
-			MuDraws.clear();
-			mapNormalDirect::clear();
-		}
-	};
-#else
 	using mapNormalItems = mapNormalDirect;
-#endif
 	using mapNormalTextures = FixedMAP<STextureList*,mapNormalItems,render_allocator>;
 	using mapNormalStates = FixedMAP<ID3DState*,mapNormalTextures,render_allocator>;
 	using mapNormalCS = FixedMAP<R_constant_table*,mapNormalStates,render_allocator>;
@@ -150,11 +144,7 @@ namespace R_dsgraph
 
 	// MATRIX
 	using mapMatrixDirect = xr_vector<_MatrixItem,render_allocator::helper<_MatrixItem>::result>;
-	struct mapMatrixItems
-	{
-		mapMatrixDirect visuals;
-		xr_vector<dxRender_Visual*, render_allocator::helper<dxRender_Visual*>::result> particles;
-	};
+	using mapMatrixItems = mapMatrixDirect;
 	using mapMatrixTextures = FixedMAP<STextureList*,mapMatrixItems,render_allocator>;
 	using mapMatrixStates = FixedMAP<ID3DState*,mapMatrixTextures,render_allocator>;
 	using mapMatrixCS = FixedMAP<R_constant_table*,mapMatrixStates,render_allocator>;
@@ -177,15 +167,6 @@ namespace R_dsgraph
 #endif
 	using mapMatrix_T = mapMatrixVS;
 	using mapMatrixPasses_T = mapMatrix_T[SHADER_PASSES_MAX];
-	struct RecordedDrawGroups
-	{
-		xr_hash_set<const mapNormalItems*> Static;
-		xr_hash_set<const mapMatrixItems*> Matrix;
-		bool StaticComplete = false;
-		bool MatrixComplete = false;
-	};
-
-	void InsertMatrixPasses(mapMatrixPasses_T (&Passes)[2], ShaderElement& Element, const bool* Mask, const _MatrixItem& Item);
 
 	// Top level
 	using mapSorted_T = FixedMAP<float,_MatrixItemS,render_allocator>;
@@ -196,45 +177,4 @@ namespace R_dsgraph
 
 	using mapLOD_T = FixedMAP<float,_LodItem,render_allocator>;
 	using mapLOD_Node = mapLOD_T::TNode;
-
-	struct StaticGraphOptions
-	{
-		Fvector Camera;
-		float Fov;
-		float FarPlane;
-		float FogDistance;
-		float FullDetailScale;
-		float Discard;
-		float LodA;
-		float LodB;
-		float DetailRange;
-		u32 Phase;
-		int OptimizationLevel;
-		bool OptimizeShadows;
-		bool Distortion;
-		bool ClearBB;
-		bool PassMask[3];
-
-		bool operator==(const StaticGraphOptions&) const = default;
-	};
-
-#if RENDER == R_R4
-	bool IsDynamicShadowVisualValuable(const Fsphere& Sphere, const Fvector& Center, const StaticGraphOptions& Options,
-		int Optimization, bool IgnoreOptimization);
-#endif
-
-	struct StaticGraphQueues
-	{
-		mapNormalPasses_T mapNormalPasses[2];
-#if RENDER == R_R1 || RENDER == R_R2
-		void PrepareMuBatches(float Start, float End);
-#endif
-		mapSorted_T mapSorted;
-		mapLOD_T mapLOD;
-		mapSorted_T mapDistort;
-#if RENDER != R_R1
-		mapSorted_T mapWmark;
-		mapSorted_T mapEmissive;
-#endif
-	};
 };

@@ -4,8 +4,8 @@
 class CBlender_Blur : public IBlender  
 {
 public:
-	virtual		const char*		getComment()	{ return "INTERNAL: blur";	}
-	virtual		bool		canBeLMAPped()	{ return false; }
+	virtual		LPCSTR		getComment()	{ return "INTERNAL: blur";	}
+	virtual		BOOL		canBeLMAPped()	{ return FALSE; }
 
 	virtual		void		Save			(IWriter&  fs);
 	virtual		void		Load			(IReader&	fs, u16 version);

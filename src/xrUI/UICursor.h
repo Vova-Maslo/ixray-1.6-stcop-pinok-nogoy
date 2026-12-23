@@ -2,16 +2,15 @@
 #include "ui_base.h"
 
 class UI_API CUIStatic;
-class UI_API CUI3dStatic;
 
-class UI_API CUICursor :
+class UI_API CUICursor :	
 	public pureRender,
 	public pureScreenResolutionChanged
 {
 	bool			bVisible;
 	Fvector2		vPos;
 	Fvector2		vPrevPos;
-    CUI3dStatic*    m_3dstatic;
+	CUIStatic*		m_static;
 	void			InitInternal				();
 public:
 					CUICursor					();
@@ -27,8 +26,5 @@ public:
 
 	bool			IsVisible					() {return bVisible;}
 	void			Show();
-	void			Hide						();
-	CUIStatic*		m_static_text;
-	CUIStatic*		m_static;
-	float			m_width_initial = 0.0f;
+	void			Hide						() {bVisible = false;}
 };

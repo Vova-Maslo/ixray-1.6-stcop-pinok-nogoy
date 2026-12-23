@@ -9,7 +9,7 @@
 
 #ifdef DEBUG_DRAW
 #	include "debug_renderer.h"
-#	include "Level.h"
+#	include "level.h"
 #	include "PHDebug.h"
 #endif
 
@@ -55,11 +55,11 @@ CClimableObject::~CClimableObject	()
 {
 
 }
-void CClimableObject::	Load				( const char* section)
+void CClimableObject::	Load				( LPCSTR section)
 {
 	inherited::Load(section);
 }
-bool CClimableObject::	net_Spawn			( CSE_Abstract* DC)
+BOOL CClimableObject::	net_Spawn			( CSE_Abstract* DC)
 {
 	CSE_Abstract				*e = (CSE_Abstract*)(DC);
 	CSE_ALifeObjectClimable	*CLB=smart_cast<CSE_ALifeObjectClimable*>(e);
@@ -67,13 +67,12 @@ bool CClimableObject::	net_Spawn			( CSE_Abstract* DC)
 	m_material = GMLib.GetMaterialIdx( CLB->material.c_str() );
 	const Fmatrix& b=CLB->shapes[0].data.box;
 	m_box.m_halfsize.set(b._11,b._22,b._33);
-	m_radius= std::max(std::max(m_box.m_halfsize.x,m_box.m_halfsize.y),m_box.m_halfsize.z);
+	m_radius=_max(_max(m_box.m_halfsize.x,m_box.m_halfsize.y),m_box.m_halfsize.z);
 
 	//m_box.m_halfsize.set(1.f,1.f,1.f);
-	bool ret	= inherited::net_Spawn(DC);
+	BOOL ret	= inherited::net_Spawn(DC);
 
-	SpatialComponent->type &= ~ESPATIAL_TYPE::VISIBLEFORAI;
-	SpatialComponent->type |= ESPATIAL_TYPE::LADDER;
+	SpatialComponent->spatial.type &= ~STYPE_VISIBLEFORAI;
 
 	const float f_min_width=0.2f;
 	Fvector shift;shift.set(0.f,0.f,0.f);
@@ -299,9 +298,9 @@ bool CClimableObject::BeforeLadder(CPHCharacter *actor,float tolerance/*=0.f*/)c
 	return d.dotproduct(n)<-(width+actor->FootRadius()/2.f+tolerance);
 }
 
-bool CClimableObject::UsedAI_Locations()
+BOOL CClimableObject::UsedAI_Locations()
 {
-	return false;
+	return FALSE;
 }
 
 

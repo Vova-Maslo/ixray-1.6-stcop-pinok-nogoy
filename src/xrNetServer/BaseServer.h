@@ -101,7 +101,7 @@ protected:
 	CTimer*					device_timer;
 
 public:
-	BaseServer(CTimer* timer, bool	Dedicated);
+	BaseServer(CTimer* timer, BOOL	Dedicated);
 	virtual ~BaseServer();
 
 protected:
@@ -110,11 +110,11 @@ protected:
 	void					BannedList_Load();
 	void					IpList_Load();
 	void					IpList_Unload();
-	const char*					GetBannedListName();
+	LPCSTR					GetBannedListName();
 
 	void					UpdateBannedList();
 
-	void					ParseConnectionOptions(const char* options, ServerConnectionOptions& out);
+	void					ParseConnectionOptions(LPCSTR options, ServerConnectionOptions& out);
 
 	virtual bool			CreateConnection(GameDescriptionData& game_descr, ServerConnectionOptions& opt);
 	virtual void			DestroyConnection() {}
@@ -134,7 +134,7 @@ public:
 	IC int					GetPort() const { return psNET_Port; };
 	IC u32					GetMaxPlayers() const { return 32; }
 
-	EConnect				Connect(const char* options, GameDescriptionData & game_descr);
+	EConnect				Connect(LPCSTR options, GameDescriptionData & game_descr);
 	void					Disconnect();
 
 	IClient*            ID_to_client(ClientID ID, bool ScanAll = false);
@@ -156,8 +156,8 @@ public:
 	virtual void			UpdateClientStatistic(IClient* C) {}
 
 	// disconnect
-	virtual bool			DisconnectClient(IClient* C, const char* Reason) { return false; }
-	virtual bool			DisconnectAddress(const ip_address& Address, const char* reason);
+	virtual bool			DisconnectClient(IClient* C, LPCSTR Reason) { return false; }
+	virtual bool			DisconnectAddress(const ip_address& Address, LPCSTR reason);
 
 	// send
 	virtual void			SendTo_LL(ClientID ID, void* data, u32 size, u32 dwFlags = DPNSEND_GUARANTEED, u32 dwTimeout = 0);
@@ -182,6 +182,7 @@ public:
 	virtual u32				  OnMessage(NET_Packet& P, ClientID sender) { return 0; };	// Non-Zero means broadcasting with "flags" as returned
 
 	virtual IClient*		  client_Create() { return nullptr; } // create client info
+	virtual void			  client_Replicate() {} // replicate current state to client
 	virtual void			  client_Destroy(IClient* C) {} // destroy client info
 
 
@@ -206,5 +207,9 @@ public:
 #endif //#ifdef DEBUG
 		csMessage.Leave();
 	}
+
+#ifdef DEBUG
+	bool					    IsPlayersMonitorLockedByMe()	const { return net_players.IsCurrentThreadIteratingOnClients() && !sender_functor_invoked; };
+#endif
 };
 

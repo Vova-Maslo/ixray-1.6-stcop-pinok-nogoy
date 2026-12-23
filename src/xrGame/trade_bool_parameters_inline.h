@@ -8,7 +8,9 @@
 
 #pragma once
 
-IC	CTradeBoolParameters::CTradeBoolParameters	() = default;
+IC	CTradeBoolParameters::CTradeBoolParameters	()
+{
+}
 
 IC	void CTradeBoolParameters::clear			()
 {

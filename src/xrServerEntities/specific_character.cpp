@@ -1,86 +1,9 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "specific_character.h"
 
 #ifdef  XRGAME_EXPORTS
 #include "PhraseDialog.h"
 #include "../xrEngine/string_table.h"
-
-namespace SupplySections
-{
-	xr_string_view Trim(xr_string_view Text)
-	{
-		const size_t Begin = Text.find_first_not_of(" \t\r");
-		if (Begin == xr_string_view::npos)
-		{
-			return {};
-		}
-
-		const size_t End = Text.find_last_not_of(" \t\r");
-		return Text.substr(Begin, End - Begin + 1);
-	}
-
-	// A supplies line "@section" is replaced by the lines of that system.ltx section,
-	// so loadouts can live in LTX and be changed with DLTX
-	void Expand(xr_string& Supplies, const char* CharacterId)
-	{
-		if (Supplies.find('@') == xr_string::npos)
-		{
-			return;
-		}
-
-		xr_string Result;
-		Result.reserve(Supplies.size());
-
-		size_t Pos = 0;
-		while (Pos < Supplies.size())
-		{
-			size_t End = Supplies.find('\n', Pos);
-			if (End == xr_string::npos)
-			{
-				End = Supplies.size();
-			}
-
-			const xr_string_view Line = xr_string_view(Supplies).substr(Pos, End - Pos);
-			const xr_string_view Trimmed = Trim(Line);
-
-			if (!Trimmed.empty() && Trimmed.front() == '@')
-			{
-				const xr_string_view SectionView = Trim(Trimmed.substr(1));
-				const xr_string Section(SectionView.data(), static_cast<u32>(SectionView.size()));
-
-				if (pSettings->section_exist(Section.c_str()))
-				{
-					for (const CInifile::Item& Item : pSettings->r_section(Section.c_str()).Data)
-					{
-						Result += Item.first.c_str();
-						if (Item.second.size())
-						{
-							Result += " = ";
-							Result += Item.second.c_str();
-						}
-						Result += '\n';
-					}
-				}
-				else
-				{
-					Msg("! Specific character '%s': supplies section '%s' not found", CharacterId, Section.c_str());
-				}
-			}
-			else
-			{
-				Result += Line;
-				if (End < Supplies.size())
-				{
-					Result += '\n';
-				}
-			}
-
-			Pos = End + 1;
-		}
-
-		Supplies = Result;
-	}
-}
 
 
 SSpecificCharacterData::SSpecificCharacterData()
@@ -95,8 +18,8 @@ SSpecificCharacterData::SSpecificCharacterData()
 	m_StartDialog			= nullptr;
 	m_ActorDialogs.clear	(); 
 
-	m_Rank					= -type_max(s32);
-	m_Reputation			= -type_max(s32);
+	m_Rank					= NO_RANK;
+	m_Reputation			= NO_REPUTATION;
 
 	m_bNoRandom				= false;
 	m_bDefaultForCommunity	= false;
@@ -140,7 +63,7 @@ void CSpecificCharacter::Load(shared_str id)
 }
 
 
-void CSpecificCharacter::load_shared	(const char*)
+void CSpecificCharacter::load_shared	(LPCSTR)
 {
 #if 0
 	CTimer			timer;
@@ -177,7 +100,7 @@ void CSpecificCharacter::load_shared	(const char*)
 	
 #ifdef  XRGAME_EXPORTS
 
-	const char* start_dialog = pXML->Read("start_dialog", 0, nullptr);
+	LPCSTR start_dialog = pXML->Read("start_dialog", 0, nullptr);
 	if(start_dialog)
 	{
 		data()->m_StartDialog	= start_dialog;
@@ -199,7 +122,7 @@ void CSpecificCharacter::load_shared	(const char*)
 
 	//игровое имя персонажа
 	data()->m_sGameName		= pXML->Read("name", 0, "");
-	data()->m_sBioText		= pXML->Read("bio", 0, "");
+	data()->m_sBioText		= g_pStringTable->translate(pXML->Read("bio", 0, ""));
 
 
 	data()->m_fPanic_threshold		= pXML->ReadFlt("panic_threshold",0,0.f);
@@ -227,8 +150,6 @@ void CSpecificCharacter::load_shared	(const char*)
 			str.replace(pos, 2, "\n");
 			pos = str.find("\\n", pos + 1);
 		}
-
-		SupplySections::Expand(str, *m_OwnId);
 	}
 
 	data()->m_sNpcConfigSect		= pXML->Read("npc_config", 0, "");
@@ -242,7 +163,7 @@ void CSpecificCharacter::load_shared	(const char*)
 	int classes_num					= pXML->GetNodesNum (pXML->GetLocalRoot(), "class");
 	for(int i=0; i<classes_num; i++)
 	{
-		const char* char_class			= pXML->Read	("class", 0, "");
+		LPCSTR char_class			= pXML->Read	("class", 0, "");
 		if(char_class)
 		{
 			char* buf_str			= xr_strdup(char_class);
@@ -255,7 +176,7 @@ void CSpecificCharacter::load_shared	(const char*)
 
 #ifdef  XRGAME_EXPORTS
 
-	const char* team = pXML->Read("community", 0, nullptr);
+	LPCSTR team = pXML->Read("community", 0, nullptr);
 	R_ASSERT3(team != nullptr, "'community' field not fulfiled for specific character", *m_OwnId);
 	
 	char* buf_str = xr_strdup(team);
@@ -263,47 +184,47 @@ void CSpecificCharacter::load_shared	(const char*)
 	data()->m_Community.set(buf_str);
 	xr_free(buf_str);
 	
-	if(data()->m_Community.index() == s32(-1))
+	if(data()->m_Community.index() == NO_COMMUNITY_INDEX)
 		Debug.fatal(DEBUG_INFO,"wrong 'community' '%s' in specific character %s ", team, *m_OwnId);
 
-	data()->m_Rank = pXML->ReadInt("rank", 0, -type_max(s32));
-	if (data()->m_Rank == -type_max(s32))
+	data()->m_Rank = pXML->ReadInt("rank", 0, NO_RANK);
+	if (data()->m_Rank == NO_RANK)
 	{
 		data()->rankDef.minRank = pXML->ReadAttribInt("rank", 0, "min", data()->m_Rank);
 		data()->rankDef.maxRank = pXML->ReadAttribInt("rank", 0, "max", data()->rankDef.minRank);
 		data()->m_Rank = data()->rankDef.minRank;
 
-		R_ASSERT3(data()->rankDef.minRank != -type_max(s32), "'Min rank' field not fulfiled for specific character", *m_OwnId);
-		R_ASSERT3(data()->rankDef.maxRank != -type_max(s32), "'Max rank' field not fulfiled for specific character", *m_OwnId);
+		R_ASSERT3(data()->rankDef.minRank != NO_RANK, "'Min rank' field not fulfiled for specific character", *m_OwnId);
+		R_ASSERT3(data()->rankDef.maxRank != NO_RANK, "'Max rank' field not fulfiled for specific character", *m_OwnId);
 	}
 	else {
 		data()->rankDef.minRank = data()->rankDef.maxRank = data()->m_Rank;
 	}
 
-	R_ASSERT3(data()->m_Rank != -type_max(s32), "'rank' field not fulfiled for specific character", *m_OwnId);
+	R_ASSERT3(data()->m_Rank != NO_RANK, "'rank' field not fulfiled for specific character", *m_OwnId);
 
-	data()->m_Reputation	= pXML->ReadInt("reputation", 0, -type_max(s32));
-	if (data()->m_Reputation == -type_max(s32))
+	data()->m_Reputation	= pXML->ReadInt("reputation", 0, NO_REPUTATION);
+	if (data()->m_Reputation == NO_REPUTATION)
 	{
 		data()->reputationDef.minReputation = pXML->ReadAttribInt("reputation", 0, "min", data()->m_Reputation);
 		data()->reputationDef.maxReputation = pXML->ReadAttribInt("reputation", 0, "max", data()->reputationDef.minReputation);
 		data()->m_Reputation = data()->reputationDef.minReputation;
 
-		R_ASSERT3(data()->reputationDef.minReputation != -type_max(s32), "'Min reputation' field not fulfiled for specific character", *m_OwnId);
-		R_ASSERT3(data()->reputationDef.maxReputation != -type_max(s32), "'Max reputation' field not fulfiled for specific character", *m_OwnId);
+		R_ASSERT3(data()->reputationDef.minReputation != NO_REPUTATION, "'Min reputation' field not fulfiled for specific character", *m_OwnId);
+		R_ASSERT3(data()->reputationDef.maxReputation != NO_REPUTATION, "'Max reputation' field not fulfiled for specific character", *m_OwnId);
 	}
 	else {
 		data()->reputationDef.minReputation = data()->reputationDef.maxReputation = data()->m_Reputation;
 	}
 
-	R_ASSERT3(data()->m_Reputation != -type_max(s32), "'reputation' field not fulfiled for specific character", *m_OwnId);
+	R_ASSERT3(data()->m_Reputation != NO_REPUTATION, "'reputation' field not fulfiled for specific character", *m_OwnId);
 
 	if(pXML->NavigateToNode(pXML->GetLocalRoot(), "money", 0))
 	{
 		MoneyDef().min_money	= pXML->ReadAttribInt("money", 0, "min");
 		MoneyDef().max_money	= pXML->ReadAttribInt("money", 0, "max");
 		MoneyDef().inf_money	= !!pXML->ReadAttribInt("money", 0, "infinitive");
-		MoneyDef().max_money	= std::max(MoneyDef().max_money, MoneyDef().min_money); // :)
+		MoneyDef().max_money	= _max(MoneyDef().max_money, MoneyDef().min_money); // :)
 
 	}else{
 		MoneyDef().min_money	= 0;
@@ -321,7 +242,7 @@ void CSpecificCharacter::load_shared	(const char*)
 
 #ifdef  XRGAME_EXPORTS
 
-const char* CSpecificCharacter::Name() const 
+LPCSTR CSpecificCharacter::Name() const 
 {
 	return	data()->m_sGameName.c_str();
 }
@@ -336,17 +257,17 @@ const CHARACTER_COMMUNITY& CSpecificCharacter::Community() const
 	return	data()->m_Community;
 }
 
-const char* CSpecificCharacter::SupplySpawn	() const 
+LPCSTR CSpecificCharacter::SupplySpawn	() const 
 {
 	return data()->m_sSupplySpawn.c_str();
 }
 
-const char* CSpecificCharacter::NpcConfigSect () const 
+LPCSTR CSpecificCharacter::NpcConfigSect () const 
 {
 	return data()->m_sNpcConfigSect.c_str();
 }
 
-const char* CSpecificCharacter::sound_voice_prefix () const 
+LPCSTR CSpecificCharacter::sound_voice_prefix () const 
 {
 	return data()->m_sound_voice_prefix.c_str();
 }
@@ -371,7 +292,7 @@ bool CSpecificCharacter::upgrade_mechanic() const
 	return data()->m_upgrade_mechanic;
 }
 
-const char* CSpecificCharacter::critical_wound_weights () const 
+LPCSTR CSpecificCharacter::critical_wound_weights () const 
 {
 	return data()->m_critical_wound_weights.c_str();
 }
@@ -383,17 +304,17 @@ shared_str CSpecificCharacter::terrain_sect		() const
 	return	data()->m_terrain_sect;
 }
 
-s32 CSpecificCharacter::Rank() const 
+CHARACTER_RANK_VALUE CSpecificCharacter::Rank() const 
 {
 	return	data()->m_Rank;
 }
 
-s32 CSpecificCharacter::Reputation	() const 
+CHARACTER_REPUTATION_VALUE CSpecificCharacter::Reputation	() const 
 {
 	return data()->m_Reputation;
 }
 
-const char* CSpecificCharacter::Visual		() const 
+LPCSTR CSpecificCharacter::Visual		() const 
 {
 	return data()->m_sVisual.c_str();
 }

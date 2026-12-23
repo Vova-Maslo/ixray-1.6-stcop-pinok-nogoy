@@ -14,26 +14,36 @@
 #include "Actor_Flags.h"
 #include "Inventory.h"
 #include "InventoryOwner.h"
-#include "Weapons/Components/WeaponAmmoBones.h"
 
 #ifdef DEBUG
-#	include "PHDebug.h"
+#	include "phdebug.h"
 #endif
 
-void CWeaponMagazinedWGrenade::Load(const char* section)
+CWeaponMagazinedWGrenade::CWeaponMagazinedWGrenade(ESoundTypes eSoundType) : CWeaponMagazined(eSoundType)
+{
+	m_ammoType2 = 0;
+	m_bGrenadeMode = false;
+}
+
+CWeaponMagazinedWGrenade::~CWeaponMagazinedWGrenade()
+{
+}
+
+void CWeaponMagazinedWGrenade::Load(LPCSTR section)
 {
 	inherited::Load(section);
 	CRocketLauncher::Load(section);
+
+	m_sFlameParticles2 = pSettings->r_string(section, "grenade_flame_particles");
 
 	if (m_eGrenadeLauncherStatus == ALife::eAddonPermanent)
 	{
 		CRocketLauncher::m_fLaunchSpeed = pSettings->r_float(section, "grenade_vel");
 	}
-	grenade_bone_name = READ_IF_EXISTS(pSettings, r_string, hud_sect, "grenade_bone", "grenade");
 
 	// load ammo classes SECOND (grenade_class)
 	m_ammoTypes2.clear();
-	const char*				S = pSettings->r_string(section, "grenade_class");
+	LPCSTR				S = pSettings->r_string(section, "grenade_class");
 	if (S && S[0])
 	{
 		string128		_ammoItem;
@@ -47,50 +57,35 @@ void CWeaponMagazinedWGrenade::Load(const char* section)
 
 	iMagazineSize2 = iMagazineSize;
 
-	auto ReachInAllSections = [&](const char* param_name)
+	if (pSettings->line_exist(hud_sect, "gl_ammo_params_section") && pSettings->section_exist(pSettings->r_string(hud_sect, "gl_ammo_params_section")))
 	{
-		const char* reached_sect = section;
-		const shared_str hud_section = HudSection();
-		if (pSettings->line_exist(hud_section, param_name))
-		{
-			reached_sect = hud_section.c_str();
-		}
-		return reached_sect;
-	};
-
-	for (u8 i = 0; i < m_ammoTypes2.size(); i++)
+		SAmmoBonesParams* bone_params = new SAmmoBonesParams(undefined_ammo_type);
+		bone_params->Load(pSettings->r_string(hud_sect, "gl_ammo_params_section"), 1);
+		m_ammo_bones_gl.push_back(bone_params);
+	}
+	else for (int i = 0; i < m_ammoTypes2.size(); i++)
 	{
-		shared_str mag_bone_type = shared_str().printf("gl_bone_type_%d", i);
-
-		if (pSettings->line_exist(ReachInAllSections(*mag_bone_type), *mag_bone_type))
+		static shared_str params_section;
+		params_section.printf("gl_ammo_params_section_%d", i);
+		if (pSettings->line_exist(hud_sect, *params_section))
 		{
-			CreateComponent<TGrenadeLauncherAmmoBones>();
-			break;
+			SAmmoBonesParams* bone_params = new SAmmoBonesParams(i);
+			bone_params->Load(pSettings->r_string(hud_sect, *params_section), 1);
+			m_ammo_bones_gl.push_back(bone_params);
 		}
 	}
 }
 
-void CWeaponMagazinedWGrenade::LoadSounds(const char* section)
+void CWeaponMagazinedWGrenade::LoadSounds(LPCSTR section)
 {
 	inherited::LoadSounds(section);
 
-	m_layered_sounds.LoadSound(section, "snd_shoot_grenade", "sndShotG", false, m_eSoundShot, st_Shooting);
+	m_layered_sounds.LoadSound(section, "snd_shoot_grenade", "sndShotG", false, m_eSoundShot);
 
 	if (SoundExist(section, "snd_shoot_grenade_actor"))
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_grenade_actor, true);
-		m_layered_sounds.LoadSound(section, "snd_shoot_grenade_actor", "sndShotGActor", false, m_eSoundShot, st_Shooting);
-	}
-
-	if (SoundExist(section, "snd_shoot_grenade_indoor"))
-	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_grenade, true);
-		m_layered_sounds.LoadSound(section, "snd_shoot_grenade_indoor", "sndShotGIndoor", false, m_eSoundShot, st_Shooting);
-		if (SoundExist(section, "snd_shoot_grenade_actor_indoor"))
-		{
-			m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_indoor_grenade_actor, true);
-			m_layered_sounds.LoadSound(section, "snd_shoot_grenade_actor_indoor", "sndShotGActorIndoor", false, m_eSoundShot, st_Shooting);
-		}
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_grenade_actor, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_shoot_grenade_actor", "sndShotGActor", false, m_eSoundShot);
 	}
 
 	if (SoundExist(section, "snd_load_grenade"))
@@ -104,7 +99,7 @@ void CWeaponMagazinedWGrenade::LoadSounds(const char* section)
 
 	if (SoundExist(section, "snd_change_grenade"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_grenade_change, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_grenade_change, TRUE);
 		m_sounds.LoadSound(section, "snd_change_grenade", "sndChangeGrenade", true, m_eSoundReload);
 	}
 
@@ -112,7 +107,7 @@ void CWeaponMagazinedWGrenade::LoadSounds(const char* section)
 
 	if (SoundExist(section, "snd_switch_g"))
 	{
-		m_eSoundsFlags.set(ESoundsFlags::sf_switch_g, true);
+		m_eSoundsFlags.set(ESoundsFlags::sf_switch_g, TRUE);
 		m_sounds.LoadSound(section, "snd_switch_g", "sndSwitchG", true, m_eSoundReload);
 	}
 }
@@ -122,63 +117,58 @@ void CWeaponMagazinedWGrenade::net_Destroy()
 	inherited::net_Destroy();
 }
 
-bool CWeaponMagazinedWGrenade::net_Spawn(CSE_Abstract* DC)
+BOOL CWeaponMagazinedWGrenade::net_Spawn(CSE_Abstract* DC)
 {
-	CSE_ALifeItemWeapon* const weapon = DC->cast_item_weapon();
+	CSE_ALifeItemWeapon* const weapon = smart_cast<CSE_ALifeItemWeapon*>(DC);
 	R_ASSERT(weapon);
-
 	if (IsGameTypeSingle())
 	{
 		inherited::net_Spawn_install_upgrades(weapon->m_upgrades);
 	}
 
-	if (const CSE_ALifeItemWeaponMagazinedWGL* wgl = DC->cast_item_weapon_magazined_wgl())
+	BOOL l_res = inherited::net_Spawn(DC);
+
+	UpdateGrenadeVisibility(!!iAmmoElapsed);
+	SetPending(FALSE);
+
+	if (!IsGameTypeSingle())
 	{
-		m_bGrenadeMode = wgl->m_bGrenadeMode;
+		iAmmoElapsed2 = weapon->a_elapsed_grenades.grenades_count;
+		m_ammoType2 = weapon->a_elapsed_grenades.grenades_type;
 	}
 
-	bool l_res = inherited::net_Spawn(DC);
+	m_DefaultCartridge2.Load(m_ammoTypes2[m_ammoType2].c_str(), m_ammoType2);
 
-	m_DefaultCartridge2.Load(m_ammoTypes2[AmmoType.GrenadeType].c_str(), AmmoType.GrenadeType);
-	if (AmmoElapsed.GrenadeElapsed)
+	if (!IsGameTypeSingle())
 	{
-		for (int i = 0; i < AmmoElapsed.GrenadeElapsed; ++i)
+		if (!m_bGrenadeMode && IsGrenadeLauncherAttached() && !getRocketCount() && iAmmoElapsed2)
 		{
 			m_magazine2.push_back(m_DefaultCartridge2);
+
+			shared_str grenade_name = m_DefaultCartridge2.m_ammoSect;
+			shared_str fake_grenade_name = pSettings->r_string(grenade_name, "fake_grenade_name");
+
+			CRocketLauncher::SpawnRocket(*fake_grenade_name, this);
 		}
-
-		if (!getRocketCount())
-		{
-			CRocketLauncher::SpawnRocket(pSettings->r_string(m_magazine2.back().m_ammoSect, "fake_grenade_name"), this);
-		}
-	}
-
-	UpdateGrenadeVisibility(!!AmmoElapsed.GrenadeElapsed);
-
-	if (m_bGrenadeMode && IsGrenadeLauncherAttached())
-	{
-		iMagazineSize = m_bGrenadeMode ? 1 : iMagazineSize2;
-
-		CShootingObject::fire_mode = m_bGrenadeMode ? eGlauncherFire : IsSilencerAttached() ? eSilencerFire : eDefaultFire;
-
-		m_ammoTypes.swap(m_ammoTypes2);
-
-		u8 old = AmmoType.MagazineType;
-		AmmoType.MagazineType = AmmoType.GrenadeType;
-		AmmoType.GrenadeType = old;
-
-		swap(m_DefaultCartridge, m_DefaultCartridge2);
-
-		m_magazine.swap(m_magazine2);
-
-		AmmoElapsed.MagazineElapsed = (int)m_magazine.size();
-		AmmoElapsed.GrenadeElapsed = (int)m_magazine2.size();
 	}
 	else
 	{
-		m_bGrenadeMode = false;
-	}
+		xr_vector<CCartridge>* pM = nullptr;
+		bool b_if_grenade_mode = (m_bGrenadeMode && iAmmoElapsed && !getRocketCount());
+		if (b_if_grenade_mode)
+			pM = &m_magazine;
 
+		bool b_if_simple_mode = (!m_bGrenadeMode && m_magazine2.size() && !getRocketCount());
+		if (b_if_simple_mode)
+			pM = &m_magazine2;
+
+		if (b_if_grenade_mode || b_if_simple_mode)
+		{
+			shared_str fake_grenade_name = pSettings->r_string(pM->back().m_ammoSect, "fake_grenade_name");
+
+			CRocketLauncher::SpawnRocket(*fake_grenade_name, this);
+		}
+	}
 	return l_res;
 }
 
@@ -193,16 +183,6 @@ shared_str CWeaponMagazinedWGrenade::SetCurrentReloadAnimation()
 
 	if (H_Parent() && H_Parent() == Level().CurrentControlEntity())
 	{
-		const char* end_suffix = m_bGrenadeMode ? "_g" : m_disable_random_animations ? "_gl" : "_w_gl";
-
-		if (m_bUseRevolverScheme && !IsGrenadeMode() && !IsMisfire() && !IsChangeAmmoType())
-		{
-			if (AddSuffixName(anim, shared_str().printf("_%d", AmmoElapsed.MagazineElapsed).c_str(), end_suffix))
-			{
-				return anim;
-			}
-		}
-
 		if (GetQueueSize() == -1)
 		{
 			AddSuffixName(anim, "_auto");
@@ -212,12 +192,12 @@ shared_str CWeaponMagazinedWGrenade::SetCurrentReloadAnimation()
 			AddSuffixName(anim, "_triple");
 		}
 
-		int GetElapsed = m_bGrenadeMode ? AmmoElapsed.GrenadeElapsed : AmmoElapsed.MagazineElapsed;
+		int GetElapsed = m_bGrenadeMode ? iAmmoElapsed2 : iAmmoElapsed;
 		bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 && GetElapsed == 0 : GetElapsed == 0;
-
+		LPCSTR end_suffix = m_bGrenadeMode ? "_g" : "_w_gl";
 		if (IsMisfire())
 		{
-			if (IsChangeAmmoType() && (!m_bGrenadeMode || AmmoElapsed.MagazineElapsed))
+			if (IsChangeAmmoType() && (!m_bGrenadeMode || iAmmoElapsed))
 			{
 				AddSuffixName(anim, "_jammed_ammochange", end_suffix);
 			}
@@ -235,7 +215,7 @@ shared_str CWeaponMagazinedWGrenade::SetCurrentReloadAnimation()
 		}
 		else if (empty)
 		{
-			if (IsChangeAmmoType() && (!m_bGrenadeMode || AmmoElapsed.MagazineElapsed))
+			if (IsChangeAmmoType() && (!m_bGrenadeMode || iAmmoElapsed))
 			{
 				AddSuffixName(anim, "_empty_ammochange", end_suffix);
 			}
@@ -243,7 +223,7 @@ shared_str CWeaponMagazinedWGrenade::SetCurrentReloadAnimation()
 			AddSuffixName(anim, "_empty", end_suffix);
 		}
 
-		if (IsChangeAmmoType() && (!m_bGrenadeMode || AmmoElapsed.MagazineElapsed))
+		if (IsChangeAmmoType() && (!m_bGrenadeMode || iAmmoElapsed))
 		{
 			AddSuffixName(anim, "_ammochange", end_suffix);
 		}
@@ -266,12 +246,8 @@ void CWeaponMagazinedWGrenade::switch2_Reload()
 	if (IsGrenadeLauncherAttached() && m_bGrenadeMode)
 	{
 		m_bIsReloaded = false;
-		if (TGrenadeLauncherAmmoBones* GLAmmoBones = GetComponent<TGrenadeLauncherAmmoBones>())
-		{
-			GLAmmoBones->UpdateGLAmmoBones(this, GetAmmoType(true));
-		}
-
-		if (IsChangeAmmoType() && AmmoElapsed.MagazineElapsed && m_eSoundsFlags.test(ESoundsFlags::sf_grenade_change))
+		UpdateAmmoBones(m_ammo_bones_gl, iAmmoElapsed, GetAmmoType(true));
+		if (IsChangeAmmoType() && iAmmoElapsed && m_eSoundsFlags.test(ESoundsFlags::sf_grenade_change))
 		{
 			PlaySound("sndChangeGrenade", get_LastFP2());
 		}
@@ -298,7 +274,7 @@ shared_str CWeaponMagazinedWGrenade::SetCurrentShootAnimation()
 
 	if (H_Parent() && H_Parent() == Level().CurrentControlEntity())
 	{
-		int GetElapsed = m_bGrenadeMode ? AmmoElapsed.GrenadeElapsed : AmmoElapsed.MagazineElapsed;
+		int GetElapsed = m_bGrenadeMode ? iAmmoElapsed2 : iAmmoElapsed;
 		bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 && GetElapsed == 0 : GetElapsed == 0;
 		bool last_empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 1 && GetElapsed == 0 : GetElapsed == 1;
 
@@ -340,12 +316,7 @@ shared_str CWeaponMagazinedWGrenade::SetCurrentShootAnimation()
 			AddSuffixName(anim, "_l");
 		}
 
-		if (Actor()->SuicideNow && Actor()->IsSuicideInreversible())
-		{
-			AddSuffixName(anim, "_suicide");
-		}
-
-		AddSuffixName(anim, m_bGrenadeMode ? "_g" : m_disable_random_animations ? "_gl" : "_w_gl");
+		AddSuffixName(anim, m_bGrenadeMode ? "_g" : "_w_gl");
 	}
 
 	return anim;
@@ -356,55 +327,55 @@ void CWeaponMagazinedWGrenade::switch2_Hiding()
 	OnZoomOut();
 	CWeapon::FireEnd();
 
-	int default_mag = (m_bGrenadeMode ? AmmoElapsed.GrenadeElapsed : AmmoElapsed.MagazineElapsed) + iAmmoChamberElapsed;
+	int default_mag = (m_bGrenadeMode ? iAmmoElapsed2 : iAmmoElapsed) + iAmmoChamberElapsed;
 
 	if (m_sounds_enabled)
 	{
 		if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_jam_g) && IsGrenadeMode() && IsMisfire())
 		{
-			PlaySound("sndHideMisG", get_LastFP(), true);
+			PlaySound("sndHideMisG", get_LastFP());
 		}
 		else if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_jam_w_gl) && IsGrenadeLauncherAttached() && IsMisfire())
 		{
-			PlaySound("sndHideMisWGL", get_LastFP(), true);
+			PlaySound("sndHideMisWGL", get_LastFP());
 		}
 		else if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_jam) && IsMisfire())
 		{
-			PlaySound("sndHideMis", get_LastFP(), true);
+			PlaySound("sndHideMis", get_LastFP());
 		}
 		else if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_empty_g) && IsGrenadeMode() && default_mag == 0)
 		{
-			PlaySound("sndHideEmptyG", get_LastFP(), true);
+			PlaySound("sndHideEmptyG", get_LastFP());
 		}
 		else if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_empty_w_gl) && IsGrenadeLauncherAttached() && default_mag == 0)
 		{
-			PlaySound("sndHideEmptyWGL", get_LastFP(), true);
+			PlaySound("sndHideEmptyWGL", get_LastFP());
 		}
 		else if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_empty) && default_mag == 0)
 		{
-			PlaySound("sndHideEmpty", get_LastFP(), true);
+			PlaySound("sndHideEmpty", get_LastFP());
 		}
 		else if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_g) && IsGrenadeMode())
 		{
-			PlaySound("sndHideG", get_LastFP(), true);
+			PlaySound("sndHideG", get_LastFP());
 		}
 		else if (m_eSoundsFlags2.test(ESoundsFlags2::sf_holster_w_gl) && IsGrenadeLauncherAttached())
 		{
-			PlaySound("sndHideWGL", get_LastFP(), true);
+			PlaySound("sndHideWGL", get_LastFP());
 		}
 		else
 		{
-			PlaySound("sndHide", get_LastFP(), true);
+			PlaySound("sndHide", get_LastFP());
 		}
 	}
 
 	PlayAnimHide();
-	SetPending(true);
+	SetPending(TRUE);
 }
 
 void CWeaponMagazinedWGrenade::switch2_Showing()
 {
-	int default_mag = (m_bGrenadeMode ? AmmoElapsed.GrenadeElapsed : AmmoElapsed.MagazineElapsed) + iAmmoChamberElapsed;
+	int default_mag = (m_bGrenadeMode ? iAmmoElapsed2 : iAmmoElapsed) + iAmmoChamberElapsed;
 
 	if (m_sounds_enabled)
 	{
@@ -446,28 +417,24 @@ void CWeaponMagazinedWGrenade::switch2_Showing()
 		}
 	}
 
-	SetPending(true);
+	SetPending(TRUE);
 	PlayAnimShow();
 }
 
 bool CWeaponMagazinedWGrenade::SwitchMode()
 {
 	if (!IsGrenadeLauncherAttached())
-	{
 		return false;
-	}
 
 	if (!SetKeyRepeatFlag(ACTOR_DEFS::EActorKeyflags::kfGLAUNCHSWITCH))
 	{
 		return false;
 	}
 
-	bool bUsefulStateToSwitch = !IsPending() && GetState() != eFire && !IsZoomed();
+	bool bUsefulStateToSwitch = (!IsPending() && !IsZoomed() && (GetState() == eIdle || GetState() == eMisfire));
 
 	if (!bUsefulStateToSwitch)
-	{
 		return false;
-	}
 
 	SwitchState(eSwitch);
 
@@ -482,20 +449,16 @@ void CWeaponMagazinedWGrenade::PerformSwitchGL()
 
 	iMagazineSize = m_bGrenadeMode ? 1 : iMagazineSize2;
 
-	CShootingObject::fire_mode = m_bGrenadeMode ? eGlauncherFire : IsSilencerAttached() ? eSilencerFire : eDefaultFire;
-
 	m_ammoTypes.swap(m_ammoTypes2);
 
-	u8 old = AmmoType.MagazineType;
-	AmmoType.MagazineType = AmmoType.GrenadeType;
-	AmmoType.GrenadeType = old;
+	swap(m_ammoType, m_ammoType2);
 
 	swap(m_DefaultCartridge, m_DefaultCartridge2);
 
 	m_magazine.swap(m_magazine2);
 
-	AmmoElapsed.MagazineElapsed = (int)m_magazine.size();
-	AmmoElapsed.GrenadeElapsed = (int)m_magazine2.size();
+	iAmmoElapsed = (int)m_magazine.size();
+	iAmmoElapsed2 = (int)m_magazine2.size();
 
 	m_BriefInfo_CalcFrame = 0;
 }
@@ -524,13 +487,13 @@ void CWeaponMagazinedWGrenade::FireStart()
 		return;
 	}
 
-	u8 CurrentState = GetState();
+	u32 CurrentState = GetState();
 
-	if (!AmmoElapsed.MagazineElapsed)
+	if (!iAmmoElapsed)
 	{
 		if (!infinite_fire())
 		{
-			if (!IsPending() && CurrentState != eFire)
+			if (CurrentState == eIdle || CurrentState == eEmptyClick && !m_bBlockEmptyClick)
 			{
 				if (m_eAnimationsFlags.test(EAnimationsFlags::af_empty_click))
 				{
@@ -549,7 +512,7 @@ void CWeaponMagazinedWGrenade::FireStart()
 		}
 	}
 
-	if (CurrentState == eFire)
+	if (GetState() != eIdle)
 	{
 		return;
 	}
@@ -578,21 +541,24 @@ void CWeaponMagazinedWGrenade::state_Fire(float dt)
 	//режим стрельбы подствольника
 	if (m_bGrenadeMode)
 	{
-		if (!AmmoElapsed.MagazineElapsed)
+		if (!iAmmoElapsed)
 			return;
 
 		Fvector	p1, d;
 		p1.set(get_LastFP2());
 		d.set(get_LastFD());
-		
+		if (!H_Parent()) return;
+		CGameObject* GO = H_Parent()->cast_game_object();
+		if (!GO || GO->getDestroy()) return;
+		CEntity* entity = GO->cast_entity();
+		if (!entity) return;
+		CInventoryOwner* inventory_owner = entity->cast_inventory_owner();
+		if (!inventory_owner || !inventory_owner->m_inventory) return;
 
-		if (CEntity* entity = H_Parent() ? H_Parent()->cast_entity() : nullptr)
-		{
-			entity->g_fireParams(this, p1, d);
-		}
+		entity->g_fireParams(this, p1, d);
 
-		//if (IsGameTypeSingle())
-			//p1.set(get_LastFP2());
+		if (IsGameTypeSingle())
+			p1.set(get_LastFP2());
 
 		Fmatrix launch_matrix;
 		launch_matrix.identity();
@@ -601,10 +567,16 @@ void CWeaponMagazinedWGrenade::state_Fire(float dt)
 
 		launch_matrix.c.set(p1);
 
-		if (IsGameTypeSingle() && IsZoomed() && H_Parent() && H_Parent()->cast_actor())
+		if (IsGameTypeSingle() && IsZoomed() && GO->cast_actor())
 		{
+			H_Parent()->setEnabled(FALSE);
+			setEnabled(FALSE);
+
 			collide::rq_result RQ;
-			bool HasPick = Level().ObjectSpace.RayPick(p1, d, 300.0f, collide::rqtStatic, RQ, H_Parent());
+			BOOL HasPick = Level().ObjectSpace.RayPick(p1, d, 300.0f, collide::rqtStatic, RQ, this);
+
+			setEnabled(TRUE);
+			H_Parent()->setEnabled(TRUE);
 
 			if (HasPick)
 			{
@@ -620,47 +592,21 @@ void CWeaponMagazinedWGrenade::state_Fire(float dt)
 			}
 		};
 
-		if (H_Parent() && H_Parent()->cast_actor() && H_Parent()->cast_actor()->ControlledTimeRemains > 0)
-		{
-			d.set(0.0f, -2.0f, 0.0f);
-		}
-
 		d.normalize();
 		d.mul(CRocketLauncher::m_fLaunchSpeed);
 		VERIFY2(_valid(launch_matrix), "CWeaponMagazinedWGrenade::SwitchState. Invalid launch_matrix!");
-		CRocketLauncher::LaunchRocket(launch_matrix, d, zero_vel); 
+		CRocketLauncher::LaunchRocket(launch_matrix, d, zero_vel);
 
-		CExplosiveRocket* pGrenade = getCurrentRocket()->cast_explosive_rocket();
-		if (!IsGameTypeSingle())
-		{
-			if (!pGrenade)
-			{
-				if (m_ammoTypes.size() > AmmoType.MagazineType && pSettings->line_exist(m_ammoTypes[AmmoType.MagazineType].c_str(), "fake_grenade_name"))
-				{
-					shared_str fake_grenade_name = pSettings->r_string(m_ammoTypes[AmmoType.MagazineType].c_str(), "fake_grenade_name");
-					if (fake_grenade_name.size())
-					{
-						CRocketLauncher::SpawnRocket(*fake_grenade_name, this);
-						pGrenade = smart_cast<CExplosiveRocket*>(getCurrentRocket());
-					}
-				}
-
-				if (!pGrenade)
-				{
-					return;
-				}
-			}
-		}
-
+		CExplosiveRocket* pGrenade = smart_cast<CExplosiveRocket*>(getCurrentRocket());
 		VERIFY(pGrenade);
-		pGrenade->SetInitiator(H_Parent() ? H_Parent()->ID() : ID());
+		pGrenade->SetInitiator(H_Parent()->ID());
 
 		if (Local() && OnServer())
 		{
 			VERIFY(m_magazine.size());
 			m_magazine.pop_back();
-			--AmmoElapsed.MagazineElapsed;
-			VERIFY((u32)AmmoElapsed.MagazineElapsed == m_magazine.size());
+			--iAmmoElapsed;
+			VERIFY((u32)iAmmoElapsed == m_magazine.size());
 
 			NET_Packet P;
 			u_EventGen(P, GE_LAUNCH_ROCKET, ID());
@@ -719,33 +665,17 @@ void CWeaponMagazinedWGrenade::OnEvent(NET_Packet& P, u16 type)
 		{
 			PlayAnimShoot();
 
-			if ((ParentIsActor() && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_grenade_actor) || m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_grenade)) && Sound->object_in_audiozone(get_LastFP2()))
+			if (m_eSoundsFlags.test(ESoundsFlags::sf_shoot_grenade_actor))
 			{
-				if (ParentIsActor() && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_indoor_grenade_actor))
-				{
-					m_layered_sounds.PlaySound("sndShotGActorIndoor", get_LastFP2(), H_Root(), GetHUDmode(), false, true);
-				}
-				else
-				{
-					m_layered_sounds.PlaySound("sndShotGIndoor", get_LastFP2(), H_Root(), GetHUDmode(), false, true);
-				}
+				m_layered_sounds.PlaySound("sndShotGActor", get_LastFP2(), H_Root(), !!GetHUDmode(), false, true);
 			}
 			else
 			{
-				if (ParentIsActor() && m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_grenade_actor))
-				{
-					m_layered_sounds.PlaySound("sndShotGActor", get_LastFP2(), H_Root(), GetHUDmode(), false, true);
-				}
-				else
-				{
-					m_layered_sounds.PlaySound("sndShotG", get_LastFP2(), H_Root(), GetHUDmode(), false, true);
-				}
+				m_layered_sounds.PlaySound("sndShotG", get_LastFP2(), H_Root(), !!GetHUDmode(), false, true);
 			}
 
-			if (H_Parent())
-				AddShotEffector();
-			
-			StartFlameParticle();
+			AddShotEffector();
+			StartFlameParticles2();
 		}
 		break;
 	}
@@ -766,7 +696,7 @@ void CWeaponMagazinedWGrenade::ReloadMagazine()
 		bMisfire = last_bMisfire;
 		if (!getRocketCount())
 		{
-			shared_str fake_grenade_name = pSettings->r_string(m_ammoTypes[AmmoType.MagazineType].c_str(), "fake_grenade_name");
+			shared_str fake_grenade_name = pSettings->r_string(m_ammoTypes[m_ammoType].c_str(), "fake_grenade_name");
 			CRocketLauncher::SpawnRocket(*fake_grenade_name, this);
 		}
 	}
@@ -785,7 +715,7 @@ void CWeaponMagazinedWGrenade::UnloadMagazine(bool spawn_ammo)
 	}
 }
 
-void CWeaponMagazinedWGrenade::OnStateSwitch(u8 S)
+void CWeaponMagazinedWGrenade::OnStateSwitch(u32 S)
 {
 	switch (S)
 	{
@@ -795,27 +725,27 @@ void CWeaponMagazinedWGrenade::OnStateSwitch(u8 S)
 	}
 
 	inherited::OnStateSwitch(S);
-	UpdateGrenadeVisibility(!!AmmoElapsed.MagazineElapsed || S == eReload);
+	UpdateGrenadeVisibility(!!iAmmoElapsed || S == eReload);
 }
 
 void CWeaponMagazinedWGrenade::switch2_SwitchMode()
 {
-	SetPending(true);
+	SetPending(TRUE);
 	PerformSwitchGL();
 
 	if (m_bGrenadeMode && m_eSoundsFlags.test(ESoundsFlags::sf_switch_g))
 	{
-		PlaySound("sndSwitchG", get_LastFP(), true);
+		PlaySound("sndSwitchG", get_LastFP());
 	}
 	else
 	{
-		PlaySound("sndSwitch", get_LastFP(), true);
+		PlaySound("sndSwitch", get_LastFP());
 	}
 
 	PlayAnimModeSwitch();
 }
 
-void CWeaponMagazinedWGrenade::OnAnimationEnd(u8 state)
+void CWeaponMagazinedWGrenade::OnAnimationEnd(u32 state)
 {
 	switch (state)
 	{
@@ -830,11 +760,11 @@ void CWeaponMagazinedWGrenade::OnH_B_Independent(bool just_before_destroy)
 {
 	inherited::OnH_B_Independent(just_before_destroy);
 
-	SetPending(false);
+	SetPending(FALSE);
 	if (m_bGrenadeMode)
 	{
 		SetState(eIdle);
-		SetPending(false);
+		SetPending(FALSE);
 	}
 }
 
@@ -852,7 +782,7 @@ bool CWeaponMagazinedWGrenade::CanAttach(PIItem pIItem)
 	}
 }
 
-bool CWeaponMagazinedWGrenade::CanDetach(const char* item_section_name)
+bool CWeaponMagazinedWGrenade::CanDetach(LPCSTR item_section_name)
 {
 	if (ALife::eAddonAttachable == m_eGrenadeLauncherStatus && 0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher) && !xr_strcmp(*m_sGrenadeLauncherName, item_section_name))
 	{
@@ -906,7 +836,7 @@ bool CWeaponMagazinedWGrenade::Attach(PIItem pIItem, bool b_send_event)
 	}
 }
 
-bool CWeaponMagazinedWGrenade::Detach(const char* item_section_name, bool b_spawn_item)
+bool CWeaponMagazinedWGrenade::Detach(LPCSTR item_section_name, bool b_spawn_item)
 {
 	if (ALife::eAddonAttachable == m_eGrenadeLauncherStatus && 0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher) && !xr_strcmp(*m_sGrenadeLauncherName, item_section_name))
 	{
@@ -921,7 +851,6 @@ bool CWeaponMagazinedWGrenade::Detach(const char* item_section_name, bool b_spaw
 		UnloadMagazine();
 		PerformSwitchGL();
 
-		InitAddons();
 		UpdateAddonsVisibility();
 		UpdateHUDAddonsVisibility();
 		ProcessScope();
@@ -930,8 +859,6 @@ bool CWeaponMagazinedWGrenade::Detach(const char* item_section_name, bool b_spaw
 		{
 			PlayAnimIdle();
 		}
-
-		m_fGrenadeAttachedRecoil = 1.0f;
 
 		return CInventoryItemObject::Detach(item_section_name, b_spawn_item);
 	}
@@ -950,10 +877,8 @@ void CWeaponMagazinedWGrenade::InitAddons()
 		if (IsGrenadeLauncherAttached())
 		{
 			CRocketLauncher::m_fLaunchSpeed = pSettings->r_float(*m_sGrenadeLauncherName, "grenade_vel");
-			m_fGrenadeAttachedRecoil = READ_IF_EXISTS(pSettings, r_float, *m_sGrenadeLauncherName, "grenade_attached_recoil", 1.0f);
 		}
 	}
-
 }
 
 bool CWeaponMagazinedWGrenade::UseScopeTexture()
@@ -970,7 +895,7 @@ float	CWeaponMagazinedWGrenade::CurrentZoomFactor()
 //виртуальные функции для проигрывания анимации HUD
 void CWeaponMagazinedWGrenade::PlayAnimModeSwitch()
 {
-	PlayHUDMotion(SetCurrentStateAnimation("anm_switch"), m_bGrenadeMode ? "anm_switch_grenade_on" : "anm_switch_grenade_off", EHudMixType::eMixAll, eSwitch);
+	PlayHUDMotion(SetCurrentStateAnimation("anm_switch"), EHudMixType::eMixAll, eSwitch);
 }
 
 shared_str CWeaponMagazinedWGrenade::SetCurrentStateAnimation(const shared_str& first_name)
@@ -993,10 +918,10 @@ shared_str CWeaponMagazinedWGrenade::SetCurrentStateAnimation(const shared_str& 
 			AddSuffixName(anim, "_triple");
 		}
 
-		int GetElapsed = m_bGrenadeMode ? AmmoElapsed.GrenadeElapsed : AmmoElapsed.MagazineElapsed;
+		int GetElapsed = m_bGrenadeMode ? iAmmoElapsed2 : iAmmoElapsed;
 		bool empty = m_bAmmoInChamber ? iAmmoChamberElapsed == 0 && GetElapsed == 0 : GetElapsed == 0;
 
-		const char* end_suffix = m_bGrenadeMode ? "_g" : ((HudAnimationExist("anm_draw_gl") && !HudAnimationExist("anm_show_w_gl")) || m_disable_random_animations) ? "_gl" : "_w_gl";
+		LPCSTR end_suffix = m_bGrenadeMode ? "_g" : "_w_gl";
 
 		if (IsZoomed() && IsMisfire())
 		{
@@ -1017,14 +942,6 @@ shared_str CWeaponMagazinedWGrenade::SetCurrentStateAnimation(const shared_str& 
 		else if (empty)
 		{
 			AddSuffixName(anim, "_empty", end_suffix);
-		}
-
-		if (const CActor* pActor = Level().CurrentControlEntity()->cast_actor())
-		{
-			if (pActor->IsSafemode())
-			{
-				AddSuffixName(anim, "_safemode", end_suffix);
-			}
 		}
 
 		AddSuffixName(anim, end_suffix);
@@ -1049,7 +966,7 @@ void CWeaponMagazinedWGrenade::UpdateSounds()
 	if (Device.dwFrame % 3 == 0)
 	{
 		m_layered_sounds.SetPosition("sndShotG", P);
-		if (m_eSoundsShotFlags.test(ESoundsShotFlags::ssf_shoot_grenade_actor))
+		if (m_eSoundsFlags.test(ESoundsFlags::sf_shoot_grenade_actor))
 		{
 			m_layered_sounds.SetPosition("sndShotGActor", P);
 		}
@@ -1074,22 +991,40 @@ void CWeaponMagazinedWGrenade::UpdateSounds()
 
 void CWeaponMagazinedWGrenade::UpdateGrenadeVisibility(bool visibility)
 {
-	if (HudItemData() != nullptr)
-	{
-		HudItemData()->set_bone_visible(grenade_bone_name, visibility, TRUE);
-	}
+	if (!GetHUDmode())							return;
+	HudItemData()->set_bone_visible("grenade", visibility, TRUE);
 }
 
 void CWeaponMagazinedWGrenade::save(NET_Packet& output_packet)
 {
 	inherited::save(output_packet);
 	save_data(m_bGrenadeMode, output_packet);
+	save_data((u32)m_magazine2.size(), output_packet);
+	save_data(m_ammoType2, output_packet);
+
 }
 
 void CWeaponMagazinedWGrenade::load(IReader& input_packet)
 {
 	inherited::load(input_packet);
-	load_data(m_bGrenadeMode, input_packet);
+	bool b = false;
+	load_data(b, input_packet);
+	if (b != m_bGrenadeMode)
+	{
+		PerformSwitchGL();
+	}
+
+	u32 sz = 0;
+	load_data(sz, input_packet);
+	load_data(m_ammoType2, input_packet);
+
+	CCartridge l_cartridge;
+	l_cartridge.Load(m_ammoTypes2[m_ammoType2].c_str(), m_ammoType2);
+
+	while (sz > (u32)m_magazine2.size())
+	{
+		m_magazine2.push_back(l_cartridge);
+	}
 }
 
 void CWeaponMagazinedWGrenade::net_Export(NET_Packet& P)
@@ -1101,7 +1036,7 @@ void CWeaponMagazinedWGrenade::net_Export(NET_Packet& P)
 
 void CWeaponMagazinedWGrenade::net_Import(NET_Packet& P)
 {
-	bool NewMode = false;
+	bool NewMode = FALSE;
 	NewMode = !!P.r_u8();
 	if (NewMode != m_bGrenadeMode)
 		PerformSwitchGL();
@@ -1123,9 +1058,9 @@ bool CWeaponMagazinedWGrenade::IsNecessaryItem(const shared_str& item_sect)
 		);
 }
 
-bool CWeaponMagazinedWGrenade::install_upgrade_ammo_class(const char* section, bool test)
+bool CWeaponMagazinedWGrenade::install_upgrade_ammo_class(LPCSTR section, bool test)
 {
-	const char* str = {};
+	LPCSTR str = {};
 
 	bool result = false;
 	bool result2 = false;
@@ -1134,12 +1069,11 @@ bool CWeaponMagazinedWGrenade::install_upgrade_ammo_class(const char* section, b
 
 	int& current_size = grenade_mode ? iMagazineSize2 : iMagazineSize;
 
-	result = process_if_exists(section, "ammo_mag_size", current_size, test);
+	result2 = process_if_exists(section, "ammo_mag_size", &CInifile::r_s32, current_size, test);
 
-	if (!test && !grenade_mode)
 	iMagazineSize2 = iMagazineSize;
 
-	result2 = process_if_exists_set(section, "ammo_class", str, test);
+	result2 = process_if_exists_set(section, "ammo_class", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
 		xr_vector<shared_str>& ammo_types = grenade_mode ? m_ammoTypes2 : m_ammoTypes;
@@ -1151,20 +1085,20 @@ bool CWeaponMagazinedWGrenade::install_upgrade_ammo_class(const char* section, b
 			ammo_types.push_back(ammo_item);
 		}
 
-		AmmoType.MagazineType = 0;
-		AmmoType.GrenadeType = 0;
+		m_ammoType = 0;
+		m_ammoType2 = 0;
 	}
 	result |= result2;
 
-	return result;
+	return result2;
 }
 
-bool CWeaponMagazinedWGrenade::install_upgrade_impl(const char* section, bool test)
+bool CWeaponMagazinedWGrenade::install_upgrade_impl(LPCSTR section, bool test)
 {
-	const char* str = {};
+	LPCSTR str = {};
 	bool result = inherited::install_upgrade_impl(section, test);
 
-	bool result2 = process_if_exists_set(section, "grenade_class", str, test);
+	bool result2 = process_if_exists_set(section, "grenade_class", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
 		RStringVec& ammo_types = !m_bGrenadeMode ? m_ammoTypes2 : m_ammoTypes;
@@ -1176,29 +1110,29 @@ bool CWeaponMagazinedWGrenade::install_upgrade_impl(const char* section, bool te
 			ammo_types.push_back(ammo_item);
 		}
 
-		AmmoType.MagazineType = 0;
-		AmmoType.GrenadeType = 0;
+		m_ammoType = 0;
+		m_ammoType2 = 0;
 	}
 	result |= result2;
 
-	result |= process_if_exists(section, "launch_speed", m_fLaunchSpeed, test);
+	result |= process_if_exists(section, "launch_speed", &CInifile::r_float, m_fLaunchSpeed, test);
 
-	result2 = process_if_exists_set(section, "snd_shoot_grenade", str, test);
+	result2 = process_if_exists_set(section, "snd_shoot_grenade", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
-		m_layered_sounds.LoadSound(section, "snd_shoot_grenade", "sndShotG", false, m_eSoundShot, st_Shooting);
+		m_layered_sounds.LoadSound(section, "snd_shoot_grenade", "sndShotG", false, m_eSoundShot);
 	}
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_shoot_grenade_actor", str, test);
+	result2 = process_if_exists_set(section, "snd_shoot_grenade_actor", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
-		m_eSoundsShotFlags.set(ESoundsShotFlags::ssf_shoot_grenade_actor, true);
-		m_layered_sounds.LoadSound(section, "snd_shoot_grenade_actor", "sndShotGActor", false, m_eSoundShot, st_Shooting);
+		m_eSoundsFlags.set(ESoundsFlags::sf_shoot_grenade_actor, TRUE);
+		m_layered_sounds.LoadSound(section, "snd_shoot_grenade_actor", "sndShotGActor", false, m_eSoundShot);
 	}
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_reload_grenade", str, test);
+	result2 = process_if_exists_set(section, "snd_reload_grenade", &CInifile::r_string, str, test);
 	if (result2 && !test)
 	{
 		if (SoundExist(section, "snd_load_grenade"))
@@ -1212,17 +1146,45 @@ bool CWeaponMagazinedWGrenade::install_upgrade_impl(const char* section, bool te
 	}
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_change_grenade", str, test);
+	result2 = process_if_exists_set(section, "snd_change_grenade", &CInifile::r_string, str, test);
 	if (result2 && !test) { m_sounds.LoadSound(section, "snd_change_grenade", "sndChangeGrenade", true, m_eSoundReload); }
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_switch", str, test);
+	result2 = process_if_exists_set(section, "snd_switch", &CInifile::r_string, str, test);
 	if (result2 && !test) { m_sounds.LoadSound(section, "snd_switch", "sndSwitch", true, m_eSoundReload); }
 	result |= result2;
 
-	result2 = process_if_exists_set(section, "snd_switch_g", str, test);
+	result2 = process_if_exists_set(section, "snd_switch_g", &CInifile::r_string, str, test);
 	if (result2 && !test) { m_sounds.LoadSound(section, "snd_switch_g", "sndSwitchG", true, m_eSoundReload); }
 	result |= result2;
+
+	RStringVec& gl_types = m_bGrenadeMode ? m_ammoTypes : m_ammoTypes2;
+
+	if (pSettings->line_exist(hud_sect, "gl_ammo_params_section"))
+	{
+		for (auto& bone_param : m_ammo_bones_gl)
+		{
+			if (bone_param->AmmoType == undefined_ammo_type)
+			{
+				bone_param->Load(pSettings->r_string(hud_sect, "gl_ammo_params_section"), 1);
+			}
+		}
+	}
+	else for (int i = 0; i < gl_types.size(); i++)
+	{
+		static shared_str params_section;
+		params_section.printf("gl_ammo_params_section_%d", i);
+		if (pSettings->line_exist(hud_sect, *params_section))
+		{
+			for (auto& bone_param : m_ammo_bones_gl)
+			{
+				if (bone_param->AmmoType == i)
+				{
+					bone_param->Load(pSettings->r_string(hud_sect, *params_section), 1);
+				}
+			}
+		}
+	}
 
 	return result;
 }
@@ -1260,7 +1222,10 @@ bool CWeaponMagazinedWGrenade::GetBriefInfo(II_BriefInfo& info)
 		info.fire_mode._set(int_str);
 	}
 
-	const int at = GetSuitableAmmoTotal() - (GetAmmoElapsed() + iAmmoChamberElapsed); // update m_BriefInfo_CalcFrame
+	if (m_pInventory->ModifyFrame() <= m_BriefInfo_CalcFrame)
+		return false;
+
+	const int at = GetSuitableAmmoTotal() - (GetAmmoElapsed() + (m_bGrenadeMode ? 0 : iAmmoChamberElapsed)); // update m_BriefInfo_CalcFrame
 	xr_sprintf(int_str, "%d", at);
 	info.total_ammo = int_str;
 
@@ -1301,17 +1266,17 @@ bool CWeaponMagazinedWGrenade::GetBriefInfo(II_BriefInfo& info)
 	}
 
 	auto& CurrVector = !m_bGrenadeMode && m_bAmmoInChamber ? m_chamber : m_magazine;
-	u8 CurrAmmoType = !m_bGrenadeMode && m_bAmmoInChamber ? m_ChamberAmmoType : AmmoType.MagazineType;
+	u8 CurrAmmoType = !m_bGrenadeMode && m_bAmmoInChamber ? m_ChamberAmmoType : m_ammoType;
 
 	if (ae != 0 && CurrVector.size() != 0)
 	{
-		const char* ammo_type = m_ammoTypes[CurrVector.back().m_LocalAmmoType].c_str();
+		LPCSTR ammo_type = m_ammoTypes[CurrVector.back().m_LocalAmmoType].c_str();
 		info.name._set(g_pStringTable->translate(pSettings->r_string(ammo_type, "inv_name_short")));
 		info.icon._set(ammo_type);
 	}
 	else
 	{
-		const char* ammo_type = m_ammoTypes[CurrAmmoType].c_str();
+		LPCSTR ammo_type = m_ammoTypes[CurrAmmoType].c_str();
 		info.name._set(g_pStringTable->translate(pSettings->r_string(ammo_type, "inv_name_short")));
 		info.icon._set(ammo_type);
 	}
@@ -1322,27 +1287,17 @@ bool CWeaponMagazinedWGrenade::GetBriefInfo(II_BriefInfo& info)
 		return false;
 	}
 
+	int total2 = m_bGrenadeMode ? GetAmmoCount(0) : GetAmmoCount2(0);
 	if (unlimited_ammo())
-	{
-		info.grenade = "∞";
-		return true;
-	}
-
-	int GrenadeReserve = 0;
-	for (const shared_str& GrenadeType : getAmmoTypes(true))
-	{
-		GrenadeReserve += GetAmmoCount_forType(GrenadeType);
-	}
-
-	if (GrenadeReserve > 0)
-	{
-		xr_sprintf(int_str, "%d", GrenadeReserve);
-		info.grenade = int_str;
-	}
+		xr_sprintf(int_str, "∞");
 	else
 	{
-		info.grenade = "X";
+		if (total2)
+			xr_sprintf(int_str, "%d", total2);
+		else
+			xr_sprintf(int_str, "X");
 	}
+	info.grenade = int_str;
 
 	return true;
 }
@@ -1369,21 +1324,19 @@ u8 CWeaponMagazinedWGrenade::GetAmmoType(bool for_grenade_mode) const
 {
 	if (for_grenade_mode)
 	{
-		return m_bGrenadeMode ? AmmoType.MagazineType : AmmoType.GrenadeType;
+		return m_bGrenadeMode ? m_ammoType : m_ammoType2;
 	}
 	else
 	{
-		return m_bGrenadeMode ? AmmoType.GrenadeType : AmmoType.MagazineType;
+		return m_bGrenadeMode ? m_ammoType2 : m_ammoType;
 	}
 }
 
 void CWeaponMagazinedWGrenade::ForceUpdateHUD()
 {
 	inherited::ForceUpdateHUD();
-	if (TGrenadeLauncherAmmoBones* GLAmmoBones = GetComponent<TGrenadeLauncherAmmoBones>())
-	{
-		GLAmmoBones->UpdateGLAmmoBones(this, GetAmmoType(true));
-	}
+	int ammo_elapsed = m_bGrenadeMode ? iAmmoElapsed : iAmmoElapsed2;
+	UpdateAmmoBones(m_ammo_bones_gl, ammo_elapsed, GetAmmoType(true));
 }
 
 const xr_vector<shared_str>& CWeaponMagazinedWGrenade::getAmmoTypes(bool for_grenade_mode) const
@@ -1402,10 +1355,10 @@ int CWeaponMagazinedWGrenade::GetCurrentElapsed(bool for_grenade_mode) const
 {
 	if (for_grenade_mode)
 	{
-		return m_bGrenadeMode ? AmmoElapsed.MagazineElapsed : AmmoElapsed.GrenadeElapsed;
+		return m_bGrenadeMode ? iAmmoElapsed : iAmmoElapsed2;
 	}
 	else
 	{
-		return m_bGrenadeMode ? AmmoElapsed.GrenadeElapsed : AmmoElapsed.MagazineElapsed;
+		return m_bGrenadeMode ? iAmmoElapsed2 : iAmmoElapsed;
 	}
 }

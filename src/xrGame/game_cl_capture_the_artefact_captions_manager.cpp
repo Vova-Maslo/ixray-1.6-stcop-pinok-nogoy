@@ -18,7 +18,9 @@ CTAGameClCaptionsManager::CTAGameClCaptionsManager()
 	xr_strcpy(timelimit_message, "00:00:00");
 }
 
-CTAGameClCaptionsManager::~CTAGameClCaptionsManager() = default;
+CTAGameClCaptionsManager::~CTAGameClCaptionsManager()
+{
+}
 
 void CTAGameClCaptionsManager::Init(game_cl_CaptureTheArtefact* parent,
 									CUIGameCTA* game_ui)
@@ -56,9 +58,9 @@ void CTAGameClCaptionsManager::ShowInProgressCaptions()
 	
 	if (ps->team == static_cast<u8>(etSpectatorsTeam))
 	{
-		VERIFY(control_entity->cast_spectator());
+		VERIFY(smart_cast<CSpectator*>(control_entity));
 		parent_game_ui->SetPressJumpMsgCaption("mp_press_jump2select_team");
-		CSpectator* pSpectator = control_entity->cast_spectator();
+		CSpectator* pSpectator = smart_cast<CSpectator*>(control_entity);
 		if (pSpectator)
 		{
 			string1024 SpectatorStr;
@@ -69,7 +71,7 @@ void CTAGameClCaptionsManager::ShowInProgressCaptions()
 	}
 	if (Level().IsDemoPlayStarted())
 	{
-		CSpectator* pSpectator = control_entity->cast_spectator();
+		CSpectator* pSpectator = smart_cast<CSpectator*>(control_entity);
 		if (pSpectator)
 		{
 			string1024 SpectatorStr;
@@ -85,7 +87,7 @@ void CTAGameClCaptionsManager::ShowInProgressCaptions()
 	}
 	if (ps->testFlag(GAME_PLAYER_FLAG_VERY_VERY_DEAD))
 	{
-		if (Level().CurrentControlEntity() != nullptr && Level().CurrentControlEntity()->cast_actor() != nullptr)
+		if (smart_cast<CActor*>(Level().CurrentControlEntity()))
 		{
 			parent_game_ui->SetPressJumpMsgCaption("mp_press_fire2spectator");
 		} else
@@ -104,7 +106,7 @@ void CTAGameClCaptionsManager::ShowScoreCaptions()
 {
 	VERIFY			(m_winner_team != etSpectatorsTeam);
 
-	const char*			team_name = CTeamInfo::GetTeam_name(m_winner_team + 1);
+	LPCSTR			team_name = CTeamInfo::GetTeam_name(m_winner_team + 1);
 	u32				win_str_size = g_pStringTable->translate("mp_team_wins").size() +
 									xr_strlen(team_name) + 1;
 	char*			win_str = static_cast<char*>(_alloca(win_str_size));

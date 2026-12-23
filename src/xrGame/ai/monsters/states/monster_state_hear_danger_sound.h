@@ -10,7 +10,7 @@ protected:
 
 public:
 					CStateMonsterHearDangerousSound		(_Object *obj);
-	virtual			~CStateMonsterHearDangerousSound	() = default;
+	virtual			~CStateMonsterHearDangerousSound	() {}
 
 	virtual void	reselect_state						();
 	virtual void	setup_substates						();

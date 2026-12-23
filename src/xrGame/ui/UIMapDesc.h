@@ -8,7 +8,7 @@ class CUI3tButton;
 class CUIMapInfo;
 class CUIStatsPlayerList;
 
-class CUIMapDesc final : public CUIDialogWnd {
+class CUIMapDesc : public CUIDialogWnd {
 public:
 	CUIMapDesc();
 	~CUIMapDesc();

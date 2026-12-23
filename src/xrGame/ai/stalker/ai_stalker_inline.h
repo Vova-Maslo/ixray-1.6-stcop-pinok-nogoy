@@ -8,9 +8,9 @@
 
 #pragma once
 
-IC	bool CAI_Stalker::UsedAI_Locations							()
+IC	BOOL CAI_Stalker::UsedAI_Locations							()
 {
-	return					(true);
+	return					(TRUE);
 }
 
 IC	CStalkerAnimationManager &CAI_Stalker::animation			() const
@@ -31,7 +31,7 @@ IC	CSightManager &CAI_Stalker::sight							() const
 	return					(*m_sight_manager);
 }
 
-IC	const char* CAI_Stalker::Name									() const
+IC	LPCSTR CAI_Stalker::Name									() const
 {
 	return					(CInventoryOwner::Name());
 }

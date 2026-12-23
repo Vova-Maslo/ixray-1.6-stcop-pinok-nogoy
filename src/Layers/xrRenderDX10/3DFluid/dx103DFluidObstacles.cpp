@@ -190,7 +190,7 @@ void dx103DFluidObstacles::ProcessDynamicObstacles( const dx103DFluidData &Fluid
 		(
 		m_lstRenderables,
 		0, //ISpatial_DB::O_ORDERED,
-		ESPATIAL_TYPE::RENDERABLE,
+		STYPE_RENDERABLE,
 		center,
 		size
 		);

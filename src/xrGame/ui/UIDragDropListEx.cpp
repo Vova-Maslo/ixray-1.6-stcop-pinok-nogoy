@@ -1,104 +1,18 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "UIDragDropListEx.h"
 #include "../../xrUI/Widgets/UIScrollBar.h"
 #include "object_broker.h"
 #include "UICellItem.h"
-#include "UIInventoryInvalidation.h"
 #include "../../xrUI/UICursor.h"
 #include "../Inventory.h"
-#include "../../xrUI/Widgets/UIFrameWindow.h"
-#include "../../xrEngine/xr_input.h"
-#include "../../xrCore/EngineExternal.h"
+
 
 CUIDragItem* CUIDragDropListEx::m_drag_item = nullptr;
 
 namespace
 {
+// Horizontal UV span for one cell when inventory grid is disabled (must match GetTexUVLT sliding room).
 constexpr float kInventoryCellUSpanGridDisabled = 0.23f;
-
-s8 s_inventoryGridDisabledOverride = -1;
-
-xr_vector<CUIDragItem*> s_pendingDragItemDestroy;
-
-void QueuePendingDragItemDestroy(CUIDragItem* dragItem)
-{
-	if (dragItem == nullptr)
-	{
-		return;
-	}
-
-	dragItem->UnregisterDeviceSequences();
-	s_pendingDragItemDestroy.push_back(dragItem);
-}
-}
-
-bool IsInventoryGridDisabled()
-{
-	if (s_inventoryGridDisabledOverride >= 0)
-	{
-		return s_inventoryGridDisabledOverride != 0;
-	}
-
-	return EngineExternal()[EEngineExternalUI::DisableInventoryGrid];
-}
-
-void SetInventoryGridDisabledScript(bool disabled)
-{
-	s_inventoryGridDisabledOverride = disabled ? s8(1) : s8(0);
-}
-
-void CUIDragDropListEx::FlushPendingDragItemDestroy()
-{
-	if (s_pendingDragItemDestroy.empty())
-	{
-		return;
-	}
-
-	xr_vector<CUIDragItem*> pending;
-	pending.swap(s_pendingDragItemDestroy);
-
-	for (CUIDragItem* item : pending)
-	{
-		xr_delete(item);
-	}
-}
-
-void CUIDragDropListEx::BumpContentGeneration()
-{
-	++m_contentGeneration;
-	if (m_contentGeneration == 0)
-	{
-		m_contentGeneration = 1;
-	}
-}
-
-void CUIDragDropListEx::EndDragSession()
-{
-	if (m_drag_item == nullptr)
-	{
-		FlushPendingDragItemDestroy();
-		return;
-	}
-
-	CUICellItem* parentItem = m_drag_item->ParentItem();
-	CUIDragDropListEx* owner = parentItem != nullptr ? parentItem->OwnerList() : nullptr;
-	if (owner == nullptr)
-	{
-		owner = m_drag_item->BackList();
-	}
-
-	if (owner != nullptr)
-	{
-		owner->DestroyDragItem();
-	}
-	else
-	{
-		CUIDragItem* dragItem = m_drag_item;
-		m_drag_item = nullptr;
-		QueuePendingDragItemDestroy(dragItem);
-	}
-
-	FlushPendingDragItemDestroy();
 }
 
 void CUICell::Clear()
@@ -116,10 +30,6 @@ CUIDragDropListEx::CUIDragDropListEx()
 	m_vScrollBar->SetAutoDelete	(true);
 	m_selected_item				= nullptr;
 	m_bConditionProgBarVisible	= false;
-
-	m_selectorFrame				= new CUIFrameWindow();
-	m_selectorFrame->SetVisible(false);
-	AttachChild					(m_selectorFrame);
 
 	SetCellSize					(Ivector2().set(50,50));
 	SetCellsCapacity			(Ivector2().set(0,0));
@@ -145,12 +55,9 @@ CUIDragDropListEx::CUIDragDropListEx()
 
 CUIDragDropListEx::~CUIDragDropListEx()
 {
-	DestroyDragItem();
-	FlushPendingDragItemDestroy();
+	DestroyDragItem		();
 
 	delete_data					(m_container);
-
-	xr_delete					(m_selectorFrame);
 }
 
 void CUIDragDropListEx::SetAutoGrow(bool b)						
@@ -203,59 +110,6 @@ bool CUIDragDropListEx::GetVirtualCells()
 	return !!m_flags.test(flVirtualCells);
 }
 
-void CUIDragDropListEx::UpdateSelector()
-{
-	if (!HasCells())
-	{
-		return;
-	}
-
-	m_container->ValidateSelector();
-	m_selected_item = m_container->GetCellAt(m_container->GetSelectorArea().lt).m_item;
-
-	// Check if selector is visible
-	const Irect& selectorArea = m_container->GetSelectorArea();
-	const int selAreaW = selectorArea.width();
-	const int selAreaH = selectorArea.height();
-	const Ivector2& cellSize = CellSize();
-	const Ivector2& cellSpacing = CellsSpacing();
-	const Ivector2& capacity = m_container->CellsCapacity();
-
-	Frect wndRect = { 0, 0, GetWndSize().x, GetWndSize().y };
-	wndRect.grow(1, 1);
-
-	Frect selectorBare;
-	selectorBare.x1 = selectorArea.x1 * (cellSize.x + cellSpacing.x);
-	selectorBare.y1 = selectorArea.y1 * (cellSize.y + cellSpacing.y);
-	selectorBare.x2 = selectorBare.x1 + selAreaW * cellSize.x + (selAreaW - 1) * cellSpacing.x;
-	selectorBare.y2 = selectorBare.y1 + selAreaH * cellSize.y + (selAreaH - 1) * cellSpacing.y;
-
-	Frect selector = selectorBare;
-	selector.add(m_container->GetWndPos().x, m_container->GetWndPos().y);
-
-	// If not fully visible, need to autoscroll
-	if (!(wndRect.in(selector.lt) && wndRect.in(selector.rb)))
-	{
-		if (selector.y1 > 0) // Scroll down
-			m_vScrollBar->SetScrollPos(selectorBare.y2 - GetWndSize().y); 
-		else
-			m_vScrollBar->SetScrollPos(selectorBare.y1); // Scroll up
-
-		m_container->SetWndPos(Fvector2().set(m_container->GetWndPos().x, float(-m_vScrollBar->GetScrollPos())));
-	}
-
-	// Update frame size and position
-	m_selectorFrame->SetWidth(selectorBare.width());
-	m_selectorFrame->SetHeight(selectorBare.height());
-
-	Fvector2 cellPos = { 
-		(float)selectorArea.x1 * (float)cellSize.x + (float)selectorArea.x1 * (float)cellSpacing.x, 
-		selector.y1 
-	};
-	m_selectorFrame->SetWndPos(cellPos);
-
-}
-
 void CUIDragDropListEx::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
 {
 	CUIWndCallback::OnEvent(pWnd, msg, pData);
@@ -276,7 +130,6 @@ void CUIDragDropListEx::OnScrollV(CUIWindow* w, void* pData)
 
 void CUIDragDropListEx::CreateDragItem(CUICellItem* itm)
 {
-	FlushPendingDragItemDestroy();
 	R_ASSERT							(!m_drag_item);
 	m_drag_item							= itm->CreateDragItem();
 
@@ -288,23 +141,13 @@ void CUIDragDropListEx::CreateDragItem(CUICellItem* itm)
 
 void CUIDragDropListEx::DestroyDragItem()
 {
-	CUIDragItem* dragItem = m_drag_item;
-	if (dragItem == nullptr)
+	if(m_selected_item && m_drag_item && m_drag_item->ParentItem()==m_selected_item)
 	{
-		return;
+		VERIFY(GetParent()->GetMouseCapturer()==m_drag_item);
+		GetParent()->SetCapture				(nullptr, false);
+
+		delete_data							(m_drag_item);
 	}
-
-	m_drag_item = nullptr;
-
-	if (CUIWindow* parent = GetParent())
-	{
-		if (parent->GetMouseCapturer() == dragItem)
-		{
-			parent->SetCapture(nullptr, false);
-		}
-	}
-
-	QueuePendingDragItemDestroy(dragItem);
 }
 
 Fvector2 CUIDragDropListEx::GetDragItemPosition()
@@ -460,184 +303,11 @@ void CUIDragDropListEx::GetClientArea(Frect& r)
 // FFx0001
 void CUIDragDropListEx::ClearAll(bool bDestroy, xr_vector<u16> IgnoredItemsIds)
 {
-	if (bDestroy)
-	{
-		UIInventoryInvalidation::BeginListContentReset(*this);
-	}
-	else
-	{
-		// Compact / soft clear: keep cell widgets and menu selection unless drag is active
-		DestroyDragItem();
-		ClearSelectedItem();
-	}
-
-	FlushPendingDragItemDestroy();
+	DestroyDragItem			();
 	m_container->ClearAll	(bDestroy, IgnoredItemsIds); // FFx0001
-	OrderCursor.set(0, 0);
 	m_selected_item			= nullptr;
-
-	// IgnoredItemsIds survivors keep widgets; restamp owner token after generation bump
-	const u32 count = ItemsCount();
-	for (u32 i = 0; i < count; ++i)
-	{
-		CUICellItem* itm = GetItemIdx(i);
-		itm->SetOwnerList(this);
-		const u32 childCount = itm->ChildsCount();
-		for (u32 j = 0; j < childCount; ++j)
-		{
-			itm->Child(j)->SetOwnerList(this);
-		}
-	}
-
 	m_container->SetWndPos	(Fvector2().set(0,0));
-	if (count == 0)
-	{
-		IconLayoutDirty = false;
-		ResetCellsCapacity();
-	}
-}
-
-bool CUIDragDropListEx::TryResizeItem(CUICellItem* Item, const Ivector2& Size)
-{
-	return TryResizeItem(Item, Size, false);
-}
-
-void CUIDragDropListEx::UpdateItemIconWidth(CUICellItem* Item, float WidthInCells)
-{
-	const Ivector2& BaseSize = Item->GetBaseGridSize();
-	const Ivector2& Capacity = CellsCapacity();
-	const int WidthLimit = GetVerticalPlacement() ? Capacity.y : Capacity.x;
-	const float Cells = std::min(WidthInCells - EPS_L, float(WidthLimit));
-	const int Width = std::isfinite(Cells) && Cells > BaseSize.x ? iCeil(Cells) : BaseSize.x;
-	if (Width != Item->GetGridSize().x)
-	{
-		TryResizeItem(Item, {Width, BaseSize.y}, true);
-	}
-}
-
-bool CUIDragDropListEx::TryResizeItem(CUICellItem* Item, const Ivector2& Size, bool ResizeIcon)
-{
-	if (!Item || Size.x < 1 || Size.y < 1 || m_drag_item)
-	{
-		return false;
-	}
-	xrCriticalSectionGuard Guard(m_container->csUi);
-	if (!IsOwner(Item) || Item->OwnerList() != this || !Item->IsOwnerListValid())
-	{
-		return false;
-	}
-	const Ivector2 OldPosition = m_container->GetItemPos(Item);
-	Ivector2 Position = OldPosition;
-	Ivector2 OldSize = Item->GetGridSize();
-	Ivector2 NewSize = Size;
-	const bool Shrinking = Size.x < OldSize.x;
-	if (GetVerticalPlacement())
-	{
-		std::swap(OldSize.x, OldSize.y);
-		std::swap(NewSize.x, NewSize.y);
-	}
-	const Irect Selector = m_container->GetSelectorArea();
-	const bool SelectorOnItem = m_container->GetCellAt(Selector.lt).m_item == Item;
-	const bool Relocating = !m_container->IsRoomFree(OldPosition, Size, Item);
-	if (Relocating)
-	{
-		if (!ResizeIcon)
-		{
-			return false;
-		}
-		if (!m_container->TryFindFreeCell(Size, Position, Item))
-		{
-			const Ivector2 Capacity = CellsCapacity();
-			if (!IsAutoGrow() || NewSize.x > Capacity.x)
-			{
-				return false;
-			}
-			Position.set(0, Capacity.y);
-			SetCellsCapacity({Capacity.x, Capacity.y + NewSize.y});
-		}
-	}
-	for (int X = 0; X < OldSize.x; ++X)
-	{
-		for (int Y = 0; Y < OldSize.y; ++Y)
-		{
-			// Resizing keeps the item attached; Clear() would invalidate its owner.
-			auto& Cell = m_container->GetCellAt(Ivector2().set(OldPosition.x + X, OldPosition.y + Y));
-			Cell.m_item = nullptr;
-			Cell.m_bMainItem = false;
-		}
-	}
-	if (ResizeIcon)
-	{
-		Item->ExtraGridWidth = Size.x - Item->GetBaseGridSize().x;
-		if (IsAutoGrow() && (Shrinking || Relocating))
-		{
-			IconLayoutDirty = true;
-		}
-	}
-	else
-	{
-		Item->SetGridSize(Size);
-	}
-	m_container->PlaceItemInCells(Item, Position);
-	if (SelectorOnItem)
-	{
-		m_container->TrySetSelector({Position.x, Position.y, Position.x + NewSize.x, Position.y + NewSize.y});
-		if (m_selector_shown && pInput->GetControllerMode())
-		{
-			UpdateSelector();
-		}
-	}
-	else
-	{
-		m_container->TrySetSelector(Selector);
-	}
-	return true;
-}
-
-void CUIDragDropListEx::RepackItems(int ScrollPosition)
-{
-	xrCriticalSectionGuard Guard(m_container->csUi);
-	const auto& Children = m_container->GetChildWndList();
-	if (Children.empty())
-	{
-		return;
-	}
-
-	const Irect Selector = m_container->GetSelectorArea();
-	CUICellItem* SelectedItem = m_container->GetCellAt(Selector.lt).m_item;
-
-	// Rebuild the grid in insertion order while keeping the widgets and their stacks attached.
-	std::fill(m_container->m_cells.begin(), m_container->m_cells.end(), CUICell{});
-	OrderCursor.set(0, 0);
-	int Rows = m_orig_cell_capacity.y;
-	const bool Vertical = GetVerticalPlacement();
-	for (CUIWindow* Child : Children)
-	{
-		auto* Item = Child->ui_cast_cell_item();
-		const Ivector2 Size = Item->GetGridSize();
-		const Ivector2 Position = m_container->FindFreeCellFrom(Size, OrderCursor);
-		m_container->PlaceItemInCells(Item, Position);
-		Rows = std::max(Rows, Position.y + (Vertical ? Size.x : Size.y));
-		if (StrictOrder)
-		{
-			OrderCursor = Position;
-		}
-	}
-
-	if (Rows < CellsCapacity().y)
-	{
-		SetCellsCapacity({CellsCapacity().x, Rows});
-	}
-	m_vScrollBar->SetScrollPos(ScrollPosition);
-	OnScrollV(nullptr, nullptr);
-	if (!MoveSelectorToItem(SelectedItem))
-	{
-		m_container->TrySetSelector(Selector);
-	}
-	if (m_selector_shown && pInput->GetControllerMode())
-	{
-		UpdateSelector();
-	}
+	ResetCellsCapacity		();
 }
 
 void CUIDragDropListEx::Compact()
@@ -655,7 +325,6 @@ void CUIDragDropListEx::Compact()
 
 void CUIDragDropListEx::Draw()
 {
-	FlushPendingDragItemDestroy();
 	inherited::Draw				();
 
 	if(0 && bDebug){
@@ -672,14 +341,7 @@ void CUIDragDropListEx::Draw()
 
 void CUIDragDropListEx::Update()
 {
-	FlushPendingDragItemDestroy();
-	const int ScrollPosition = ScrollPos();
 	inherited::Update			();
-	if (IconLayoutDirty && !m_drag_item)
-	{
-		IconLayoutDirty = false;
-		RepackItems(ScrollPosition);
-	}
 
 	if( m_drag_item ){
 		Frect	wndRect;
@@ -692,7 +354,6 @@ void CUIDragDropListEx::Update()
 			if( this==m_drag_item->BackList() )
 				m_drag_item->SetBackList(nullptr);
 	}
-	m_selectorFrame->SetVisible(m_selector_shown && pInput->GetControllerMode());
 }
 
 void CUIDragDropListEx::ReinitScroll()
@@ -742,11 +403,6 @@ bool CUIDragDropListEx::OnMouseAction(float x, float y, EUIMessages mouse_action
 	return b;
 }
 
-bool CUIDragDropListEx::HasCells() const
-{
-	return m_container->HasCells();
-}
-
 const Ivector2& CUIDragDropListEx::CellsCapacity()
 {
 	return m_container->CellsCapacity();
@@ -755,12 +411,6 @@ const Ivector2& CUIDragDropListEx::CellsCapacity()
 void CUIDragDropListEx::SetCellsCapacity(const Ivector2 c)
 {
 	m_container->SetCellsCapacity(c);
-
-	// Autohide selector if we are empty now
-	if (!m_container->HasCells())
-	{
-		m_selector_shown = false;
-	}
 }
 
 const Ivector2& CUIDragDropListEx::CellSize()
@@ -793,16 +443,9 @@ void CUIDragDropListEx::SetItem(CUICellItem* itm) //auto
 		return;
 	}
 
-	const bool isOrdered = StrictOrder && IsAutoGrow();
-	const Ivector2 dest_cell_pos = isOrdered
-		? m_container->FindFreeCellFrom(itm->GetGridSize(), OrderCursor)
-		: m_container->FindFreeCell(itm->GetGridSize());
+	Ivector2 dest_cell_pos =	m_container->FindFreeCell(itm->GetGridSize());
 
-	SetItem(itm, dest_cell_pos);
-	if (isOrdered)
-	{
-		OrderCursor = dest_cell_pos;
-	}
+	SetItem						(itm,dest_cell_pos);
 }
 
 bool CUIDragDropListEx::SetItem(CUICellItem* itm, Fvector2 abs_pos) // start at cursor pos
@@ -827,15 +470,7 @@ void CUIDragDropListEx::SetItem(CUICellItem* itm, Ivector2 cell_pos) // start at
 
 	m_container->PlaceItemAtPos	(itm, cell_pos);
 
-    const PIItem iitem = static_cast<PIItem>(itm->m_pData);
-    itm->SetScaleFactor(iitem->m_3d_static_scale);
-    itm->SetIconOffset(iitem->IconOffset);
-    Fvector fRot = iitem->m_3d_static_rotate;
-    if (GetVerticalPlacement())
-        fRot.x += deg2rad(90.f);
-    itm->SetXYZ(fRot);
-
-    itm->SetWindowName			("cell_item");
+	itm->SetWindowName			("cell_item");
 	Register					(itm);
 	itm->SetOwnerList			(this);
 }
@@ -849,11 +484,7 @@ bool CUIDragDropListEx::CanSetItem(CUICellItem* itm){
 
 CUICellItem* CUIDragDropListEx::RemoveItem(CUICellItem* itm, bool force_root)
 {
-	if (pInput->GetControllerMode() && itm == m_selected_item && itm->ChildsCount() == 0)
-		DeselectSelected();
-
 	CUICellItem* i				= m_container->RemoveItem		(itm, force_root);
-	i->ExtraGridWidth = 0;
 	i->SetOwnerList				((CUIDragDropListEx*)nullptr);
 	return						i;
 }
@@ -921,78 +552,11 @@ CUICell& CUIDragDropListEx::GetCellAt(const Ivector2& pos)
 {
 	return m_container->GetCellAt(pos);
 };
-
-bool CUIDragDropListEx::MoveSelector(eUIDirection4 dir)
-{
-	R_ASSERT(HasCells());
-
-	bool bResult = m_container->MoveSelector(dir);
-	UpdateSelector();
-	return bResult;
-}
-
-bool CUIDragDropListEx::MoveSelectorToItem(CUICellItem* pItem)
-{
-	R_ASSERT(HasCells());
-
-	if (!pItem || !m_container->IsChild(pItem))
-		return false;
-
-	const Ivector2 Position = m_container->GetItemPos(pItem);
-	m_container->TrySetSelector({Position.x, Position.y, Position.x + 1, Position.y + 1});
-	return true;
-}
-
-void CUIDragDropListEx::InitSelector(const char* texture_name)
-{
-	m_selectorFrame->InitTexture(texture_name, false);
-}
-
-void CUIDragDropListEx::SetControllerFocusIn(Irect selector)
-{
-	if (m_container->HasCells())
-	{
-		m_container->TrySetSelector(selector);
-		UpdateSelector();
-		m_selector_shown = true;
-	}
-	else
-	{
-		m_selector_shown = false;
-	}
-}
-void CUIDragDropListEx::SetControllerFocusOut()
-{
-	DeselectSelected();
-	m_selector_shown = false;
-}
-
-
-void CUIDragDropListEx::DeselectSelected()
-{
-	if (m_selected_item)
-	{
-		if (m_f_item_focus_lost)
-			m_f_item_focus_lost(m_selected_item);
-		m_selected_item = nullptr;
-	}
-}
-
-CUICellItem* CUIDragDropListEx::GetItemAtPos(Fvector2 abs_pos)
-{
-	Ivector2 cell = PickCell(abs_pos);
-	if (m_container->ValidCell(cell))
-	{
-		return m_container->GetCellAt(cell).m_item;
-	}
-	return nullptr;
-}
-
 // =================================================================================================
 
 CUICellContainer::CUICellContainer(CUIDragDropListEx* parent)
 	: m_pParentDragDropList(parent)
-	, m_isInventoryGridDisabled(IsInventoryGridDisabled())
+	, m_isInventoryGridDisabled(EngineExternal()[EEngineExternalUI::DisableInventoryGrid])
 {
 	if (m_isInventoryGridDisabled)
 	{
@@ -1002,12 +566,8 @@ CUICellContainer::CUICellContainer(CUIDragDropListEx* parent)
 	{
 		hShader->create("hud\\fog_of_war", "ui\\ui_grid");
 	}
+//	hShader_selected->create	( "hud\\fog_of_war", "ui_grid_selected" );
 	m_cellSpacing.set			( 0, 0 );
-
-	m_selectorArea.left = 0;
-	m_selectorArea.top = 0;
-	m_selectorArea.right = 1;
-	m_selectorArea.bottom = 1;
 }
 
 CUICellContainer::~CUICellContainer()
@@ -1016,60 +576,37 @@ CUICellContainer::~CUICellContainer()
 
 bool CUICellContainer::AddSimilar(CUICellItem* itm)
 {
-	if (!m_pParentDragDropList->IsGrouping() || itm->ChildsCount() > 0)
+	if (!m_pParentDragDropList->IsGrouping())
 	{
 		return false;
 	}
 
-	const PIItem Item = static_cast<PIItem>(itm->m_pData);
-	if (Item == nullptr || !Item->CanStack())
+	CUICellItem* i = FindSimilar(itm);
+	R_ASSERT(i != itm);
+	R_ASSERT(0 == itm->ChildsCount());
+	if (i != nullptr)
 	{
-		return false;
+		i->PushChild(itm);
+		itm->SetOwnerList(m_pParentDragDropList);
 	}
 
-	if (!m_pParentDragDropList->GetGroupAcrossSlots() &&
-		Item->m_pInventory && Item->m_pInventory->ItemFromSlot(Item->BaseSlot()) == Item &&
-		!(Item->BaseSlot() == GRENADE_SLOT && Item->cast_grenade()))
-	{
-		return false;
-	}
-
-	CUICellItem* Similar = FindSimilar(itm, *Item);
-	if (Similar == nullptr)
-	{
-		return false;
-	}
-
-	Similar->PushChild(itm);
-	itm->SetOwnerList(m_pParentDragDropList);
-	return true;
+	return (i != nullptr);
 }
 
-CUICellItem* CUICellContainer::FindSimilar(CUICellItem* itm, const CInventoryItem& Item)
+CUICellItem* CUICellContainer::FindSimilar(CUICellItem* itm)
 {
-	const bool CompareSlots = !m_pParentDragDropList->GetGroupAcrossSlots() && Item.BaseSlot() != GRENADE_SLOT;
-	// An item can retain its previous slot number after moving to the ruck.
-	const u16 ItemSlot = Item.CurrPlace() == eItemPlaceSlot ? Item.CurrSlot() : u16(NO_ACTIVE_SLOT);
-
 	xrCriticalSectionGuard guard(csUi);
 	for (CUIWindow* child : m_ChildWndList)
 	{
 #ifdef DEBUG
-		CUICellItem* Candidate = child->ui_cast_cell_item();
+		CUICellItem* i = child->ui_cast_cell_item();
 #else
-		CUICellItem* Candidate = static_cast<CUICellItem*>(child);
+		CUICellItem* i = (CUICellItem*)(child);
 #endif
-		R_ASSERT(Candidate != itm);
-		const auto* CandidateItem = static_cast<const CInventoryItem*>(Candidate->m_pData);
-		if (Candidate == itm || CandidateItem == nullptr)
+		R_ASSERT(i != itm);
+		if (i->EqualTo(itm))
 		{
-			continue;
-		}
-
-		const u16 CandidateSlot = CandidateItem->CurrPlace() == eItemPlaceSlot ? CandidateItem->CurrSlot() : u16(NO_ACTIVE_SLOT);
-		if ((!CompareSlots || CandidateSlot == ItemSlot) && Candidate->EqualTo(itm))
-		{
-			return Candidate;
+			return i;
 		}
 	}
 
@@ -1078,52 +615,48 @@ CUICellItem* CUICellContainer::FindSimilar(CUICellItem* itm, const CInventoryIte
 
 void CUICellContainer::PlaceItemAtPos(CUICellItem* itm, Ivector2& cell_pos)
 {
-	PlaceItemInCells(itm, cell_pos);
-	AttachChild(itm);
-	itm->OnAfterChild(m_pParentDragDropList);
-}
+	Ivector2 cs				= itm->GetGridSize();
+	if(m_pParentDragDropList->GetVerticalPlacement())
+		std::swap(cs.x,cs.y);
 
-void CUICellContainer::PlaceItemInCells(CUICellItem* Item, const Ivector2& Position)
-{
-	Ivector2 Size = Item->GetGridSize();
-	if (m_pParentDragDropList->GetVerticalPlacement())
+	for(int x=0; x<cs.x; ++x)
 	{
-		std::swap(Size.x, Size.y);
-	}
-	for (int Y = 0; Y < Size.y; ++Y)
-	{
-		for (int X = 0; X < Size.x; ++X)
+		for(int y=0; y<cs.y; ++y)
 		{
-			GetCellAt({Position.x + X, Position.y + Y}).SetItem(Item, X == 0 && Y == 0);
+			CUICell& C		= GetCellAt(Ivector2().set(x,y).add(cell_pos));
+			C.SetItem		(itm,(x==0&&y==0));
 		}
 	}
-	UpdateItemBounds(Item, Position);
-}
-
-void CUICellContainer::UpdateItemBounds(CUICellItem* Item, const Ivector2& Position)
-{
-	Ivector2 Size = Item->GetGridSize();
+	// without this will be double compression on wide screens
+	// solution works only for "quads" cells
 	if (m_pParentDragDropList->GetVerticalPlacement())
 	{
-		std::swap(Size.x, Size.y);
-		Item->SetWndSize(Fvector2().set(m_cellSize.y * Size.x, m_cellSize.y * Size.y));
+		itm->SetWndSize            ( Fvector2().set( (m_cellSize.y*cs.x),        (m_cellSize.y*cs.y)         )    );
 	}
 	else
 	{
-		Item->SetWndSize(Fvector2().set(m_cellSize.x * Size.x, m_cellSize.y * Size.y));
+		itm->SetWndSize            ( Fvector2().set( (m_cellSize.x*cs.x),        (m_cellSize.y*cs.y)         )    );    
 	}
-	if (m_pParentDragDropList->GetVirtualCells())
-	{
-		Fvector2 AlignedPosition = m_pParentDragDropList->GetWndSize();
-		AlignedPosition.sub(Fvector2().set(m_cellSize.x * Size.x, m_cellSize.y * Size.y));
-		AlignedPosition.div(2.0f);
-		Item->SetWndPos(AlignedPosition);
+
+	if (!m_pParentDragDropList->GetVirtualCells()) {
+		// FX: (Отступ + размер) * позиция грида... Логично
+		Fvector2 ValidItemPos = { float((m_cellSpacing.x + m_cellSize.x) * cell_pos.x), float(((m_cellSpacing.y + m_cellSize.y) * cell_pos.y)) };
+		itm->SetWndPos(ValidItemPos);
 	}
 	else
 	{
-		Item->SetWndPos(Fvector2().set((m_cellSpacing.x + m_cellSize.x) * Position.x,
-			(m_cellSpacing.y + m_cellSize.y) * Position.y));
+		Fvector2 AlignPos = m_pParentDragDropList->GetWndSize();;
+
+		// FX: We get the coordinates from the center of the window, taking into account the size of the item
+		AlignPos.sub(Fvector2().set(m_cellSize.x * cs.x,m_cellSize.y * cs.y));
+		AlignPos.div(2);
+
+		itm->SetWndPos(AlignPos);
 	}
+
+
+	AttachChild				(itm);
+	itm->OnAfterChild		(m_pParentDragDropList);
 }
 
 CUICellItem* CUICellContainer::RemoveItem(CUICellItem* itm, bool force_root)
@@ -1197,61 +730,23 @@ Ivector2 CUICellContainer::FindFreeCell	(const Ivector2& _size)
 	return			tmp;
 }
 
-Ivector2 CUICellContainer::FindFreeCellFrom(const Ivector2& size, const Ivector2& start)
+bool CUICellContainer::HasFreeSpace		(const Ivector2& _size)
 {
-	const int width = m_pParentDragDropList->GetVerticalPlacement() ? size.y : size.x;
-	if (width > m_cellsCapacity.x)
-	{
-		return FindFreeCell(size);
-	}
+	Ivector2 tmp;
+	Ivector2 size = _size;
 
-	Ivector2 cell = start;
-	while (true)
-	{
-		for (; cell.y < m_cellsCapacity.y; ++cell.y, cell.x = 0)
-		{
-			for (; cell.x < m_cellsCapacity.x; ++cell.x)
-			{
-				if (IsRoomFree(cell, size))
-				{
-					return cell;
-				}
-			}
-		}
+	if(m_pParentDragDropList->GetVerticalPlacement())
+		std::swap(size.x, size.y);
 
-		Grow();
-		cell = start;
-	}
-}
-
-bool CUICellContainer::HasFreeSpace(const Ivector2& Size)
-{
-	Ivector2 Position;
-	return TryFindFreeCell(Size, Position);
-}
-
-bool CUICellContainer::TryFindFreeCell(const Ivector2& Size, Ivector2& Position, const CUICellItem* IgnoredItem)
-{
-	Ivector2 Dimensions = Size;
-	if (m_pParentDragDropList->GetVerticalPlacement())
-	{
-		std::swap(Dimensions.x, Dimensions.y);
-	}
-	for (int Y = 0; Y <= m_cellsCapacity.y - Dimensions.y; ++Y)
-	{
-		for (int X = 0; X <= m_cellsCapacity.x - Dimensions.x; ++X)
-		{
-			if (IsRoomFree({X, Y}, Size, IgnoredItem))
-			{
-				Position.set(X, Y);
+	for(tmp.y=0; tmp.y<=m_cellsCapacity.y-size.y; ++tmp.y )
+		for(tmp.x=0; tmp.x<=m_cellsCapacity.x-size.x; ++tmp.x )
+			if(IsRoomFree(tmp,_size))
 				return true;
-			}
-		}
-	}
+
 	return false;
 }
 
-bool CUICellContainer::IsRoomFree(const Ivector2& pos, const Ivector2& _size, const CUICellItem* IgnoredItem)
+bool CUICellContainer::IsRoomFree(const Ivector2& pos, const Ivector2& _size)
 {
 	Ivector2 tmp;
 
@@ -1266,10 +761,7 @@ bool CUICellContainer::IsRoomFree(const Ivector2& pos, const Ivector2& _size, co
 
 			CUICell& C				= GetCellAt(tmp);
 
-			if (!C.Empty() && C.m_item != IgnoredItem)
-			{
-				return false;
-			}
+			if(!C.Empty())			return		false;
 		}
 	return true;
 }
@@ -1313,7 +805,6 @@ void CUICellContainer::GetTexUVLT(Fvector2& uv, u32 col, u32 row, u8 select_mode
 
 void CUICellContainer::SetCellsCapacity(const Ivector2& c)
 {
-	R_ASSERT(c.x >= 0 && c.y >= 0);
 	m_cellsCapacity				= c;
 	m_cells.resize				(c.x*c.y);
 	ReinitSize					();
@@ -1377,11 +868,6 @@ void CUICellContainer::ReinitSize()
 
 	SetWndSize							(Fvector2().set(sz.x,sz.y));
 	m_pParentDragDropList->ReinitScroll	();
-
-	if (HasCells())
-	{
-		ResetSelector();
-	}
 }
 
 void CUICellContainer::Grow()
@@ -1401,8 +887,6 @@ bool CUICellContainer::ValidCell(const Ivector2& pos) const
 // FFx0001 add support ignore items by ids
 void CUICellContainer::ClearAll(bool bDestroy, xr_vector<u16> IgnoredItemsIds)
 {
-	m_selectorArea = { 0,0,1,1 };
-
 	bool DeepSearch = false;
 	size_t cnt = IgnoredItemsIds.size();
 
@@ -1477,14 +961,19 @@ void CUICellContainer::ClearAll(bool bDestroy, xr_vector<u16> IgnoredItemsIds)
 
 				if (bDestroy)
 				{
-					UIInventoryInvalidation::PrepareCellForDestroy(ci);
+					// During bulk UI list cleanup item game objects may already be invalid.
+					// Prevent CUICellItem destructor from dereferencing m_pData callbacks.
+					ci->m_b_destroy_childs = false;
+					ci->m_pData = nullptr;
 					delete_data(ci);
 				}
 			}
 
 			if (bDestroy)
 			{
-				UIInventoryInvalidation::PrepareCellForDestroy(wc);
+				// Same safety as for child cells: do not touch stale inventory object.
+				wc->m_b_destroy_childs = false;
+				wc->m_pData = nullptr;
 				delete_data(wc);
 			}
 		}
@@ -1510,20 +999,6 @@ Ivector2 CUICellContainer::PickCell(const Fvector2& abs_pos)
 
 void CUICellContainer::Draw()
 {
-	const bool gridDisabled = IsInventoryGridDisabled();
-	if (gridDisabled != m_isInventoryGridDisabled)
-	{
-		m_isInventoryGridDisabled = gridDisabled;
-		if (m_isInventoryGridDisabled)
-		{
-			hShader->create("hud\\fog_of_war", "ui\\ui_grid_alt");
-		}
-		else
-		{
-			hShader->create("hud\\fog_of_war", "ui\\ui_grid");
-		}
-	}
-
 	Frect clientArea;
 	m_pParentDragDropList->GetClientArea(clientArea);
 
@@ -1653,93 +1128,6 @@ void CUICellContainer::clear_select_armament()
 			cell.m_item->m_select_armament = false;
 		}
 	}
-}
-
-void CUICellContainer::ResetSelector()
-{
-	TrySetSelector({0, 0, 1, 1});
-}
-
-
-void CUICellContainer::TrySetSelector(const Irect& selector)
-{
-	R_ASSERT(m_cells.size() > 0 && m_cellsCapacity.x > 0 && m_cellsCapacity.y > 0);
-
-	m_selectorArea = selector;
-	ValidateSelector();
-}
-
-// Return true if selector has been moved
-bool CUICellContainer::MoveSelector(eUIDirection4 dir)
-{
-	R_ASSERT(m_cells.size() > 0 && m_cellsCapacity.x > 0 && m_cellsCapacity.y > 0);
-
-	Ivector2 selectorPos = m_selectorArea.lt;
-	CUICell& ui_cell = GetCellAt(selectorPos);
-
-	int newX = m_selectorArea.x1;
-	int newY = m_selectorArea.y1;
-
-	if (m_selectorArea.width() > 1 && dir == eUIDirection4_Right)
-		newX += m_selectorArea.width() - 1;
-
-	if (m_selectorArea.height() > 1 && dir == eUIDirection4_Down)
-		newY += m_selectorArea.height() - 1;
-
-	switch (dir)
-	{
-	case eUIDirection4_Down: 
-		newY += 1;
-		break;
-	case eUIDirection4_Up:
-		newY += -1;
-		break;
-	case eUIDirection4_Left:
-		newX += -1;
-		break;
-	case eUIDirection4_Right:
-		newX += 1;
-		break;
-	}
-
-	if (newX < 0)
-		newX = 0;
-	else if (newX >= m_cellsCapacity.x)
-		newX = m_cellsCapacity.x - 1;
-
-	if (newY < 0)
-		newY = 0;
-	else if (newY >= m_cellsCapacity.y)
-		newY = m_cellsCapacity.y - 1;
-
-
-	CUICell& ui_cell_new = GetCellAt({ newX, newY });
-	if (ui_cell.m_item == ui_cell_new.m_item && ui_cell.m_item != NULL)
-		return false;
-
-	Irect oldSelectorArea = m_selectorArea;
-	TrySetSelector({newX, newY, newX + 1, newY + 1});
-
-	return !oldSelectorArea.cmp(m_selectorArea);
-}
-
-void CUICellContainer::ValidateSelector()
-{
-	Ivector2 Position = {
-		std::clamp(m_selectorArea.x1, 0, m_cellsCapacity.x - 1),
-		std::clamp(m_selectorArea.y1, 0, m_cellsCapacity.y - 1)
-	};
-	Ivector2 Size = {1, 1};
-	if (auto* Item = GetCellAt(Position).m_item)
-	{
-		Position = GetItemPos(Item);
-		Size = Item->GetGridSize();
-		if (m_pParentDragDropList->GetVerticalPlacement())
-		{
-			std::swap(Size.x, Size.y);
-		}
-	}
-	m_selectorArea = {Position.x, Position.y, Position.x + Size.x, Position.y + Size.y};
 }
 
 #undef ty

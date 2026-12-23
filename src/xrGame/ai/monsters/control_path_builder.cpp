@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h"
 #include "control_path_builder.h"
 #include "control_manager.h"
 #include "basemonster/base_monster.h"
@@ -17,7 +17,7 @@
 extern bool show_restrictions(CRestrictedObject *object);
 #endif
 
-CControlPathBuilder::CControlPathBuilder(CCreature *monster) : CMovementManager(monster)
+CControlPathBuilder::CControlPathBuilder(CCustomMonster *monster) : CMovementManager(monster)
 {
 }
 
@@ -25,7 +25,7 @@ CControlPathBuilder::~CControlPathBuilder()
 {
 }
 
-void CControlPathBuilder::load(const char* section)
+void CControlPathBuilder::load(LPCSTR section)
 {
 }
 
@@ -163,11 +163,8 @@ bool CControlPathBuilder::build_special(const Fvector &target, u32 node, u32 vel
 	detail().set_dest_position			(target);
 	set_level_dest_vertex				(node);
 
-	// Jump run-up and landing paths use the original trajectory selection.
-	detail().SetKeyPointRetryEnabled(false);
-	const xr_scope_exit RestoreKeyPointRetry([this] { detail().SetKeyPointRetryEnabled(true); });
-	set_build_path_at_once();
-	update_path();
+	set_build_path_at_once				();
+	update_path							();	
 
 	// check if path built successfully
 	if (!path_completed() && (detail().time_path_built() >= Device.dwTimeGlobal))	
@@ -279,7 +276,7 @@ void CControlPathBuilder::make_inactual()
 	enable_movement(!enabled());
 }
 
-bool CControlPathBuilder::can_use_distributed_computations () const
+bool CControlPathBuilder::can_use_distributed_computations (u32 option) const
 {
 	CActor* pActor = Actor();
 
@@ -288,7 +285,7 @@ bool CControlPathBuilder::can_use_distributed_computations () const
 
 	VERIFY(inherited_com::m_object);
 	if (pActor->memory().visual().visible_right_now(inherited_com::m_object)) return false;
-	return inherited::can_use_distributed_computations();
+	return inherited::can_use_distributed_computations(option);
 }
 
 u32	 CControlPathBuilder::find_nearest_vertex				(const u32 &level_vertex_id, const Fvector &target_position, const float &range)

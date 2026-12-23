@@ -95,7 +95,7 @@ public:
 #ifndef NO_XR_VDECLARATOR
 #include <FlexibleVertexFormat.h>
 
-struct	VDeclarator	: public FixedVector<D3DVERTEXELEMENT9, MAXD3DDECLLENGTH + 1> {
+struct	VDeclarator	: public svector<D3DVERTEXELEMENT9, MAXD3DDECLLENGTH + 1> {
 	void set(u32 FVF) {
 		auto vec = std::vector<D3DVERTEXELEMENT9>(MAXD3DDECLLENGTH + 1);
 		CHK_DX(FVF::CreateDeclFromFVF(FVF, vec));
@@ -110,10 +110,10 @@ struct	VDeclarator	: public FixedVector<D3DVERTEXELEMENT9, MAXD3DDECLLENGTH + 1>
 	{
 		*this		= d;
 	}
-	u32 vertex() const {
+	u32 vertex() {
 		return (u32)FVF::ComputeVertexSize(begin(), 0);
 	}
-	bool	equal	(VDeclarator& d)
+	BOOL	equal	(VDeclarator& d)
 	{
 		if (size()!=d.size())	return false;
 		else					return 0==memcmp(begin(),d.begin(),size()*sizeof(D3DVERTEXELEMENT9));

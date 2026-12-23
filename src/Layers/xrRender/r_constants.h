@@ -7,8 +7,10 @@
 
 #ifdef USE_DX11
 #include "../xrRenderDX10/dx10ConstantBuffer.h"
-#include <bit>
 #endif //USE_DX11
+
+
+class  ECORE_API	R_constant_setup;
 
 enum
 {
@@ -32,6 +34,29 @@ enum
 	RC_3x4a,							// array: 4x3 matrix, transpose
 	RC_4x4a								// array: 4x4 matrix, transpose
 };
+enum
+{
+	//	Don't change this since some code relies on magic numbers
+	RC_dest_pixel					= (1<<0),
+	RC_dest_vertex					= (1<<1),
+	RC_dest_sampler					= (1<<2),	//	For DX10 it's either sampler or texture
+	RC_dest_geometry				= (1<<3),	//	DX10 only
+	RC_dest_hull					= (1<<4),	//	DX11 only
+	RC_dest_domain					= (1<<5),	//	DX11 only
+	RC_dest_compute					= (1<<6),	//	DX11 only
+	RC_dest_compute_cb_index_mask	= 0xF0000000,	//	Buffer index == 0..14
+	RC_dest_compute_cb_index_shift	= 28,
+	RC_dest_domain_cb_index_mask	= 0x0F000000,	//	Buffer index == 0..14
+	RC_dest_domain_cb_index_shift	= 24,
+	RC_dest_hull_cb_index_mask		= 0x00F00000,	//	Buffer index == 0..14
+	RC_dest_hull_cb_index_shift		= 20,
+	RC_dest_pixel_cb_index_mask		= 0x000F0000,	//	Buffer index == 0..14
+	RC_dest_pixel_cb_index_shift	= 16,
+	RC_dest_vertex_cb_index_mask	= 0x0000F000,	//	Buffer index == 0..14
+	RC_dest_vertex_cb_index_shift	= 12,
+	RC_dest_geometry_cb_index_mask	= 0x00000F00,	//	Buffer index == 0..14
+	RC_dest_geometry_cb_index_shift	= 8,
+};
 
 enum	//	Constant buffer index masks
 {
@@ -46,10 +71,84 @@ enum	//	Constant buffer index masks
 	CB_BufferComputeShader	= 0x60,
 };
 
-typedef	resptr_core<RHIShaderConstant,resptr_base<RHIShaderConstant> > ref_constant;
+struct ECORE_API	R_constant_load
+{
+	u16						index;		// linear index (pixel)
+	u16						cls;		// element class
 
-class R_constant_table;
-using ref_ctable = resptr_core<R_constant_table, resptr_base<R_constant_table>>;
+	R_constant_load() : index(u16(-1)), cls(u16(-1)) {};
+
+	IC BOOL					equal		(R_constant_load& C)
+	{
+		return (index==C.index) && (cls == C.cls);
+	}
+};
+
+struct ECORE_API	R_constant			:public xr_resource
+{
+	shared_str				name;		// HLSL-name
+	u16						type;		// float=0/integer=1/boolean=2
+	u32						destination;// pixel/vertex/(or both)/sampler
+
+	R_constant_load			ps;
+	R_constant_load			vs;
+#ifdef USE_DX11
+	R_constant_load			gs;
+	R_constant_load			hs;
+	R_constant_load			ds;
+	R_constant_load			cs;
+#endif //USE_DX11
+	R_constant_load			samp;
+	R_constant_setup*		handler;
+
+	R_constant() : type(u16(-1)), destination(0), handler(nullptr) { };
+	R_constant& operator=(const R_constant& Other) = delete;
+	
+	IC R_constant_load& get_load(u32 destination_)
+	{
+		static R_constant_load	fake;
+		switch (destination_&0xFF)
+		{
+		case RC_dest_vertex:
+			return vs;
+		case RC_dest_pixel:
+			return ps;
+#ifdef USE_DX11
+		case RC_dest_geometry:
+			return gs;
+		case RC_dest_hull:
+			return hs;
+		case RC_dest_domain:
+			return ds;
+		case RC_dest_compute:
+			return cs;
+#endif
+		case RC_dest_sampler:
+			return samp;
+		default:
+			FATAL("invalid enumeration for shader");
+		}
+		return fake;
+	}
+
+	IC BOOL					equal		(R_constant& C)
+	{
+		return (0==xr_strcmp(name,C.name)) && (type==C.type) && (destination==C.destination) && ps.equal(C.ps) && vs.equal(C.vs) && samp.equal(C.samp) && handler==C.handler;
+	}
+	IC BOOL					equal		(R_constant* C)
+	{
+		return equal(*C);
+	}
+};
+typedef	resptr_core<R_constant,resptr_base<R_constant> > ref_constant;
+
+// Automatic constant setup
+class	 ECORE_API			R_constant_setup
+{
+public:
+	virtual void			setup		(R_constant* C)	= 0;
+	virtual ~R_constant_setup () {}
+};
 
 class	 ECORE_API			R_constant_table	: public xr_resource_flagged	{
 public:
@@ -57,59 +156,38 @@ public:
 	c_table					table;
 
 #ifdef USE_DX11
-	const xr_vector<RHIShaderConstant*>& get_handlers() const
-	{
-		return Handlers;
-	}
-
 	typedef std::pair<u32,ref_cbuffer>	cb_table_record;
 	typedef xr_vector<cb_table_record>	cb_table;
 	cb_table							m_CBTable;
 #endif //USE_DX11
 private:
-	void					fatal		(const char* s);
+	void					fatal		(LPCSTR s);
 
 #ifdef USE_DX11
-	xr_vector<RHIShaderConstant*> Handlers;
-
-	bool					parseConstants(ID3DShaderReflectionConstantBuffer* pTable, u32 destination);
-	bool					parseResources(ID3DShaderReflection* pReflection, int ResNum, u32 destination);
+	BOOL					parseConstants(ID3DShaderReflectionConstantBuffer* pTable, u32 destination);
+	BOOL					parseResources(ID3DShaderReflection* pReflection, int ResNum, u32 destination);
 #endif //USE_DX11
 
 public:
 	R_constant_table					() = default;
 	~R_constant_table					();
 
-	R_constant_table& operator=(const RHIShaderConstant& Other) = delete;
+	R_constant_table& operator=(const R_constant& Other) = delete;
 
 	void					_copy		(const R_constant_table& Other);
 	void					clear		();
-	bool					parse		(void* desc, u32 destination);
+	BOOL					parse		(void* desc, u32 destination);
 	void					merge		(R_constant_table* C);
-	ref_constant			get			(const char*		name);		// slow search
+	ref_constant			get			(LPCSTR		name);		// slow search
 	ref_constant			get			(shared_str&	name);		// fast search
 
-	bool					equal		(R_constant_table& C);
-	bool					equal		(R_constant_table* C)	{	return equal(*C);		}
-	bool					empty		()						{	return 0==table.size();	}
-
-#if defined(USE_DX11) && RENDER == R_R4
-	void FindStaticDetailTable(const xr_vector<R_constant_table*>& Tables);
-
-	R_constant_table* StaticDrawTable()
-	{
-		// THM reload can change one texture's scale without rebuilding its pass.
-		if (SharedDetailTable && std::bit_cast<u32>(*DetailScale) == std::bit_cast<u32>(*SharedDetailTable->DetailScale))
-			return SharedDetailTable._get();
-
-		return this;
-	}
-
+	BOOL					equal		(R_constant_table& C);
+	BOOL					equal		(R_constant_table* C)	{	return equal(*C);		}
+	BOOL					empty		()						{	return 0==table.size();	}
 private:
-	const float* DetailScale = nullptr;
-	ref_ctable SharedDetailTable;
-#endif
+
 };
+typedef	resptr_core<R_constant_table,resptr_base<R_constant_table> >				ref_ctable;
 
 #ifdef USE_DX11
 #include "../xrRenderDX10/dx10ConstantBuffer_impl.h"

@@ -226,14 +226,14 @@
 		inline_	bool			ApproxZero()		const		{ return SquareMagnitude() < EPSILON2;									}
 
 		//! Tests for exact zero vector
-		inline_	bool			IsZero()			const
+		inline_	BOOL			IsZero()			const
 								{
 									if(IR(x) || IR(y) || IR(z))	return FALSE;
 									return TRUE;
 								}
 
 		//! Checks point validity
-		inline_	bool			IsValid()			const
+		inline_	BOOL			IsValid()			const
 								{
 									if(!IsValidFloat(x))	return FALSE;
 									if(!IsValidFloat(y))	return FALSE;
@@ -392,7 +392,7 @@
 		//! Stuff magic values in the point, marking it as explicitely not used.
 				void			SetNotUsed();
 		//! Checks the point is marked as not used
-				bool			IsNotUsed()							const;
+				BOOL			IsNotUsed()							const;
 
 		// Arithmetic operators
 

@@ -4,16 +4,16 @@
 //////////////////////////////////////////////////////////////////////
 
 #pragma once
-#include "../../xrUI/Widgets/UIHint.h"
+#include "../../xrUI/Widgets/UIWindow.h"
 
 class CUIFrameWindow;
 class CUICharacterInfo;
 class CInventoryOwner;
 
-class CUIPdaListItem : public UIHintWindow
+class CUIPdaListItem : public CUIWindow
 {
 private:
-	typedef UIHintWindow inherited;
+	typedef CUIWindow inherited;
 public:
 					CUIPdaListItem		();
 	virtual			~CUIPdaListItem		();
@@ -23,7 +23,6 @@ public:
 	virtual CUIWindow* ui_cast_window() { return this; }
 
 	void*					m_data;
-	CUIFrameWindow*			m_frame_selected = nullptr;
 protected:
 	//информация о персонаже
 	CUIFrameWindow*			UIMask;

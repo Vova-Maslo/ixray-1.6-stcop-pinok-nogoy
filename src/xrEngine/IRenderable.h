@@ -14,20 +14,17 @@ public:
 		Fmatrix							xform						;
 		IRenderVisual*					visual						;
 		IRender_ObjectSpecific*			pROS						;
-		bool							pROS_Allowed				;
+		BOOL							pROS_Allowed				;
 	}	renderable;
 
 public:
-	using ShadowVisualSink = xr_delegate<void(IRenderVisual*, const Fmatrix&)>;
-
 										IRenderable					();
 	virtual								~IRenderable				();
 	IRender_ObjectSpecific*				renderable_ROS				()	;
 
 	virtual	void						renderable_Render			()	= 0;
-	virtual	bool						renderable_ShadowGenerate	()	{ return false; };
-	virtual	bool						renderable_ShadowReceive	()	{ return false; };
-	virtual void CollectShadowVisuals(const ShadowVisualSink& Submit);
+	virtual	BOOL						renderable_ShadowGenerate	()	{ return FALSE; };
+	virtual	BOOL						renderable_ShadowReceive	()	{ return FALSE; };
 
 
 	virtual IRenderable* dcast_Renderable() override { return this; }

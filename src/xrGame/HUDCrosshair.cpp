@@ -15,7 +15,9 @@ CHUDCrosshair::CHUDCrosshair	()
 }
 
 
-CHUDCrosshair::~CHUDCrosshair	() = default;
+CHUDCrosshair::~CHUDCrosshair	()
+{
+}
 
 void CHUDCrosshair::Load		()
 {
@@ -31,12 +33,12 @@ void CHUDCrosshair::Load		()
 void CHUDCrosshair::SetDispersion	(float disp)
 { 
 	Fvector4 r;
-	Fvector R			= { Device.fViewportNear * std::sin(disp), 0.f, Device.fViewportNear };
+	Fvector R			= { Device.fViewportNear *_sin(disp), 0.f, Device.fViewportNear };
 	Device.mProject.transform	(r,R);
 
 	Fvector2		scr_size;
 	scr_size.set	(float(::Render->getTarget()->get_width()), float(::Render->getTarget()->get_height()));
-	float radius_pixels		= std::abs(r.x)*scr_size.x/2.0f;
+	float radius_pixels		= _abs(r.x)*scr_size.x/2.0f;
 	target_radius		= radius_pixels; 
 }
 
@@ -44,15 +46,15 @@ void CHUDCrosshair::SetDispersion	(float disp)
 void CHUDCrosshair::SetFirstBulletDispertion(float fbdisp)
 {
 	Fvector4 r;
-	Fvector R			= { Device.fViewportNear * std::sin(fbdisp), 0.f, Device.fViewportNear };
+	Fvector R			= { Device.fViewportNear *_sin(fbdisp), 0.f, Device.fViewportNear };
 	Device.mProject.transform	(r,R);
 
 	Fvector2		scr_size;
 	scr_size.set	(float(::Render->getTarget()->get_width()), float(::Render->getTarget()->get_height()));
-	fb_radius		= std::abs(r.x)*scr_size.x/2.0f;
+	fb_radius		= _abs(r.x)*scr_size.x/2.0f;
 }
 
-bool	g_bDrawFirstBulletCrosshair = false;
+BOOL	g_bDrawFirstBulletCrosshair = FALSE;
 
 void CHUDCrosshair::OnRenderFirstBulletDispertion()
 {
@@ -64,8 +66,8 @@ void CHUDCrosshair::OnRenderFirstBulletDispertion()
 
 	UIRender->StartPrimitive		(10, IUIRender::ptLineList, UI().m_currentPointType);
 
-	constexpr u32 fb_cross_color = color_rgba(255, 0, 0, 255); //red
-
+	u32	fb_cross_color				= color_rgba(255, 0, 0, 255); //red
+	
 
 	float cross_length				= /*cross_length_perc*/0.008f*scr_size.x;
 	float min_radius				= min_radius_perc*scr_size.x;

@@ -19,11 +19,8 @@ struct v2p_L
 v2p_L main(v_vert I)
 {
     v2p_L O;
-	
     O.pos = mul(m_WVP, I.pos);
-    O.viewpos = O.pos;
-	
-    O.color = I.color.bgra;
+    O.viewpos = float4(mul(m_WV, I.pos), 1.0f);
+    O.color = I.color.bgra; //	swizzle vertex colour
     return O;
 }
-

@@ -11,13 +11,11 @@ class ENGINE_API CGameFont;
 #include "../Include/xrRender/FactoryPtr.h"
 #include "../Include/xrRender/StatsRender.h"
 
-CREATE_PURE_DEFINITION(Stats);
+DECLARE_MESSAGE(Stats);
 
 class ENGINE_API CStatsPhysics
 {
 public:
-	virtual ~CStatsPhysics() = default;
-
 	CStatTimer	ph_collision;		// collision
 	CStatTimer	ph_core;			// integrate
 	CStatTimer	Physics;			// movement+collision
@@ -113,8 +111,8 @@ public:
 	xr_vector		<shared_str>	errors;
 	CRegistrator	<pureStats>		seqStats;
 public:
-			CStats();
-	virtual ~CStats();
+					CStats			();
+					~CStats			();
 
 	IC CGameFont*	Font			(){return pFont;}
 

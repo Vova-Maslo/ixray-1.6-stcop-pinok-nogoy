@@ -62,8 +62,7 @@ using SBBoneVecIt = SBBoneVec::iterator;
 using SBAdjVec = xr_vector<SBFaceVec>;
 using SBAdjVecIt = SBAdjVec::iterator;
 
-struct SBPart:
-    public CExportSkeletonCustom
+struct SBPart: public CExportSkeletonCustom
 {
 	SBFaceVec		m_Faces;
     SBBoneVec		m_Bones;
@@ -112,6 +111,6 @@ public:
 	void			AppendFace			(CSurface* surf, const Fvector* v, const Fvector* n, const Fvector2* uvs[3]);
     SBPartVec&		GetParts			(){return m_Parts;}
     // utilities
-    bool			Process				();
+    BOOL			Process				();
 };
 

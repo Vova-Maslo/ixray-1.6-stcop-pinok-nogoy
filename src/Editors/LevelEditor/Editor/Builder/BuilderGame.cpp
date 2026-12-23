@@ -5,59 +5,27 @@ bool sort_fog_vol(EFogVolume* fv1, EFogVolume* fv2)
     return (fv1->m_volumeType < fv2->m_volumeType);
 }
 
-bool SceneBuilder::ExportSpawn()
-{
-	UI->ResetBreak();
-	if (!PreparePath())
-	{
-		return false;
-	}
-
-	SExportStreams Streams;
-	for (const auto Class : { OBJCLASS_SPAWNPOINT, OBJCLASS_WAY })
-	{
-		auto* Tool = Scene->GetTool(Class);
-		if (!Tool || !Tool->ExportGame(&Streams) || UI->NeedAbort())
-		{
-			return false;
-		}
-	}
-
-	if (strstr(Core.Params, "-export_spawn_ltx"))
-	{
-		Scene->SaveToolLTX(OBJCLASS_SPAWNPOINT, MakeLevelPath("level.editor.spawn.part").c_str());
-		Scene->SaveToolLTX(OBJCLASS_WAY, MakeLevelPath("level.editor.way.part").c_str());
-	}
-
-	// Keep partial exports separate from compiled level files containing geometry spawns.
-	CMemoryWriter Game;
-	Game.w_chunk(WAY_PATROLPATH_CHUNK, Streams.patrolpath.stream.pointer(), Streams.patrolpath.stream.size());
-	Game.w_chunk(RPOINT_CHUNK, Streams.rpoint.stream.pointer(), Streams.rpoint.stream.size());
-	return Streams.spawn.stream.save_to(MakeLevelPath("level.editor.spawn").c_str())
-		&& Game.save_to(MakeLevelPath("level.editor.game").c_str());
-}
-
-bool SceneBuilder::BuildGame()
+BOOL SceneBuilder::BuildGame()
 {
     SExportStreams F;
     F.envmodif.stream.open_chunk(F.envmodif.chunk++);
     F.envmodif.stream.w_u32(u32(SPAWNPOINT_VERSION));
     F.envmodif.stream.close_chunk();
 
-    if (!Scene->ExportGame(&F))				return false;
+    if (!Scene->ExportGame(&F))				return FALSE;
 
-    bool bRes = true;
+    BOOL bRes = TRUE;
     // save spawn
     {
         xr_string lev_spawn = MakeLevelPath("level.spawn");
         EFS.MarkFile(lev_spawn.c_str(), true);
         if (F.spawn.chunk)
-            if (!F.spawn.stream.save_to(lev_spawn.c_str())) bRes = false;
+            if (!F.spawn.stream.save_to(lev_spawn.c_str())) bRes = FALSE;
 
         lev_spawn = MakeLevelPath("level_rs.spawn");
         EFS.MarkFile(lev_spawn.c_str(), true);
         if (F.spawn_rs.chunk)
-            if (!F.spawn_rs.stream.save_to(lev_spawn.c_str())) bRes = false;
+            if (!F.spawn_rs.stream.save_to(lev_spawn.c_str())) bRes = FALSE;
     }
 
     // save game
@@ -68,7 +36,7 @@ bool SceneBuilder::BuildGame()
         xr_string lev_game = MakeLevelPath("level.game");
         EFS.MarkFile(lev_game.c_str(), true);
         if (GAME.size())
-            if (!GAME.save_to(lev_game.c_str())) bRes = false;
+            if (!GAME.save_to(lev_game.c_str())) bRes = FALSE;
     }
 
     // save weather env modificator
@@ -76,7 +44,7 @@ bool SceneBuilder::BuildGame()
         xr_string lev_env_mod = MakeLevelPath("level.env_mod");
         EFS.MarkFile(lev_env_mod.c_str(), true);
         if (F.envmodif.chunk)
-            if (!F.envmodif.stream.save_to(lev_env_mod.c_str())) bRes = false;
+            if (!F.envmodif.stream.save_to(lev_env_mod.c_str())) bRes = FALSE;
     }
 
     // save static sounds
@@ -84,7 +52,7 @@ bool SceneBuilder::BuildGame()
         xr_string lev_sound_static = MakeLevelPath("level.snd_static");
         EFS.MarkFile(lev_sound_static.c_str(), true);
         if (F.sound_static.chunk)
-            if (!F.sound_static.stream.save_to(lev_sound_static.c_str())) bRes = false;
+            if (!F.sound_static.stream.save_to(lev_sound_static.c_str())) bRes = FALSE;
     }
 
     // save sound envs
@@ -92,7 +60,7 @@ bool SceneBuilder::BuildGame()
         xr_string lev_sound_env = MakeLevelPath("level.snd_env");
         EFS.MarkFile(lev_sound_env.c_str(), true);
         if (LSndLib->MakeEnvGeometry(F.sound_env_geom.stream, false))
-            if (!F.sound_env_geom.stream.save_to(lev_sound_env.c_str())) bRes = false;
+            if (!F.sound_env_geom.stream.save_to(lev_sound_env.c_str())) bRes = FALSE;
     }
 
     // save static PG
@@ -100,7 +68,7 @@ bool SceneBuilder::BuildGame()
         xr_string lev_pe_static = MakeLevelPath("level.ps_static");
         EFS.MarkFile(lev_pe_static.c_str(), true);
         if (F.pe_static.chunk)
-            if (!F.pe_static.stream.save_to(lev_pe_static.c_str())) bRes = false;
+            if (!F.pe_static.stream.save_to(lev_pe_static.c_str())) bRes = FALSE;
     }
 
     // save fog volumes
@@ -145,7 +113,7 @@ bool SceneBuilder::BuildGame()
                 {
                     if (E->m_volumeType != fvEmitter)
                     {
-                        bRes = false;
+                        bRes = FALSE;
                         Msg("! incorrect fog volumes grouping");
                         break;
                     }
@@ -160,7 +128,7 @@ bool SceneBuilder::BuildGame()
                     if (E->m_volumeType != fvEmitter)
                     {
 
-                        bRes = false;
+                        bRes = FALSE;
                         Msg("! incorrect fog volumes grouping");
                         break;
                     }
@@ -172,7 +140,7 @@ bool SceneBuilder::BuildGame()
 
                     if (E->m_volumeType != fvOcclusion)
                     {
-                        bRes = false;
+                        bRes = FALSE;
                         Msg("! incorrect fog volumes grouping");
                         break;
                     }
@@ -186,7 +154,7 @@ bool SceneBuilder::BuildGame()
         }
 
         if (!F.fog_vol.stream.save_to(lev_fog_vol.c_str()))
-            bRes = false;
+            bRes = FALSE;
     }
 
     return bRes;

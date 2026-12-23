@@ -1,19 +1,19 @@
 #pragma once
 
-#include "WeaponMagazined.h"
+#include "WeaponCustomPistol.h"
 #include "../xrScripts/script_export_space.h"
 
-class CWeaponShotgun : public CWeaponMagazined
+class CWeaponShotgun :	public CWeaponCustomPistol
 {
-	using inherited = CWeaponMagazined;
+	typedef CWeaponCustomPistol inherited;
 public:
-	CWeaponShotgun();
-	virtual	~CWeaponShotgun() = default;
+					CWeaponShotgun		();
+	virtual			~CWeaponShotgun		();
 
-	virtual void	Load				(const char* section);
-	virtual void	LoadSounds			(const char* section);
+	virtual void	Load				(LPCSTR section);
+	virtual void	LoadSounds			(LPCSTR section);
 	
-	virtual bool	net_Spawn			(CSE_Abstract* DC);
+	virtual BOOL	net_Spawn			(CSE_Abstract* DC);
 	virtual void	net_Destroy			();
 	virtual void	net_Export			(NET_Packet& P);
 	virtual void	net_Import			(NET_Packet& P);
@@ -32,20 +32,16 @@ public:
 	virtual void	PlayAnimAddOneCartridgeWeapon();
 	void			PlayAnimCloseWeapon	();
 
-	virtual void	OnMotionMark(u8 state, const motion_marks&);
-
-	virtual CWeaponShotgun* cast_weapon_shotgun() override { return this; }
+	virtual void	OnMotionMark(u32 state, const motion_marks&);
 
 protected:
-	virtual void	OnAnimationEnd		(u8 state);
+	virtual void	OnAnimationEnd		(u32 state);
 	void			TriStateReload		();
-	virtual void	OnStateSwitch		(u8 S);
+	virtual void	OnStateSwitch		(u32 S);
 
 	ESoundTypes		m_eSoundOpen;
 	ESoundTypes		m_eSoundAddCartridge;
 	ESoundTypes		m_eSoundClose;
-
-	bool bReloadEmptyByScheme = false;
 
 	DECLARE_SCRIPT_REGISTER_FUNCTION
 };

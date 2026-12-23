@@ -5,77 +5,81 @@
 #include "Level.h"
 #include "GamePersistent.h"
 #include "material_manager.h"
-#include "ik/IKLimbsController.h"
+#include "IKLimbsController.h"
 #include "../xrEngine/Rain.h"
 
 #include "CustomOutfit.h"
 #include "InventoryOwner.h"
-#include "ParticlesObject.h"
-#include "PuddleEffects.h"
+
 
 #ifdef	DEBUG
-bool debug_step_info = false;
-bool debug_step_info_load = false;
+BOOL debug_step_info = FALSE;
+BOOL debug_step_info_load = FALSE;
 #endif
 
 extern float psHUDStepSoundVolume;
-static xr_hash_set<xr_string> s_exoVisuals;
-static xr_vector<ref_sound>* s_rain_steps = nullptr;
-static xr_vector<ref_sound>* s_exo_steps = nullptr;
-static bool s_step_sounds_initialized = false;
-static xrCriticalSection s_step_sounds_mtx;
-
-static void InitGlobalStepSounds()
-{
-	if (s_step_sounds_initialized)
-		return;
-
-	xrCriticalSectionGuard guard(s_step_sounds_mtx);
-	if (s_step_sounds_initialized)
-		return;
-
-	if (!s_rain_steps)
-		s_rain_steps = new xr_vector<ref_sound>();
-	if (!s_exo_steps)
-		s_exo_steps = new xr_vector<ref_sound>();
-
-	FS_FileSet stepRainSounds;
-	FS.file_list(stepRainSounds, _game_sounds_, FS_ListFiles, R"(material\human\step\rain_*)");
-	s_rain_steps->reserve(stepRainSounds.size());
-	for (auto& stepRainSound : stepRainSounds)
-	{
-		s_rain_steps->emplace_back().create(stepRainSound.name.c_str(), st_Effect, sg_SourceType);
-	}
-
-	if (pSettings->section_exist("exo_visuals"))
-	{
-		FS_FileSet stepExoSounds;
-		FS.file_list(stepExoSounds, _game_sounds_, FS_ListFiles, R"(exo\exo_step*)");
-		s_exo_steps->reserve(stepExoSounds.size());
-		for (auto& stepExoSound : stepExoSounds)
-		{
-			s_exo_steps->emplace_back().create(stepExoSound.name.c_str(), st_Effect, sg_SourceType);
-		}
-
-		const char* exoVisualName = nullptr;
-		const char* vall = nullptr;
-		for (int k = 0; pSettings->r_line("exo_visuals", k, &exoVisualName, &vall); ++k)
-		{
-			if (exoVisualName && exoVisualName[0])
-				s_exoVisuals.insert(exoVisualName);
-		}
-	}
-
-	s_step_sounds_initialized = true;
-}
+static xr_hash_set<xr_string_view> exoVisuals = {};
+static FS_FileSet stepExoSounds = {};
+static FS_FileSet stepRainSounds = {};
+static bool isExoSection = false;
 
 CStepManager::CStepManager()
 {
-	InitGlobalStepSounds();
+	if (stepRainSounds.empty())
+	{
+		FS.file_list(stepRainSounds, "$game_sounds$", FS_ListFiles, R"(material\human\step\rain_*)");
+	}
+
+	if (m_rain_steps.empty())
+	{
+		for (auto& stepRainSound : stepRainSounds)
+		{
+			m_rain_steps.emplace_back().create(stepRainSound.name.c_str(), st_Effect, sg_SourceType);
+		}
+	}
+	isExoSection = pSettings->section_exist("exo_visuals");
+	if (!isExoSection)
+	{
+		return;
+	}
+
+	if (stepExoSounds.empty())
+	{
+		FS.file_list(stepExoSounds, "$game_sounds$", FS_ListFiles, R"(exo\exo_step*)");
+	}
+
+	if (m_exo_steps.empty())
+	{
+		for (auto& stepExoSound : stepExoSounds)
+		{
+			m_exo_steps.emplace_back().create(stepExoSound.name.c_str(), st_Effect, sg_SourceType);
+		}
+	}
+
+	if (exoVisuals.empty())
+	{
+		LPCSTR exoVisualName = {}, vall = {};
+		for (int k = 0; pSettings->r_line("exo_visuals", k, &exoVisualName, &vall); ++k)
+		{
+			exoVisuals.insert(exoVisualName);
+		}
+
+	}
 }
 
 CStepManager::~CStepManager()
 {
+	for (auto& rainStep : m_rain_steps)
+	{
+		rainStep.destroy();
+	}
+	m_rain_steps.clear();
+
+	for (auto& exoStep : m_exo_steps)
+	{
+		exoStep.destroy();
+	}
+	m_exo_steps.clear();
 }
 
 DLL_Pure *CStepManager::_construct	()
@@ -86,10 +90,10 @@ DLL_Pure *CStepManager::_construct	()
 	return				(m_object);
 }
 
-void CStepManager::reload(const char* section)
+void CStepManager::reload(LPCSTR section)
 {
 	m_legs_count		= pSettings->r_u8		(section, "LegsCount");
-	const char* anim_section = pSettings->r_string	(section, "step_params");
+	LPCSTR anim_section = pSettings->r_string	(section, "step_params");
 
 	if (!pSettings->section_exist(anim_section))
 	{
@@ -103,8 +107,8 @@ void CStepManager::reload(const char* section)
 	SStepParam			param; 
 	param.step[0].time = 0.1f;	// avoid warning
 
-	const char* anim_name, *val;
-	string16 cur_elem;
+	LPCSTR				anim_name, val;
+	string16			cur_elem;
 
 	IKinematicsAnimated	*skeleton_animated = m_object->Visual()->dcast_PKinematicsAnimated();
 
@@ -144,7 +148,7 @@ void CStepManager::reload(const char* section)
 		{
 			IKinematicsAnimated *KA = m_object->Visual()->dcast_PKinematicsAnimated();
 			VERIFY( KA );
-			std::pair<const char*,const char*> anim_name_ = KA->LL_MotionDefName_dbg( motion_id );
+			std::pair<LPCSTR,LPCSTR> anim_name_ = KA->LL_MotionDefName_dbg( motion_id );
 			Msg( "step_params loaded for object :%s, visual: %s, motion: %s, anim set: %s  ", m_object->cName().c_str(), m_object->cNameVisual().c_str(), anim_name_.first, anim_name_.second );
 		}
 #endif
@@ -169,12 +173,9 @@ void CStepManager::on_animation_start(MotionID motion_id, CBlend *blend)
 	m_blend	= blend;
 	if (!m_blend) return;
 
-	if (!g_dedicated_server)
+	if (!g_dedicated_server && m_object->character_ik_controller())
 	{
-		if (TIKLimbsController* LimbController = m_object->GetComponent<TIKLimbsController>())
-		{
-			LimbController->PlayLegs(blend);
-		}
+		m_object->character_ik_controller()->PlayLegs(blend);
 	}
 
 	m_time_anim_started = Device.dwTimeGlobal; 
@@ -187,7 +188,7 @@ void CStepManager::on_animation_start(MotionID motion_id, CBlend *blend)
 		{
 			IKinematicsAnimated *KA = m_object->Visual()->dcast_PKinematicsAnimated();
 			VERIFY( KA );
-			std::pair<const char*,const char*> anim_name = KA->LL_MotionDefName_dbg( motion_id );
+			std::pair<LPCSTR,LPCSTR> anim_name = KA->LL_MotionDefName_dbg( motion_id );
 			Msg( "! no step_params found for object :%s, visual: %s, motion: %s, anim set: %s  ", m_object->cName().c_str(), m_object->cNameVisual().c_str(), anim_name.first, anim_name.second );
 		}
 #endif
@@ -249,44 +250,30 @@ void CStepManager::update(bool b_hud_view)
 				material_picked = true;
 			}
 
+			if ( !mtl_pair )
+							break;
+
 			// Играть звук
-			bool PuddlePlayed = false;
-			const bool OnGround = is_on_ground();
-			const bool PlayStep = b_play && OnGround;
-			const float Power = m_step_info.params.step[i].power;
-			const float Wetness = PlayStep ? Level().GetPuddleWetness() : 0.f;
-			if (Wetness > 0.f)
+			if(b_play && is_on_ground() )
 			{
-				const Fvector Foot = m_foot_bones[i] != BI_NONE ? get_foot_position(ELegType(i)) : m_object->Position();
-				PuddlePlayed = PlayPuddleStep(Foot, Wetness, Power, b_hud_view);
-			}
-			if (!mtl_pair && !PuddlePlayed)
-			{
-				break;
-			}
-			if (PlayStep)
-			{
-				if (!PuddlePlayed)
-				{
-					m_step_sound.play_next(mtl_pair, m_object, Power, b_hud_view);
-					PlayRainStep(b_hud_view);
-				}
+				m_step_sound.play_next(mtl_pair, m_object, m_step_info.params.step[i].power, b_hud_view);
+				PlayRainStep(b_hud_view);
 				PlayExoStep(b_hud_view);
 			}
 
 			CGameObject* object = m_object->cast_game_object();
 			if (object)
 			{
-				object->FootStepCallback(Power, b_play, OnGround, b_hud_view);
+				object->FootStepCallback(m_step_info.params.step[i].power, b_play, is_on_ground(), b_hud_view);
 			}
 
 			// Играть партиклы
-			if (b_play && !PuddlePlayed && !mtl_pair->CollideParticles.empty())
+			if(b_play && !mtl_pair->CollideParticles.empty())	
 			{
-				const char* ps_name = *mtl_pair->CollideParticles[::Random.randI(0, (u32)mtl_pair->CollideParticles.size())];
+				LPCSTR ps_name = *mtl_pair->CollideParticles[::Random.randI(0, (u32)mtl_pair->CollideParticles.size())];
 
 				//отыграть партиклы столкновения материалов
-				xr_shared_ptr<CParticlesObject> ps = Particles::Details::Create(ps_name,true);
+				xr_shared_ptr<CParticlesObject> ps = Particles::Details::Create(ps_name,TRUE);
 
 				// вычислить позицию и направленность партикла
 				Fmatrix pos; 
@@ -401,91 +388,13 @@ float CStepManager::get_blend_time()
 	return 	(m_blend->timeTotal / m_blend->speed);
 }
 
-bool CStepManager::PlayPuddleLanding(float Power, bool HudView)
-{
-	const float Wetness = Level().GetPuddleWetness();
-	if (Wetness <= 0.f || m_object->Position().distance_to_sqr(Device.vCameraPosition) >= 400.f)
-	{
-		return false;
-	}
-
-	m_object->material().get_current_pair();
-	return PlayPuddleStep(m_object->Position(), Wetness, clampr(Power, 0.35f, 1.f), HudView);
-}
-
-bool CStepManager::PlayPuddleStep(const Fvector& Foot, float Wetness, float Power, bool HudView)
-{
-	auto& LevelObject = Level();
-	const auto& Puddles = LevelObject.Puddles;
-	constexpr float AboveFoot = 0.3f;
-	constexpr float BelowFoot = 0.35f;
-	Fvector Start = Foot;
-	Start.y += AboveFoot;
-	const Fvector Down = Fvector().set(0.f, -1.f, 0.f);
-	CLevelPuddles::Hit Surface;
-	if (!Puddles.Trace(Start, Down, AboveFoot + BelowFoot, Wetness, Surface))
-	{
-		return false;
-	}
-
-	const auto& Material = m_object->material();
-	if (GMLib.GetMaterialByIdx(Material.last_material_idx())->Flags.test(SGameMtl::flLiquid))
-	{
-		return false;
-	}
-
-	// The render quad can extend below dry ground or under a walkable platform.
-	struct GroundQuery
-	{
-		CObjectSpace& Space;
-		float Range;
-	} Ground{LevelObject.ObjectSpace, -1.f};
-	const collide::ray_defs Ray(Start, Down, AboveFoot + BelowFoot, CDB::OPT_CULL, collide::rqtBoth);
-	static thread_local collide::rq_results GroundHits;
-	Ground.Space.RayQuery(GroundHits, Ray, [](collide::rq_result& Hit, LPVOID Data)
-	{
-		auto& Query = *static_cast<GroundQuery*>(Data);
-		if (!Hit.O && GMLib.GetMaterialByIdx(Query.Space.GetStaticTris()[Hit.element].material)->Flags.test(SGameMtl::flPassable))
-		{
-			return true;
-		}
-
-		Query.Range = Hit.range;
-		return false;
-	}, &Ground, nullptr, m_object);
-	if (Ground.Range <= Start.y - Surface.Position.y + EPS_L)
-	{
-		return false;
-	}
-
-	auto* Pair = Puddles.GetMaterialPair(Material.self_material_idx());
-	auto* Default = Puddles.GetDefaultStepPair();
-	auto* SoundPair = Pair && !Pair->StepSounds.empty() ? Pair : Default;
-	auto* ParticlePair = Pair && !Pair->CollideParticles.empty() ? Pair : Default;
-	const bool HasSound = SoundPair && !SoundPair->StepSounds.empty();
-	const bool HasParticles = ParticlePair && !ParticlePair->CollideParticles.empty();
-	if (HasSound)
-	{
-		m_step_sound.play_next(SoundPair, m_object, Power, HudView, &Surface.Position);
-	}
-	if (HasParticles)
-	{
-		PuddleEffects::PlayParticles(*ParticlePair, Surface.Position, Surface.Normal, Random);
-	}
-	return HasSound || HasParticles;
-}
-
-void CStepManager::material_sound::play_next(SGameMtlPair* mtl_pair, CEntityAlive* object, float volume, bool b_hud_mode, const Fvector* SurfacePosition)
+void CStepManager::material_sound::play_next(SGameMtlPair* mtl_pair, CEntityAlive* object, float volume, bool b_hud_mode)
 {
 	if (mtl_pair->StepSounds.empty() ) 
 		return;
 
 	Fvector sound_pos	= object->Position();
 	sound_pos.y			+= 0.5;
-	if (SurfacePosition)
-	{
-		sound_pos = *SurfacePosition;
-	}
 
 	if( last_mtl_pair!= mtl_pair || m_last_step_sound_played == u8(-1) )
 	{
@@ -510,9 +419,9 @@ void CStepManager::material_sound::play_next(SGameMtlPair* mtl_pair, CEntityAliv
 																	&vol );
 }
 
-void CStepManager::PlayRainStep(const bool bHudView)
+inline void CStepManager::PlayRainStep(const bool bHudView)
 {
-	if (!s_rain_steps || s_rain_steps->empty())
+	if (m_rain_steps.empty())
 	{
 		return;
 	}
@@ -528,13 +437,13 @@ void CStepManager::PlayRainStep(const bool bHudView)
 	{
 		pos = zero_vel;
 	}
-	const int count = (int)s_rain_steps->size();
-	(*s_rain_steps)[Random.randI(count)].play_no_feedback(m_object, bHudView ? sm_2D : 0, 0, &pos, &rainVolume);
+	const int count = m_rain_steps.size();
+	m_rain_steps[Random.randI(count)].play_no_feedback(m_object, bHudView ? sm_2D : 0, 0, &pos, &rainVolume);
 }
 
-void CStepManager::PlayExoStep(const bool bHudView)
+inline void CStepManager::PlayExoStep(const bool bHudView)
 {
-	if (!is_exo || !s_exo_steps || s_exo_steps->empty())
+	if (!is_exo || m_exo_steps.empty())
 	{
 		return;
 	}
@@ -547,13 +456,13 @@ void CStepManager::PlayExoStep(const bool bHudView)
 
 	float vol = Random.randF(2.2f, 2.8f);
 
-	const int count = (int)s_exo_steps->size();
-	(*s_exo_steps)[Random.randI(count)].play_no_feedback(m_object, bHudView ? sm_2D : 0, 0, &pos, &vol);
+	const int count = m_exo_steps.size();
+	m_exo_steps[Random.randI(count)].play_no_feedback(m_object, bHudView ? sm_2D : 0, 0, &pos, &vol);
 }
 
 void CStepManager::CheckExo()
 {
-	if (s_exoVisuals.empty())
+	if (exoVisuals.empty())
 	{
 		return;
 	}
@@ -569,13 +478,13 @@ void CStepManager::CheckExo()
 		return;
 	}
 
-	xr_string visual(vis);
+	xr_string_view visual(vis);
 
 	constexpr xr_string_view ext = ".ogf";
 	if (visual.ends_with(ext))
 	{
-		visual.erase(visual.size() - ext.size());
+		visual.remove_suffix(ext.size());
 	}
 
-	is_exo = s_exoVisuals.contains(visual);
+	is_exo = exoVisuals.contains(visual);
 }

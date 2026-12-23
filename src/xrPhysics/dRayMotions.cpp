@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+#include "stdafx.h" 
 #include "dcylinder/dCylinder.h"
 struct dContactGeom;
 int dCollideCylRay(dxGeom *o1, dxGeom *o2, int flags,dContactGeom *contact, int skip);
