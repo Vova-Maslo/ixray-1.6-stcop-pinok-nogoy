@@ -188,7 +188,12 @@ jobs:
             -DCMAKE_C_COMPILER=clang-18 \
             -DCMAKE_CXX_COMPILER=clang++-18 \
             -DIXRAY_UTILS=ON \
-            -DIXRAY_CI=ON
+            -DIXRAY_CI=ON 2>&1 | tee configure.log || {
+            # Show CMake error in run summary
+            message=$(grep -A8 -E 'CMake Error|error:' configure.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=CMake configure failed::${message}"
+            exit 1
+          }
 
       - name: Build targets
         run: |
