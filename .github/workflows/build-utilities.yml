@@ -175,6 +175,7 @@ jobs:
           libibus-1.0-dev \
           libdbus-1-dev \
           libtbb-dev \
+          libspeexdsp-dev \
           liblzo2-2 \
           liblzo2-dev \
           libyaml-cpp-dev

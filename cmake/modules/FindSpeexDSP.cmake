@@ -2,6 +2,8 @@
 # speexdsp
 # ======================
 find_package(SpeexDSP QUIET)
+# Required by system library fallback below
+find_package(PkgConfig QUIET)
 
 if(NOT TARGET SpeexDSP::speexdsp)
     if(PkgConfig_FOUND)
