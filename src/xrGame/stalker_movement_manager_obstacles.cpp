@@ -165,7 +165,8 @@ void stalker_movement_manager_obstacles::move_along_path					(CPHMovementControl
 		m_speed					= 0.f;
 		dest_position			= object().Position();
 		if (movement_control && movement_control->IsCharacterEnabled()) {
-			movement_control->Calculate		(detail().path(), 0.f, detail().m_current_travel_point, 0.5f);
+			float precision			= 0.5f;
+			movement_control->Calculate		(detail().path(), 0.f, detail().m_current_travel_point, precision);
 			movement_control->GetPosition	(dest_position);
 		}
 		return;
