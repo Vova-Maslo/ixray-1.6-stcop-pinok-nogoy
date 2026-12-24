@@ -1,0 +1,25 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "msvc",
+      "pattern": [
+        {
+          "regexp": "^\\s*(?:\\d+>)?(.+?)\\((\\d+)(?:,\\d+)?\\)\\s*:\\s+(?:fatal )?error\\s+(\\w+\\s*:\\s+.*)$",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        }
+      ]
+    },
+    {
+      "owner": "msvc-link",
+      "pattern": [
+        {
+          "regexp": "^\\s*(?:\\d+>)?(.+?)\\s*:\\s+(?:fatal )?error\\s+(LNK\\d+\\s*:\\s+.*)$",
+          "file": 1,
+          "message": 2
+        }
+      ]
+    }
+  ]
+}
