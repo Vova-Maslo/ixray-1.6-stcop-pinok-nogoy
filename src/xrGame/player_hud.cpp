@@ -1432,10 +1432,10 @@ void player_hud::render_hud()
 	if (m_animator_item && m_animator_item->IsPlaying)
 		m_animator_item->render();
 
-	// the kicking leg, it is seen even with the legs turned off
+	// the kicking legs, they are seen even with the legs turned off
 	if(Actor() && Actor()->Kick() && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
 	{
-		Actor()->Kick()->RenderKickingLeg(m_legs_name);
+		Actor()->Kick()->RenderKickingLegs(m_legs_name);
 	}
 
 	if(m_show_legs > 0 && Actor() && m_legs_model && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
@@ -1491,7 +1491,7 @@ void player_hud::render_hud()
 
 			Fmatrix legs_transform = Actor()->XFORM();
 			if (kicking)
-				kick->HideKickingLeg(*m_legs_model);
+				kick->HideLegs(*m_legs_model);
 
 			auto bHud = ::Render->get_HUD();
 			::Render->set_HUD(FALSE);

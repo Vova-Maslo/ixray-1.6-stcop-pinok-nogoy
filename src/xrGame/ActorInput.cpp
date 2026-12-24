@@ -146,7 +146,7 @@ void CActor::IR_OnKeyboardPress(int cmd)
 		}
 	}break;
 	case kKICK:
-		m_kick->Start();
+		m_kick->Press();
 		break;
 	case kQUICK_KICK:
 	{
@@ -273,6 +273,12 @@ void CActor::IR_OnKeyboardRelease(int cmd)
 		return;
 
 	if (m_input_external_handler && !m_input_external_handler->authorized(cmd))	return;
+
+	if (cmd == kKICK)
+	{
+		m_kick->Release();
+		return;
+	}
 
 	if (IsWaunded)
 	{
