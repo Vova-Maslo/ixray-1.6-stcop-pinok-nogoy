@@ -225,4 +225,13 @@
 	<string id="kb_kick">
 		<text>Tritt</text>
 	</string>
+	<string id="kb_dodge">
+		<text>Ausweichen</text>
+	</string>
+	<string id="kb_block">
+		<text>Mit den Haenden blocken</text>
+	</string>
+	<string id="kb_lower_fists">
+		<text>Faeuste senken</text>
+	</string>
 </string_table>

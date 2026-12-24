@@ -225,4 +225,13 @@
 	<string id="kb_kick">
 		<text>Patada</text>
 	</string>
+	<string id="kb_dodge">
+		<text>Esquivar</text>
+	</string>
+	<string id="kb_block">
+		<text>Bloquear con las manos</text>
+	</string>
+	<string id="kb_lower_fists">
+		<text>Bajar los punos</text>
+	</string>
 </string_table>

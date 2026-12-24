@@ -27,6 +27,7 @@
 #include "WeaponMagazined.h"
 #include "WeaponKnife.h"
 #include "ActorKick.h"
+#include "ActorMelee.h"
 #include "CustomOutfit.h"
 
 #include "actor_anim_defs.h"
@@ -755,6 +756,7 @@ BOOL CActor::net_Spawn		(CSE_Abstract* DC)
 void CActor::net_Destroy	()
 {
 	m_kick->Reset();
+	m_melee->Reset();
 
 	inherited::net_Destroy	();
 

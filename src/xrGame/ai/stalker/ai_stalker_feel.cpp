@@ -32,6 +32,8 @@ BOOL CAI_Stalker::feel_vision_isRelevant(CObject* O)
 
 void CAI_Stalker::renderable_Render	()
 {
+	PoseMeleeAttack						();
+
 	inherited::renderable_Render		();
 
 	if (!already_dead())

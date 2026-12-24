@@ -157,4 +157,6 @@ private:
 	float					m_tap_time;
 	float					m_double_tap_time;
 	float					m_spin_space;
+	float					m_wound_chance;
+	float					m_wounded_health;
 };

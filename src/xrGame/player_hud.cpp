@@ -4,6 +4,7 @@
 #include "../../xrUI/ui_base.h"
 #include "Actor.h"
 #include "ActorKick.h"
+#include "ActorMelee.h"
 #include "physic_item.h"
 #include "ActorEffector.h"
 #include "../xrEngine/IGame_Persistent.h"
@@ -1410,6 +1411,13 @@ void player_hud::render_item_ui()
 		m_attached_items[1]->render_item_ui();
 }
 
+shared_str player_hud::HandsVisual() const
+{
+	if (!m_sect_name.size())
+		return shared_str();
+	return pSettings->r_string(m_sect_name, "visual");
+}
+
 void player_hud::render_hud()
 {
 	bool b_r0 = (m_attached_items[0] && m_attached_items[0]->need_renderable());
@@ -1432,6 +1440,10 @@ void player_hud::render_hud()
 	if (m_animator_item && m_animator_item->IsPlaying)
 		m_animator_item->render();
 
+	// the fists, they are not an item
+	if (Actor() && Actor()->Melee() && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
+		Actor()->Melee()->RenderHands(m_transform);
+
 	// the kicking legs, they are seen even with the legs turned off
 	if(Actor() && Actor()->Kick() && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
 	{
@@ -1448,7 +1460,8 @@ void player_hud::render_hud()
 			// the actor bones may have the kick pose, the legs need them without it
 			CActorKick* kick = Actor()->Kick();
 			const bool kicking = kick && kick->IsActive();
-			if (kicking)
+			const bool posed_arms = Actor()->Melee() && Actor()->Melee()->PosesActor();
+			if (kicking || posed_arms)
 				actor_model->CalculateBones_Invalidate();
 
 			actor_model->CalculateBones(TRUE);

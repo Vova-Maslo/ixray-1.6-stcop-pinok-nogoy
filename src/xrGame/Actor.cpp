@@ -33,6 +33,7 @@
 //
 #include "Actor.h"
 #include "ActorKick.h"
+#include "ActorMelee.h"
 #include "ActorAnimation.h"
 #include "actor_anim_defs.h"
 #include "HudItem.h"
@@ -212,6 +213,7 @@ CActor::CActor() : CEntityAlive(),current_ik_cam_shift(0)
 
 	m_hud_animator			= new CHudAnimatorManager(this);
 	m_kick					= new CActorKick(*this);
+	m_melee					= new CActorMelee(*this);
 
 	// Alex ADD: for smooth crouch
 	CurrentHeight = -1.f;
@@ -253,6 +255,7 @@ CActor::~CActor()
 	xr_delete				(m_night_vision);
 	xr_delete				(m_hud_animator);
 	xr_delete				(m_kick);
+	xr_delete				(m_melee);
 	m_rainOnHelmetSnd.destroy();
 }
 
@@ -612,6 +615,8 @@ void	CActor::Hit(SHit* pHDS)
 	pHDS->aim_bullet = false;
 
 	SHit& HDS	= *pHDS;
+	// blocked close combat attacks
+	m_melee->OnIncomingHit(HDS);
 	if( HDS.hit_type<ALife::eHitTypeBurn || HDS.hit_type >= ALife::eHitTypeMax )
 	{
 		string256	err;
@@ -1131,8 +1136,23 @@ void CActor::g_Physics			(Fvector& _accel, float jump, float dt)
 		// Позиция до начала расчёта физики
 		character_physics_support()->movement()->GetPosition(Pos);
 
+		// the dodge replaces the walking for a moment
+		const bool dodge = m_melee->IsDodging() && !(mstate_real & mcClimb);
+		Fvector dodge_velocity = { 0.f, 0.f, 0.f };
+		if (dodge)
+		{
+			dodge_velocity = m_melee->DodgeVelocity();
+			// the maximal velocity is a tenth of the acceleration
+			accel.mul(dodge_velocity, 10.f);
+		}
+
 		// Позиция после расчёта физики
 		character_physics_support()->movement()->Calculate(accel, cameras[cam_active]->vDirection, 0, jump, dt, false);
+		if (dodge)
+		{
+			dodge_velocity.y = character_physics_support()->movement()->GetVelocity().y;
+			character_physics_support()->movement()->SetVelocity(dodge_velocity);
+		}
 		character_physics_support()->movement()->GetPosition(PosTo);
 
 		if (!IsGameTypeSingle())
@@ -1389,6 +1409,7 @@ void CActor::UpdateCL()
 	PROF_EVENT("CActor UpdateCL");
 
 	m_kick->Update();
+	m_melee->Update();
 
 	if (g_dedicated_server && g_Alive())
 	{
@@ -2248,6 +2269,19 @@ void CActor::renderable_Render()
 {
 	VERIFY(_valid(XFORM()));
 	m_kick->PoseActorVisual();
+	if (m_melee->PosesActor())
+	{
+		if (IKinematics* K = PKinematics(Visual()))
+		{
+			// the kick pose is already calculated, the arms go on top of it
+			if (!m_kick->IsActive())
+			{
+				K->CalculateBones_Invalidate();
+				K->CalculateBones(TRUE);
+			}
+			m_melee->PoseActorVisual(*K);
+		}
+	}
 	inherited::renderable_Render();
 	CInventoryOwner::renderable_Render();
 	VERIFY(_valid(XFORM()));

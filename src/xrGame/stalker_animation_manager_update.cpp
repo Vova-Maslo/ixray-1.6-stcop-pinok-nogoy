@@ -245,7 +245,10 @@ void CStalkerAnimationManager::update_impl					()
 	update_tracks			();
 	play_delayed_callbacks	();
 
-	if (play_script())
+	// a punched one staggers instead of doing what the script wants
+	if (object().MeleeStunned())
+		script().reset		();
+	else if (play_script())
 	{
 		IsGlobalOrScriptPlaying = true;
 		return;

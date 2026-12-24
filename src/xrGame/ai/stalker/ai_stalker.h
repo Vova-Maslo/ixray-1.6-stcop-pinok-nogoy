@@ -821,6 +821,26 @@ public:
 
 
 	//////////////////////////////////////////////////////////////////////////
+	// Close combat: stun from punches and the rifle butt strike
+	//////////////////////////////////////////////////////////////////////////
+public:
+			void						MeleeStun									(float duration, bool head);
+	// the last punch was into the head
+	IC		bool						MeleeStunHead								() const { return m_stun_head; }
+			bool						MeleeStunned								() const;
+	// stunned or striking with the butt: no walking, no shooting
+			bool						MeleeBusy									() const;
+			void						UpdateMeleeAttack							();
+			void						PoseMeleeAttack								();
+
+private:
+	u32									m_stun_end = 0;
+	bool								m_stun_head = false;
+	float								m_butt_time = -1.f;
+	bool								m_butt_hit = false;
+	u32									m_butt_next = 0;
+
+	//////////////////////////////////////////////////////////////////////////
 	// Critical Wounds
 	//////////////////////////////////////////////////////////////////////////	
 private:	

@@ -316,6 +316,8 @@ public:
 	shared_str		NextHUDSect;
 
 	IKinematicsAnimated* GetModel() { return m_model; }
+	// model of the hands of the current outfit
+	shared_str HandsVisual() const;
 	animator_item* create_animator_item(const shared_str& section);
 	void			delete_animator_item();
 	animator_item* GetAnimator() { return m_animator_item; }

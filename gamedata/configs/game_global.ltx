@@ -68,10 +68,43 @@ OnSkipKillActor = xr_effects.enable_ui
 ; 2055
 ; OnSaveStatus = mod_saves.GetStatus
 
+[actor_melee]
+; fists (nothing in the hands), disarm, block, dodge
+range = 1.5                ; reach of a punch, meters
+cone_angle = 30
+charge_time = 2.0          ; seconds of holding for the full charge
+speed = 1.0                ; speed of the punches
+damage = 0.07              ; health taken from a human by a short punch (0..1)
+charge_damage = 0.13       ; added by a fully charged one
+head_damage_scale = 1.3
+knockout_health = 0.15     ; punches can not take a standing human below this, he falls wounded
+stun_time = 0.7            ; stagger, seconds
+charge_stun_time = 1.3     ; added by a fully charged punch
+monster_power = 0.25       ; strike power against mutants
+object_impulse = 60
+punch_power_cost = 0.006   ; stamina
+grab_range = 1.7           ; taking the weapon away
+grab_stun_time = 2.0
+block_damage_scale = 0.15  ; damage which goes through the block
+block_power_cost = 0.03
+dodge_speed = 9.0          ; meters per second
+dodge_duration = 0.22
+dodge_delay = 0.6
+dodge_power_cost = 0.04
+dodge_camera_roll = 5.0    ; degrees
+npc_butt = true            ; stalkers strike with the rifle butt when close
+npc_butt_power = 0.25
+snd_swing = actor\kick_swing
+snd_hit_1 = actor\kick_hit_1
+snd_hit_2 = actor\kick_hit_2
+snd_hit_3 = actor\kick_hit_3
+
 [actor_kick]
 range = 2.0              ; reach, meters
 cone_angle = 35          ; creatures within this angle from the view are hit
 kill_power = 100         ; strike power against creatures
+wound_chance = 0.5       ; chance to survive heavily wounded instead of dying, 0..1
+wounded_health = 0.15    ; health left in that case
 hit_impulse = 200
 launch_speed = 12        ; speed of the thrown body, m/s
 charge_launch_speed = 26 ; speed of the body after a fully charged kick

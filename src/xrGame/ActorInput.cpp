@@ -37,6 +37,7 @@
 #include "HudItem.h"
 #include "WeaponKnife.h"
 #include "ActorKick.h"
+#include "ActorMelee.h"
 #include "../xrEngine/XR_IOConsole.h"
 
 extern u32 hud_adj_mode;
@@ -72,6 +73,10 @@ void CActor::IR_OnKeyboardPress(int cmd)
 	}
 
 	if (!g_Alive()) return;
+
+	// fists, block and dodge
+	if (!IsWaunded && !m_holder && m_melee->OnPress(cmd))
+		return;
 
 	if(m_holder && kUSE != cmd)
 	{
@@ -273,6 +278,9 @@ void CActor::IR_OnKeyboardRelease(int cmd)
 		return;
 
 	if (m_input_external_handler && !m_input_external_handler->authorized(cmd))	return;
+
+	if (m_melee->OnRelease(cmd))
+		return;
 
 	if (cmd == kKICK)
 	{

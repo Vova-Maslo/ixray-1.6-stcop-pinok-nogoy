@@ -225,4 +225,13 @@
 	<string id="kb_kick">
 		<text>Coup de pied</text>
 	</string>
+	<string id="kb_dodge">
+		<text>Esquive</text>
+	</string>
+	<string id="kb_block">
+		<text>Bloquer avec les mains</text>
+	</string>
+	<string id="kb_lower_fists">
+		<text>Baisser les poings</text>
+	</string>
 </string_table>

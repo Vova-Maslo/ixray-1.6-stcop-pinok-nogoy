@@ -225,4 +225,13 @@
 	<string id="kb_kick">
 		<text>Calcio</text>
 	</string>
+	<string id="kb_dodge">
+		<text>Schivata</text>
+	</string>
+	<string id="kb_block">
+		<text>Parata con le mani</text>
+	</string>
+	<string id="kb_lower_fists">
+		<text>Abbassa i pugni</text>
+	</string>
 </string_table>

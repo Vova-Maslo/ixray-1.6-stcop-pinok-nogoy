@@ -225,4 +225,13 @@
 	<string id="kb_kick">
 		<text>Kopniak</text>
 	</string>
+	<string id="kb_dodge">
+		<text>Unik</text>
+	</string>
+	<string id="kb_block">
+		<text>Blok rekami</text>
+	</string>
+	<string id="kb_lower_fists">
+		<text>Opusc piesci</text>
+	</string>
 </string_table>

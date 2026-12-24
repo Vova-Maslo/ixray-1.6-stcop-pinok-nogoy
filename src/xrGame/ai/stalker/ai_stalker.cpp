@@ -820,6 +820,8 @@ void CAI_Stalker::UpdateCL()
 
 		if (OnServer())
 		{
+			UpdateMeleeAttack();
+
 #if USE_OLD_OBJECT_PLANNER
 			if (CObjectHandler::planner().initialized())
 #else

@@ -121,6 +121,9 @@ ENGINE_API _action  actions[]		= {
 	{ "wpn_magcheck",		kMAG_CHECK				,_both },
 	{ "wpn_firecheck",		kFIREMODE_CHECK			,_both },
 	{ "kick",					kKICK					,_both },
+	{ "dodge",				kDODGE					,_both },
+	{ "lower_fists",			kFISTS					,_both },
+	{ "block",				kBLOCK					,_both },
 																
 	{ nullptr, 				kLASTACTION				,_both}		
 };															

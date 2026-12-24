@@ -16,6 +16,7 @@
 #include "ai/stalker/ai_stalker_space.h"
 #include "stalker_animation_data.h"
 #include "Weapon.h"
+#include "stalker_animation_names.h"
 #include "Missile.h"
 #include "stalker_animation_manager_impl.h"
 
@@ -29,6 +30,10 @@ void CStalkerAnimationManager::global_play_callback			(CBlend *blend)
 	CStalkerAnimationManager	&manager = object->animation();
 	CStalkerAnimationPair		&pair = manager.global();
 	pair.on_animation_end		();
+
+	// the end of a stagger is not the end of the animation the script waits for
+	if (object->MeleeStunned())
+		return;
 
 //	std::pair<LPCSTR,LPCSTR>	pair_id = smart_cast<IKinematicsAnimated*>(object->Visual())->LL_MotionDefName_dbg(blend->motionID);
 //	Msg							("[%6d] global callback [%s][%s]", Device.dwTimeGlobal, pair_id.first, pair_id.second);
@@ -78,8 +83,32 @@ MotionID CStalkerAnimationManager::global_critical_hit		()
 	);
 }
 
+MotionID CStalkerAnimationManager::global_melee_stun		()
+{
+	// the same stagger until it ends, then the next one
+	if (m_stun_motion && global().animation() == m_stun_motion && global().blend())
+		return					(m_stun_motion);
+
+	u32							animation_slot = 1;
+	CWeapon						*weapon = smart_cast<CWeapon*>(object().inventory().ActiveItem());
+	if (weapon)
+		animation_slot			= weapon->animation_slot();
+	clamp						(animation_slot, u32(1), u32(3));
+
+	const u32					type = object().MeleeStunHead() ? critical_wound_type_head : critical_wound_type_torso;
+	m_stun_motion				= global().select(
+		m_data_storage->m_part_animations.A[eBodyStateStand].m_global.A[type + 6*(animation_slot - 1)].A
+	);
+	return						(m_stun_motion);
+}
+
 MotionID CStalkerAnimationManager::assign_global_animation	(bool &animation_movement_controller)
 {
+	if (object().MeleeStunned()) {
+		animation_movement_controller	= false;
+		return					(global_melee_stun());
+	}
+
 	if (m_global_selector)
 		return					(m_global_selector(animation_movement_controller));
 

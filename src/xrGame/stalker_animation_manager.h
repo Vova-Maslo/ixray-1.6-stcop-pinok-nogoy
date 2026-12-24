@@ -150,6 +150,8 @@ private:
 
 private:
 			MotionID				global_critical_hit		();
+			MotionID				global_melee_stun		();
+			MotionID				m_stun_motion;
 
 private:
 			MotionID				assign_head_animation	();

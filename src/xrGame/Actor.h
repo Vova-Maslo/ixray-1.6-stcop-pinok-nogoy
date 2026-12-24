@@ -69,6 +69,7 @@ class CCustomDevice;
 class CNightVisionEffector;
 class CHudAnimatorManager;
 class CActorKick;
+class CActorMelee;
 
 class CActor: 
 	public IGame_Actor, 
@@ -288,6 +289,7 @@ private:
 
 	CHudAnimatorManager* m_hud_animator = nullptr;
 	CActorKick* m_kick = nullptr;
+	CActorMelee* m_melee = nullptr;
 	u32 _jitter_time_remains = 0;
 	u32 _last_update_time = 0;
 	float m_last_camera_height = 0.0f;
@@ -336,6 +338,7 @@ public:
 
 	CHudAnimatorManager*	HudAnimator()			{ return m_hud_animator; }
 	CActorKick*				Kick()					{ return m_kick; }
+	CActorMelee*			Melee()					{ return m_melee; }
 	void					StartAnimator			(const shared_str& section);
 
 public:

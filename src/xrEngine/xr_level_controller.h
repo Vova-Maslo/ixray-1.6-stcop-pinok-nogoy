@@ -115,6 +115,9 @@ enum EGameActions
 	kMAG_CHECK,
 	kFIREMODE_CHECK,
 	kKICK,
+	kDODGE,
+	kFISTS,
+	kBLOCK,
 
 	kLASTACTION,
 	kNOTBINDED,

@@ -225,4 +225,13 @@
 	<string id="kb_kick">
 		<text>Kopnuti</text>
 	</string>
+	<string id="kb_dodge">
+		<text>Uhyb</text>
+	</string>
+	<string id="kb_block">
+		<text>Blok rukama</text>
+	</string>
+	<string id="kb_lower_fists">
+		<text>Spustit pesti</text>
+	</string>
 </string_table>

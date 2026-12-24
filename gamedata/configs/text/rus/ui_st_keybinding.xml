@@ -225,4 +225,13 @@
 	<string id="kb_kick">
 		<text>Удар ногой</text>
 	</string>
+	<string id="kb_dodge">
+		<text>Рывок (уклонение)</text>
+	</string>
+	<string id="kb_block">
+		<text>Блок руками</text>
+	</string>
+	<string id="kb_lower_fists">
+		<text>Опустить кулаки</text>
+	</string>
 </string_table>

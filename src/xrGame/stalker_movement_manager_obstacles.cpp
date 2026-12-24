@@ -19,6 +19,7 @@
 #include "doors_actor.h"
 #include "doors_manager.h"
 #include "level_path_builder.h"
+#include "PHMovementControl.h"
 
 #ifndef MASTER_GOLD
 #	include "ai_debug.h"
@@ -159,6 +160,17 @@ void stalker_movement_manager_obstacles::move_along_path_impl				(CPHMovementCon
 
 void stalker_movement_manager_obstacles::move_along_path					(CPHMovementControl *movement_control, Fvector &dest_position, float time_delta)
 {
+	// a punched one does not go anywhere
+	if (object().MeleeBusy()) {
+		m_speed					= 0.f;
+		dest_position			= object().Position();
+		if (movement_control && movement_control->IsCharacterEnabled()) {
+			movement_control->Calculate		(detail().path(), 0.f, detail().m_current_travel_point, 0.5f);
+			movement_control->GetPosition	(dest_position);
+		}
+		return;
+	}
+
 	VERIFY							( m_doors_actor );
 
 	if ( !ai().doors().actualize_doors_state(*m_doors_actor,old_desirable_speed()) ) {

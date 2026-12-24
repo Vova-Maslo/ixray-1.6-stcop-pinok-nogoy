@@ -34,6 +34,9 @@
 		<command id="kb_firemode_next"		exe="wpn_firemode_next"/>
 		<command id="kb_firemode_prev"		exe="wpn_firemode_prev"/>
 		<command id="kb_kick"						exe="kick"/>		
+		<command id="kb_dodge"					exe="dodge"/>
+		<command id="kb_block"					exe="block"/>
+		<command id="kb_lower_fists"			exe="lower_fists"/>
 	</group>
 	<group name="kb_grp_inventory">
 		<command id="kb_inventory"				exe="inventory"/>

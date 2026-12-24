@@ -663,6 +663,13 @@ void CInventory::SendActionEvent(u16 cmd, u32 flags)
 
 bool CInventory::Action(u16 cmd, u32 flags) 
 {
+	// no shooting while staggering after a punch or striking with the butt
+	if (cmd == kWPN_FIRE && (flags & CMD_START)) {
+		CAI_Stalker* stalker = m_pOwner->cast_stalker();
+		if (stalker && stalker->MeleeBusy())
+			return false;
+	}
+
 	CActor *pActor = m_pOwner->cast_actor();
 	
 	if (pActor)

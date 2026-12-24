@@ -225,4 +225,13 @@
 	<string id="kb_kick">
 		<text>Kick</text>
 	</string>
+	<string id="kb_dodge">
+		<text>Dodge</text>
+	</string>
+	<string id="kb_block">
+		<text>Block with hands</text>
+	</string>
+	<string id="kb_lower_fists">
+		<text>Lower fists</text>
+	</string>
 </string_table>
