@@ -8,7 +8,9 @@
 #include "Entity.h"
 #include "entity_alive.h"
 #include "Hit.h"
+#include "Inventory.h"
 #include "Level.h"
+#include "player_hud.h"
 #include "PhysicsShellHolder.h"
 #include "../Include/xrRender/Kinematics.h"
 #include "../Include/xrRender/RenderVisual.h"
@@ -150,33 +152,111 @@ namespace
 		return false;
 	}
 
-	// the body leans back a little and the view shakes on impact
+	// Camera movement during the kick, on the timeline of the leg animation
+	struct SCamKey
+	{
+		float	time;
+		float	pitch;		// degrees, positive - the view goes up
+		float	yaw;		// degrees, positive - to the right
+		float	roll;		// degrees, positive - to the right
+		float	forward;	// meters
+		float	up;			// meters
+		float	fov;		// degrees
+	};
+
+	const SCamKey CAM_KEYS[] =
+	{
+		//	time	pitch	yaw		roll	forward	up		fov
+		{	0.00f,	 0.0f,	 0.0f,	 0.0f,	 0.000f,	 0.000f,	 0.0f	},
+		{	0.09f,	-1.4f,	-0.4f,	 0.7f,	-0.025f,	-0.035f,	-1.0f	},	// weight goes to the support leg
+		{	0.22f,	 2.6f,	 0.8f,	-2.0f,	 0.110f,	-0.010f,	 4.5f	},	// hips forward, the body leans back
+		{	0.33f,	 2.0f,	 0.6f,	-1.5f,	 0.085f,	-0.010f,	 2.5f	},
+		{	0.52f,	-1.0f,	-0.2f,	 0.5f,	 0.030f,	-0.045f,	 0.0f	},	// the foot lands
+		{	0.68f,	 0.0f,	 0.0f,	 0.0f,	 0.000f,	 0.000f,	 0.0f	},
+	};
+	const u32 CAM_KEYS_COUNT = sizeof(CAM_KEYS) / sizeof(CAM_KEYS[0]);
+
+	SCamKey SampleCam(float time)
+	{
+		u32 i = 0;
+		while (i + 2 < CAM_KEYS_COUNT && time > CAM_KEYS[i + 1].time)
+			++i;
+
+		const SCamKey& a = CAM_KEYS[i];
+		const SCamKey& b = CAM_KEYS[i + 1];
+		float t = (time - a.time) / (b.time - a.time);
+		clamp(t, 0.f, 1.f);
+		t = Smooth(t);
+
+		const auto mix = [t](float from, float to) { return from + (to - from) * t; };
+		return { time, mix(a.pitch, b.pitch), mix(a.yaw, b.yaw), mix(a.roll, b.roll),
+			mix(a.forward, b.forward), mix(a.up, b.up), mix(a.fov, b.fov) };
+	}
+
+	// rotates the orthogonal pair of vectors, a goes towards b
+	void TurnPair(Fvector& a, Fvector& b, float angle)
+	{
+		const Fvector old_a = a;
+		const Fvector old_b = b;
+		a.mul(old_a, _cos(angle)).mad(old_b, _sin(angle));
+		b.mul(old_b, _cos(angle)).mad(old_a, -_sin(angle));
+	}
+
 	class CKickCameraEffector : public CEffectorCam
 	{
 		CActorKick&		m_kick;
 		float			m_elapsed;
+		float			m_fov_added;
+		float			m_scale;
+		float			m_fov_scale;
 
 	public:
-		CKickCameraEffector(CActorKick& kick) :
-			CEffectorCam(KICK_CAM_EFFECTOR, kick.Duration()), m_kick(kick), m_elapsed(0.f) {}
+		CKickCameraEffector(CActorKick& kick, float scale, float fov_scale) :
+			CEffectorCam(KICK_CAM_EFFECTOR, kick.Duration()), m_kick(kick), m_elapsed(0.f), m_fov_added(0.f),
+			m_scale(scale), m_fov_scale(fov_scale) {}
 
 		virtual BOOL ProcessCam(SCamEffectorInfo& info) override
 		{
 			fLifeTime	-= Device.fTimeDelta;
 			m_elapsed	+= Device.fTimeDelta;
 
-			float progress = m_elapsed / m_kick.Duration();
-			clamp(progress, 0.f, 1.f);
-			float angle = deg2rad(2.5f) * _sin(PI * progress);
+			const float speed = m_kick.Speed();
+			SCamKey key = SampleCam(m_elapsed * speed);
 
-			const float after_impact = m_elapsed - m_kick.ImpactTime();
-			if (m_kick.HasConnected() && after_impact > 0.f)
-				angle += deg2rad(1.2f) * _sin(after_impact * 75.f) * exp(-after_impact * 14.f);
+			// the blow: a short jolt back, damped shake
+			const float after = (m_elapsed - m_kick.ImpactTime()) * speed;
+			if (m_kick.HasConnected() && after > 0.f)
+			{
+				// fades to zero before the effector ends
+				float fade = (0.4f - after) / 0.4f;
+				clamp(fade, 0.f, 1.f);
+				const float damp = exp(-after * 11.f) * fade;
 
-			const Fvector d = info.d;
-			const Fvector n = info.n;
-			info.d.mul(d, _cos(angle)).mad(n, _sin(angle));
-			info.n.mul(n, _cos(angle)).mad(d, -_sin(angle));
+				key.pitch	+= 1.8f * _sin(after * 62.f) * damp;
+				key.yaw		+= 0.7f * _sin(after * 47.f) * damp;
+				key.roll	+= 1.4f * _sin(after * 39.f) * damp;
+				key.forward	-= 0.06f * _sin(after * 28.f) * damp;
+				key.fov		-= 3.0f * _sin(after * 24.f) * damp;
+			}
+
+			Fvector right;
+			right.crossproduct(info.n, info.d).normalize();
+
+			TurnPair(info.d, info.n, deg2rad(key.pitch * m_scale));
+			TurnPair(info.d, right, deg2rad(key.yaw * m_scale));
+			TurnPair(info.n, right, deg2rad(key.roll * m_scale));
+			info.r = right;
+
+			info.p.mad(info.d, key.forward * m_scale);
+			info.p.y += key.up * m_scale;
+
+			// the camera manager keeps the field of view between frames and blends it
+			// back to the normal one, so only the change has to be added
+			float blend = 10.f * Device.fTimeDelta;
+			clamp(blend, 0.f, 1.f);
+			const float fov = key.fov * m_fov_scale;
+			info.fFov += fov - m_fov_added * (1.f - blend);
+			m_fov_added = fov;
 
 			return Valid();
 		}
@@ -216,11 +296,15 @@ void CActorKick::Load()
 	m_launch_min_up		= read("launch_min_up", 0.3f);
 	m_object_power		= read("object_power", 0.5f);
 	m_object_impulse	= read("object_impulse", 350.f);
-	m_power_cost		= read("power_cost", 0.04f);
+	m_power_cost		= read("power_cost", 0.01f);
+	m_overweight_cost	= read("overweight_power_cost", 0.05f);
+	m_overweight_growth	= read("overweight_power_growth", 0.2f);
+	m_cam_scale			= read("cam_scale", 1.f);
+	m_cam_fov_scale		= read("cam_fov_scale", 1.f);
 	m_delay				= read("delay", 0.15f);
 	m_speed				= _max(read("speed", 1.f), 0.1f);
-	m_view_forward		= read("view_forward", 0.1f);
-	m_view_up			= read("view_up", 0.12f);
+	m_view_forward		= read("view_forward", 0.15f);
+	m_view_up			= read("view_up", 0.22f);
 
 	LPCSTR swing	= READ_IF_EXISTS(pGameGlobals, r_string, "actor_kick", "snd_swing", "actor\\kick_swing");
 	LPCSTR hit		= READ_IF_EXISTS(pGameGlobals, r_string, "actor_kick", "snd_hit", "actor\\kick_hit");
@@ -243,6 +327,18 @@ float CActorKick::Weight() const
 	return IsActive() ? SampleKick(m_time * m_speed).weight : 0.f;
 }
 
+float CActorKick::PowerCost() const
+{
+	const float max_weight	= m_actor.MaxCarryWeight();
+	const float ratio		= (max_weight > 0.f) ? m_actor.inventory().TotalWeight() / max_weight : 0.f;
+
+	if (ratio <= 1.f)
+		return m_power_cost;
+
+	// overweight: the more, the harder to lift the leg
+	return _min(m_overweight_cost + m_overweight_growth * (ratio - 1.f), 1.f);
+}
+
 void CActorKick::Start()
 {
 	if (IsActive() || m_cooldown > 0.f)
@@ -252,9 +348,10 @@ void CActorKick::Start()
 		return;
 
 	// too exhausted to kick
-	if (m_actor.conditions().GetPower() < m_power_cost)
+	const float power_cost = PowerCost();
+	if (m_actor.conditions().GetPower() < power_cost)
 		return;
-	m_actor.conditions().ChangePower(-m_power_cost);
+	m_actor.conditions().ChangePower(-power_cost);
 
 	m_time			= 0.f;
 	m_impact_done	= false;
@@ -263,7 +360,7 @@ void CActorKick::Start()
 	if (m_actor.HasCameraEffector())
 	{
 		m_actor.Cameras().RemoveCamEffector(KICK_CAM_EFFECTOR);
-		m_actor.Cameras().AddCamEffector(new CKickCameraEffector(*this));
+		m_actor.Cameras().AddCamEffector(new CKickCameraEffector(*this, m_cam_scale, m_cam_fov_scale));
 	}
 
 	m_swing_sound.play(&m_actor, sm_2D);
@@ -616,6 +713,25 @@ void CActorKick::ApplyPose(IKinematics& K) const
 		AimBone(K, foot, toe, to_view(key.foot), key.weight);
 }
 
+void CActorKick::HideKickingLeg(IKinematics& K) const
+{
+	const u16 thigh = K.LL_BoneID("bip01_r_thigh");
+	if (Weight() <= 0.f || thigh == BI_NONE)
+		return;
+
+	const Fvector hip = K.LL_GetBoneInstance(thigh).mTransform.c;
+	for (u16 i = 0; i < K.LL_BoneCount(); ++i)
+	{
+		if (!IsInSubtree(K, i, thigh))
+			continue;
+
+		CBoneInstance& instance = K.LL_GetBoneInstance(i);
+		instance.mTransform.scale(0.001f, 0.001f, 0.001f);
+		instance.mTransform.c = hip;
+		instance.mRenderTransform.mul_43(instance.mTransform, K.LL_GetData(i).m2b_transform);
+	}
+}
+
 Fmatrix CActorKick::LegsTransform() const
 {
 	Fmatrix result = m_actor.XFORM();
@@ -623,6 +739,11 @@ Fmatrix CActorKick::LegsTransform() const
 	const float weight = Weight();
 	if (weight > 0.f)
 	{
+		// The first person body is kept behind the camera by moving its root back.
+		// The kicking leg comes out from there, the rest of the body stays.
+		if (g_player_hud && g_player_hud->m_legs_model)
+			result.c.mad(m_actor.XFORM().k, -m_actor.m_fLegs_shift * weight);
+
 		Fvector forward = m_actor.cam_Active()->Direction();
 		forward.y = 0.f;
 		if (forward.magnitude() > 0.001f)
@@ -640,6 +761,8 @@ void CActorKick::PoseActorVisual()
 
 	if (IKinematics* K = PKinematics(m_actor.Visual()))
 	{
+		// this is called several times per frame, the pose must not pile up
+		K->CalculateBones_Invalidate();
 		K->CalculateBones(TRUE);
 		ApplyPose(*K);
 	}
@@ -659,7 +782,7 @@ void CActorKick::ReleaseLegs()
 	m_legs_name	= nullptr;
 }
 
-void CActorKick::RenderOwnLegs()
+void CActorKick::RenderKickingLeg(const shared_str& legs_visual)
 {
 	if (!IsActive())
 		return;
@@ -668,13 +791,15 @@ void CActorKick::RenderOwnLegs()
 	if (!actor_model)
 		return;
 
-	// the same model as the actor wears, only the kicking leg is left of it
-	if (m_legs && m_legs_name != m_actor.cNameVisual())
+	// the model of the first person legs or, without it, the one the actor wears;
+	// only the kicking leg is left of it
+	const shared_str& visual_name = legs_visual.size() ? legs_visual : m_actor.cNameVisual();
+	if (m_legs && m_legs_name != visual_name)
 		ReleaseLegs();
 
 	if (!m_legs)
 	{
-		m_legs_name = m_actor.cNameVisual();
+		m_legs_name = visual_name;
 		IRenderVisual* visual = ::Render->model_Create(m_legs_name.c_str());
 		m_legs = PKinematics(visual);
 		if (!m_legs)
@@ -690,13 +815,19 @@ void CActorKick::RenderOwnLegs()
 
 	const u16 bone_count = m_legs->LL_BoneCount();
 	const u16 thigh = m_legs->LL_BoneID("bip01_r_thigh");
-	if (thigh == BI_NONE || bone_count != actor_model->LL_BoneCount())
+	if (thigh == BI_NONE)
 		return;
 
+	// take the bones without the kick pose, it is applied to the copy
+	actor_model->CalculateBones_Invalidate();
 	actor_model->CalculateBones(TRUE);
 
-	for (u16 i = 0; i < bone_count; ++i)
-		m_legs->LL_GetBoneInstance(i).mTransform.set(actor_model->LL_GetBoneInstance(i).mTransform);
+	for (auto& [name, id] : *m_legs->LL_Bones())
+	{
+		const u16 source = actor_model->LL_BoneID(name);
+		if (source != BI_NONE)
+			m_legs->LL_GetBoneInstance(id).mTransform.set(actor_model->LL_GetBoneInstance(source).mTransform);
+	}
 
 	ApplyPose(*m_legs);
 

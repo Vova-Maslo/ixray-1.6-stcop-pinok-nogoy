@@ -891,7 +891,7 @@ void	CActor::SetCallbacks()
 		{
 			CActor* actor = static_cast<CActor*>(B->callback_param());
 			if (actor->active_cam() == eacFirstEye && !actor->Holder() && g_player_hud && g_player_hud->m_legs_model && Level().CurrentViewEntity() == actor)
-				B->mTransform.c.z += actor->m_fLegs_shift * (1.f - actor->Kick()->Weight());
+				B->mTransform.c.z += actor->m_fLegs_shift;
 
 		}, this);
 

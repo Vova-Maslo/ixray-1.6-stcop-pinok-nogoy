@@ -24,6 +24,9 @@ public:
 	float			Time				() const { return m_time; }
 	float			Duration			() const;
 	float			ImpactTime			() const;
+	float			Speed				() const { return m_speed; }
+	// stamina needed for one kick now, depends on the carried weight
+	float			PowerCost			() const;
 	bool			HasConnected		() const { return m_connected; }
 
 	// true while the object is being killed and thrown away by the kick
@@ -31,10 +34,12 @@ public:
 
 	// third person model and shadow
 	void			PoseActorVisual		();
-	// first person leg, when the HUD section has no own legs visual
-	void			RenderOwnLegs		();
+	// first person kicking leg, legs_visual - model of the HUD legs, may be empty
+	void			RenderKickingLeg	(const shared_str& legs_visual);
 	// adds the kick pose on top of already calculated bones
 	void			ApplyPose			(IKinematics& K) const;
+	// removes the kicking leg from the first person legs model, it is drawn separately
+	void			HideKickingLeg		(IKinematics& K) const;
 	// render transform of the first person legs
 	Fmatrix			LegsTransform		() const;
 
@@ -78,6 +83,10 @@ private:
 	float					m_object_power;
 	float					m_object_impulse;
 	float					m_power_cost;
+	float					m_overweight_cost;
+	float					m_overweight_growth;
+	float					m_cam_scale;
+	float					m_cam_fov_scale;
 	float					m_delay;
 	float					m_speed;
 	float					m_view_forward;

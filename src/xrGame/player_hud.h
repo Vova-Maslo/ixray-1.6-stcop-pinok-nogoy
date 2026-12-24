@@ -310,6 +310,7 @@ public:
 	void			UpdateWeaponOffset(u32 delta);
 
 	IKinematics*	m_legs_model;
+	shared_str		m_legs_name;
 	s32				m_show_legs = 1;
 	bool			m_need_reload = true;
 	shared_str		NextHUDSect;

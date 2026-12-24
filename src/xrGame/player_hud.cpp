@@ -1316,6 +1316,7 @@ void player_hud::load(const shared_str& player_hud_sect)
 		::Render->model_Delete(v);
 
 		m_legs_model = nullptr;
+		m_legs_name = nullptr;
 	}
 
 	m_sect_name = player_hud_sect;
@@ -1338,6 +1339,7 @@ void player_hud::load(const shared_str& player_hud_sect)
 	if(pSettings->line_exist(player_hud_sect, "legs_visual")) {
 		auto model_name = pSettings->r_string(player_hud_sect, "legs_visual");
 		m_legs_model = PKinematics(::Render->model_Create(model_name));
+		m_legs_name = model_name;
 	}
 
 	u16 l_arm = m_model->dcast_PKinematics()->LL_BoneID("l_clavicle");
@@ -1430,10 +1432,10 @@ void player_hud::render_hud()
 	if (m_animator_item && m_animator_item->IsPlaying)
 		m_animator_item->render();
 
-	// no legs in the HUD section, but the kicking leg still has to be seen
-	if(Actor() && Actor()->Kick() && (!m_legs_model || m_show_legs <= 0) && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
+	// the kicking leg, it is seen even with the legs turned off
+	if(Actor() && Actor()->Kick() && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
 	{
-		Actor()->Kick()->RenderOwnLegs();
+		Actor()->Kick()->RenderKickingLeg(m_legs_name);
 	}
 
 	if(m_show_legs > 0 && Actor() && m_legs_model && Actor()->Holder() == nullptr && Actor()->active_cam() == eacFirstEye)
@@ -1442,6 +1444,12 @@ void player_hud::render_hud()
 		if(!isClimb) 
 		{
 			IKinematics* actor_model = Actor()->Visual()->dcast_PKinematics();
+
+			// the actor bones may have the kick pose, the legs need them without it
+			CActorKick* kick = Actor()->Kick();
+			const bool kicking = kick && kick->IsActive();
+			if (kicking)
+				actor_model->CalculateBones_Invalidate();
 
 			actor_model->CalculateBones(TRUE);
 
@@ -1482,11 +1490,8 @@ void player_hud::render_hud()
 			}
 
 			Fmatrix legs_transform = Actor()->XFORM();
-			if (CActorKick* kick = Actor()->Kick(); kick && kick->IsActive())
-			{
-				kick->ApplyPose(*m_legs_model);
-				legs_transform = kick->LegsTransform();
-			}
+			if (kicking)
+				kick->HideKickingLeg(*m_legs_model);
 
 			auto bHud = ::Render->get_HUD();
 			::Render->set_HUD(FALSE);
